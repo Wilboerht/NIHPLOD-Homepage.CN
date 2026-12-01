@@ -363,30 +363,15 @@ export async function saveRefreshToken(
         orderBy: { createdAt: "asc" },
       });
 
-      const sameDeviceToken = existingTokens.find((t) => {
-        const existingFingerprint = getStoredDeviceFingerprint(t);
-        return existingFingerprint === fingerprint;
-      });
+      // OAuth 每次授权独立成行；User-Agent 相同不代表同一物理设备。
+      const sameDeviceToken = clientId
+        ? undefined
+        : existingTokens.find((t) => {
+            const existingFingerprint = getStoredDeviceFingerprint(t);
+            return existingFingerprint === fingerprint;
+          });
 
       if (sameDeviceToken) {
-        // 同设备重新授权会换用新 sid；旧会话必须同步撤销，避免旧 access token 成为孤儿。
-        if (
-          clientId &&
-          oauthSessionId &&
-          sameDeviceToken.oauthSessionId &&
-          sameDeviceToken.oauthSessionId !== oauthSessionId
-        ) {
-          await tx.oAuthSession.updateMany({
-            where: {
-              userId,
-              clientId,
-              sessionId: sameDeviceToken.oauthSessionId,
-              revokedAt: null,
-            },
-            data: { revokedAt: new Date() },
-          });
-          evictedSessions.push({ clientId, sessionId: sameDeviceToken.oauthSessionId });
-        }
         await tx.refreshToken.update({
           where: { id: sameDeviceToken.id },
           data: {
@@ -553,8 +538,8 @@ const NON_LEAK_REVOKED_REASONS: ReadonlySet<string> = new Set([
  * 在单个数据库事务中完成：验证旧 Token → 撤销旧 Token → 创建新 Token
  * 消除 validate + revoke + create 之间的 Race Condition 窗口
  *
- * @param oauthSessionId 新 refresh JWT 明确绑定的 OAuthSession.sessionId；OAuth 刷新必须传入，
- * 避免同设备复用另一 token 行时把新 JWT 关联到错误会话。
+ * @param oauthSessionId 新 refresh JWT 明确绑定的 OAuthSession.sessionId；OAuth 刷新必须传入。
+ * OAuth 每次授权/轮换均独立成行，不使用 UA 设备指纹合并会话。
  * @returns 成功时返回 { valid: true }，失败时返回失败原因
  */
 export async function atomicallyRotateRefreshToken(
@@ -739,30 +724,17 @@ export async function atomicallyRotateRefreshToken(
         orderBy: { createdAt: "asc" },
       });
 
-      const sameDeviceToken = existingTokens.find((t) => {
-        const existingFingerprint = getStoredDeviceFingerprint(t);
-        return existingFingerprint === fingerprint;
-      });
+      // OAuth 刷新同样只操作本次会话，避免相同 UA 的设备互相覆盖。
+      const sameDeviceToken = clientId
+        ? undefined
+        : existingTokens.find((t) => {
+            const existingFingerprint = getStoredDeviceFingerprint(t);
+            return existingFingerprint === fingerprint;
+          });
 
       if (sameDeviceToken) {
         const nextOAuthSessionId =
           oauthSessionId ?? existing.oauthSessionId ?? sameDeviceToken.oauthSessionId;
-        if (
-          clientId &&
-          sameDeviceToken.oauthSessionId &&
-          sameDeviceToken.oauthSessionId !== nextOAuthSessionId
-        ) {
-          await tx.oAuthSession.updateMany({
-            where: {
-              userId,
-              clientId,
-              sessionId: sameDeviceToken.oauthSessionId,
-              revokedAt: null,
-            },
-            data: { revokedAt: new Date() },
-          });
-          evictedSessions.push({ clientId, sessionId: sameDeviceToken.oauthSessionId });
-        }
         await tx.refreshToken.update({
           where: { id: sameDeviceToken.id },
           data: {

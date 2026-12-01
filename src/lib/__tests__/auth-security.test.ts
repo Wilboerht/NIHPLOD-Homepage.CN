@@ -310,6 +310,41 @@ describe("auth-security", () => {
       expect(mock.update).toHaveBeenCalled();
       expect(mock.create).not.toHaveBeenCalled();
     });
+
+    it("OAuth 相同 UA 的多次授权仍创建独立 token 和 sid", async () => {
+      const { prisma } = await import("../prisma");
+      const mock = await getMockRefreshToken();
+      mock.findMany.mockResolvedValueOnce([
+        {
+          id: "rt-other-device",
+          userId: "user-1",
+          clientId: "client-1",
+          oauthSessionId: "sid-other",
+          deviceName: "Test Device",
+          deviceInfo: "TestAgent",
+          userAgent: "TestAgent",
+          createdAt: new Date(),
+          revokedAt: null,
+        },
+      ]);
+      vi.mocked(prisma.$transaction).mockImplementation(async (callback) =>
+        callback(prisma as unknown as never)
+      );
+
+      await saveRefreshToken(
+        "user-1",
+        "token-new",
+        new Date(Date.now() + 3600_000),
+        { deviceName: "Test Device", userAgent: "TestAgent" },
+        "client-1",
+        "sid-new"
+      );
+
+      expect(mock.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ oauthSessionId: "sid-new" }),
+      });
+      expect(mock.update).not.toHaveBeenCalled();
+    });
   });
 
   describe("extractDeviceInfo", () => {
@@ -747,7 +782,7 @@ describe("auth-security", () => {
       expect(recordSsoEvent).not.toHaveBeenCalled();
     });
 
-    it("同设备轮换显式绑定本次 sid，并撤销被替换的另一会话", async () => {
+    it("相同 UA 的 OAuth 会话独立轮换，不覆盖其他 sid", async () => {
       const { prisma } = await import("../prisma");
       const mockRt = await getMockRefreshToken();
       const mockUser = await getMockUser();
@@ -763,10 +798,10 @@ describe("auth-security", () => {
       mockRt.updateMany.mockResolvedValueOnce({ count: 1 });
       mockRt.findMany.mockResolvedValueOnce([
         {
-          id: "rt-same-device",
+          id: "rt-other-device",
           userId: "user-1",
           clientId: "client-1",
-          oauthSessionId: "sid-stale",
+          oauthSessionId: "sid-other",
           revokedAt: null,
         },
       ]);
@@ -785,21 +820,11 @@ describe("auth-security", () => {
       );
 
       expect(result.valid).toBe(true);
-      expect(mockRt.update).toHaveBeenCalledWith(
-        expect.objectContaining({
-          where: { id: "rt-same-device" },
-          data: expect.objectContaining({ oauthSessionId: "sid-current" }),
-        })
-      );
-      expect(mockSession.updateMany).toHaveBeenCalledWith({
-        where: {
-          userId: "user-1",
-          clientId: "client-1",
-          sessionId: "sid-stale",
-          revokedAt: null,
-        },
-        data: { revokedAt: expect.any(Date) },
+      expect(mockRt.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ oauthSessionId: "sid-current" }),
       });
+      expect(mockRt.update).not.toHaveBeenCalled();
+      expect(mockSession.updateMany).not.toHaveBeenCalled();
     });
   });
 
