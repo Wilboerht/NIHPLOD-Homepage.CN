@@ -212,7 +212,7 @@ export const middleware = createSsoMiddleware({
   clientSecret: process.env.SSO_CLIENT_SECRET,
   ssoBaseUrl: process.env.SSO_BASE_URL || "https://nihplod.cn",
   redirectUri: process.env.SSO_REDIRECT_URI || "https://yourapp.com/api/auth/callback",
-  publicPaths: ["/", "/public", "/api/auth/logout"], // 不需要登录的路径
+  publicPaths: ["/", "/public", "/api/auth/logout", "/api/auth/backchannel-logout"], // 不需要登录的路径
   // ⚠️ 校验强度说明：
   // - middleware 对子项目自身的 access_token Cookie（回调 handler 写入的）始终做
   //   Introspection 校验（每请求一次网络调用，有 30s 进程内缓存）。
@@ -234,6 +234,8 @@ export const config = {
   matcher: ["/((?!_next|favicon.ico).*)", "/api/auth/:path*"],
 };
 ```
+
+> Next.js 16 已将 `middleware.ts` 弃用并更名为 `proxy.ts`：相同样例在 Next 16 中应写入 `src/proxy.ts`，并改为 `export const proxy = createSsoMiddleware(...)`；Next 14/15 仍可使用 middleware 写法。仓库 `examples/nextjs-app` 已按 proxy 约定实现。
 
 > **Token 过期后的预期行为**：Middleware **不会刷新 token**。当 access_token Cookie 过期
 > 或 Introspection 判定失效时，Middleware 会清除该 Cookie 并重定向到 `/api/oauth/authorize`；
@@ -316,7 +318,7 @@ SSO 中心区分两种退出语义，子项目应按场景选择：
 
 仅清除子站自身的登录态：删除本地会话/Cookie 中的 token，并调用 `/api/oauth/revoke` 撤销本站 refresh_token（SDK 的 `sso.logout()` 默认行为）。**不动 IdP 侧会话**，用户在其他子站和官网的登录不受影响。适用于子站界面上常规的"退出登录"按钮。
 
-撤销请求会针对网络错误、5xx、429 重试一次。若仍未确认，SPA `logout()` 抛出 `revocation_failed`（本地 token 已清除）；Next.js 本地登出返回 503 + `REVOCATION_FAILED`，同时仍清除本地 Cookie。全局登出不会因本站撤销失败而中断，响应以 `X-SSO-Revocation: failed` 标记该不确定性。调用方应展示重试/运维提示，不能把它当作服务端凭证已确认失效。
+撤销请求会针对网络错误、5xx、429 重试一次。若仍未确认，SPA `logout()` 抛出 `revocation_failed`（本地认证 token 已清除，待撤销 refresh token 单独短期保存，再次调用 `logout()` 会重试）；Next.js 本地登出返回 503 + `REVOCATION_FAILED`，同时清除本地认证 Cookie，并把待撤销 token 写入独立的 10 分钟 httpOnly Cookie，后续 POST 登出可凭它重试，刷新接口不会读取该 Cookie。全局登出不会因本站撤销失败而中断，响应以 `X-SSO-Revocation: failed` 标记该不确定性。调用方应展示重试/运维提示，不能把它当作服务端凭证已确认失效。
 
 ### 全局退出（Global Logout）
 
@@ -393,7 +395,7 @@ code_challenge 通过 SHA-256 哈希计算。回调时 SDK 自动完成 verifier
 ### redirect_uri 规范
 
 - 必须与注册时完全一致（精确匹配），包括协议、域名、端口、路径
-- 仅允许 HTTPS（生产环境）
+- 生产环境仅允许 HTTPS；非生产环境的管理后台额外允许 `http://localhost`、`http://127.0.0.1`、`http://[::1]` 回调，供示例与本地联调使用
 - 建议使用 `/api/auth/callback` 等专用路径
 
 ### Scope 最小权限
@@ -415,6 +417,10 @@ code_challenge 通过 SHA-256 哈希计算。回调时 SDK 自动完成 verifier
 > ⚠️ `profile` scope 的 userinfo 响应还包含 `gender`（未设置为 null）与 `has_password`（是否已设置密码的布尔值），`birthday` scope 返回 `birthday`。
 
 > ⚠️ userinfo 会同时返回两个手机号 claim：OIDC 标准的 `phone_number` 与兼容保留的 `phone`（两者内容一致，均**脱敏**，如 `138****8000`）。新接入的子项目请使用 `phone_number`；无法通过 SSO 获取明文手机号。id_token 中的手机号 claim 仍为 `phone`。
+
+### DPoP 资源请求
+
+Token 端点返回 `token_type: "DPoP"` 时，资源请求必须使用 `Authorization: DPoP <access_token>`，并同时携带符合 RFC 9449 的 `DPoP` proof；不能继续使用 Bearer scheme。普通 token 仍使用 `Authorization: Bearer <access_token>`。跨域浏览器客户端可从响应暴露的 `DPoP-Nonce` / `WWW-Authenticate` 头读取服务端挑战。
 
 ### Token 刷新
 
@@ -634,9 +640,9 @@ function verifyWebhookSignature(rawBody, signatureHeader, secret) {
       return pairs.map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`).join("&");
     }
     ```
-  - 主站入站在过渡期内**同时接受**旧格式（`METHOD|path|timestamp|nonce|bodyHash`），以保证未升级子站可用；子站全部升级后将 `INTERNAL_API_ALLOW_LEGACY_SIGNATURE=false` 强制新格式；
-  - 主站出站（调用 advisor）默认仍签旧格式；advisor 支持新格式后设置 `INTERNAL_API_SIGN_QUERY=true` 切换。
-  - ⚠️ 旧格式不绑定 query，`GET /api/v1/internal/points/balance?userId=...`（旧参数 `?phone=...` 同）的 query 可被篡改（需先窃取请求头），升级期间请尽快切换。
+  - 主站入站默认只接受新格式；仅兼容未升级子站时临时设置 `INTERNAL_API_ALLOW_LEGACY_SIGNATURE=true` 接受旧格式（`METHOD|path|timestamp|nonce|bodyHash`）。子站全部升级后必须移除该开关或设为 `false`；
+  - 主站出站（调用 advisor）默认签绑定 query 的新格式；advisor 尚未升级时才临时设置 `INTERNAL_API_SIGN_QUERY=false` 回退旧格式。
+  - ⚠️ 旧格式不绑定 query，`GET /api/v1/internal/points/balance?userId=...`（旧参数 `?phone=...` 同）的 query 可被篡改（需先窃取请求头），不得长期启用兼容开关。
 
 各内部端点在验签通过后还会比对密钥的 `project` 白名单，不匹配返回 403（`FORBIDDEN_PROJECT`）：
 
@@ -855,6 +861,8 @@ function verifyWebhookSignature(rawBody, signatureHeader, secret) {
 ## 微信小程序接入（独立小程序）
 
 官网支持多个微信小程序共用同一账号体系与积分账本（如 `wechat-mp-skin` 测肤小程序、`wechat-mp-points` 积分小程序）。小程序**直连官网 OAuth 端点**即可完成登录、手机号绑定与积分商城全部功能，无需自建后端。
+
+外部身份以 `(provider, identityNamespace, subjectId)` 唯一标识；小程序的 `identityNamespace` 固定为 `clientId`，因此不同 AppID 下即使出现相同 OpenID 也不会串号。存量数据由 `20261201000000_external_identity_namespace` 迁移按 metadata 中的 `mpClientId` 回填。
 
 ### 前置条件（微信平台侧）
 

@@ -100,9 +100,7 @@ function resolveMpScope(clientId: string, client: { scopes: string[] }): string 
     (scope) => scope === "openid" || client.scopes.includes(scope)
   );
   if (granted.length === 0) {
-    apiConsole.error(
-      `[MiniprogramLogin] OAuth Client "${clientId}" 没有可用于小程序登录的 scope`
-    );
+    apiConsole.error(`[MiniprogramLogin] OAuth Client "${clientId}" 没有可用于小程序登录的 scope`);
     return null;
   }
   return granted.join(" ");
@@ -281,7 +279,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 2. 查找用户：先按本 provider 身份，再按 UnionID 聚合（限定微信系，避免与抖音等他系 unionid 串扰；兼容历史 wechat 列）
-    let user = await findUserByIdentity(PROVIDER, openid);
+    let user = await findUserByIdentity(PROVIDER, openid, clientId);
     if (!user && unionid) {
       user = await findUserByUnionId(unionid, ["wechat_open", "wechat_mp", "wechat_miniprogram"]);
     }
@@ -347,7 +345,8 @@ export async function POST(request: NextRequest) {
           mpClientId: clientId,
           mpAppId: credentials.appId,
         },
-        tx
+        tx,
+        clientId
       );
       if (unionid && !user.wechatUnionId) {
         await tx.user.update({

@@ -18,6 +18,7 @@ import { cleanupInternalApiNonces } from "./internal-api";
 import { retryFailedBackchannelLogouts } from "./backchannel-logout";
 import { retryFailedWebhookDeliveries } from "./profile-webhook";
 import { retryFailedStatusWebhooks } from "./webhook";
+import { retryFailedSubsiteAdminSessionRevocations } from "./subsites-admin-session";
 import { processMediaDeletionTasks } from "./media-deletion";
 import { cleanupRateLimitRecords } from "./ratelimit";
 import { grantBirthdayRewards } from "./points-ledger";
@@ -615,6 +616,10 @@ const tasks: ScheduledTask[] = [
         if (statusDelivered > 0) {
           apiConsole.info(`[Cron] 账户状态 Webhook 补偿成功 ${statusDelivered} 条`);
         }
+        const adminRevocations = await retryFailedSubsiteAdminSessionRevocations();
+        apiConsole.info(
+          `[Cron] 子站管理员会话撤销补偿完成: 成功 ${adminRevocations.delivered} 条, 待重试 ${adminRevocations.failed} 条, 丢弃 ${adminRevocations.dropped} 条`
+        );
         try {
           await scanWebhookFailureQueues();
         } catch (alertError) {

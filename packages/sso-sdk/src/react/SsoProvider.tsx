@@ -402,10 +402,7 @@ export function SsoProvider({
       // 计算距离过期还有多少秒
       const remainingSec = (tokenData.expires_at - Date.now()) / 1000;
       // 提前量不得超过 token 寿命的 1/3：避免 client 配置 60s TTL 时每秒刷新一次
-      const lifetimeSec = Math.max(
-        1,
-        (tokenData.expires_at - tokenData.issued_at) / 1000
-      );
+      const lifetimeSec = Math.max(1, (tokenData.expires_at - tokenData.issued_at) / 1000);
       const effectiveThreshold = Math.max(
         1,
         Math.min(refreshThreshold, Math.floor(lifetimeSec / 3))
@@ -537,11 +534,12 @@ export function SsoProvider({
       try {
         await client.logout(redirectToSso);
       } catch (err) {
-        setError(
+        const ssoError =
           err instanceof SsoError
             ? err
-            : new SsoError("logout_failed", err instanceof Error ? err.message : String(err))
-        );
+            : new SsoError("logout_failed", err instanceof Error ? err.message : String(err));
+        setError(ssoError);
+        throw ssoError;
       }
     },
     [client]

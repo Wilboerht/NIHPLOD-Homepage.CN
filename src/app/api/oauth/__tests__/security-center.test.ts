@@ -307,6 +307,32 @@ describe("/api/oauth/security/*", () => {
     expect(body.data.authorizations[1].isCurrentClient).toBe(false);
   });
 
+  it("没有活跃 session 的持久 consent 仍可见且可撤销", async () => {
+    prismaMock.oAuthSession.findMany.mockResolvedValue([]);
+    prismaMock.userConsent.findMany.mockResolvedValue([
+      { clientId: "dormant", scopes: ["openid", "profile"], grantedAt: future },
+    ]);
+    prismaMock.userConsent.findUnique.mockResolvedValue({ revokedAt: null });
+    prismaMock.oAuthClient.findMany.mockResolvedValue([{ clientId: "dormant", name: "历史应用" }]);
+
+    const listRes = await authzGET(makeRequest("GET", "/api/oauth/security/authorizations"));
+    expect(listRes.status).toBe(200);
+    const listBody = await listRes.json();
+    expect(listBody.data.authorizations[0]).toEqual(
+      expect.objectContaining({ clientId: "dormant", hasActiveSession: false })
+    );
+
+    const revokeRes = await authzDELETE(
+      makeRequest("DELETE", "/api/oauth/security/authorizations/dormant"),
+      context({ clientId: "dormant" })
+    );
+    expect(revokeRes.status).toBe(200);
+    expect(prismaMock.userConsent.updateMany).toHaveBeenCalledWith({
+      where: { userId: "user-1", clientId: "dormant", revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
+  });
+
   it("禁止撤销当前小程序自身授权（400 CURRENT_CLIENT）", async () => {
     const res = await authzDELETE(
       makeRequest("DELETE", "/api/oauth/security/authorizations/wechat-mp-points"),

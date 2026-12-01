@@ -19,6 +19,7 @@ const config = {
 };
 
 const LOGOUT_STATE_COOKIE = "__Host-nihplod_sso_logout_state";
+const PENDING_REVOCATION_COOKIE = "__Host-nihplod_sso_pending_revoke";
 
 function jsonResponse(data: unknown, status = 200): Response {
   return {
@@ -40,21 +41,18 @@ function buildRequest(
     .map(([k, v]) => `${k}=${v}`)
     .join("; ");
   const headers: Record<string, string> = { ...extraHeaders };
-  if (
-    method === "POST" &&
-    !headers.origin &&
-    !headers["sec-fetch-site"]
-  ) {
+  if (method === "POST" && !headers.origin && !headers["sec-fetch-site"]) {
     headers.origin = "https://myapp.com";
   }
   if (cookieHeader) headers.cookie = cookieHeader;
   if (body !== undefined) {
     headers["content-type"] = "application/x-www-form-urlencoded";
   }
-  return new NextRequest(
-    `https://myapp.com/api/auth/logout${qs ? `?${qs}` : ""}`,
-    { method, headers, ...(body !== undefined ? { body } : {}) }
-  );
+  return new NextRequest(`https://myapp.com/api/auth/logout${qs ? `?${qs}` : ""}`, {
+    method,
+    headers,
+    ...(body !== undefined ? { body } : {}),
+  });
 }
 
 describe("createLogoutRouteHandler", () => {
@@ -121,15 +119,32 @@ describe("createLogoutRouteHandler", () => {
       return jsonResponse({}, 503);
     });
     const handler = createLogoutRouteHandler(config);
-    const res = await handler(
-      buildRequest({}, { "__Host-nihplod_sso_rt": "rt-1" }, "POST")
-    );
+    const res = await handler(buildRequest({}, { "__Host-nihplod_sso_rt": "rt-1" }, "POST"));
 
     expect(res.status).toBe(503);
     expect(res.headers.get("x-sso-revocation")).toBe("failed");
     expect(res.cookies.get("__Host-nihplod_sso_at")?.value).toBe("");
     expect(res.cookies.get("__Host-nihplod_sso_rt")?.value).toBe("");
+    expect(JSON.parse(res.cookies.get(PENDING_REVOCATION_COOKIE)?.value ?? "[]")).toEqual(["rt-1"]);
     expect((await res.json()).error.code).toBe("REVOCATION_FAILED");
+  });
+
+  it("仅凭待撤销 Cookie 可重试，成功后清除该 Cookie", async () => {
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/.well-known/openid-configuration")) {
+        return jsonResponse({ revocation_endpoint: "https://nihplod.cn/api/oauth/revoke" });
+      }
+      return jsonResponse({}, 200);
+    });
+    const handler = createLogoutRouteHandler(config);
+    const res = await handler(
+      buildRequest({}, { [PENDING_REVOCATION_COOKIE]: JSON.stringify(["rt-pending"]) }, "POST")
+    );
+
+    expect(res.status).toBe(307);
+    expect(res.cookies.get(PENDING_REVOCATION_COOKIE)?.value).toBe("");
+    expect(res.cookies.get("__Host-nihplod_sso_at")?.value).toBe("");
   });
 
   it("回跳 state 匹配时重定向到首页并清除 logout state cookie", async () => {
@@ -144,10 +159,9 @@ describe("createLogoutRouteHandler", () => {
 
   it("standalone 部署（request.url 为监听地址 0.0.0.0:3002）：回跳重定向取 redirectUri 的 origin", async () => {
     const handler = createLogoutRouteHandler(config);
-    const req = new NextRequest(
-      "http://0.0.0.0:3002/api/auth/logout?state=real-state",
-      { headers: { cookie: `${LOGOUT_STATE_COOKIE}=real-state` } }
-    );
+    const req = new NextRequest("http://0.0.0.0:3002/api/auth/logout?state=real-state", {
+      headers: { cookie: `${LOGOUT_STATE_COOKIE}=real-state` },
+    });
     const res = await handler(req);
     expect(res.status).toBe(307);
     // 不得跳到 http://0.0.0.0:3002/...
@@ -155,14 +169,10 @@ describe("createLogoutRouteHandler", () => {
   });
 
   it("GET 无 state 时不执行登出：返回确认页 HTML，不撤销 token、不清 cookie", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(async () => jsonResponse({}));
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({}));
 
     const handler = createLogoutRouteHandler(config);
-    const res = await handler(
-      buildRequest({}, { "__Host-nihplod_sso_rt": "rt-1" })
-    );
+    const res = await handler(buildRequest({}, { "__Host-nihplod_sso_rt": "rt-1" }));
 
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toContain("text/html");
@@ -177,30 +187,31 @@ describe("createLogoutRouteHandler", () => {
   });
 
   it("正常登出（POST + global=1）：撤销 refresh_token、清除本地 cookie、重定向 SSO 并写 logout state cookie", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(async (input) => {
-        const url = String(input);
-        if (url.includes("/.well-known/openid-configuration")) {
-          return jsonResponse({
-            end_session_endpoint: "https://nihplod.cn/api/oauth/end-session",
-            revocation_endpoint: "https://nihplod.cn/api/oauth/revoke",
-          });
-        }
-        if (url.includes("/api/oauth/revoke")) return jsonResponse({});
-        throw new Error(`unexpected fetch: ${url}`);
-      });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/.well-known/openid-configuration")) {
+        return jsonResponse({
+          end_session_endpoint: "https://nihplod.cn/api/oauth/end-session",
+          revocation_endpoint: "https://nihplod.cn/api/oauth/revoke",
+        });
+      }
+      if (url.includes("/api/oauth/revoke")) return jsonResponse({});
+      throw new Error(`unexpected fetch: ${url}`);
+    });
 
     const handler = createLogoutRouteHandler(config);
     const res = await handler(
-      buildRequest({}, { "__Host-nihplod_sso_rt": "rt-1", "__Host-nihplod_sso_id": "id-token-1" }, "POST", "global=1")
+      buildRequest(
+        {},
+        { "__Host-nihplod_sso_rt": "rt-1", "__Host-nihplod_sso_id": "id-token-1" },
+        "POST",
+        "global=1"
+      )
     );
 
     expect(res.status).toBe(307);
     const location = new URL(res.headers.get("location")!);
-    expect(location.origin + location.pathname).toBe(
-      "https://nihplod.cn/api/oauth/end-session"
-    );
+    expect(location.origin + location.pathname).toBe("https://nihplod.cn/api/oauth/end-session");
     expect(location.searchParams.get("client_id")).toBe("test-client");
     expect(location.searchParams.get("id_token_hint")).toBe("id-token-1");
     const state = location.searchParams.get("state");
@@ -225,24 +236,20 @@ describe("createLogoutRouteHandler", () => {
   });
 
   it("默认 local：POST 不带 global 字段时仅退出本站（不跳转 SSO）", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(async (input) => {
-        const url = String(input);
-        if (url.includes("/.well-known/openid-configuration")) {
-          return jsonResponse({
-            end_session_endpoint: "https://nihplod.cn/api/oauth/end-session",
-            revocation_endpoint: "https://nihplod.cn/api/oauth/revoke",
-          });
-        }
-        if (url.includes("/api/oauth/revoke")) return jsonResponse({});
-        throw new Error(`unexpected fetch: ${url}`);
-      });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/.well-known/openid-configuration")) {
+        return jsonResponse({
+          end_session_endpoint: "https://nihplod.cn/api/oauth/end-session",
+          revocation_endpoint: "https://nihplod.cn/api/oauth/revoke",
+        });
+      }
+      if (url.includes("/api/oauth/revoke")) return jsonResponse({});
+      throw new Error(`unexpected fetch: ${url}`);
+    });
 
     const handler = createLogoutRouteHandler(config);
-    const res = await handler(
-      buildRequest({}, { "__Host-nihplod_sso_rt": "rt-1" }, "POST")
-    );
+    const res = await handler(buildRequest({}, { "__Host-nihplod_sso_rt": "rt-1" }, "POST"));
 
     // local：重定向回本站首页，而非 IdP end-session
     expect(res.status).toBe(307);
@@ -250,12 +257,12 @@ describe("createLogoutRouteHandler", () => {
     // 本地 cookie 已清除、refresh_token 已撤销
     expect(res.cookies.get("__Host-nihplod_sso_at")?.value).toBe("");
     expect(res.cookies.get("__Host-nihplod_sso_rt")?.value).toBe("");
-    expect(
-      fetchSpy.mock.calls.some(([input]) => String(input).includes("/api/oauth/revoke"))
-    ).toBe(true);
+    expect(fetchSpy.mock.calls.some(([input]) => String(input).includes("/api/oauth/revoke"))).toBe(
+      true
+    );
   });
 
-  it("defaultScope: \"global\" 配置生效：POST 不带 global 字段时走 end-session", async () => {
+  it('defaultScope: "global" 配置生效：POST 不带 global 字段时走 end-session', async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
       const url = String(input);
       if (url.includes("/.well-known/openid-configuration")) {
@@ -273,9 +280,7 @@ describe("createLogoutRouteHandler", () => {
 
     expect(res.status).toBe(307);
     const location = new URL(res.headers.get("location")!);
-    expect(location.origin + location.pathname).toBe(
-      "https://nihplod.cn/api/oauth/end-session"
-    );
+    expect(location.origin + location.pathname).toBe("https://nihplod.cn/api/oauth/end-session");
   });
 
   it("表单携带 global=0 时即使 defaultScope 为 global 也按 local 处理（表单优先）", async () => {
@@ -306,16 +311,12 @@ describe("createLogoutRouteHandler", () => {
     const res = await handler(buildRequest({}, {}, "POST"));
     expect(res.status).toBe(307);
     const location = new URL(res.headers.get("location")!);
-    expect(location.origin + location.pathname).toBe(
-      "https://nihplod.cn/api/oauth/end-session"
-    );
+    expect(location.origin + location.pathname).toBe("https://nihplod.cn/api/oauth/end-session");
   });
 
   it("redirectToSso 别名兼容：false 映射为 local 并输出弃用告警", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-      jsonResponse({})
-    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({}));
     const handler = createLogoutRouteHandler({ ...config, redirectToSso: false });
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("redirectToSso 已弃用"));
 
@@ -333,16 +334,12 @@ describe("createLogoutRouteHandler", () => {
     const res = await handler(buildRequest({}, {}, "POST", "global=1"));
     expect(res.status).toBe(307);
     const location = new URL(res.headers.get("location")!);
-    expect(location.origin + location.pathname).toBe(
-      "https://nihplod.cn/api/oauth/end-session"
-    );
+    expect(location.origin + location.pathname).toBe("https://nihplod.cn/api/oauth/end-session");
   });
 
   it("insecureLocalDev=true（非生产）：启动时告警并清除无前缀 cookie", async () => {
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-      jsonResponse({})
-    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({}));
     const handler = createLogoutRouteHandler({
       ...config,
       redirectToSso: false,
@@ -358,9 +355,7 @@ describe("createLogoutRouteHandler", () => {
   it("insecureLocalDev=true 但生产环境（NODE_ENV=production 且 ssoBaseUrl 为 https）：强制忽略，仍清除 __Host- 前缀 cookie", async () => {
     vi.stubEnv("NODE_ENV", "production");
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-      jsonResponse({})
-    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({}));
     const handler = createLogoutRouteHandler({
       ...config,
       redirectToSso: false,
@@ -375,19 +370,17 @@ describe("createLogoutRouteHandler", () => {
   });
 
   it("serverBaseUrl 配置时：discovery/revoke 走内网，end-session 跳转仍走公网", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(async (input) => {
-        const url = String(input);
-        if (url.includes("/.well-known/openid-configuration")) {
-          return jsonResponse({
-            end_session_endpoint: "https://nihplod.cn/api/oauth/end-session",
-            revocation_endpoint: "https://nihplod.cn/api/oauth/revoke",
-          });
-        }
-        if (url.includes("/api/oauth/revoke")) return jsonResponse({});
-        throw new Error(`unexpected fetch: ${url}`);
-      });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/.well-known/openid-configuration")) {
+        return jsonResponse({
+          end_session_endpoint: "https://nihplod.cn/api/oauth/end-session",
+          revocation_endpoint: "https://nihplod.cn/api/oauth/revoke",
+        });
+      }
+      if (url.includes("/api/oauth/revoke")) return jsonResponse({});
+      throw new Error(`unexpected fetch: ${url}`);
+    });
 
     const handler = createLogoutRouteHandler({
       ...config,
@@ -410,18 +403,16 @@ describe("createLogoutRouteHandler", () => {
   });
 
   it("discovery 缓存：连续两次登出只拉取一次 discovery", async () => {
-    const fetchSpy = vi
-      .spyOn(globalThis, "fetch")
-      .mockImplementation(async (input) => {
-        const url = String(input);
-        if (url.includes("/.well-known/openid-configuration")) {
-          return jsonResponse({
-            end_session_endpoint: "https://nihplod.cn/api/oauth/end-session",
-          });
-        }
-        if (url.includes("/api/oauth/revoke")) return jsonResponse({});
-        throw new Error(`unexpected fetch: ${url}`);
-      });
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async (input) => {
+      const url = String(input);
+      if (url.includes("/.well-known/openid-configuration")) {
+        return jsonResponse({
+          end_session_endpoint: "https://nihplod.cn/api/oauth/end-session",
+        });
+      }
+      if (url.includes("/api/oauth/revoke")) return jsonResponse({});
+      throw new Error(`unexpected fetch: ${url}`);
+    });
 
     const handler = createLogoutRouteHandler(config);
     await handler(buildRequest({}, { "__Host-nihplod_sso_rt": "rt-1" }, "POST", "global=1"));

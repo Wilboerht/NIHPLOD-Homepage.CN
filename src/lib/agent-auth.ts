@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID } from "crypto";
+import { createHash, randomBytes, randomUUID } from "crypto";
 import { createRemoteJWKSet, customFetch, decodeJwt, decodeProtectedHeader, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 import { getIssuer, SUPPORTED_SCOPES } from "@/lib/oauth-constants";
@@ -465,7 +465,10 @@ async function verifyIdJag(assertion: string): Promise<IdJagVerification> {
     throw new AgentAuthError(401, "missing_verified_phone", "A verified phone_number is required");
   }
 
-  const consumed = await consumeAccessTokenOnce(`agent-jag:${jti}`, exp * 1000);
+  const replayKey = createHash("sha256")
+    .update(`${trustedIssuer.issuer}|${clientId}|${jti}`)
+    .digest("hex");
+  const consumed = await consumeAccessTokenOnce(`agent-jag:${replayKey}`, exp * 1000);
   if (!consumed) {
     throw new AgentAuthError(401, "replay_detected", "This ID-JAG has already been used");
   }

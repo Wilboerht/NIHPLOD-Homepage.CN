@@ -151,7 +151,12 @@ function buildInput(provider?: string, oauth?: WechatOAuthIssueOptions): WechatB
     phone: "13800138000",
     code: "123456",
     allowAutoPassword: true,
-    wechatInfo: { type: "wechat_bind", openid: "mini-openid", unionid: "union-1" },
+    wechatInfo: {
+      type: "wechat_bind",
+      openid: "mini-openid",
+      unionid: "union-1",
+      mpClientId: "wechat-mp-skin",
+    },
     // 路由层总是传 NextRequest；extractDeviceInfo 已 mock，此处无需真实实例
     request: {} as WechatBindingInput["request"],
     ...(provider ? { provider } : {}),
@@ -187,10 +192,16 @@ describe("resolveWechatBinding provider 写入语义", () => {
     expect(createData.wechatOpenId).toBeNull();
     // UnionID 跨平台语义一致，照常写入
     expect(createData.wechatUnionId).toBe("union-1");
-    // ExternalIdentity 按小程序 provider 双写
+    // ExternalIdentity 按小程序 clientId 命名空间双写
     expect(mockPrisma.__tx.externalIdentity.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { provider_subjectId: { provider: "wechat_miniprogram", subjectId: "mini-openid" } },
+        where: {
+          provider_identityNamespace_subjectId: {
+            provider: "wechat_miniprogram",
+            identityNamespace: "wechat-mp-skin",
+            subjectId: "mini-openid",
+          },
+        },
       })
     );
   });
@@ -203,7 +214,13 @@ describe("resolveWechatBinding provider 写入语义", () => {
     expect(createData.wechatOpenId).toBe("mini-openid");
     expect(mockPrisma.__tx.externalIdentity.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { provider_subjectId: { provider: "wechat_open", subjectId: "mini-openid" } },
+        where: {
+          provider_identityNamespace_subjectId: {
+            provider: "wechat_open",
+            identityNamespace: "",
+            subjectId: "mini-openid",
+          },
+        },
       })
     );
   });
@@ -278,7 +295,13 @@ describe("resolveWechatBinding provider 写入语义", () => {
     // ExternalIdentity 按 douyin provider 双写（unionId 正常保存用于跨应用聚合）
     expect(mockPrisma.__tx.externalIdentity.upsert).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { provider_subjectId: { provider: "douyin", subjectId: "mini-openid" } },
+        where: {
+          provider_identityNamespace_subjectId: {
+            provider: "douyin",
+            identityNamespace: "",
+            subjectId: "mini-openid",
+          },
+        },
         create: expect.objectContaining({ provider: "douyin", unionId: "union-1" }),
       })
     );

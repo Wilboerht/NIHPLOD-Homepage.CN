@@ -86,6 +86,7 @@ var NONCE_KEY = "oidc_nonce";
 var RETURN_URL_KEY = "return_url";
 var LOGOUT_STATE_KEY = "logout_state";
 var SILENT_PROBE_KEY = "silent_probe";
+var PENDING_REVOCATION_KEY = "pending_revocation";
 function buildKey(base, clientId) {
   return clientId ? `${base}:${clientId}` : base;
 }
@@ -200,6 +201,23 @@ function getTokenData(clientId) {
 function removeTokenData(clientId) {
   _storage.remove(buildKey(TOKEN_KEY, clientId));
 }
+function getPendingRevocationTokens(clientId) {
+  try {
+    const parsed = JSON.parse(_transient.get(buildKey(PENDING_REVOCATION_KEY, clientId)) ?? "[]");
+    return Array.isArray(parsed) ? parsed.filter((token) => typeof token === "string" && !!token) : [];
+  } catch {
+    return [];
+  }
+}
+function savePendingRevocationTokens(clientId, tokens) {
+  const unique = [...new Set(tokens.filter(Boolean))].slice(-20);
+  const key = buildKey(PENDING_REVOCATION_KEY, clientId);
+  if (unique.length === 0) _transient.remove(key);
+  else _transient.set(key, JSON.stringify(unique));
+}
+function removePendingRevocationTokens(clientId) {
+  _transient.remove(buildKey(PENDING_REVOCATION_KEY, clientId));
+}
 function savePkceVerifier(clientId, verifier) {
   _transient.set(VERIFIER_KEY_PREFIX + clientId, verifier);
 }
@@ -257,6 +275,7 @@ function removeSilentProbe(clientId) {
 function clearAllSsoData(clientId) {
   if (clientId) {
     removeTokenData(clientId);
+    removePendingRevocationTokens(clientId);
     removeOAuthState(clientId);
     removeOAuthNonce(clientId);
     removeReturnUrl(clientId);
@@ -394,6 +413,7 @@ async function fetchDiscoveryDoc(baseUrl) {
   }
   try {
     const res = await fetch(`${baseUrl}/api/oauth/.well-known/openid-configuration`, {
+      redirect: "error",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
     });
     if (!res.ok) return null;
@@ -425,6 +445,7 @@ async function fetchJwks(baseUrl, options = {}) {
   }
   try {
     const res = await fetch(jwksUri, {
+      redirect: "error",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       ...options.forceRefresh ? { cache: "no-cache" } : {}
     });
@@ -544,7 +565,10 @@ async function validateIdToken(idToken, accessToken, expectedIssuer, expectedCli
     throw new SsoError("id_token_audience_mismatch", "ID Token audience \u4E0D\u5339\u914D");
   }
   if (audList.length > 1 && payload.azp !== expectedClientId) {
-    throw new SsoError("id_token_audience_mismatch", "ID Token \u591A audience \u65F6 azp \u5FC5\u987B\u4E3A\u5F53\u524D client");
+    throw new SsoError(
+      "id_token_audience_mismatch",
+      "ID Token \u591A audience \u65F6 azp \u5FC5\u987B\u4E3A\u5F53\u524D client"
+    );
   }
   if (typeof payload.exp !== "number") {
     throw new SsoError("id_token_invalid", "ID Token \u7F3A\u5C11 exp \u58F0\u660E");
@@ -587,7 +611,11 @@ async function fetchWithTimeout(input, init = {}, timeoutMs = REQUEST_TIMEOUT_MS
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(input, { ...init, signal: controller.signal });
+    return await fetch(input, {
+      ...init,
+      redirect: init.redirect ?? "error",
+      signal: controller.signal
+    });
   } finally {
     clearTimeout(timer);
   }
@@ -983,13 +1011,16 @@ var _SsoClient = class _SsoClient {
             }
           }
         }, 500);
-        const timeoutTimer = setTimeout(() => {
-          if (completed) return;
-          completed = true;
-          cleanup();
-          if (!popup.closed) popup.close();
-          reject(new SsoError("popup_timeout", "\u767B\u5F55\u8D85\u65F6\uFF0C\u8BF7\u91CD\u8BD5"));
-        }, 5 * 60 * 1e3);
+        const timeoutTimer = setTimeout(
+          () => {
+            if (completed) return;
+            completed = true;
+            cleanup();
+            if (!popup.closed) popup.close();
+            reject(new SsoError("popup_timeout", "\u767B\u5F55\u8D85\u65F6\uFF0C\u8BF7\u91CD\u8BD5"));
+          },
+          5 * 60 * 1e3
+        );
         const cleanup = () => {
           clearInterval(pollTimer);
           clearTimeout(timeoutTimer);
@@ -1313,15 +1344,21 @@ var _SsoClient = class _SsoClient {
    */
   async logout(redirectToSso = false) {
     const tokenData = getTokenData(this.config.clientId);
-    const refreshToken = tokenData?.refresh_token;
     const idTokenHint = tokenData?.id_token;
-    let revocationFailed = false;
+    const refreshTokens = [
+      .../* @__PURE__ */ new Set([
+        ...getPendingRevocationTokens(this.config.clientId),
+        ...tokenData?.refresh_token ? [tokenData.refresh_token] : []
+      ])
+    ];
+    const failedTokens = [];
     clearAllSsoData(this.config.clientId);
     this.debugLog("logout: \u672C\u5730\u6570\u636E\u5DF2\u6E05\u9664", {
       clientId: this.config.clientId,
       redirectToSso
     });
-    if (refreshToken && this.config.clientId) {
+    for (const refreshToken of refreshTokens) {
+      let revoked = false;
       try {
         const discovery = this.config.serverBaseUrl ? null : await this._getDiscovery();
         const revokeUrl = this.config.serverBaseUrl ? `${this._serverBase}/api/oauth/revoke` : discovery?.revocation_endpoint || `${this.config.ssoBaseUrl}/api/oauth/revoke`;
@@ -1347,14 +1384,17 @@ var _SsoClient = class _SsoClient {
           await new Promise((resolve) => setTimeout(resolve, 300));
           res = await doRevoke();
         }
-        if (!res.ok) {
-          revocationFailed = true;
+        revoked = res.ok;
+        if (!revoked) {
           this.debugLog("logout: \u670D\u52A1\u7AEF\u64A4\u9500 refresh_token \u5931\u8D25", { status: res.status });
         }
       } catch {
-        revocationFailed = true;
+        revoked = false;
       }
+      if (!revoked) failedTokens.push(refreshToken);
     }
+    savePendingRevocationTokens(this.config.clientId, failedTokens);
+    const revocationFailed = failedTokens.length > 0;
     if (redirectToSso) {
       const discovery = await this._getDiscovery();
       const endSessionEndpoint = discovery?.end_session_endpoint || `${this.config.ssoBaseUrl}/api/oauth/end-session`;

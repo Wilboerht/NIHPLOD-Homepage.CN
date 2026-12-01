@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mockConsentFindMany = vi.fn();
 const mockDirectSessionFindMany = vi.fn();
+const mockDirectSessionFindFirst = vi.fn();
 const mockConsentFindUnique = vi.fn();
 const mockUserFindUnique = vi.fn();
 const mockClientFindMany = vi.fn();
@@ -34,6 +35,7 @@ vi.mock("@/lib/prisma", () => ({
     },
     oAuthSession: {
       findMany: (...args: unknown[]) => mockDirectSessionFindMany(...args),
+      findFirst: (...args: unknown[]) => mockDirectSessionFindFirst(...args),
     },
     webhookDeliveryFailure: {
       create: (...args: unknown[]) => mockFailureCreate(...args),
@@ -98,9 +100,7 @@ describe("profile-webhook", () => {
 
   it("小程序直登无 UserConsent 时按活跃会话 scope 投递", async () => {
     mockConsentFindMany.mockResolvedValue([]);
-    mockDirectSessionFindMany.mockResolvedValue([
-      { clientId: "mini-client", scopes: ["profile"] },
-    ]);
+    mockDirectSessionFindMany.mockResolvedValue([{ clientId: "mini-client", scopes: ["profile"] }]);
     mockClientFindMany.mockResolvedValue([
       {
         clientId: "mini-client",
@@ -399,6 +399,8 @@ describe("retryFailedWebhookDeliveries", () => {
     mockClientFindUnique.mockResolvedValue({
       clientId: "client-a",
       webhookUri: "https://a.example.com/webhook",
+      isActive: true,
+      scopes: ["profile", "birthday", "membership"],
     });
     globalFetch.mockResolvedValue({ ok: true, status: 200 });
 
@@ -428,6 +430,8 @@ describe("retryFailedWebhookDeliveries", () => {
     mockClientFindUnique.mockResolvedValue({
       clientId: "client-a",
       webhookUri: "https://a.example.com/webhook",
+      isActive: true,
+      scopes: ["profile", "birthday", "membership"],
     });
     globalFetch.mockResolvedValue({ ok: true, status: 200 });
 
@@ -449,6 +453,8 @@ describe("retryFailedWebhookDeliveries", () => {
     mockClientFindUnique.mockResolvedValue({
       clientId: "client-a",
       webhookUri: "https://a.example.com/webhook",
+      isActive: true,
+      scopes: ["profile", "birthday", "membership"],
     });
     globalFetch.mockResolvedValue({ ok: true, status: 200 });
 
@@ -463,6 +469,8 @@ describe("retryFailedWebhookDeliveries", () => {
     mockClientFindUnique.mockResolvedValue({
       clientId: "client-a",
       webhookUri: "https://a.example.com/webhook",
+      isActive: true,
+      scopes: ["profile", "birthday", "membership"],
     });
     globalFetch.mockResolvedValue({ ok: false, status: 502 });
 
@@ -485,6 +493,8 @@ describe("retryFailedWebhookDeliveries", () => {
     mockClientFindUnique.mockResolvedValue({
       clientId: "client-a",
       webhookUri: "https://a.example.com/webhook",
+      isActive: true,
+      scopes: ["profile", "birthday", "membership"],
     });
     globalFetch.mockRejectedValue(new Error("network error"));
 
@@ -544,5 +554,32 @@ describe("retryFailedWebhookDeliveries", () => {
         },
       })
     );
+  });
+
+  it("小程序直登无 consent 的失败通知按活跃 session 重投", async () => {
+    mockFailureFindMany.mockResolvedValue([{ ...failureRecord, clientId: "mini-client" }]);
+    mockConsentFindUnique.mockResolvedValue(null);
+    mockDirectSessionFindFirst.mockResolvedValue({ scopes: ["profile"] });
+    mockClientFindUnique.mockResolvedValue({
+      clientId: "mini-client",
+      webhookUri: "https://mini.example.com/webhook",
+      isActive: true,
+      scopes: ["profile"],
+    });
+    globalFetch.mockResolvedValue({ ok: true, status: 200 });
+
+    const result = await retryFailedWebhookDeliveries();
+
+    expect(result).toEqual({ delivered: 1, failed: 0, dropped: 0 });
+    expect(mockDirectSessionFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          userId: "user-1",
+          clientId: "mini-client",
+          revokedAt: null,
+        }),
+      })
+    );
+    expect(mockFailureDelete).toHaveBeenCalledWith({ where: { id: "failure-1" } });
   });
 });

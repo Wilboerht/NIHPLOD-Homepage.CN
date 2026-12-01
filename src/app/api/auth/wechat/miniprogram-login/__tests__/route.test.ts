@@ -257,7 +257,8 @@ describe("POST /api/auth/wechat/miniprogram-login", () => {
         mpClientId: "wechat-mp-skin",
         mpAppId: DEFAULT_CREDENTIALS.appId,
       }),
-      expect.anything()
+      expect.anything(),
+      "wechat-mp-skin"
     );
   });
 
@@ -291,7 +292,8 @@ describe("POST /api/auth/wechat/miniprogram-login", () => {
         mpClientId: "wechat-mp-skin",
         mpAppId: DEFAULT_CREDENTIALS.appId,
       }),
-      expect.anything()
+      expect.anything(),
+      "wechat-mp-skin"
     );
   });
 

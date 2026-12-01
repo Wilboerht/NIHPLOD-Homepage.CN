@@ -1,28 +1,26 @@
-/**
- * Dashboard 页面 — 受 Middleware 保护
- *
- * 未登录访问此页面时，Middleware 自动重定向到 SSO 登录页。
- */
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { getSessionUser } from "../../lib/session";
 
-export default function DashboardPage() {
+export default async function DashboardPage() {
+  const session = await getSessionUser();
+  if (!session) redirect("/");
+
   return (
     <div
       style={{
         display: "flex",
-        flexDirection: "column",
+        minHeight: "100vh",
         alignItems: "center",
         justifyContent: "center",
-        minHeight: "100vh",
+        background: "#f9fafb",
         fontFamily: "system-ui, sans-serif",
         gap: "1rem",
-        padding: "2rem",
       }}
     >
-      <h1>控制台</h1>
       <div
         style={{
-          backgroundColor: "#f0fdf4",
+          background: "#f0fdf4",
           border: "1px solid #86efac",
           borderRadius: "12px",
           padding: "2rem",
@@ -30,23 +28,17 @@ export default function DashboardPage() {
           maxWidth: 400,
         }}
       >
+        <h1>控制台</h1>
         <p style={{ color: "#166534", marginBottom: "0.5rem" }}>
-          ✅ 登录成功！你正在访问受 Middleware 保护的页面。
+          服务端已验证 SSO 会话：{session.sub}
         </p>
         <p style={{ color: "#166534", fontSize: "14px" }}>
-          token 已通过 httpOnly cookie 存储，JavaScript 无法直接读取。
+          middleware 负责重定向，页面数据由 @nihplod/sso-verify 再次鉴权。
         </p>
+        <Link href="/" style={{ color: "#2563eb", textDecoration: "underline" }}>
+          返回首页
+        </Link>
       </div>
-      <Link
-        href="/"
-        style={{
-          color: "#2563eb",
-          textDecoration: "underline",
-          marginTop: "1rem",
-        }}
-      >
-        ← 返回首页
-      </Link>
     </div>
   );
 }

@@ -71,13 +71,16 @@ NIHPLOD 统一认证中心（nihplod.cn）生产部署操作手册。按本文�
   可空列（区分"设备数超限淘汰/登出/改密/强制下线"等非泄漏撤销，避免正常重放被误判为 token 泄漏而反向吊销操作端）。
 - `prisma/migrations/20260925000004_oauth_code_auth_time/migration.sql`：`OAuthAuthorizationCode.authTime`
   可空列（ID Token 的 `auth_time` claim，供 RP 校验 `max_age`）。
+- `prisma/migrations/20261201000000_external_identity_namespace/migration.sql`：外部身份新增非空
+  `identityNamespace`，小程序按 `clientId` 回填，并将唯一键改为 `(provider, identityNamespace, subjectId)`，
+  防止不同微信 AppID 下的 OpenID 被错误合并。
 
 **两条路径，按环境选择：**
 
 | 环境 | 操作 |
 | --- | --- |
-| **已有数据库（生产/预发）** | 先 `npx prisma migrate resolve --applied 0_init`（只标记基线已应用，**不执行建表**），再 `npx prisma migrate deploy`（执行 restore-unique-indexes / spent-order / address-default / revoked-reason / auth-time 五个增量迁移）。`migrate deploy` 不会回看 `_prisma_migrations` 中的旧记录，但 `migrate status` 会（见 §1.2）。 |
-| **全新数据库（灾备/本地）** | 直接 `npx prisma migrate deploy`，按 `0_init` → 五个增量迁移顺序建库（其中 `revoked-reason` 与 `auth-time` 为必要的 `ADD COLUMN`，并非空操作）。 |
+| **已有数据库（生产/预发）** | 先 `npx prisma migrate resolve --applied 0_init`（只标记基线已应用，**不执行建表**），再 `npx prisma migrate deploy`（执行 restore-unique-indexes / spent-order / address-default / revoked-reason / auth-time 六个增量迁移）。`migrate deploy` 不会回看 `_prisma_migrations` 中的旧记录，但 `migrate status` 会（见 §1.2）。 |
+| **全新数据库（灾备/本地）** | 直接 `npx prisma migrate deploy`，按 `0_init` → 六个增量迁移顺序建库（其中 `revoked-reason` 与 `auth-time` 为必要的 `ADD COLUMN`，并非空操作）。 |
 
 > ⚠️ 已有库若跳过 `resolve --applied 0_init` 直接 `migrate deploy`，会因表已存在而报错（不会丢数据，
 > 但部署中断）。执行 `resolve` 前请确认库中数据与当前 schema 一致（即此前已跑完旧迁移）。
@@ -111,7 +114,8 @@ npx prisma migrate status
 >   '20260925000001_spent_order_unique_per_user',
 >   '20260925000002_user_address_single_default',
 >   '20260925000003_refresh_token_revoked_reason',
->   '20260925000004_oauth_code_auth_time'
+>   '20260925000004_oauth_code_auth_time',
+>   '20261201000000_external_identity_namespace'
 > );
 > ```
 
@@ -157,7 +161,7 @@ openssl rand -hex 32
 [System.Convert]::ToBase64String((New-Object System.Security.Cryptography.RNGCryptoServiceProvider).GetBytes(32))
 ```
 
-⚠️ 严禁使用 `dev-*-secret-` 等可预测模式；有子站时各站 JWT 密钥必须全站一致才能单点登录。
+⚠️ 严禁使用 `dev-*-secret-` 等可预测模式；对称 JWT 密钥仅由主站持有，子站通过 RS256/JWKS 或 Introspection 验签，不得为了单点登录在各站共享这些 Secret。
 
 ### 2.2 生产环境强制项
 
@@ -198,10 +202,10 @@ npm run generate:oauth-rs256-keys
 JWKS 端点支持同时暴露当前与上一代公钥，实现无感轮换：
 
 1. 生成新密钥对（同上命令）；
-2. 先将**旧公钥**配置到 `*_PREV_PUBLIC_KEY`，并确认 `*_KID` / `*_PREV_KID` 设置正确，发布上线；
+2. 保持旧密钥对为当前签名密钥，暂时把**新公钥和新 kid**配置到 `*_PREV_PUBLIC_KEY` / `*_PREV_KID`，发布上线并等待至少 60 秒，通过 `/api/oauth/jwks` 确认新旧两个 kid 均已可见；
    - 对应变量：`JWT_OAUTH_ACCESS_PREV_PUBLIC_KEY`、`JWT_OAUTH_ID_TOKEN_PREV_PUBLIC_KEY`、`JWT_LOGOUT_TOKEN_PREV_PUBLIC_KEY`
    - kid 默认值：当前 `access-token-rs256-v1` / `id-token-rs256-v1` / `logout-token-rs256-v1`，上一代默认 `-v0`
-3. 再将新密钥对配置为当前密钥（`*_PRIVATE_KEY` / `*_PUBLIC_KEY`），发布上线。过渡期内验证侧按 kid 匹配，旧 token 仍可验签；
+3. 一次性交换两组配置：当前密钥改为**新密钥对和新 kid**，`*_PREV_*` 改为**旧公钥和旧 kid**。这样发布前后的 JWKS 公钥集合保持不变，缓存中始终同时存在新旧公钥，验证侧按 kid 匹配，不会产生新 kid 不可见窗口；
 4. 待旧密钥签发的 token 全部过期后，移除 `*_PREV_*` 配置。access token 有效期默认为 8 小时（按 Client 可通过 `accessTokenTtlSeconds` 配置，范围 60–86400 秒），id_token 固定为 1 小时（`src/lib/jwt.ts` 硬编码），按实际配置的最大值等待即可。
 
 **`INTERNAL_API_KEYS` 轮换（零停机）**：官网条目支持可选 `previousSecrets` 字段（上一代 secret 数组），宽限期内官网同时接受新旧 secret 签名的请求，子站无需感知：
@@ -255,7 +259,7 @@ curl -X POST "https://nihplod.cn/api/cron/run" \
 
 `POST /api/cron/run` 依次触发全部清理类任务（运行记录落库 `CronTaskRun`，`trigger=external`，可在管理端「定时任务」页面查看）；请求体传 `{"taskName": "<任务名>"}` 可单独触发指定任务。新增任务包括：`Process Notification Outbox`（通知发件箱，建议每分钟）、`Cleanup Notification Outbox`、`Auto Complete Redemptions`、`Close Stale After-Sales`、`After-Sales Aging Alert`、`Reap Stale Cron Runs`。建议调度频率不低于每小时一次（过期 nonce / Token 黑名单记录按小时清理）。
 
-补充：失败队列（Backchannel / 资料 Webhook）支持管理端手动重投，重投采用**原子认领**（先删除记录再投递，失败按退避重建），与 cron 重投并发时不会重复投递；失败队列接口不回传 `payload`（含用户资料快照 PII）。进程内 cron 任务会写入 `CronTaskRun` 的 `RUNNING/SUCCESS/FAILED/TIMEOUT/SKIPPED` 状态并保留心跳；崩溃或锁失效的 `RUNNING` 由 `Reap Stale Cron Runs` 回收，外部调度器端点整体失败时返回 500（便于调度平台告警）。
+补充：失败队列（Backchannel / 资料 Webhook）支持管理端手动重投，重投采用**原子认领**（先删除记录再投递，失败按退避重建），与 cron 重投并发时不会重复投递；失败队列接口不回传 `payload`（含用户资料快照 PII）。子站管理员会话撤销失败也写入数据库补偿队列，由 `Retry Failed Webhook Deliveries` 周期任务自动重投。进程内 cron 任务会写入 `CronTaskRun` 的 `RUNNING/SUCCESS/FAILED/TIMEOUT/SKIPPED` 状态并保留心跳；崩溃或锁失效的 `RUNNING` 由 `Reap Stale Cron Runs` 回收，外部调度器端点整体失败时返回 500（便于调度平台告警）。
 
 `POST /api/cron/run` 使用数据库事务级 advisory lock 做**跨实例互斥**：已有调度在执行时返回 409 `ALREADY_RUNNING`（调度器可按普通失败重试，不会并发执行大批 `deleteMany`）；整次调度超时（默认 280s）时事务回滚并自动释放锁，返回 500 `CRON_RUN_FAILED`。审计日志（`AuditLog`）保留期由 `AUDIT_LOG_RETENTION_DAYS` 控制（默认 1825 天，允许 30–3650）。到期清理默认不自动执行：仅 owner 在后台「审计保留」页通过 TOTP 发起，由独立 worker 使用 `audit_retention` 角色执行；未归档/未备份/法律保留中的记录不会被删除。
 
@@ -469,12 +473,15 @@ curl -sI https://nihplod.cn/account/embed | grep -i content-security-policy
 
 ### 4.1 代码回滚
 
-直接回滚到上一个版本镜像/构建产物并重启即可，**无需回退数据库**（基线后均为可空新增列/幂等索引）：
+除 `20261201000000_external_identity_namespace` 外，回滚到上一个版本镜像/构建产物并重启即可，**无需回退数据库**：
 
 - `20260925000000_restore_oauth_unique_indexes` / `20260925000001_spent_order_unique_per_user` /
   `20260925000002_user_address_single_default`：仅恢复/替换索引，旧代码读取不受影响；
 - `20260925000003_refresh_token_revoked_reason` / `20260925000004_oauth_code_auth_time`：
   仅新增可空列，旧代码忽略未知列；
+- `20261201000000_external_identity_namespace` 会更改外部身份唯一索引。已应用该迁移后不得直接回滚到
+  旧代码；如需回滚，必须先暂停多小程序写入，确认没有跨命名空间重复 subjectId，再恢复旧唯一索引并部署旧代码，
+  或优先使用数据库备份/前滚修复。
 - 更早的 `20260811161200_oauth_client_secret_rotation`、`20260811161300_token_blacklist_dpop_jti`
   已被压缩进 `0_init` 基线（目录已删除），其字段/枚举值仍存在于基线中。
 

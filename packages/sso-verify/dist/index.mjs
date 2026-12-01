@@ -160,6 +160,7 @@ function createTokenVerifier(options) {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body: params,
+          redirect: "error",
           signal: AbortSignal.timeout(introspectTimeoutMs)
         });
       } catch {
@@ -183,17 +184,25 @@ function createTokenVerifier(options) {
     if (!data) return null;
     if (data.active !== true) {
       if (introspectNegativeCacheTtl > 0) {
-        introspectCache.set(token, { active: false, payload: null }, {
-          ttl: introspectNegativeCacheTtl
-        });
+        introspectCache.set(
+          token,
+          { active: false, payload: null },
+          {
+            ttl: introspectNegativeCacheTtl
+          }
+        );
       }
       return { active: false };
     }
     if (!matchesAudience(data)) {
       if (introspectNegativeCacheTtl > 0) {
-        introspectCache.set(token, { active: false, payload: null }, {
-          ttl: introspectNegativeCacheTtl
-        });
+        introspectCache.set(
+          token,
+          { active: false, payload: null },
+          {
+            ttl: introspectNegativeCacheTtl
+          }
+        );
       }
       return { active: false };
     }

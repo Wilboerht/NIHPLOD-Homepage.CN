@@ -25,6 +25,7 @@ function isPublicHttpsUrl(u: string, rejectFragment = false): boolean {
   try {
     const parsed = new URL(u);
     if (parsed.protocol !== "https:") return false;
+    if (parsed.username || parsed.password) return false;
     if (rejectFragment && parsed.hash) return false;
     if (isBlockedHostname(parsed.hostname)) return false;
     return true;
@@ -33,13 +34,27 @@ function isPublicHttpsUrl(u: string, rejectFragment = false): boolean {
   }
 }
 
-const uriSchema = z
-  .string()
-  .url()
-  .max(500)
-  .refine((u) => isPublicHttpsUrl(u, true), {
-    message: "必须是 https:// 公网地址，且不允许带 fragment",
-  });
+export function isAllowedRedirectUri(value: string): boolean {
+  if (isPublicHttpsUrl(value, true)) return true;
+  if (process.env.NODE_ENV === "production") return false;
+  try {
+    const parsed = new URL(value);
+    const hostname = parsed.hostname.replace(/^\[|\]$/g, "");
+    return (
+      parsed.protocol === "http:" &&
+      ["localhost", "127.0.0.1", "::1"].includes(hostname) &&
+      !parsed.username &&
+      !parsed.password &&
+      !parsed.hash
+    );
+  } catch {
+    return false;
+  }
+}
+
+const uriSchema = z.string().url().max(500).refine(isAllowedRedirectUri, {
+  message: "必须是 https:// 公网地址且不允许带 fragment；仅非生产环境允许 http loopback 回调",
+});
 
 /** scope 白名单收敛：仅允许系统支持的 scope */
 const scopesSchema = z
@@ -233,9 +248,7 @@ const clientSecretVerifyCache = new LRUCache<string, true>({
 
 function clientSecretCacheKey(clientId: string, secret: string, currentHash: string): string {
   // 绑定当前 clientSecret hash：密钥被替换后旧缓存 key 自然失效
-  return `${clientId}:${createHash("sha256").update(secret).digest("hex")}:${createHash(
-    "sha256"
-  )
+  return `${clientId}:${createHash("sha256").update(secret).digest("hex")}:${createHash("sha256")
     .update(currentHash)
     .digest("hex")}`;
 }
@@ -276,10 +289,7 @@ export async function cacheOldSecret(
       data: { previousSecretHash: oldHash, secretRotatedAt: new Date() },
     });
   } catch (err) {
-    apiConsole.error(
-      "[OAuthClient] 旧 secret hash 持久化失败，过渡期降级为单实例内存缓存:",
-      err
-    );
+    apiConsole.error("[OAuthClient] 旧 secret hash 持久化失败，过渡期降级为单实例内存缓存:", err);
   }
 }
 

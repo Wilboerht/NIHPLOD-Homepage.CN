@@ -25,7 +25,9 @@ vi.mock("@/lib/dpop", () => ({
   dpopNonceHeader: vi.fn((nonce: string) => ({ "DPoP-Nonce": nonce })),
   getDPoPHtu: vi.fn().mockReturnValue("https://nihplod.cn/api/oauth/userinfo"),
 }));
-vi.mock("@/lib/oauth-constants", () => ({ getIssuer: vi.fn().mockReturnValue("https://nihplod.cn") }));
+vi.mock("@/lib/oauth-constants", () => ({
+  getIssuer: vi.fn().mockReturnValue("https://nihplod.cn"),
+}));
 
 import { authenticateOAuthResourceRequest } from "@/lib/oauth-resource-auth";
 

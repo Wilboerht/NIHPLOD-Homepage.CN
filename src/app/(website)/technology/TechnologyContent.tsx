@@ -9,17 +9,17 @@ import { DrawerPageContainer } from "@/components/ui/DrawerPageContainer";
 const patents = [
   {
     id: "EP0272091",
-    title: "含有两亲子体相关活性成分的给药工具",
+    title: "含活性成分的给药工具",
     url: "https://patentscope.wipo.int/search/zh/result.jsf?query=EP0272091",
   },
   {
     id: "AU1991091780",
-    title: "制备含脂质体的药物的加载技术",
+    title: "含脂质体药物的加载技术",
     url: "https://patentscope.wipo.int/search/zh/result.jsf?query=AU1991091780",
   },
   {
     id: "US5817334",
-    title: "干燥时稳定性提高的脂质体的制造方法",
+    title: "高稳定性脂质体的制备方法",
     url: "https://patentscope.wipo.int/search/zh/result.jsf?query=US5817334",
   },
 ];
@@ -69,7 +69,7 @@ export function TechnologyContent() {
                       脂质体技术
                     </h1>
                     <p className="mt-4 text-[14px] font-light leading-[1.9] tracking-[0.04em] text-brand-charcoal/70">
-                      NIHPLOD 旎柏通过与{" "}
+                      NIHPLOD 旎柏与{" "}
                       <a
                         href="https://www.gilead.com/"
                         target="_blank"
@@ -78,20 +78,20 @@ export function TechnologyContent() {
                       >
                         Gilead NexStar Pharmaceuticals
                       </a>{" "}
-                      的合作，引入最先进的脂质体技术，将重要的活性成分包封于类脂质双分子层内，以微型囊泡的形式进入皮肤。脂质体的结构近乎人体皮肤脂质构造，与表皮层的细胞间质非常相融，进而对肌肤进行靶向修护或提升，达到更高效、更理想的护肤效果。
+                      合作，将脂质体技术带入护肤：以类脂质双分子层囊泡包裹活性成分，使其与肌肤天然脂质相融，稳定渗透至表皮与真皮层，精准释放。
                     </p>
                     <ul className="mt-3 list-disc space-y-1.5 pl-4 text-[14px] font-light leading-[1.9] tracking-[0.04em] text-brand-charcoal/70 marker:text-brand-charcoal/25">
                       <li>
                         <span className="font-normal text-brand-charcoal/80">渗透性：</span>
-                        可以透过皮肤角质层和毛细血管间隙，更有效地渗透到肌肤内部。
+                        沿角质层与毛细血管间隙层层深入，将活性成分送达肌肤所需之处。
                       </li>
                       <li>
                         <span className="font-normal text-brand-charcoal/80">稳定分散：</span>
-                        纳米乳液拥有稳定的结构，避免有效成分颗粒间的聚集及相互作用。
+                        纳米乳液结构稳定，令活性成分保持独立，避免彼此聚集与干扰。
                       </li>
                       <li>
                         <span className="font-normal text-brand-charcoal/80">控释效应：</span>
-                        脂质体技术可以实现活性成分的长效释放。由于它特殊的颗粒结构，能够控制活性成分的释放速率，从而延长有效成分在皮肤上的作用时间，提高溶解度和利用率。
+                        以精密的颗粒结构调控释放节奏，让活性成分在肌肤上持续作用，延长留驻时间。
                       </li>
                     </ul>
                   </div>

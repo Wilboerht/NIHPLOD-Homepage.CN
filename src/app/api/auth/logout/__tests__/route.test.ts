@@ -229,13 +229,18 @@ describe("POST /api/auth/logout allDevices（全设备登出）", () => {
     const res = await POST(createRequest(true, {}));
 
     expect(res.status).toBe(200);
-    expect(mockRevokeRefreshToken).toHaveBeenCalledWith(
-      "user-1",
-      REFRESH_TOKEN,
-      undefined,
-      "logout"
-    );
+    expect(mockRevokeRefreshToken).toHaveBeenCalledWith("user-1", REFRESH_TOKEN, null, "logout");
     expect(mockUserUpdate).not.toHaveBeenCalled();
+    expectCookiesCleared(res);
+  });
+
+  it("单设备登出缺少 refresh Cookie：不得扩大为全设备撤销", async () => {
+    const res = await POST(createRequest(false, { allDevices: false }));
+
+    expect(res.status).toBe(200);
+    expect(mockRevokeRefreshToken).not.toHaveBeenCalled();
+    expect(mockUserUpdate).not.toHaveBeenCalled();
+    expect(prisma.oAuthSession.updateMany).not.toHaveBeenCalled();
     expectCookiesCleared(res);
   });
 });

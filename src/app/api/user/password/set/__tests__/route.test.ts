@@ -57,6 +57,7 @@ const { mockRevokeOtherSessions } = vi.hoisted(() => ({
 vi.mock("@/lib/session-revocation", () => ({
   revokeOtherSessionsAfterCredentialChange: (...args: unknown[]) =>
     mockRevokeOtherSessions(...args),
+  reissueCurrentSessionAfterCredentialChange: vi.fn().mockResolvedValue(null),
 }));
 
 vi.mock("@/lib/ratelimit", () => ({

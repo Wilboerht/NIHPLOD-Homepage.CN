@@ -924,6 +924,38 @@ describe("POST /api/oauth/authorize", () => {
     expect(body.data.redirectUrl).toContain(`state=${VALID_STATE}`);
   });
 
+  it("POST 阶段需要法律同意时，consent_uri 完成后恢复 OAuth consent 页而非参数 JSON", async () => {
+    vi.mocked(getOAuthClientByClientId).mockResolvedValue(validClient());
+    const oauthId = await issueOauthId();
+    vi.mocked(getConsentStatus).mockResolvedValueOnce({
+      required: true,
+      missing: ["PRIVACY", "TERMS"],
+      versions: { privacy: "2026-11-19", terms: "2026-11-19" },
+    });
+
+    const res = await POST(
+      createPostRequest({
+        action: "approve",
+        client_id: "test-client",
+        redirect_uri: "https://example.com/cb",
+        scope: "openid",
+        state: VALID_STATE,
+        code_challenge: VALID_CODE_CHALLENGE,
+        code_challenge_method: "S256",
+        oauth_id: oauthId,
+      })
+    );
+
+    expect(res.status).toBe(302);
+    const location = new URL(res.headers.get("location")!);
+    const consentUri = new URL(location.searchParams.get("consent_uri")!);
+    const returnTo = consentUri.searchParams.get("return_to")!;
+    const resumeUrl = new URL(returnTo, "http://localhost:3000");
+    expect(resumeUrl.pathname).toBe("/login");
+    expect(resumeUrl.searchParams.get("mode")).toBe("consent");
+    expect(resumeUrl.searchParams.get("oauth_id")).toBe(oauthId);
+  });
+
   it("请求体非法 JSON 应返回 400 invalid_request 而非 500", async () => {
     const req = new NextRequest("http://localhost/api/oauth/authorize", {
       method: "POST",

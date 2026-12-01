@@ -340,7 +340,7 @@ export const middleware = createSsoMiddleware({
   ssoBaseUrl: "https://nihplod.cn",
   redirectUri: "https://yourapp.com/api/auth/callback",
   scopes: "openid profile",
-  publicPaths: ["/", "/public", "/api/auth/logout"],
+  publicPaths: ["/", "/public", "/api/auth/logout", "/api/auth/backchannel-logout"],
   // Confidential Client (BFF) can pass clientSecret
   // clientSecret: process.env.SSO_CLIENT_SECRET,
   // ⚠️ The middleware is only a UX gate — always re-verify tokens in
@@ -435,6 +435,8 @@ export const POST = handler;
 
 POST requires an exact same-origin `Origin` or an allowed `Sec-Fetch-Site` header; requests with neither are rejected. If refresh-token revocation is unconfirmed, local logout returns 503 `REVOCATION_FAILED` and still clears local cookies. Global logout continues to the IdP and marks the redirect response with `X-SSO-Revocation: failed`.
 
+Next.js 16 note: put the same factory in `src/proxy.ts` and export it as `proxy` (`middleware.ts` is deprecated in Next 16). Next 14/15 can keep the middleware convention. The bundled `examples/nextjs-app` uses the Next 16 proxy convention and includes a `getSessionUser` server-side verification example.
+
 > **Migration:** `redirectToSso` is deprecated and logs a one-time warning. `redirectToSso: true` → `defaultScope: "global"`; `redirectToSso: false` → `defaultScope: "local"`. Note the default changed from "redirect to SSO" to **local logout** — pass `defaultScope: "global"` to keep the old behavior.
 
 ```typescript
@@ -478,6 +480,7 @@ Default cookie names:
 | logout_state | `__Host-nihplod_sso_logout_state` | One-time logout state for CSRF protection on the RP-Initiated Logout callback. Requires Secure + Path=/ + no Domain |
 | return_url | `__Host-nihplod_sso_return` | Requires Secure + Path=/ + no Domain |
 | verifier | `__Secure-nihplod_sso_verifier` | Requires Secure + no Domain; Path is the callback path, therefore uses `__Secure-` prefix |
+| pending_revoke | `__Host-nihplod_sso_pending_revoke` | 10 分钟 httpOnly 撤销重试记录；仅 logout handler 读取，不能用于刷新或恢复登录 |
 
 > In the Next.js BFF flow, the transient cookies above (`state`, `nonce`, `return_url`, `verifier`) are written with the per-login `state` as a name suffix (e.g. `__Host-nihplod_sso_state_<state>`) and looked up by the `state` returned from the IdP. This keeps concurrent tabs from overwriting each other's login attempt. The legacy unsuffixed names are still accepted as a fallback during rolling upgrades.
 
@@ -498,7 +501,7 @@ Security and correctness hardening. Migration notes:
 - **Multi-tab token sync**: after a silent refresh, the new token data is broadcast to other tabs via `BroadcastChannel` and persisted directly (light shape check), so other tabs no longer attempt their own refresh with an already-rotated refresh_token. Older SDK tabs (no payload) fall back to the previous `loadUser()`-only behavior.
 - `handleCallback` now clears the one-time transient data (state/nonce/PKCE verifier/silent-probe marker) when the token endpoint returns an error (e.g. `invalid_grant`) or when the required `id_token` is missing — the authorization code is already consumed and retrying cannot succeed. Network failures and JWKS validation failures still retain the data for retry.
 - `getAccessToken()` / `getUserInfo()` refresh when the token has less than 10s of validity left (expiry skew), instead of returning a token that may expire in flight. `isAuthenticated()` intentionally keeps the exact check (it's a synchronous UI hint).
-- Next.js callback: the token exchange request now has a 10s timeout (previously unbounded) and still gets one retry before the 502 error page. RP-Initiated Logout state comparison is now constant-time. The middleware never asset-bypasses paths under `/api/` (e.g. `/api/app.js` no longer skips authentication; list public API paths in `publicPaths` explicitly).
+- Next.js callback: the token exchange request has a 10s timeout. It deliberately does **not** retry authorization-code exchange: if the first request succeeded but its response was lost, replaying the code would revoke the newly issued session. RP-Initiated Logout state comparison is constant-time. The middleware never asset-bypasses paths under `/api/` (e.g. `/api/app.js` no longer skips authentication; list public API paths in `publicPaths` explicitly).
 
 ---
 

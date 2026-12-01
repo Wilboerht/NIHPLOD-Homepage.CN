@@ -51,6 +51,7 @@ var DEFAULT_NONCE_COOKIE_NAME = "__Host-nihplod_sso_nonce";
 var DEFAULT_RETURN_COOKIE_NAME = "__Host-nihplod_sso_return";
 var DEFAULT_VERIFIER_COOKIE_NAME = "__Secure-nihplod_sso_verifier";
 var DEFAULT_LOGOUT_STATE_COOKIE_NAME = "__Host-nihplod_sso_logout_state";
+var DEFAULT_PENDING_REVOCATION_COOKIE_NAME = "__Host-nihplod_sso_pending_revoke";
 function toInsecureCookieName(name) {
   return name.replace(/^__(Host|Secure)-/, "");
 }
@@ -175,6 +176,7 @@ async function introspectAccessToken(token, ssoBaseUrl, clientId, clientSecret) 
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: body.toString(),
+      redirect: "error",
       signal: AbortSignal.timeout(INTROSPECT_TIMEOUT_MS)
     });
     if (!res.ok) {
@@ -412,6 +414,7 @@ async function fetchDiscoveryDoc(baseUrl) {
   }
   try {
     const res = await fetch(`${baseUrl}/api/oauth/.well-known/openid-configuration`, {
+      redirect: "error",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
     });
     if (!res.ok) return null;
@@ -443,6 +446,7 @@ async function fetchJwks(baseUrl, options = {}) {
   }
   try {
     const res = await fetch(jwksUri, {
+      redirect: "error",
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       ...options.forceRefresh ? { cache: "no-cache" } : {}
     });
@@ -562,7 +566,10 @@ async function validateIdToken(idToken, accessToken, expectedIssuer, expectedCli
     throw new SsoError("id_token_audience_mismatch", "ID Token audience \u4E0D\u5339\u914D");
   }
   if (audList.length > 1 && payload.azp !== expectedClientId) {
-    throw new SsoError("id_token_audience_mismatch", "ID Token \u591A audience \u65F6 azp \u5FC5\u987B\u4E3A\u5F53\u524D client");
+    throw new SsoError(
+      "id_token_audience_mismatch",
+      "ID Token \u591A audience \u65F6 azp \u5FC5\u987B\u4E3A\u5F53\u524D client"
+    );
   }
   if (typeof payload.exp !== "number") {
     throw new SsoError("id_token_invalid", "ID Token \u7F3A\u5C11 exp \u58F0\u660E");
@@ -605,7 +612,11 @@ async function fetchWithTimeout(input, init = {}, timeoutMs = REQUEST_TIMEOUT_MS
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    return await fetch(input, { ...init, signal: controller.signal });
+    return await fetch(input, {
+      ...init,
+      redirect: init.redirect ?? "error",
+      signal: controller.signal
+    });
   } finally {
     clearTimeout(timer);
   }
@@ -1228,14 +1239,27 @@ function createLogoutRouteHandler(config) {
   const insecureLocalDev = resolveInsecureLocalDev(insecureLocalDevOpt, ssoBaseUrl);
   const secureCookies = !insecureLocalDev;
   const pickName = (explicit, fallback) => insecureLocalDev ? toInsecureCookieName(explicit ?? fallback) : explicit ?? fallback;
-  const accessTokenCookieName = pickName(config.accessTokenCookieName, DEFAULT_ACCESS_TOKEN_COOKIE_NAME);
-  const refreshTokenCookieName = pickName(config.refreshTokenCookieName, DEFAULT_REFRESH_TOKEN_COOKIE_NAME);
+  const accessTokenCookieName = pickName(
+    config.accessTokenCookieName,
+    DEFAULT_ACCESS_TOKEN_COOKIE_NAME
+  );
+  const refreshTokenCookieName = pickName(
+    config.refreshTokenCookieName,
+    DEFAULT_REFRESH_TOKEN_COOKIE_NAME
+  );
   const idTokenCookieName = pickName(config.idTokenCookieName, DEFAULT_ID_TOKEN_COOKIE_NAME);
   const stateCookieName = pickName(config.stateCookieName, DEFAULT_STATE_COOKIE_NAME);
   const nonceCookieName = pickName(config.nonceCookieName, DEFAULT_NONCE_COOKIE_NAME);
   const returnUrlCookieName = pickName(config.returnUrlCookieName, DEFAULT_RETURN_COOKIE_NAME);
   const verifierCookieName = pickName(config.verifierCookieName, DEFAULT_VERIFIER_COOKIE_NAME);
-  const logoutStateCookieName = pickName(config.logoutStateCookieName, DEFAULT_LOGOUT_STATE_COOKIE_NAME);
+  const logoutStateCookieName = pickName(
+    config.logoutStateCookieName,
+    DEFAULT_LOGOUT_STATE_COOKIE_NAME
+  );
+  const pendingRevocationCookieName = pickName(
+    config.pendingRevocationCookieName,
+    DEFAULT_PENDING_REVOCATION_COOKIE_NAME
+  );
   const normalizedBase = ssoBaseUrl.replace(/\/+$/, "");
   const normalizedServerBase = (config.serverBaseUrl ?? ssoBaseUrl).replace(/\/+$/, "");
   const callbackOrigin = new URL(redirectUri).origin;
@@ -1279,25 +1303,39 @@ function createLogoutRouteHandler(config) {
     } catch {
     }
     const effectiveScope = formGlobal !== null ? formGlobal === "1" || formGlobal === "true" ? "global" : "local" : defaultScope;
-    const refreshToken = request.cookies.get(refreshTokenCookieName)?.value;
+    const currentRefreshToken = request.cookies.get(refreshTokenCookieName)?.value;
+    const pendingRaw = request.cookies.get(pendingRevocationCookieName)?.value;
+    let pendingTokens = [];
+    try {
+      const parsed = pendingRaw ? JSON.parse(pendingRaw) : [];
+      if (Array.isArray(parsed)) {
+        pendingTokens = parsed.filter(
+          (token) => typeof token === "string" && !!token
+        );
+      }
+    } catch {
+      pendingTokens = [];
+    }
+    const refreshTokens = [
+      .../* @__PURE__ */ new Set([...pendingTokens, ...currentRefreshToken ? [currentRefreshToken] : []])
+    ];
+    const failedTokens = [];
     const idTokenHint = request.cookies.get(idTokenCookieName)?.value;
-    let revocationFailed = false;
-    if (refreshToken) {
+    const discovery = config.serverBaseUrl ? null : await fetchDiscoveryCached(normalizedServerBase);
+    const revokeUrl = (config.serverBaseUrl ? `${normalizedServerBase}/api/oauth/revoke` : trustedSameOriginEndpoint(discovery?.revocation_endpoint, normalizedBase)) || `${normalizedBase}/api/oauth/revoke`;
+    for (const refreshToken of refreshTokens) {
       try {
-        const discovery = config.serverBaseUrl ? null : await fetchDiscoveryCached(normalizedServerBase);
-        const revokeUrl = (config.serverBaseUrl ? `${normalizedServerBase}/api/oauth/revoke` : trustedSameOriginEndpoint(discovery?.revocation_endpoint, normalizedBase)) || `${normalizedBase}/api/oauth/revoke`;
         const body = new URLSearchParams({
           token: refreshToken,
           token_type_hint: "refresh_token",
           client_id: clientId
         });
-        if (clientSecret) {
-          body.set("client_secret", clientSecret);
-        }
+        if (clientSecret) body.set("client_secret", clientSecret);
         const doRevoke = () => fetch(revokeUrl, {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body: body.toString(),
+          redirect: "error",
           signal: AbortSignal.timeout(3e3)
         });
         let revokeRes = await doRevoke();
@@ -1306,13 +1344,14 @@ function createLogoutRouteHandler(config) {
           revokeRes = await doRevoke();
         }
         if (!revokeRes.ok) {
-          revocationFailed = true;
+          failedTokens.push(refreshToken);
           console.warn(`[SSO SDK] \u767B\u51FA\u64A4\u9500 refresh_token \u5931\u8D25\uFF08HTTP ${revokeRes.status}\uFF09`);
         }
       } catch {
-        revocationFailed = true;
+        failedTokens.push(refreshToken);
       }
     }
+    const revocationFailed = failedTokens.length > 0;
     const clearCookies = (res) => {
       res.cookies.set(accessTokenCookieName, "", getHostCookieOptions(0, secureCookies));
       res.cookies.set(refreshTokenCookieName, "", getHostCookieOptions(0, secureCookies));
@@ -1321,7 +1360,11 @@ function createLogoutRouteHandler(config) {
       res.cookies.set(nonceCookieName, "", getHostCookieOptions(0, secureCookies));
       res.cookies.set(returnUrlCookieName, "", getHostCookieOptions(0, secureCookies));
       res.cookies.set(verifierCookieName, "", getSecureCookieOptions(0, "/", secureCookies));
-      res.cookies.set(verifierCookieName, "", getSecureCookieOptions(0, callbackPath, secureCookies));
+      res.cookies.set(
+        verifierCookieName,
+        "",
+        getSecureCookieOptions(0, callbackPath, secureCookies)
+      );
       const suffixedPrefixes = [
         `${stateCookieName}_`,
         `${nonceCookieName}_`,
@@ -1337,17 +1380,23 @@ function createLogoutRouteHandler(config) {
           res.cookies.set(cookie.name, "", getHostCookieOptions(0, secureCookies));
         }
       }
+      if (failedTokens.length > 0) {
+        res.cookies.set(
+          pendingRevocationCookieName,
+          JSON.stringify(failedTokens.slice(-3)),
+          getHostCookieOptions(600, secureCookies)
+        );
+      } else {
+        res.cookies.set(pendingRevocationCookieName, "", getHostCookieOptions(0, secureCookies));
+      }
       return res;
     };
     if (effectiveScope === "global") {
-      const discovery = await fetchDiscoveryCached(normalizedServerBase);
-      const endSessionEndpoint = trustedSameOriginEndpoint(discovery?.end_session_endpoint, normalizedBase) || `${normalizedBase}/api/oauth/end-session`;
+      const discovery2 = await fetchDiscoveryCached(normalizedServerBase);
+      const endSessionEndpoint = trustedSameOriginEndpoint(discovery2?.end_session_endpoint, normalizedBase) || `${normalizedBase}/api/oauth/end-session`;
       const logoutUrl = new URL(endSessionEndpoint);
       logoutUrl.searchParams.set("client_id", clientId);
-      logoutUrl.searchParams.set(
-        "post_logout_redirect_uri",
-        postLogoutRedirectUri
-      );
+      logoutUrl.searchParams.set("post_logout_redirect_uri", postLogoutRedirectUri);
       if (idTokenHint) {
         logoutUrl.searchParams.set("id_token_hint", idTokenHint);
       }

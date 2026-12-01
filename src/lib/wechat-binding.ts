@@ -265,6 +265,13 @@ export async function resolveWechatBinding(
   const { phone, code, allowAutoPassword, wechatInfo, request, wxVerifiedPhone } = input;
   let { password } = input;
   const provider = input.provider || "wechat_open";
+  const identityNamespace =
+    provider === "wechat_miniprogram"
+      ? (wechatInfo.type === "wechat_bind" ? wechatInfo.mpClientId?.trim() : "") || ""
+      : "";
+  if (provider === "wechat_miniprogram" && !identityNamespace) {
+    return { success: false, code: "INVALID_PARAMS", message: "缺少小程序身份命名空间" };
+  }
   // 仅微信开放平台/服务号写 User.wechatOpenId 旧列（该列语义即开放平台/服务号 openid）；
   // 小程序/抖音等其他平台 openid 仅写入 ExternalIdentity，不得污染旧列。
   // wechatUnionId 同理仅接受微信系 UnionID：抖音 unionid 是抖音主体内标识，不得混入。
@@ -309,7 +316,13 @@ export async function resolveWechatBinding(
       };
     }
     const existingIdentity = await prisma.externalIdentity.findUnique({
-      where: { provider_subjectId: { provider, subjectId: wechatInfo.openid } },
+      where: {
+        provider_identityNamespace_subjectId: {
+          provider,
+          identityNamespace,
+          subjectId: wechatInfo.openid,
+        },
+      },
       select: { userId: true },
     });
     if (existingIdentity && (!phoneOwner || existingIdentity.userId !== phoneOwner.id)) {
@@ -507,7 +520,13 @@ export async function resolveWechatBinding(
       // 语义与旧列对齐：原归属为占位账户→允许抢占（身份行随 upsert 自动改挂）；
       // 原归属为真实账户→拒绝改绑（WECHAT_ALREADY_BOUND）。
       const existingIdentity = await tx.externalIdentity.findUnique({
-        where: { provider_subjectId: { provider, subjectId: wechatInfo.openid } },
+        where: {
+          provider_identityNamespace_subjectId: {
+            provider,
+            identityNamespace,
+            subjectId: wechatInfo.openid,
+          },
+        },
         select: { userId: true },
       });
       if (existingIdentity && existingIdentity.userId !== foundUser.id) {
@@ -520,11 +539,15 @@ export async function resolveWechatBinding(
         }
       }
 
-      // 双写 ExternalIdentity（多平台聚合框架）：upsert by [provider, subjectId]，
-      // 冲突解决分支中归属随 wechatOpenId 列自动转移；占位账户改名 unbound_ 后
-      // 身份行也随 upsert 重新指向最终归属用户
+      // 双写 ExternalIdentity；小程序以 clientId 命名空间隔离各 AppID 的 OpenID。
       await tx.externalIdentity.upsert({
-        where: { provider_subjectId: { provider, subjectId: wechatInfo.openid } },
+        where: {
+          provider_identityNamespace_subjectId: {
+            provider,
+            identityNamespace,
+            subjectId: wechatInfo.openid,
+          },
+        },
         update: {
           userId: foundUser.id,
           ...(wechatInfo.unionid ? { unionId: wechatInfo.unionid } : {}),
@@ -533,6 +556,7 @@ export async function resolveWechatBinding(
         create: {
           userId: foundUser.id,
           provider,
+          identityNamespace,
           subjectId: wechatInfo.openid,
           unionId: wechatInfo.unionid ?? null,
           metadata: identityMetadata,

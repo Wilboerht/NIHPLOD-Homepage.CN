@@ -30,6 +30,7 @@ const {
 } = vi.hoisted(() => {
   const createMockModel = () => ({
     findMany: vi.fn(),
+    findUnique: vi.fn(),
     updateMany: vi.fn(),
     deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
   });

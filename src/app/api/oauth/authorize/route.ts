@@ -402,7 +402,7 @@ export async function GET(request: NextRequest) {
     }
     let maxAge: number | undefined;
     if (maxAgeRaw !== null) {
-      maxAge = parseInt(maxAgeRaw, 10);
+      maxAge = /^(0|[1-9]\d*)$/.test(maxAgeRaw) ? Number(maxAgeRaw) : NaN;
       if (!Number.isFinite(maxAge) || maxAge < 0) {
         return failRedirect(
           safeRedirectUri,

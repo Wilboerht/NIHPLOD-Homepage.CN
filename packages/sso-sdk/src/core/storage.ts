@@ -56,6 +56,7 @@ const RETURN_URL_KEY = "return_url";
 const LOGOUT_STATE_KEY = "logout_state";
 // 静默登录探测标记（prompt=none 发起的 authorize 请求所携带的 state）
 const SILENT_PROBE_KEY = "silent_probe";
+const PENDING_REVOCATION_KEY = "pending_revocation";
 
 function buildKey(base: string, clientId?: string): string {
   return clientId ? `${base}:${clientId}` : base;
@@ -239,6 +240,29 @@ export function removeTokenData(clientId?: string): void {
   _storage.remove(buildKey(TOKEN_KEY, clientId));
 }
 
+/** 登出后仍需服务端撤销的 refresh token；与认证 token 分离，避免本地登录态复活。 */
+export function getPendingRevocationTokens(clientId: string): string[] {
+  try {
+    const parsed = JSON.parse(_transient.get(buildKey(PENDING_REVOCATION_KEY, clientId)) ?? "[]");
+    return Array.isArray(parsed)
+      ? parsed.filter((token): token is string => typeof token === "string" && !!token)
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+export function savePendingRevocationTokens(clientId: string, tokens: string[]): void {
+  const unique = [...new Set(tokens.filter(Boolean))].slice(-20);
+  const key = buildKey(PENDING_REVOCATION_KEY, clientId);
+  if (unique.length === 0) _transient.remove(key);
+  else _transient.set(key, JSON.stringify(unique));
+}
+
+export function removePendingRevocationTokens(clientId: string): void {
+  _transient.remove(buildKey(PENDING_REVOCATION_KEY, clientId));
+}
+
 // ============================================
 // PKCE 临时数据存取（transient：sessionStorage，跨整页重定向存活）
 // ============================================
@@ -343,6 +367,7 @@ export function removeSilentProbe(clientId?: string): void {
 export function clearAllSsoData(clientId?: string): void {
   if (clientId) {
     removeTokenData(clientId);
+    removePendingRevocationTokens(clientId);
     removeOAuthState(clientId);
     removeOAuthNonce(clientId);
     removeReturnUrl(clientId);

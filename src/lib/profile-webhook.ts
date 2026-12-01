@@ -248,19 +248,29 @@ async function getProfileDeliveryScopes(
     }),
   ]);
 
-  if (
-    !user ||
-    user.status !== "ACTIVE" ||
-    !consent ||
-    consent.revokedAt ||
-    client?.isActive === false
-  ) {
+  if (!user || user.status !== "ACTIVE" || !client?.isActive || consent?.revokedAt) {
     return null;
   }
 
-  const consentScopes = consent.scopes ?? client?.scopes ?? [];
-  const clientScopes = new Set(client?.scopes ?? consentScopes);
-  return new Set(consentScopes.filter((scope) => clientScopes.has(scope)));
+  let grantedScopes = consent?.scopes;
+  if (!grantedScopes) {
+    // 小程序直登没有 consent 交互，以当前仍活跃的会话作为投递授权依据。
+    const directSession = await prisma.oAuthSession.findFirst({
+      where: {
+        userId,
+        clientId,
+        revokedAt: null,
+        expiresAt: { gt: new Date() },
+      },
+      select: { scopes: true },
+      orderBy: { createdAt: "desc" },
+    });
+    grantedScopes = directSession?.scopes;
+  }
+  if (!grantedScopes) return null;
+
+  const clientScopes = new Set(client.scopes);
+  return new Set(grantedScopes.filter((scope) => clientScopes.has(scope)));
 }
 
 /**
@@ -409,7 +419,8 @@ export async function retryFailedWebhookDeliveries(
             nextRetryAt: new Date(Date.now() + backoff),
             payload: {
               ...((failure.payload ?? {}) as Record<string, unknown>),
-              lastError: err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500),
+              lastError:
+                err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500),
             },
           },
         });
@@ -547,8 +558,7 @@ export async function retryWebhookFailureById(id: string): Promise<ManualRetryRe
           nextRetryAt: new Date(Date.now() + backoff),
           payload: {
             ...((failure.payload ?? {}) as Record<string, unknown>),
-            lastError:
-              err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500),
+            lastError: err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500),
           },
         },
       })

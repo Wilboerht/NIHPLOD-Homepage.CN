@@ -18,6 +18,9 @@ vi.mock("@/lib/prisma", () => ({
     oAuthClient: {
       findMany: vi.fn(),
     },
+    userConsent: {
+      findMany: vi.fn(),
+    },
   },
 }));
 
@@ -45,6 +48,7 @@ describe("GET /api/user/oauth/sessions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(verifyUserAuth).mockResolvedValue(USER as never);
+    vi.mocked(prisma.userConsent.findMany).mockResolvedValue([]);
   });
 
   it("未认证应返回 401", async () => {
@@ -79,12 +83,14 @@ describe("GET /api/user/oauth/sessions", () => {
       clientName: "应用 A",
       scopes: ["openid", "phone"],
       createdAt: newer.toISOString(),
+      hasActiveSession: true,
     });
     expect(body.data[1]).toEqual({
       clientId: "client-b",
       clientName: "应用 B",
       scopes: ["openid", "profile"],
       createdAt: older.toISOString(),
+      hasActiveSession: true,
     });
   });
 

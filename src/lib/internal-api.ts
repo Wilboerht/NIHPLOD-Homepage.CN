@@ -49,7 +49,12 @@ let lastEnvValue: string | undefined = undefined;
 const MIN_INTERNAL_API_SECRET_LENGTH = 32;
 
 // .env.example 中的已知示例值（仓库公开、等同泄露），启动解析时拒绝加载
-const KNOWN_EXAMPLE_KEYS = new Set(["advisor-example-key", "mall-example-key"]);
+const KNOWN_EXAMPLE_KEYS = new Set([
+  "advisor-example-key",
+  "mall-example-key",
+  "ba-example-key",
+  "kf-example-key",
+]);
 const KNOWN_EXAMPLE_SECRETS = new Set([
   "example-secret-replace-with-32-byte-random-value-from-script",
 ]);
@@ -247,12 +252,7 @@ export function createSignedInternalRequestHeaders(
     useQueryBinding ? (options?.query ?? "") : undefined
   );
   const actorSignature = options?.actorHeader
-    ? generateInternalActorSignature(
-        config.secret,
-        timestamp,
-        nonce,
-        options.actorHeader
-      )
+    ? generateInternalActorSignature(config.secret, timestamp, nonce, options.actorHeader)
     : null;
 
   return {
@@ -260,9 +260,7 @@ export function createSignedInternalRequestHeaders(
     "X-Internal-API-Timestamp": String(timestamp),
     "X-Internal-API-Nonce": nonce,
     "X-Internal-API-Signature": signature,
-    ...(actorSignature
-      ? { "X-Internal-Actor-Signature": actorSignature }
-      : {}),
+    ...(actorSignature ? { "X-Internal-Actor-Signature": actorSignature } : {}),
   };
 }
 

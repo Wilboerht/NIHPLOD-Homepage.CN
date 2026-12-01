@@ -35,9 +35,9 @@ import {
 
 export const dynamic = "force-dynamic";
 
-// 内存缓存 JWKS 响应（1 小时 TTL）
+// 内存缓存 JWKS 响应（60 秒，降低密钥轮换时新 kid 的发布延迟）
 let cachedJWKS: { body: string; timestamp: number } | null = null;
-const CACHE_TTL_MS = 60 * 60 * 1000; // 1 小时
+const CACHE_TTL_MS = 60 * 1000;
 
 export async function GET(request: Request) {
   try {
@@ -61,7 +61,7 @@ export async function GET(request: Request) {
       return new NextResponse(cachedJWKS.body, {
         headers: {
           "Content-Type": "application/json",
-          "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
+          "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
           "Access-Control-Allow-Origin": "*",
         },
       });
@@ -105,7 +105,7 @@ export async function GET(request: Request) {
     return new NextResponse(body, {
       headers: {
         "Content-Type": "application/json",
-        "Cache-Control": "public, max-age=3600, stale-while-revalidate=86400",
+        "Cache-Control": "public, max-age=60, stale-while-revalidate=300",
         "Access-Control-Allow-Origin": "*",
       },
     });

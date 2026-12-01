@@ -19,6 +19,7 @@ import {
   getOAuthNonce,
   saveSilentProbe,
   getSilentProbe,
+  getPendingRevocationTokens,
   setTokenStorage,
 } from "../core/storage";
 import type { TokenData } from "../core/storage";
@@ -163,7 +164,12 @@ function validPayload(extra: Record<string, unknown> = {}): Record<string, unkno
 describe("SsoClient", () => {
   beforeAll(async () => {
     const keyPair = await crypto.subtle.generateKey(
-      { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+      {
+        name: "RSASSA-PKCS1-v1_5",
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: "SHA-256",
+      },
       true,
       ["sign", "verify"]
     );
@@ -176,7 +182,12 @@ describe("SsoClient", () => {
     };
     // 干扰 key：无 kid 场景下应先尝试它、失败后继续尝试正确的 key
     const decoy = await crypto.subtle.generateKey(
-      { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+      {
+        name: "RSASSA-PKCS1-v1_5",
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: "SHA-256",
+      },
       true,
       ["sign", "verify"]
     );
@@ -217,21 +228,19 @@ describe("SsoClient", () => {
     });
 
     it("缺少 clientId 时抛出错误", () => {
-      expect(
-        () => new SsoClient({ ...defaultConfig, clientId: "" })
-      ).toThrow("clientId 不能为空");
+      expect(() => new SsoClient({ ...defaultConfig, clientId: "" })).toThrow("clientId 不能为空");
     });
 
     it("缺少 redirectUri 时抛出错误", () => {
-      expect(
-        () => new SsoClient({ ...defaultConfig, redirectUri: "" })
-      ).toThrow("redirectUri 不能为空");
+      expect(() => new SsoClient({ ...defaultConfig, redirectUri: "" })).toThrow(
+        "redirectUri 不能为空"
+      );
     });
 
     it("缺少 ssoBaseUrl 时抛出错误", () => {
-      expect(
-        () => new SsoClient({ ...defaultConfig, ssoBaseUrl: "" })
-      ).toThrow("ssoBaseUrl 不能为空");
+      expect(() => new SsoClient({ ...defaultConfig, ssoBaseUrl: "" })).toThrow(
+        "ssoBaseUrl 不能为空"
+      );
     });
 
     it("Public Client 可省略 clientSecret", () => {
@@ -315,12 +324,9 @@ describe("SsoClient", () => {
       saveOAuthState("expected-state", CLIENT_ID);
       savePkceVerifier(CLIENT_ID, "test-verifier");
 
-      const callbackUrl =
-        "https://test-app.com/callback?code=test-code&state=wrong-state";
+      const callbackUrl = "https://test-app.com/callback?code=test-code&state=wrong-state";
 
-      await expect(client.handleCallback(callbackUrl)).rejects.toThrow(
-        "State 参数不匹配"
-      );
+      await expect(client.handleCallback(callbackUrl)).rejects.toThrow("State 参数不匹配");
       expect(getPkceVerifier(CLIENT_ID)).toBeNull();
     });
 
@@ -329,12 +335,9 @@ describe("SsoClient", () => {
       saveOAuthState("test-state", CLIENT_ID);
       savePkceVerifier(CLIENT_ID, "test-verifier");
 
-      const callbackUrl =
-        "https://test-app.com/callback?state=test-state";
+      const callbackUrl = "https://test-app.com/callback?state=test-state";
 
-      await expect(client.handleCallback(callbackUrl)).rejects.toThrow(
-        "缺少 authorization code"
-      );
+      await expect(client.handleCallback(callbackUrl)).rejects.toThrow("缺少 authorization code");
       expect(getOAuthState(CLIENT_ID)).toBeNull();
       expect(getPkceVerifier(CLIENT_ID)).toBeNull();
     });
@@ -375,8 +378,7 @@ describe("SsoClient", () => {
       saveOAuthState("test-state-123", CLIENT_ID);
       savePkceVerifier("test-client-id", "test-verifier");
 
-      const callbackUrl =
-        "https://test-app.com/callback?code=auth-code-123&state=test-state-123";
+      const callbackUrl = "https://test-app.com/callback?code=auth-code-123&state=test-state-123";
 
       const result = (await client.handleCallback(callbackUrl))!;
 
@@ -597,12 +599,9 @@ describe("SsoClient", () => {
       saveOAuthState("test-state-123", CLIENT_ID);
       // 不保存 verifier
 
-      const callbackUrl =
-        "https://test-app.com/callback?code=auth-code-123&state=test-state-123";
+      const callbackUrl = "https://test-app.com/callback?code=auth-code-123&state=test-state-123";
 
-      await expect(client.handleCallback(callbackUrl)).rejects.toThrow(
-        "code_verifier 不存在"
-      );
+      await expect(client.handleCallback(callbackUrl)).rejects.toThrow("code_verifier 不存在");
     });
 
     it("token 交换网络错误时抛出错误（state/verifier 保留可重试）", async () => {
@@ -616,12 +615,9 @@ describe("SsoClient", () => {
       saveOAuthState("test-state-123", CLIENT_ID);
       savePkceVerifier("test-client-id", "test-verifier");
 
-      const callbackUrl =
-        "https://test-app.com/callback?code=auth-code-123&state=test-state-123";
+      const callbackUrl = "https://test-app.com/callback?code=auth-code-123&state=test-state-123";
 
-      await expect(client.handleCallback(callbackUrl)).rejects.toThrow(
-        "网络请求失败"
-      );
+      await expect(client.handleCallback(callbackUrl)).rejects.toThrow("网络请求失败");
       // 网络层失败时保留临时数据，允许用户重试回调
       expect(getPkceVerifier(CLIENT_ID)).toBe("test-verifier");
     });
@@ -655,12 +651,9 @@ describe("SsoClient", () => {
       saveOAuthState("retry-state", CLIENT_ID);
       savePkceVerifier(CLIENT_ID, "test-verifier");
 
-      const callbackUrl =
-        "https://test-app.com/callback?code=auth-code&state=retry-state";
+      const callbackUrl = "https://test-app.com/callback?code=auth-code&state=retry-state";
 
-      await expect(client.handleCallback(callbackUrl)).rejects.toThrow(
-        "无法获取 JWKS"
-      );
+      await expect(client.handleCallback(callbackUrl)).rejects.toThrow("无法获取 JWKS");
       // 验签失败：不保存 token，但保留 state/verifier 允许重试
       expect(getTokenData(CLIENT_ID)).toBeNull();
       expect(getOAuthState(CLIENT_ID)).toBe("retry-state");
@@ -678,10 +671,7 @@ describe("SsoClient", () => {
     it("token 端点返回 invalid_grant（!res.ok）时清除 state/verifier/nonce", async () => {
       installFetchRouter({
         token: () =>
-          jsonResponse(
-            { error: "invalid_grant", error_description: "授权码已失效" },
-            400
-          ),
+          jsonResponse({ error: "invalid_grant", error_description: "授权码已失效" }, 400),
       });
 
       const client = new SsoClient(defaultConfig);
@@ -912,9 +902,7 @@ describe("SsoClient", () => {
       saveSilentProbe("probe-state-2", CLIENT_ID);
 
       const err = await client
-        .handleCallback(
-          "https://test-app.com/callback?error=access_denied&state=probe-state-2"
-        )
+        .handleCallback("https://test-app.com/callback?error=access_denied&state=probe-state-2")
         .catch((e) => e);
       expect(err).toBeInstanceOf(SsoError);
       expect(err.code).toBe("user_denied_authorization");
@@ -930,14 +918,17 @@ describe("SsoClient", () => {
 
     it("有效 token 时返回 token", async () => {
       const now = Date.now();
-      saveTokenData({
-        access_token: "valid-token",
-        token_type: "Bearer",
-        expires_in: 900,
-        refresh_token: "refresh-token",
-        issued_at: now,
-        expires_at: now + 900000,
-      }, CLIENT_ID);
+      saveTokenData(
+        {
+          access_token: "valid-token",
+          token_type: "Bearer",
+          expires_in: 900,
+          refresh_token: "refresh-token",
+          issued_at: now,
+          expires_at: now + 900000,
+        },
+        CLIENT_ID
+      );
 
       const client = new SsoClient(defaultConfig);
       const token = await client.getAccessToken();
@@ -946,14 +937,17 @@ describe("SsoClient", () => {
 
     it("token 剩余有效期 < 10s 时触发刷新而非返回旧 token", async () => {
       const now = Date.now();
-      saveTokenData({
-        access_token: "nearly-expired-token",
-        token_type: "Bearer",
-        expires_in: 900,
-        refresh_token: "refresh-token",
-        issued_at: now - 900_000,
-        expires_at: now + 5_000, // 剩余 5s，处于 10s 提前量内
-      }, CLIENT_ID);
+      saveTokenData(
+        {
+          access_token: "nearly-expired-token",
+          token_type: "Bearer",
+          expires_in: 900,
+          refresh_token: "refresh-token",
+          issued_at: now - 900_000,
+          expires_at: now + 5_000, // 剩余 5s，处于 10s 提前量内
+        },
+        CLIENT_ID
+      );
 
       installFetchRouter({
         token: () =>
@@ -972,14 +966,17 @@ describe("SsoClient", () => {
 
     it("token 剩余有效期 > 10s 时不触发刷新", async () => {
       const now = Date.now();
-      saveTokenData({
-        access_token: "fresh-enough-token",
-        token_type: "Bearer",
-        expires_in: 900,
-        refresh_token: "refresh-token",
-        issued_at: now,
-        expires_at: now + 60_000, // 剩余 60s，超出 10s 提前量
-      }, CLIENT_ID);
+      saveTokenData(
+        {
+          access_token: "fresh-enough-token",
+          token_type: "Bearer",
+          expires_in: 900,
+          refresh_token: "refresh-token",
+          issued_at: now,
+          expires_at: now + 60_000, // 剩余 60s，超出 10s 提前量
+        },
+        CLIENT_ID
+      );
 
       const fetchSpy = vi.spyOn(globalThis, "fetch");
       const client = new SsoClient(defaultConfig);
@@ -992,14 +989,17 @@ describe("SsoClient", () => {
   describe("refreshToken", () => {
     it("成功刷新 token（过期夹具 token 仍可读取 refresh_token）", async () => {
       const now = Date.now();
-      saveTokenData({
-        access_token: "expired-token",
-        token_type: "Bearer",
-        expires_in: 900,
-        refresh_token: "refresh-token-1",
-        issued_at: now - 1000000,
-        expires_at: now - 1000,
-      }, CLIENT_ID);
+      saveTokenData(
+        {
+          access_token: "expired-token",
+          token_type: "Bearer",
+          expires_in: 900,
+          refresh_token: "refresh-token-1",
+          issued_at: now - 1000000,
+          expires_at: now - 1000,
+        },
+        CLIENT_ID
+      );
 
       installFetchRouter({
         token: () =>
@@ -1020,14 +1020,17 @@ describe("SsoClient", () => {
 
     it("刷新响应省略 refresh_token 时保留旧值（RFC 6749 §6）", async () => {
       const now = Date.now();
-      saveTokenData({
-        access_token: "expired-token",
-        token_type: "Bearer",
-        expires_in: 900,
-        refresh_token: "refresh-token-keep",
-        issued_at: now - 1000000,
-        expires_at: now - 1000,
-      }, CLIENT_ID);
+      saveTokenData(
+        {
+          access_token: "expired-token",
+          token_type: "Bearer",
+          expires_in: 900,
+          refresh_token: "refresh-token-keep",
+          issued_at: now - 1000000,
+          expires_at: now - 1000,
+        },
+        CLIENT_ID
+      );
 
       installFetchRouter({
         token: () =>
@@ -1049,14 +1052,17 @@ describe("SsoClient", () => {
 
     it("invalid_grant 时清除本地 token 并抛 session_expired", async () => {
       const now = Date.now();
-      saveTokenData({
-        access_token: "expired-token",
-        token_type: "Bearer",
-        expires_in: 900,
-        refresh_token: "revoked-refresh",
-        issued_at: now - 1000000,
-        expires_at: now - 1000,
-      }, CLIENT_ID);
+      saveTokenData(
+        {
+          access_token: "expired-token",
+          token_type: "Bearer",
+          expires_in: 900,
+          refresh_token: "revoked-refresh",
+          issued_at: now - 1000000,
+          expires_at: now - 1000,
+        },
+        CLIENT_ID
+      );
 
       installFetchRouter({
         token: () =>
@@ -1070,14 +1076,17 @@ describe("SsoClient", () => {
 
     it("网关类 401（无 OAuth error 字段）保留本地 token 并抛 sso_server_error（可重试）", async () => {
       const now = Date.now();
-      saveTokenData({
-        access_token: "expired-token",
-        token_type: "Bearer",
-        expires_in: 900,
-        refresh_token: "still-valid-refresh",
-        issued_at: now - 1000000,
-        expires_at: now - 1000,
-      }, CLIENT_ID);
+      saveTokenData(
+        {
+          access_token: "expired-token",
+          token_type: "Bearer",
+          expires_in: 900,
+          refresh_token: "still-valid-refresh",
+          issued_at: now - 1000000,
+          expires_at: now - 1000,
+        },
+        CLIENT_ID
+      );
 
       installFetchRouter({
         token: () => jsonResponse({ message: "gateway auth required" }, 401),
@@ -1094,14 +1103,17 @@ describe("SsoClient", () => {
 
     it("刷新响应 expires_in 非法时拒绝，且保留本地 token（不落盘 NaN expires_at）", async () => {
       const now = Date.now();
-      saveTokenData({
-        access_token: "expired-token",
-        token_type: "Bearer",
-        expires_in: 900,
-        refresh_token: "refresh-token-1",
-        issued_at: now - 1000000,
-        expires_at: now - 1000,
-      }, CLIENT_ID);
+      saveTokenData(
+        {
+          access_token: "expired-token",
+          token_type: "Bearer",
+          expires_in: 900,
+          refresh_token: "refresh-token-1",
+          issued_at: now - 1000000,
+          expires_at: now - 1000,
+        },
+        CLIENT_ID
+      );
 
       installFetchRouter({
         token: () =>
@@ -1124,21 +1136,22 @@ describe("SsoClient", () => {
     it("无 refresh_token 时抛出错误", async () => {
       const client = new SsoClient(defaultConfig);
       // 不保存任何 token 数据
-      await expect(client.refreshToken()).rejects.toThrow(
-        "没有可用的 refresh_token"
-      );
+      await expect(client.refreshToken()).rejects.toThrow("没有可用的 refresh_token");
     });
 
     it("刷新网络错误时抛出错误", async () => {
       const now = Date.now();
-      saveTokenData({
-        access_token: "expired-token",
-        token_type: "Bearer",
-        expires_in: 900,
-        refresh_token: "refresh-token-1",
-        issued_at: now - 1000000,
-        expires_at: now - 1000,
-      }, CLIENT_ID);
+      saveTokenData(
+        {
+          access_token: "expired-token",
+          token_type: "Bearer",
+          expires_in: 900,
+          refresh_token: "refresh-token-1",
+          issued_at: now - 1000000,
+          expires_at: now - 1000,
+        },
+        CLIENT_ID
+      );
 
       installFetchRouter({
         token: () => {
@@ -1147,9 +1160,7 @@ describe("SsoClient", () => {
       });
 
       const client = new SsoClient(defaultConfig);
-      await expect(client.refreshToken()).rejects.toThrow(
-        "网络请求失败"
-      );
+      await expect(client.refreshToken()).rejects.toThrow("网络请求失败");
     });
   });
 
@@ -1161,14 +1172,17 @@ describe("SsoClient", () => {
 
     it("成功获取用户信息", async () => {
       const now = Date.now();
-      saveTokenData({
-        access_token: "valid-token",
-        token_type: "Bearer",
-        expires_in: 900,
-        refresh_token: "refresh-token",
-        issued_at: now,
-        expires_at: now + 900000,
-      }, CLIENT_ID);
+      saveTokenData(
+        {
+          access_token: "valid-token",
+          token_type: "Bearer",
+          expires_in: 900,
+          refresh_token: "refresh-token",
+          issued_at: now,
+          expires_at: now + 900000,
+        },
+        CLIENT_ID
+      );
 
       installFetchRouter();
 
@@ -1181,14 +1195,17 @@ describe("SsoClient", () => {
 
     it("access_token 过期时自动刷新后再请求 userinfo", async () => {
       const now = Date.now();
-      saveTokenData({
-        access_token: "expired-token",
-        token_type: "Bearer",
-        expires_in: 900,
-        refresh_token: "refresh-token",
-        issued_at: now - 1000000,
-        expires_at: now - 1000, // 已过期
-      }, CLIENT_ID);
+      saveTokenData(
+        {
+          access_token: "expired-token",
+          token_type: "Bearer",
+          expires_in: 900,
+          refresh_token: "refresh-token",
+          issued_at: now - 1000000,
+          expires_at: now - 1000, // 已过期
+        },
+        CLIENT_ID
+      );
 
       let userinfoAuth: string | undefined;
       installFetchRouter({
@@ -1215,14 +1232,17 @@ describe("SsoClient", () => {
 
     it("token 剩余有效期 < 10s 时触发刷新后再请求 userinfo", async () => {
       const now = Date.now();
-      saveTokenData({
-        access_token: "nearly-expired-token",
-        token_type: "Bearer",
-        expires_in: 900,
-        refresh_token: "refresh-token",
-        issued_at: now - 900_000,
-        expires_at: now + 5_000, // 剩余 5s，处于 10s 提前量内
-      }, CLIENT_ID);
+      saveTokenData(
+        {
+          access_token: "nearly-expired-token",
+          token_type: "Bearer",
+          expires_in: 900,
+          refresh_token: "refresh-token",
+          issued_at: now - 900_000,
+          expires_at: now + 5_000, // 剩余 5s，处于 10s 提前量内
+        },
+        CLIENT_ID
+      );
 
       let userinfoAuth: string | undefined;
       installFetchRouter({
@@ -1249,14 +1269,17 @@ describe("SsoClient", () => {
 
     it("401 响应时清除 token 并抛出错误", async () => {
       const now = Date.now();
-      saveTokenData({
-        access_token: "invalid-token",
-        token_type: "Bearer",
-        expires_in: 900,
-        refresh_token: "refresh-token",
-        issued_at: now,
-        expires_at: now + 900000,
-      }, CLIENT_ID);
+      saveTokenData(
+        {
+          access_token: "invalid-token",
+          token_type: "Bearer",
+          expires_in: 900,
+          refresh_token: "refresh-token",
+          issued_at: now,
+          expires_at: now + 900000,
+        },
+        CLIENT_ID
+      );
 
       installFetchRouter({
         userinfo: () => jsonResponse({}, 401),
@@ -1271,14 +1294,17 @@ describe("SsoClient", () => {
   describe("logout", () => {
     it("清除本地 token 数据", async () => {
       const now = Date.now();
-      saveTokenData({
-        access_token: "test-token",
-        token_type: "Bearer",
-        expires_in: 900,
-        refresh_token: "test-refresh",
-        issued_at: now,
-        expires_at: now + 900000,
-      }, CLIENT_ID);
+      saveTokenData(
+        {
+          access_token: "test-token",
+          token_type: "Bearer",
+          expires_in: 900,
+          refresh_token: "test-refresh",
+          issued_at: now,
+          expires_at: now + 900000,
+        },
+        CLIENT_ID
+      );
       saveOAuthState("test-state", CLIENT_ID);
 
       installFetchRouter();
@@ -1314,6 +1340,35 @@ describe("SsoClient", () => {
         code: "revocation_failed",
       });
       expect(getTokenData(CLIENT_ID)).toBeNull();
+      expect(getPendingRevocationTokens(CLIENT_ID)).toEqual(["test-refresh"]);
+    });
+
+    it("撤销失败后再次 logout 会用待撤销记录重试，成功不恢复本地登录态", async () => {
+      saveTokenData(
+        {
+          access_token: "test-token",
+          token_type: "Bearer",
+          expires_in: 900,
+          refresh_token: "test-refresh-retry",
+          issued_at: Date.now(),
+          expires_at: Date.now() + 900000,
+        },
+        CLIENT_ID
+      );
+      installFetchRouter();
+      vi.mocked(globalThis.fetch).mockImplementation(async (input) =>
+        String(input).includes("/api/oauth/revoke")
+          ? jsonResponse({}, 503)
+          : jsonResponse(mockDiscovery)
+      );
+      const retryClient = new SsoClient(defaultConfig);
+      await expect(retryClient.logout(false)).rejects.toMatchObject({ code: "revocation_failed" });
+
+      installFetchRouter();
+      await retryClient.logout(false);
+
+      expect(getPendingRevocationTokens(CLIENT_ID)).toEqual([]);
+      expect(getTokenData(CLIENT_ID)).toBeNull();
     });
 
     it("redirectToSso=true 时保存 logout state，validateLogoutState 校验并一次性清除", async () => {
@@ -1326,26 +1381,20 @@ describe("SsoClient", () => {
       expect(saved).toBeTruthy();
 
       // state 不匹配 / 缺失 → false，且不影响已保存的 state
-      expect(
-        client.validateLogoutState("https://test-app.com/callback?state=wrong-state")
-      ).toBe(false);
+      expect(client.validateLogoutState("https://test-app.com/callback?state=wrong-state")).toBe(
+        false
+      );
       expect(client.validateLogoutState("https://test-app.com/callback")).toBe(false);
       expect(getLogoutState(CLIENT_ID)).toBe(saved);
 
       // state 匹配 → true，并立即清除（一次性）
-      expect(
-        client.validateLogoutState(
-          `https://test-app.com/callback?state=${saved}`
-        )
-      ).toBe(true);
+      expect(client.validateLogoutState(`https://test-app.com/callback?state=${saved}`)).toBe(true);
       expect(getLogoutState(CLIENT_ID)).toBeNull();
 
       // 已清除后同样的回跳不再可信
-      expect(
-        client.validateLogoutState(
-          `https://test-app.com/callback?state=${saved}`
-        )
-      ).toBe(false);
+      expect(client.validateLogoutState(`https://test-app.com/callback?state=${saved}`)).toBe(
+        false
+      );
     });
   });
 
@@ -1422,9 +1471,7 @@ describe("SsoClient", () => {
         serverBaseUrl: "http://127.0.0.1:3000",
       });
       const discovery = await client.getDiscovery();
-      expect(discovery?.token_endpoint).toBe(
-        "http://127.0.0.1:3000/api/oauth/token"
-      );
+      expect(discovery?.token_endpoint).toBe("http://127.0.0.1:3000/api/oauth/token");
     });
   });
 
@@ -1460,9 +1507,7 @@ describe("SsoClient", () => {
       try {
         installFetchRouter();
         const popup = { closed: false, focus: vi.fn(), close: vi.fn() };
-        const openSpy = vi
-          .spyOn(window, "open")
-          .mockReturnValue(popup as unknown as Window);
+        const openSpy = vi.spyOn(window, "open").mockReturnValue(popup as unknown as Window);
         const client = new SsoClient(defaultConfig);
         const settled = client.loginPopup().catch((err: unknown) => err);
         for (let i = 0; i < 20 && openSpy.mock.calls.length === 0; i++) {

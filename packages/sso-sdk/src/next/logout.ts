@@ -38,6 +38,7 @@ import {
   DEFAULT_RETURN_COOKIE_NAME,
   DEFAULT_VERIFIER_COOKIE_NAME,
   DEFAULT_LOGOUT_STATE_COOKIE_NAME,
+  DEFAULT_PENDING_REVOCATION_COOKIE_NAME,
   getHostCookieOptions,
   getSecureCookieOptions,
   resolveInsecureLocalDev,
@@ -108,6 +109,9 @@ export interface LogoutRouteConfig {
 
   /** Logout State Cookie 名称（RP-Initiated Logout CSRF 防护），默认 __Host-nihplod_sso_logout_state */
   logoutStateCookieName?: string;
+
+  /** 撤销失败后的短期 httpOnly 重试 Cookie，默认 __Host-nihplod_sso_pending_revoke */
+  pendingRevocationCookieName?: string;
 
   /**
    * 服务端到服务端调用的内网地址（可选，如 http://127.0.0.1:3000）。
@@ -231,6 +235,10 @@ export function createLogoutRouteHandler(config: LogoutRouteConfig) {
     config.logoutStateCookieName,
     DEFAULT_LOGOUT_STATE_COOKIE_NAME
   );
+  const pendingRevocationCookieName = pickName(
+    config.pendingRevocationCookieName,
+    DEFAULT_PENDING_REVOCATION_COOKIE_NAME
+  );
 
   const normalizedBase = ssoBaseUrl.replace(/\/+$/, "");
   // 服务器间调用（discovery/revoke）的基准地址：配置了内网地址时走内网，
@@ -312,28 +320,42 @@ export function createLogoutRouteHandler(config: LogoutRouteConfig) {
           : "local"
         : defaultScope;
 
-    const refreshToken = request.cookies.get(refreshTokenCookieName)?.value;
+    const currentRefreshToken = request.cookies.get(refreshTokenCookieName)?.value;
+    const pendingRaw = request.cookies.get(pendingRevocationCookieName)?.value;
+    let pendingTokens: string[] = [];
+    try {
+      const parsed = pendingRaw ? JSON.parse(pendingRaw) : [];
+      if (Array.isArray(parsed)) {
+        pendingTokens = parsed.filter(
+          (token): token is string => typeof token === "string" && !!token
+        );
+      }
+    } catch {
+      pendingTokens = [];
+    }
+    const refreshTokens = [
+      ...new Set([...pendingTokens, ...(currentRefreshToken ? [currentRefreshToken] : [])]),
+    ];
+    const failedTokens: string[] = [];
     const idTokenHint = request.cookies.get(idTokenCookieName)?.value;
-    let revocationFailed = false;
 
-    if (refreshToken) {
+    const discovery = config.serverBaseUrl
+      ? null
+      : await fetchDiscoveryCached(normalizedServerBase);
+    const revokeUrl =
+      (config.serverBaseUrl
+        ? `${normalizedServerBase}/api/oauth/revoke`
+        : trustedSameOriginEndpoint(discovery?.revocation_endpoint, normalizedBase)) ||
+      `${normalizedBase}/api/oauth/revoke`;
+
+    for (const refreshToken of refreshTokens) {
       try {
-        const discovery = config.serverBaseUrl
-          ? null
-          : await fetchDiscoveryCached(normalizedServerBase);
-        const revokeUrl =
-          (config.serverBaseUrl
-            ? `${normalizedServerBase}/api/oauth/revoke`
-            : trustedSameOriginEndpoint(discovery?.revocation_endpoint, normalizedBase)) ||
-          `${normalizedBase}/api/oauth/revoke`;
         const body = new URLSearchParams({
           token: refreshToken,
           token_type_hint: "refresh_token",
           client_id: clientId,
         });
-        if (clientSecret) {
-          body.set("client_secret", clientSecret);
-        }
+        if (clientSecret) body.set("client_secret", clientSecret);
         const doRevoke = () =>
           fetch(revokeUrl, {
             method: "POST",
@@ -348,13 +370,14 @@ export function createLogoutRouteHandler(config: LogoutRouteConfig) {
           revokeRes = await doRevoke();
         }
         if (!revokeRes.ok) {
-          revocationFailed = true;
+          failedTokens.push(refreshToken);
           console.warn(`[SSO SDK] 登出撤销 refresh_token 失败（HTTP ${revokeRes.status}）`);
         }
       } catch {
-        revocationFailed = true;
+        failedTokens.push(refreshToken);
       }
     }
+    const revocationFailed = failedTokens.length > 0;
 
     // 2. 准备本地清除 SSO cookie 的响应
     const clearCookies = (res: NextResponse) => {
@@ -387,6 +410,15 @@ export function createLogoutRouteHandler(config: LogoutRouteConfig) {
         } else {
           res.cookies.set(cookie.name, "", getHostCookieOptions(0, secureCookies));
         }
+      }
+      if (failedTokens.length > 0) {
+        res.cookies.set(
+          pendingRevocationCookieName,
+          JSON.stringify(failedTokens.slice(-3)),
+          getHostCookieOptions(600, secureCookies)
+        );
+      } else {
+        res.cookies.set(pendingRevocationCookieName, "", getHostCookieOptions(0, secureCookies));
       }
       return res;
     };

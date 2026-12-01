@@ -515,6 +515,8 @@ export type RefreshTokenRevokedReason =
   | "admin_revoke"
   | "user_revoke"
   | "device_limit"
+  | "scope_changed"
+  | "client_disabled"
   | "reuse";
 
 /** 非泄漏类原因集合：重放时不吊销 token 家族 */
@@ -525,6 +527,8 @@ const NON_LEAK_REVOKED_REASONS: ReadonlySet<string> = new Set([
   "admin_revoke",
   "user_revoke",
   "device_limit",
+  "scope_changed",
+  "client_disabled",
 ]);
 
 /**
@@ -691,6 +695,12 @@ export async function atomicallyRotateRefreshToken(
           },
           data: { revokedAt: new Date(), revokedReason: "reuse" },
         });
+        if (clientId) {
+          await tx.oAuthSession.updateMany({
+            where: { userId, clientId, revokedAt: null },
+            data: { revokedAt: new Date() },
+          });
+        }
         return {
           valid: false as const,
           reason: "concurrent_rotation" as const,

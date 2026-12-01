@@ -163,18 +163,22 @@ if (blacklistStorage === "database") {
 // ============================================
 
 const rateLimitStorage = process.env.RATE_LIMIT_STORAGE;
-if (rateLimitStorage) {
+const appReplicas = Number(process.env.APP_REPLICAS ?? "1");
+const validRateLimitStorage =
+  rateLimitStorage === "database" ||
+  (rateLimitStorage === "memory" && Number.isInteger(appReplicas) && appReplicas <= 1);
+if (validRateLimitStorage) {
   check({
     status: "PASS",
     name: "RATE_LIMIT_STORAGE",
-    message: `已显式配置为 ${rateLimitStorage}${rateLimitStorage !== "database" ? "（注意：多实例部署建议使用 database）" : ""}`,
+    message: `已配置为 ${rateLimitStorage}（APP_REPLICAS=${appReplicas}）`,
   });
 } else {
   check({
     status: "FAIL",
     name: "RATE_LIMIT_STORAGE",
-    message: "未显式配置，将回退默认实现，多实例部署时限流可能被绕过",
-    fix: "设置为 RATE_LIMIT_STORAGE=database（生产多实例）或 memory（仅单实例）",
+    message: `无效或不适合当前实例数：${rateLimitStorage ?? "未设置"}（APP_REPLICAS=${process.env.APP_REPLICAS ?? "1"}）`,
+    fix: "多实例设置 RATE_LIMIT_STORAGE=database；仅单实例可显式使用 memory",
   });
 }
 
@@ -617,56 +621,73 @@ if (process.env.ADMIN_TOTP_ENFORCE === "false") {
   });
 }
 
-// 内部 API 多密钥（JSON）：格式错误会被静默忽略导致子站调用全部 401
+// 内部 API 多密钥：与运行时加载规则一致，避免无效配置被误判为 PASS。
 const internalKeysRaw = process.env.INTERNAL_API_KEYS;
 if (internalKeysRaw) {
+  const errors: string[] = [];
   try {
     const parsed = JSON.parse(internalKeysRaw) as unknown;
-    const valid =
-      Array.isArray(parsed) &&
-      parsed.length > 0 &&
-      parsed.every(
-        (item) =>
-          !!item &&
-          typeof item === "object" &&
-          typeof (item as { project?: unknown }).project === "string" &&
-          typeof (item as { key?: unknown }).key === "string" &&
-          typeof (item as { secret?: unknown }).secret === "string" &&
-          // previousSecrets 为可选的轮换宽限字段（上一代 secret 数组），存在时必须是字符串数组
-          ((item as { previousSecrets?: unknown }).previousSecrets === undefined ||
-            (Array.isArray((item as { previousSecrets?: unknown }).previousSecrets) &&
-              (item as { previousSecrets: unknown[] }).previousSecrets.every(
-                (s) => typeof s === "string"
-              )))
-      );
-    if (!valid) {
-      check({
-        status: "FAIL",
-        name: "INTERNAL_API_KEYS",
-        message:
-          "JSON 结构非法：需为非空数组，且每项含 project/key/secret 三个字符串字段（previousSecrets 可选，须为字符串数组）",
-        fix: "修正 INTERNAL_API_KEYS（参考 .env.example），错误格式会在运行时被静默忽略",
-      });
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      errors.push("需为非空 JSON 数组");
     } else {
-      check({
-        status: "PASS",
-        name: "INTERNAL_API_KEYS",
-        message: `已配置 ${parsed.length} 个密钥`,
+      const seenKeys = new Set<string>();
+      const seenProjects = new Set<string>();
+      const exampleKeys = new Set([
+        "advisor-example-key",
+        "mall-example-key",
+        "ba-example-key",
+        "kf-example-key",
+      ]);
+      const exampleSecret = "example-secret-replace-with-32-byte-random-value-from-script";
+      const validSecret = (value: unknown) =>
+        typeof value === "string" && value.length >= 32 && value !== exampleSecret;
+
+      parsed.forEach((item, index) => {
+        if (!item || typeof item !== "object") {
+          errors.push(`第 ${index + 1} 项不是对象`);
+          return;
+        }
+        const record = item as Record<string, unknown>;
+        const { project, key, secret, previousSecrets } = record;
+        if (typeof project !== "string" || !project.trim())
+          errors.push(`第 ${index + 1} 项 project 无效`);
+        if (typeof key !== "string" || !key.trim() || exampleKeys.has(key)) {
+          errors.push(`第 ${index + 1} 项 key 无效或为示例值`);
+        }
+        if (!validSecret(secret)) errors.push(`第 ${index + 1} 项 secret 过短或为示例值`);
+        if (typeof key === "string") {
+          if (seenKeys.has(key)) errors.push(`key 重复：${key}`);
+          seenKeys.add(key);
+        }
+        if (typeof project === "string") {
+          if (seenProjects.has(project)) errors.push(`project 重复：${project}`);
+          seenProjects.add(project);
+        }
+        if (
+          previousSecrets !== undefined &&
+          (!Array.isArray(previousSecrets) || previousSecrets.some((value) => !validSecret(value)))
+        ) {
+          errors.push(`第 ${index + 1} 项 previousSecrets 含无效值`);
+        }
       });
     }
   } catch {
-    check({
-      status: "FAIL",
-      name: "INTERNAL_API_KEYS",
-      message: "不是合法 JSON，运行时将被静默忽略，内部 API 调用会全部失败",
-      fix: "修正为合法 JSON 数组（参考 .env.example）",
-    });
+    errors.push("不是合法 JSON");
   }
+
+  check({
+    status: errors.length > 0 ? "FAIL" : "PASS",
+    name: "INTERNAL_API_KEYS",
+    message: errors.length > 0 ? errors.join("；") : "密钥结构、强度与唯一性检查通过",
+    ...(errors.length > 0
+      ? { fix: "使用 generate:internal-api-keys 生成强随机密钥，并保证 key/project 唯一" }
+      : {}),
+  });
 } else {
   check({
     status: "PASS",
     name: "INTERNAL_API_KEYS",
-    message: "未配置（使用旧版单一密钥或未启用）",
+    message: "未配置（未启用内部 API）",
   });
 }
 
@@ -743,38 +764,29 @@ if (!mpClientsRaw || mpClientsRaw.trim() === "") {
   }
 }
 
-// OAuth 积分兑礼白名单：代码默认拒绝（空配置时 H5/积分小程序兑换均 403）
+// OAuth 积分兑礼默认拒绝是合法配置；仅检查显式白名单内容。
 const redeemAllowedClients = (process.env.OAUTH_POINTS_REDEEM_ALLOWED_CLIENTS ?? "")
   .split(",")
   .map((s) => s.trim())
   .filter(Boolean);
-const requiredRedeemClients = ["wechat-mp-points", "q6n4aitms0wgn2sz1nj96au5"];
-if (redeemAllowedClients.length === 0) {
-  check({
-    status: "FAIL",
-    name: "OAUTH_POINTS_REDEEM_ALLOWED_CLIENTS",
-    message: "未配置：OAuth 积分兑礼默认拒绝，H5 与积分小程序兑换都会返回 403",
-    fix: "配置 OAUTH_POINTS_REDEEM_ALLOWED_CLIENTS=wechat-mp-points,q6n4aitms0wgn2sz1nj96au5",
-  });
-} else {
-  const missingRedeemClients = requiredRedeemClients.filter(
-    (clientId) => !redeemAllowedClients.includes(clientId)
-  );
-  if (missingRedeemClients.length > 0) {
-    check({
-      status: "FAIL",
-      name: "OAUTH_POINTS_REDEEM_ALLOWED_CLIENTS",
-      message: `白名单缺少官方 client：${missingRedeemClients.join(", ")}（对应端兑换会 403）`,
-      fix: "同时加入 wechat-mp-points 与 q6n4aitms0wgn2sz1nj96au5",
-    });
-  } else {
-    check({
-      status: "PASS",
-      name: "OAUTH_POINTS_REDEEM_ALLOWED_CLIENTS",
-      message: `已配置 ${redeemAllowedClients.length} 个客户端，包含 H5 与积分小程序`,
-    });
-  }
-}
+const duplicateRedeemClients = redeemAllowedClients.filter(
+  (clientId, index) => redeemAllowedClients.indexOf(clientId) !== index
+);
+check({
+  status:
+    duplicateRedeemClients.length > 0
+      ? "FAIL"
+      : redeemAllowedClients.length === 0
+        ? "SKIP"
+        : "PASS",
+  name: "OAUTH_POINTS_REDEEM_ALLOWED_CLIENTS",
+  message:
+    duplicateRedeemClients.length > 0
+      ? `存在重复 clientId：${[...new Set(duplicateRedeemClients)].join(", ")}`
+      : redeemAllowedClients.length === 0
+        ? "未配置：OAuth 兑礼按设计默认拒绝"
+        : `已显式允许 ${redeemAllowedClients.length} 个客户端`,
+});
 
 // id_token_hint 验签公钥：配置了私钥（§2）但缺公钥时，需要验签的端点会失败
 if (process.env.JWT_LOGOUT_TOKEN_PRIVATE_KEY && !process.env.JWT_LOGOUT_TOKEN_PUBLIC_KEY) {

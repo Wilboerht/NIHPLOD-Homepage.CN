@@ -29,6 +29,8 @@ import {
   getLogoutState,
   removeLogoutState,
   saveReturnUrl,
+  getPendingRevocationTokens,
+  savePendingRevocationTokens,
   saveSilentProbe,
   getSilentProbe,
   removeSilentProbe,
@@ -667,13 +669,16 @@ export class SsoClient {
             }
           }
         }, 500);
-        const timeoutTimer = setTimeout(() => {
-          if (completed) return;
-          completed = true;
-          cleanup();
-          if (!popup.closed) popup.close();
-          reject(new SsoError("popup_timeout", "登录超时，请重试"));
-        }, 5 * 60 * 1000);
+        const timeoutTimer = setTimeout(
+          () => {
+            if (completed) return;
+            completed = true;
+            cleanup();
+            if (!popup.closed) popup.close();
+            reject(new SsoError("popup_timeout", "登录超时，请重试"));
+          },
+          5 * 60 * 1000
+        );
 
         const cleanup = () => {
           clearInterval(pollTimer);
@@ -1088,9 +1093,14 @@ export class SsoClient {
    */
   async logout(redirectToSso: boolean = false): Promise<void> {
     const tokenData = getTokenData(this.config.clientId);
-    const refreshToken = tokenData?.refresh_token;
     const idTokenHint = tokenData?.id_token;
-    let revocationFailed = false;
+    const refreshTokens = [
+      ...new Set([
+        ...getPendingRevocationTokens(this.config.clientId),
+        ...(tokenData?.refresh_token ? [tokenData.refresh_token] : []),
+      ]),
+    ];
+    const failedTokens: string[] = [];
 
     clearAllSsoData(this.config.clientId);
     this.debugLog("logout: 本地数据已清除", {
@@ -1098,7 +1108,8 @@ export class SsoClient {
       redirectToSso,
     });
 
-    if (refreshToken && this.config.clientId) {
+    for (const refreshToken of refreshTokens) {
+      let revoked = false;
       try {
         const discovery = this.config.serverBaseUrl ? null : await this._getDiscovery();
         const revokeUrl = this.config.serverBaseUrl
@@ -1127,14 +1138,17 @@ export class SsoClient {
           await new Promise((resolve) => setTimeout(resolve, 300));
           res = await doRevoke();
         }
-        if (!res.ok) {
-          revocationFailed = true;
+        revoked = res.ok;
+        if (!revoked) {
           this.debugLog("logout: 服务端撤销 refresh_token 失败", { status: res.status });
         }
       } catch {
-        revocationFailed = true;
+        revoked = false;
       }
+      if (!revoked) failedTokens.push(refreshToken);
     }
+    savePendingRevocationTokens(this.config.clientId, failedTokens);
+    const revocationFailed = failedTokens.length > 0;
 
     if (redirectToSso) {
       const discovery = await this._getDiscovery();

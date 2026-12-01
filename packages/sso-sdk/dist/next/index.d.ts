@@ -330,6 +330,8 @@ interface LogoutRouteConfig {
     callbackPath?: string;
     /** Logout State Cookie 名称（RP-Initiated Logout CSRF 防护），默认 __Host-nihplod_sso_logout_state */
     logoutStateCookieName?: string;
+    /** 撤销失败后的短期 httpOnly 重试 Cookie，默认 __Host-nihplod_sso_pending_revoke */
+    pendingRevocationCookieName?: string;
     /**
      * 服务端到服务端调用的内网地址（可选，如 http://127.0.0.1:3000）。
      * 仅用于 discovery / revocation 等服务器间请求；浏览器跳转

@@ -23,6 +23,9 @@
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "npm run build"
   },
+  "overrides": {
+    "esbuild": "0.28.2"
+  },
   "keywords": [
     "sso",
     "oauth2",
@@ -40,7 +43,6 @@
   "engines": {
     "node": ">=18"
   },
-  "peerDependencies": {},
   "dependencies": {
     "jose": "^5.0.0",
     "lru-cache": "^11.0.0"
@@ -48,6 +50,6 @@
   "devDependencies": {
     "tsup": "^8.0.0",
     "typescript": "^5.0.0",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
   }
 }

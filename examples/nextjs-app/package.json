@@ -10,9 +10,10 @@
   },
   "dependencies": {
     "@nihplod/sso-sdk": "file:../../packages/sso-sdk",
-    "next": "^16.0.0",
-    "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "@nihplod/sso-verify": "file:../../packages/sso-verify",
+    "next": "16.4.6",
+    "react": "19.2.8",
+    "react-dom": "19.2.8"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

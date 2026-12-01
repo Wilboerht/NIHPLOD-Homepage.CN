@@ -395,18 +395,19 @@ model User {
  * 通用查询入口，后续独立任务再收口。
  */
 model ExternalIdentity {
-  id        String   @id @default(cuid())
-  userId    String
-  provider  String // wechat_open | wechat_mp | wechat_miniprogram | ...（未来 apple / alipay 等）
-  subjectId String // 平台内唯一标识（如微信 openid）
-  unionId   String? // 微信系 UnionID（跨应用聚合）
-  metadata  Json? // 昵称/头像等快照
-  createdAt DateTime @default(now())
-  updatedAt DateTime @default(now()) @updatedAt
+  id                String   @id @default(cuid())
+  userId            String
+  provider          String // wechat_open | wechat_mp | wechat_miniprogram | ...（未来 apple / alipay 等）
+  identityNamespace String   @default("") // 平台内 issuer 命名空间：小程序使用 clientId，其他身份默认为空串
+  subjectId         String // 命名空间内唯一标识（如微信 openid）
+  unionId           String? // 微信系 UnionID（跨应用聚合）
+  metadata          Json? // 昵称/头像等快照
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @default(now()) @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([provider, subjectId])
+  @@unique([provider, identityNamespace, subjectId])
   @@index([userId])
   @@index([provider, unionId])
 }

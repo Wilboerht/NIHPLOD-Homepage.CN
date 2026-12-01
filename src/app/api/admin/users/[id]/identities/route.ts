@@ -30,6 +30,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!parsed.success)
       return supportError("INVALID_PARAMS", parsed.error.issues[0]?.message || "参数错误");
     const input = parsed.data;
+    if (input.provider === "wechat_miniprogram" && !input.mpClientId) {
+      return supportError("INVALID_PARAMS", "小程序身份必须指定来源 clientId");
+    }
+    const identityNamespace = input.provider === "wechat_miniprogram" ? input.mpClientId! : "";
     if (input.mpClientId) {
       const client = await prisma.oAuthClient.findUnique({
         where: { clientId: input.mpClientId },
@@ -52,7 +56,13 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (!user) throw new Error("USER_NOT_FOUND");
       if (user.status === "DELETED") throw new Error("USER_DELETED");
       const occupied = await tx.externalIdentity.findUnique({
-        where: { provider_subjectId: { provider: input.provider, subjectId: input.subjectId } },
+        where: {
+          provider_identityNamespace_subjectId: {
+            provider: input.provider,
+            identityNamespace,
+            subjectId: input.subjectId,
+          },
+        },
         select: { id: true, userId: true },
       });
       if (occupied && occupied.userId !== id) throw new Error("IDENTITY_OCCUPIED");
@@ -72,6 +82,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           data: {
             userId: id,
             provider: input.provider,
+            identityNamespace,
             subjectId: input.subjectId,
             unionId: input.unionId ?? null,
             metadata: input.mpClientId ? { mpClientId: input.mpClientId } : undefined,

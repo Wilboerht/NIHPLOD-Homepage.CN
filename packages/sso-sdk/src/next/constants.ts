@@ -20,6 +20,7 @@ export const DEFAULT_RETURN_COOKIE_NAME = "__Host-nihplod_sso_return";
 export const DEFAULT_VERIFIER_COOKIE_NAME = "__Secure-nihplod_sso_verifier";
 // RP-Initiated Logout 的 state cookie（登出 CSRF 防护）
 export const DEFAULT_LOGOUT_STATE_COOKIE_NAME = "__Host-nihplod_sso_logout_state";
+export const DEFAULT_PENDING_REVOCATION_COOKIE_NAME = "__Host-nihplod_sso_pending_revoke";
 
 /**
  * insecureLocalDev 场景：去除 __Host-/__Secure- 前缀。
@@ -44,13 +45,13 @@ export function resolveInsecureLocalDev(enabled: boolean, ssoBaseUrl: string): b
   if (process.env.NODE_ENV === "production" && /^https:\/\//i.test(ssoBaseUrl)) {
     console.warn(
       "[SSO SDK] insecureLocalDev=true 已被忽略：当前为生产环境（NODE_ENV=production）且 ssoBaseUrl 使用 HTTPS，" +
-      "Cookie 仍保持 Secure 属性与 __Host-/__Secure- 前缀。请从生产配置中移除该开关。"
+        "Cookie 仍保持 Secure 属性与 __Host-/__Secure- 前缀。请从生产配置中移除该开关。"
     );
     return false;
   }
   console.warn(
     "[SSO SDK] insecureLocalDev=true：Cookie 的 Secure 属性已关闭且去除 __Host-/__Secure- 前缀。" +
-    "仅限 http://localhost 本地开发使用，生产环境必须移除该配置（生产必须用 HTTPS）。"
+      "仅限 http://localhost 本地开发使用，生产环境必须移除该配置（生产必须用 HTTPS）。"
   );
   return true;
 }
