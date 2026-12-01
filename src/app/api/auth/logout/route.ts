@@ -88,17 +88,14 @@ export async function POST(request: NextRequest) {
 
       const refreshToken = request.cookies.get(USER_REFRESH_COOKIE_NAME)?.value;
 
-      if (!allDevices && refreshToken) {
-        // 仅撤销当前设备的 Refresh Token
-        await revokeRefreshToken(user.id, refreshToken, undefined, "logout");
-      } else {
-        // 撤销所有 Refresh Token
+      if (allDevices) {
         await revokeRefreshToken(user.id, undefined, undefined, "logout");
-        // 使所有已签发 access token 立即失效；iat 同秒放行，与改密口径一致
         await prisma.user.update({
           where: { id: user.id },
           data: { sessionsInvalidatedAt: new Date() },
         });
+      } else if (refreshToken) {
+        await revokeRefreshToken(user.id, refreshToken, null, "logout");
       }
 
       // 撤销当前 access token 的 jti（防止登出后仍被使用）
@@ -120,37 +117,12 @@ export async function POST(request: NextRequest) {
         ip: getClientIP(request),
       });
 
-      // 查询活跃 OAuthSession 并触发 Backchannel Logout
-      // 单设备登出：仅通知当前设备关联的 OAuth client；全设备登出：通知所有活跃 client
-      if (!allDevices && refreshToken) {
-        const { createHash } = await import("crypto");
-        const tokenHash = createHash("sha256").update(refreshToken).digest("hex");
-        const refreshRecord = await prisma.refreshToken.findFirst({
-          where: { userId: user.id, token: tokenHash },
-          select: { clientId: true },
-        });
-        // 主站内部登录会话（refresh token clientId=null）以发起方 clientId 兜底，
-        // 闭环撤销该 client 的 OAuthSession 与 refresh token 并广播 backchannel logout
-        const targetClientId = refreshRecord?.clientId ?? requestedClientId;
-        if (targetClientId) {
-          await revokeOAuthClientSessions(
-            user.id,
-            targetClientId,
-            requestedClientSessionId
-              ? { reason: "logout", sid: requestedClientSessionId }
-              : { reason: "logout" }
-          );
-        }
-        // 当前会话无关联 OAuth client 且未指定 clientId（普通浏览器登录）：
-        // 单设备登出不触碰其他客户端的第三方授权会话；仅 allDevices 时才全量广播
-      } else {
+      if (allDevices) {
         const activeSessions = await prisma.oAuthSession.findMany({
           where: { userId: user.id, revokedAt: null },
           select: { clientId: true },
         });
         if (activeSessions.length > 0) {
-          // 全设备登出：入队 sub-only 通知（异步投递），让 RP 清除该用户全部会话；
-          // 携带 sid 只会命中一个设备，其他设备会残留登录态。
           await enqueueBackchannelLogoutForActiveSessions({
             userId: user.id,
             omitSid: true,
@@ -160,6 +132,26 @@ export async function POST(request: NextRequest) {
             where: { userId: user.id, revokedAt: null },
             data: { revokedAt: new Date() },
           });
+        }
+      } else {
+        let targetClientId = requestedClientId;
+        if (refreshToken) {
+          const { createHash } = await import("crypto");
+          const tokenHash = createHash("sha256").update(refreshToken).digest("hex");
+          const refreshRecord = await prisma.refreshToken.findFirst({
+            where: { userId: user.id, token: tokenHash },
+            select: { clientId: true },
+          });
+          targetClientId = refreshRecord?.clientId ?? requestedClientId;
+        }
+        if (targetClientId) {
+          await revokeOAuthClientSessions(
+            user.id,
+            targetClientId,
+            requestedClientSessionId
+              ? { reason: "logout", sid: requestedClientSessionId }
+              : { reason: "logout" }
+          );
         }
       }
     } else {

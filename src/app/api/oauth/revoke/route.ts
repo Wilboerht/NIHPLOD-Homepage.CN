@@ -29,7 +29,6 @@ import {
   readJsonBody,
 } from "@/lib/request-body";
 import { scheduleSsoEvent } from "@/lib/sso-audit";
-import { decodeJwt } from "jose";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
 
@@ -121,42 +120,17 @@ export async function POST(request: NextRequest) {
 
     // RFC 7009 §2.1：token_type_hint 仅为提示。先尝试 hint 指定的类型，
     // 与实际类型不符（验签失败）时交叉尝试另一类型。
-    // 返回 true 表示 token 已被识别为该类型（无论所有权校验/撤销结果如何）
+    // 返回 true 表示 token 已被识别为该类型（无论所有权校验/撤销结果如何）。
+    // 验签失败的 token 不得参与任何状态变更；服务端故障由具体存储操作抛出并映射为 503。
     const tryRevokeRefreshToken = async (): Promise<boolean> => {
-      // 验证 JWT 签名以获取 userId
       const refreshPayload = await verifyRefreshToken(token);
-      if (!refreshPayload) {
-        // 验证失败可能来自 DB 抖动（会话/黑名单查询）。此时解码未验签 payload，
-        // 只用于确认 client 归属后无条件撤销，避免返回 200 但 token 仍可用。
-        try {
-          const unverified = decodeJwt(token) as {
-            id?: string;
-            client_id?: string;
-            sid?: string;
-          };
-          if (unverified.client_id !== client_id || !unverified.id) return false;
-          await revokeRefreshToken(unverified.id, token, undefined, "user_revoke", {
-            strict: true,
-          });
-          if (unverified.sid) {
-            await prisma.oAuthSession.updateMany({
-              where: { sessionId: unverified.sid, revokedAt: null },
-              data: { revokedAt: new Date() },
-            });
-          } else {
-            await prisma.oAuthSession.updateMany({
-              where: { userId: unverified.id, clientId: client_id, revokedAt: null },
-              data: { revokedAt: new Date() },
-            });
-          }
-          return true;
-        } catch {
-          return false;
-        }
-      }
+      if (!refreshPayload) return false;
 
-      // 所有权校验：OAuth refresh token 携带 client_id 时，必须与本请求 client_id 一致
-      if (refreshPayload.client_id && refreshPayload.client_id !== client_id) {
+      // 无 client_id 的内部 refresh token 不应在 OAuth revoke 端点处理。
+      if (!refreshPayload.client_id) return true;
+
+      // 所有权校验：client 只能撤销颁发给自己的 refresh token。
+      if (refreshPayload.client_id !== client_id) {
         scheduleSsoEvent({
           event: "logout",
           userId: refreshPayload.id,
@@ -169,27 +143,23 @@ export async function POST(request: NextRequest) {
         return true;
       }
 
-      // 无 client_id 的内部 refresh token 不应在 OAuth revoke 端点处理
-      if (!refreshPayload.client_id) {
-        return true;
-      }
-
-      // 使用 auth-security 的 revokeRefreshToken 撤销（自动处理 SHA-256 哈希比对）
       const revokedCount = await revokeRefreshToken(
         refreshPayload.id,
         token,
-        undefined,
+        client_id,
         "user_revoke",
         { strict: true }
       );
 
-      // 同步撤销关联的 OAuthSession（登出后会话一并失效）。
-      // refresh token 携带 sid 时仅撤销该会话：多设备同 client 场景下，
-      // A 设备登出不应打死 B 设备的会话。无 sid 的旧版 token 回退为
-      // 撤销 user+client 全部 session（无法定位单个会话，保持原行为）。
+      // 有 sid 时仅撤销该用户在该 client 下的对应会话；无 sid 的旧 token 才回退全量撤销。
       if (refreshPayload.sid) {
         await prisma.oAuthSession.updateMany({
-          where: { sessionId: refreshPayload.sid, revokedAt: null },
+          where: {
+            sessionId: refreshPayload.sid,
+            userId: refreshPayload.id,
+            clientId: client_id,
+            revokedAt: null,
+          },
           data: { revokedAt: new Date() },
         });
       } else {
@@ -213,28 +183,9 @@ export async function POST(request: NextRequest) {
 
     const tryRevokeAccessToken = async (): Promise<boolean> => {
       const accessPayload = await verifyOAuthAccessToken(token);
-      if (!accessPayload) {
-        // 验证失败可能来自 DB 抖动；解码 payload 仅用于确认 client 归属后
-        // 无条件写 jti 黑名单，写失败会抛错并由外层返回 503。
-        try {
-          const unverified = decodeJwt(token) as {
-            id?: string;
-            client_id?: string;
-            jti?: string;
-            exp?: number;
-          };
-          if (unverified.client_id !== client_id || !unverified.jti) return false;
-          await revokeAccessToken(
-            unverified.jti,
-            unverified.exp ? unverified.exp * 1000 : undefined
-          );
-          return true;
-        } catch {
-          return false;
-        }
-      }
+      if (!accessPayload) return false;
 
-      // 所有权校验：client 只能撤销颁发给自己的 access_token
+      // 所有权校验：client 只能撤销颁发给自己的 access_token。
       if (accessPayload.client_id !== client_id) {
         scheduleSsoEvent({
           event: "logout",
@@ -248,7 +199,6 @@ export async function POST(request: NextRequest) {
         return true;
       }
       if (accessPayload.jti) {
-        // 按 token 的真实 exp 写入黑名单 TTL（client 可配置 access token 最长 24h）
         await revokeAccessToken(
           accessPayload.jti,
           accessPayload.exp ? accessPayload.exp * 1000 : undefined

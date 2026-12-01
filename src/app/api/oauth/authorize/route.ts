@@ -950,10 +950,19 @@ export async function POST(request: NextRequest) {
     // 防止绕过 GET 阶段的政策检查。
     const legalConsent = await getConsentStatus(userPayload.id);
     if (legalConsent.required) {
+      const resumeConsentUrl = new URL("/login", getPublicOrigin(request));
+      resumeConsentUrl.searchParams.set("mode", "consent");
+      resumeConsentUrl.searchParams.set("client_name", client.name);
+      resumeConsentUrl.searchParams.set("oauth_id", oauthId);
+      resumeConsentUrl.searchParams.set("client_id", client_id);
+      resumeConsentUrl.searchParams.set("redirect_uri", redirect_uri);
+      resumeConsentUrl.searchParams.set("state", state);
+      if (popup_nonce) resumeConsentUrl.searchParams.set("popup_nonce", popup_nonce);
+
       const consentUrl = new URL("/consent", getPublicOrigin(request));
       consentUrl.searchParams.set(
         "return_to",
-        `/api/oauth/authorize?oauth_id=${encodeURIComponent(oauthId)}`
+        `${resumeConsentUrl.pathname}${resumeConsentUrl.search}`
       );
       return failRedirect(
         safeRedirectUri,

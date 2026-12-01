@@ -60,7 +60,7 @@ const prismaMock = vi.hoisted(() => {
       findMany: vi.fn(),
       findUnique: vi.fn().mockResolvedValue({ backchannelLogoutUri: null }),
     },
-    userConsent: { updateMany: vi.fn() },
+    userConsent: { findMany: vi.fn(), findUnique: vi.fn(), updateMany: vi.fn() },
     oAuthAuthorizationCode: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
     externalIdentity: { findMany: vi.fn(), findFirst: vi.fn(), deleteMany: vi.fn() },
     user: { findUnique: vi.fn(), update: vi.fn() },
@@ -129,6 +129,8 @@ describe("/api/oauth/security/*", () => {
     prismaMock.refreshToken.update.mockResolvedValue({});
     prismaMock.refreshToken.findMany.mockResolvedValue([]);
     prismaMock.oAuthSession.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.userConsent.findMany.mockResolvedValue([]);
+    prismaMock.userConsent.findUnique.mockResolvedValue({ revokedAt: null });
     prismaMock.userConsent.updateMany.mockResolvedValue({ count: 1 });
     prismaMock.externalIdentity.deleteMany.mockResolvedValue({ count: 1 });
   });

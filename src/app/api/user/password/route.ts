@@ -10,7 +10,13 @@ import { NextRequest, NextResponse } from "next/server";
 import { withUserAuth } from "@/lib/auth";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { changePasswordSchema, changePassword } from "@/lib/password-manage";
-import { USER_REFRESH_COOKIE_NAME } from "@/types/auth";
+import {
+  USER_ACCESS_COOKIE_OPTIONS,
+  USER_COOKIE_NAME,
+  USER_REFRESH_COOKIE_NAME,
+  USER_REFRESH_COOKIE_OPTIONS,
+} from "@/types/auth";
+import { reissueCurrentSessionAfterCredentialChange } from "@/lib/session-revocation";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -33,12 +39,13 @@ export const PUT = withUserAuth(async (request: NextRequest, payload) => {
       );
     }
 
+    const currentRefreshToken = request.cookies.get(USER_REFRESH_COOKIE_NAME)?.value ?? null;
     const manageResult = await changePassword({
       userId: payload.id,
       request,
       oldPassword: result.data.oldPassword,
       newPassword: result.data.newPassword,
-      currentRefreshToken: request.cookies.get(USER_REFRESH_COOKIE_NAME)?.value ?? null,
+      currentRefreshToken,
     });
 
     if (!manageResult.ok) {
@@ -51,7 +58,24 @@ export const PUT = withUserAuth(async (request: NextRequest, payload) => {
       );
     }
 
-    return NextResponse.json({ success: true, data: manageResult.data });
+    const response = NextResponse.json({ success: true, data: manageResult.data });
+    try {
+      const session = await reissueCurrentSessionAfterCredentialChange(
+        payload.id,
+        currentRefreshToken
+      );
+      if (session) {
+        response.cookies.set(USER_COOKIE_NAME, session.accessToken, USER_ACCESS_COOKIE_OPTIONS);
+        response.cookies.set(
+          USER_REFRESH_COOKIE_NAME,
+          session.refreshToken,
+          USER_REFRESH_COOKIE_OPTIONS
+        );
+      }
+    } catch (error) {
+      apiConsole.error("[ChangePassword] 当前设备会话换发失败:", error);
+    }
+    return response;
   } catch (error) {
     apiConsole.error("[ChangePassword] 异常:", error);
     return NextResponse.json(

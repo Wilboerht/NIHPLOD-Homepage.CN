@@ -19,10 +19,18 @@ export function getResourceMetadataUrl(): string {
   return `${getIssuer()}/.well-known/oauth-protected-resource`;
 }
 
-export function buildBearerChallenge(extra?: string): string {
+function buildTokenChallenge(scheme: "Bearer" | "DPoP", extra?: string): string {
   const parts = [`resource_metadata="${getResourceMetadataUrl()}"`];
   if (extra) parts.push(extra);
-  return `Bearer ${parts.join(", ")}`;
+  return `${scheme} ${parts.join(", ")}`;
+}
+
+export function buildBearerChallenge(extra?: string): string {
+  return buildTokenChallenge("Bearer", extra);
+}
+
+export function buildDPoPChallenge(extra?: string): string {
+  return buildTokenChallenge("DPoP", extra);
 }
 
 /**
@@ -95,23 +103,24 @@ export async function authenticateOAuthResourceRequest(
     };
   }
 
-  // 从 Authorization header 提取 token
+  // RFC 6750 / RFC 9449：Bearer 与 DPoP 使用各自的 Authorization scheme。
   const authHeader = request.headers.get("authorization");
-  if (!authHeader?.startsWith("Bearer ")) {
+  const authMatch = authHeader?.match(/^(Bearer|DPoP) ([^\s]+)$/i);
+  if (!authMatch) {
     return {
       ok: false,
       response: resJson(
-        { error: "invalid_token", error_description: "缺少 Authorization header" },
+        { error: "invalid_token", error_description: "缺少有效的 Authorization header" },
         401,
         { "WWW-Authenticate": buildBearerChallenge('error="invalid_token"') }
       ),
     };
   }
 
-  const token = authHeader.slice(7);
+  const authScheme = authMatch[1].toLowerCase();
+  const token = authMatch[2];
 
-  // 验证 access token（不限制 audience：OAuth 2.0 Bearer Token 模式中 token 即凭证，
-  //   资源端点不进行 client 认证。通过 DPoP token binding 防止 token 被盗后在不同 client 重用）
+  // 资源端点不进行 client 认证；audience 与签名由 verifyOAuthAccessToken 校验。
   const payload = await verifyOAuthAccessToken(token);
   if (!payload) {
     scheduleSsoEvent({
@@ -130,6 +139,28 @@ export async function authenticateOAuthResourceRequest(
     };
   }
 
+  const tokenCnf = (payload as Record<string, unknown>).cnf as { jkt?: string } | undefined;
+  if (tokenCnf?.jkt && authScheme !== "dpop") {
+    return {
+      ok: false,
+      response: resJson(
+        { error: "invalid_token", error_description: "DPoP 绑定 token 必须使用 DPoP scheme" },
+        401,
+        { "WWW-Authenticate": buildDPoPChallenge('error="invalid_token"') }
+      ),
+    };
+  }
+  if (!tokenCnf?.jkt && authScheme === "dpop") {
+    return {
+      ok: false,
+      response: resJson(
+        { error: "invalid_token", error_description: "此 token 未绑定 DPoP 密钥" },
+        401,
+        { "WWW-Authenticate": buildBearerChallenge('error="invalid_token"') }
+      ),
+    };
+  }
+
   // 检查 access token 黑名单（封禁后 access token 剩余 TTL 内的 token）
   const blacklisted = await isTokenBlacklisted(payload.id);
   if (blacklisted) {
@@ -141,32 +172,31 @@ export async function authenticateOAuthResourceRequest(
       success: false,
       detail: { reason: "blacklisted", blacklistReason: blacklisted.reason },
     });
+    const challenge = tokenCnf?.jkt ? buildDPoPChallenge : buildBearerChallenge;
     return {
       ok: false,
       response: resJson({ error: "account_disabled", error_description: "账户已被限制" }, 403, {
-        "WWW-Authenticate": buildBearerChallenge(
+        "WWW-Authenticate": challenge(
           'error="account_disabled", error_description="Account disabled"'
         ),
       }),
     };
   }
 
-  // DPoP 绑定验证：若 token 包含 cnf.jkt，请求必须携带有效的 DPoP proof
-  const dpopHeader = request.headers.get("DPoP");
-  const tokenCnf = (payload as Record<string, unknown>).cnf as { jkt?: string } | undefined;
+  // DPoP 绑定验证：proof 必须绑定实际请求方法、URL 与 access token。
   if (tokenCnf?.jkt) {
+    const dpopHeader = request.headers.get("DPoP");
     if (!dpopHeader) {
       return {
         ok: false,
         response: resJson(
           { error: "invalid_dpop_proof", error_description: "此 token 需要 DPoP proof" },
           401,
-          { "WWW-Authenticate": buildBearerChallenge('error="invalid_token"') }
+          { "WWW-Authenticate": buildDPoPChallenge('error="invalid_token"') }
         ),
       };
     }
     const ath = computeDPoPAth(token);
-    // htu 基于公网 origin（反向代理后 request.url 可能是内网地址），path 区分大小写
     const htu = getDPoPHtu(request);
     const dpopResult = await validateDPoPProof(
       dpopHeader,
@@ -178,7 +208,9 @@ export async function authenticateOAuthResourceRequest(
     );
     if (!dpopResult.valid) {
       const errorHeaders: Record<string, string> = {
-        "WWW-Authenticate": buildBearerChallenge(
+        "Cache-Control": "no-store",
+        Pragma: "no-cache",
+        "WWW-Authenticate": buildDPoPChallenge(
           `error="invalid_token", error_description="${dpopResult.errorDescription}"`
         ),
       };
@@ -199,7 +231,7 @@ export async function authenticateOAuthResourceRequest(
         response: resJson(
           { error: "invalid_dpop_proof", error_description: "DPoP 密钥与 token 绑定的密钥不匹配" },
           401,
-          { "WWW-Authenticate": buildBearerChallenge('error="invalid_token"') }
+          { "WWW-Authenticate": buildDPoPChallenge('error="invalid_token"') }
         ),
       };
     }

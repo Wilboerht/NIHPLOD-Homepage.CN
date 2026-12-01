@@ -20,22 +20,31 @@ export interface SecurityAuthorizationView {
   clientName: string;
   scopes: string[];
   createdAt: string;
+  hasActiveSession: boolean;
 }
 
 /**
- * 列出用户活跃 OAuth 授权（未撤销且未过期），按 clientId 去重取最近一条。
+ * 列出用户仍有效的 OAuth 授权。持久 consent 与活跃会话取并集：
+ * 没有活跃会话不代表 consent 已失效，仍必须允许用户查看和撤销。
  */
 export async function listSecurityAuthorizations(
   userId: string
 ): Promise<SecurityAuthorizationView[]> {
-  // 过滤口径与撤销逻辑对齐：仅展示「未撤销且未过期」的会话
-  const sessions = await prisma.oAuthSession.findMany({
-    where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
-    select: { clientId: true, scopes: true, createdAt: true },
-    orderBy: { createdAt: "desc" },
-  });
+  const [sessions, consents] = await Promise.all([
+    prisma.oAuthSession.findMany({
+      where: { userId, revokedAt: null, expiresAt: { gt: new Date() } },
+      select: { clientId: true, scopes: true, createdAt: true },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.userConsent.findMany({
+      where: { userId, revokedAt: null },
+      select: { clientId: true, scopes: true, grantedAt: true },
+    }),
+  ]);
 
-  const clientIds = [...new Set(sessions.map((s) => s.clientId))];
+  const clientIds = [
+    ...new Set([...sessions.map((s) => s.clientId), ...consents.map((c) => c.clientId)]),
+  ];
   const clients =
     clientIds.length > 0
       ? await prisma.oAuthClient.findMany({
@@ -45,20 +54,22 @@ export async function listSecurityAuthorizations(
       : [];
   const clientNameMap = new Map(clients.map((c) => [c.clientId, c.name]));
 
-  // sessions 已按 createdAt 倒序，首个出现的即该 client 最近的 session
-  const seen = new Set<string>();
-  const data: SecurityAuthorizationView[] = [];
-  for (const s of sessions) {
-    if (seen.has(s.clientId)) continue;
-    seen.add(s.clientId);
-    data.push({
-      clientId: s.clientId,
-      clientName: clientNameMap.get(s.clientId) || s.clientId,
-      scopes: s.scopes,
-      createdAt: s.createdAt.toISOString(),
-    });
-  }
-  return data;
+  return clientIds
+    .map((clientId) => {
+      const latestSession = sessions.find((session) => session.clientId === clientId);
+      const consent = consents.find((item) => item.clientId === clientId);
+      const grantedAt = consent?.grantedAt ?? latestSession?.createdAt;
+      if (!grantedAt) return null;
+      return {
+        clientId,
+        clientName: clientNameMap.get(clientId) || clientId,
+        scopes: consent?.scopes ?? latestSession?.scopes ?? [],
+        createdAt: grantedAt.toISOString(),
+        hasActiveSession: !!latestSession,
+      };
+    })
+    .filter((item): item is SecurityAuthorizationView => item !== null)
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export type RevokeAuthorizationResult =
@@ -75,17 +86,21 @@ export async function revokeSecurityAuthorization(params: {
 }): Promise<RevokeAuthorizationResult> {
   const { userId, clientId, ip } = params;
 
-  // 查找该 client 的活跃 session（撤销前查询，sid 供 backchannel logout_token 携带）
-  const activeSessions = await prisma.oAuthSession.findMany({
-    where: { userId, clientId, revokedAt: null, expiresAt: { gt: new Date() } },
-    select: { id: true, sessionId: true },
-    orderBy: { createdAt: "desc" },
-  });
-  // 即使没有活跃 session，也必须先清理未使用授权码：
-  // 撤销前签发、仍在 5 分钟有效期内的 code 仍可兑换 token 并创建新会话。
+  const [activeSessions, consent] = await Promise.all([
+    prisma.oAuthSession.findMany({
+      where: { userId, clientId, revokedAt: null, expiresAt: { gt: new Date() } },
+      select: { id: true, sessionId: true },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.userConsent.findUnique({
+      where: { userId_clientId: { userId, clientId } },
+      select: { revokedAt: true },
+    }),
+  ]);
+  // 清理仍在有效期内、但尚未兑换的授权码。
   await prisma.oAuthAuthorizationCode.deleteMany({ where: { userId, clientId, used: false } });
 
-  if (activeSessions.length === 0) {
+  if (activeSessions.length === 0 && (!consent || consent.revokedAt)) {
     return { ok: false, status: 404, code: "NOT_FOUND", message: "未找到该授权记录" };
   }
 

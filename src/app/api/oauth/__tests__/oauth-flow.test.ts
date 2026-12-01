@@ -409,14 +409,19 @@ describe("OAuth 2.0 / OIDC 端到端流程", () => {
     expect(mockRevokeRefreshToken).toHaveBeenCalledWith(
       userId,
       refresh_token,
-      undefined,
+      "test-client",
       "user_revoke",
       { strict: true }
     );
 
-    // refresh token 携带 sid，仅撤销该会话（不波及同 user+client 的其它设备会话）
+    // refresh token 携带 sid，仅撤销同 user+client 下的对应会话。
     expect(prisma.oAuthSession.updateMany).toHaveBeenCalledWith({
-      where: { sessionId: expect.any(String), revokedAt: null },
+      where: {
+        sessionId: expect.any(String),
+        userId,
+        clientId: "test-client",
+        revokedAt: null,
+      },
       data: { revokedAt: expect.any(Date) },
     });
 
@@ -476,14 +481,14 @@ describe("OAuth 2.0 / OIDC 端到端流程", () => {
     const res1 = await revokePost(revokeRequest(withSid));
     expect(res1.status).toBe(200);
     expect(prisma.oAuthSession.updateMany).toHaveBeenCalledWith({
-      where: { sessionId: "sess-device-a", revokedAt: null },
+      where: {
+        sessionId: "sess-device-a",
+        userId: "user-flow-1",
+        clientId: "test-client",
+        revokedAt: null,
+      },
       data: { revokedAt: expect.any(Date) },
     });
-    expect(prisma.oAuthSession.updateMany).not.toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ userId: "user-flow-1" }),
-      })
-    );
 
     vi.mocked(prisma.oAuthSession.updateMany).mockClear();
 
@@ -499,6 +504,37 @@ describe("OAuth 2.0 / OIDC 端到端流程", () => {
       where: { userId: "user-flow-1", clientId: "test-client", revokedAt: null },
       data: { revokedAt: expect.any(Date) },
     });
+  });
+
+  it("revoke：Public Client 的伪造 JWT 不得撤销任何用户会话或 token", async () => {
+    vi.mocked(verifyOAuthClientSecret).mockResolvedValue({
+      client: { ...validClient(), isPublic: true },
+      reason: "ok",
+    });
+    const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+    const forged = `${encode({ alg: "HS256", typ: "JWT" })}.${encode({
+      id: "victim-user",
+      client_id: "test-client",
+      sid: "victim-session",
+      jti: "victim-jti",
+      type: "refresh",
+    })}.invalid-signature`;
+
+    const res = await revokePost(
+      new NextRequest("http://localhost/api/oauth/revoke", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          token: forged,
+          token_type_hint: "refresh_token",
+          client_id: "test-client",
+        }),
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(mockRevokeRefreshToken).not.toHaveBeenCalled();
+    expect(prisma.oAuthSession.updateMany).not.toHaveBeenCalled();
   });
 
   it("revoke：服务端未预期异常返回 503，不伪装成撤销成功（fail-closed）", async () => {

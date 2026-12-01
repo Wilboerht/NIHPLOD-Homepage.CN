@@ -68,6 +68,7 @@ export async function getOAuthCorsHeaders(request: NextRequest): Promise<Record<
     "Access-Control-Allow-Origin": origin,
     "Access-Control-Allow-Methods": ALLOWED_METHODS,
     "Access-Control-Allow-Headers": ALLOWED_HEADERS,
+    "Access-Control-Expose-Headers": "DPoP-Nonce, WWW-Authenticate",
     "Access-Control-Max-Age": MAX_AGE,
     // Vary 告诉浏览器缓存按 Origin 区分
     Vary: "Origin",

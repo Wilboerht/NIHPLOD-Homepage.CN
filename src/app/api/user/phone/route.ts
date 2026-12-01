@@ -14,7 +14,13 @@ import { withUserAuth } from "@/lib/auth";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
 import { changePhoneSchema, changeUserPhone } from "@/lib/phone-rebind";
-import { USER_REFRESH_COOKIE_NAME } from "@/types/auth";
+import {
+  USER_ACCESS_COOKIE_OPTIONS,
+  USER_COOKIE_NAME,
+  USER_REFRESH_COOKIE_NAME,
+  USER_REFRESH_COOKIE_OPTIONS,
+} from "@/types/auth";
+import { reissueCurrentSessionAfterCredentialChange } from "@/lib/session-revocation";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -46,13 +52,14 @@ export const PUT = withUserAuth(async (request: NextRequest, payload) => {
       );
     }
 
+    const currentRefreshToken = request.cookies.get(USER_REFRESH_COOKIE_NAME)?.value ?? null;
     const result = await changeUserPhone({
       userId: payload.id,
       ip: getClientIP(request),
       newPhone: parsed.data.newPhone,
       currentCode: parsed.data.currentCode,
       newCode: parsed.data.newCode,
-      currentRefreshToken: request.cookies.get(USER_REFRESH_COOKIE_NAME)?.value ?? null,
+      currentRefreshToken,
     });
 
     if (!result.ok) {
@@ -62,7 +69,24 @@ export const PUT = withUserAuth(async (request: NextRequest, payload) => {
       );
     }
 
-    return NextResponse.json({ success: true, data: result.data });
+    const response = NextResponse.json({ success: true, data: result.data });
+    try {
+      const session = await reissueCurrentSessionAfterCredentialChange(
+        payload.id,
+        currentRefreshToken
+      );
+      if (session) {
+        response.cookies.set(USER_COOKIE_NAME, session.accessToken, USER_ACCESS_COOKIE_OPTIONS);
+        response.cookies.set(
+          USER_REFRESH_COOKIE_NAME,
+          session.refreshToken,
+          USER_REFRESH_COOKIE_OPTIONS
+        );
+      }
+    } catch (error) {
+      apiConsole.error("[PhoneRebind] 当前设备会话换发失败:", error);
+    }
+    return response;
   } catch (error) {
     apiConsole.error("[PhoneRebind] 异常:", error);
     return NextResponse.json(
