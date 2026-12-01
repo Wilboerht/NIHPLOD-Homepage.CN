@@ -100,6 +100,8 @@ vi.mock("@/lib/prisma", () => {
       findUnique: vi.fn().mockResolvedValue({
         revokedAt: null,
         expiresAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000),
+        userId: "user-flow-1",
+        clientId: "test-client",
       }),
     },
     userConsent: {

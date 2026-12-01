@@ -148,7 +148,12 @@ export async function forceLogoutDevice(params: {
     if (target.clientId) {
       await tx.oAuthSession.updateMany({
         where: target.oauthSessionId
-          ? { sessionId: target.oauthSessionId, revokedAt: null }
+          ? {
+              sessionId: target.oauthSessionId,
+              userId,
+              clientId: target.clientId,
+              revokedAt: null,
+            }
           : { userId, clientId: target.clientId, revokedAt: null },
         data: { revokedAt: new Date() },
       });

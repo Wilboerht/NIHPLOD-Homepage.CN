@@ -215,7 +215,7 @@ export const middleware = createSsoMiddleware({
   publicPaths: ["/", "/public", "/api/auth/logout", "/api/auth/backchannel-logout"], // 不需要登录的路径
   // ⚠️ 校验强度说明：
   // - middleware 对子项目自身的 access_token Cookie（回调 handler 写入的）始终做
-  //   Introspection 校验（每请求一次网络调用，有 30s 进程内缓存）。
+  //   Introspection 校验（每请求一次网络调用，有最长 30s 的进程内缓存，且不超过 token 自身 exp）。
   // - ⚠️ middleware 只是 UX 层：敏感接口必须在 Route Handler / Server Component 中
   //   用 @nihplod/sso-verify 二次校验。
   // - failClosedOnIntrospectionError（默认 false）：Introspection 不可达
@@ -939,7 +939,7 @@ function verifyWebhookSignature(rawBody, signatureHeader, secret) {
 | DELETE | `/api/oauth/account/deletion` | 撤回注销申请（需 `account:delete`；无进行中申请返回 409 `NO_PENDING_REQUEST`） |
 | GET/DELETE | `/api/oauth/security/devices[/{id}]` | 安全中心 · 设备管理：活跃设备列表（脱敏 IP；OAuth 无 Cookie 场景优先把当前 client 最近活跃会话标记为当前）/ 强制下线（当前设备与当前小程序自身设备不可下线，写操作需 `security:manage`） |
 | GET/DELETE | `/api/oauth/security/authorizations[/{clientId}]` | 安全中心 · 授权管理：已授权应用列表（`isCurrentClient` 标记当前小程序）/ 撤销授权（禁止撤销当前小程序自身，写操作需 `security:manage`） |
-| GET/DELETE | `/api/oauth/security/identities[/{id}]` | 安全中心 · 账号绑定：第三方绑定列表（返回 `mpClientId`、`isCurrentLogin`、`canUnbind`）/ 解绑（服务端要求账号已绑定真实手机号，写操作需 `security:manage`） |
+| GET/DELETE | `/api/oauth/security/identities[/{id}]` | 安全中心 · 账号绑定：第三方绑定列表（返回 `mpClientId`、`isCurrentLogin`、`canUnbind`）/ 解绑（需真实手机号与 `security:manage`；解绑小程序身份会同事务撤销该 client 的 OAuthSession、refresh token 和未兑换授权码，当前操作端也会失效） |
 | GET | `/api/oauth/security/login-history` | 安全中心 · 登录历史（最近 50 条登录尝试，脱敏 IP） |
 
 ### 错误码

@@ -621,6 +621,7 @@ export class SsoClient {
           if (completed) return;
           // 校验消息来源：必须来自 redirect_uri 对应的子项目 origin（回调页运行位置）
           if (event.origin !== redirectUriOrigin) return;
+          if (event.source !== popup) return;
           if (!event.data || event.data.type !== "nihplod_sso_popup_callback") return;
           if (!event.data.callbackUrl) return;
 

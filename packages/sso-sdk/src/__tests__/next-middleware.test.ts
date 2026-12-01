@@ -82,27 +82,21 @@ describe("createSsoMiddleware", () => {
     expect(allowed.headers.get("location")).toBeNull();
 
     // 兄弟路径不得被误公开：应重定向登录（无 access token）
-    const denied = await middleware(
-      new NextRequest("https://myapp.com/docs-private/admin")
-    );
+    const denied = await middleware(new NextRequest("https://myapp.com/docs-private/admin"));
     expect(denied.status).toBe(307);
     expect(denied.headers.get("location")).toContain("/api/oauth/authorize");
   });
 
   it("未认证请求重定向到 authorize 并写入 state/verifier/return cookie", async () => {
     const middleware = createSsoMiddleware(config);
-    const res = await middleware(
-      new NextRequest("https://myapp.com/dashboard?tab=1")
-    );
+    const res = await middleware(new NextRequest("https://myapp.com/dashboard?tab=1"));
 
     expect(res.status).toBe(307);
     const location = new URL(res.headers.get("location")!);
     expect(location.origin).toBe("https://nihplod.cn");
     expect(location.pathname).toBe("/api/oauth/authorize");
     expect(location.searchParams.get("client_id")).toBe("test-client");
-    expect(location.searchParams.get("redirect_uri")).toBe(
-      "https://myapp.com/api/auth/callback"
-    );
+    expect(location.searchParams.get("redirect_uri")).toBe("https://myapp.com/api/auth/callback");
     expect(location.searchParams.get("code_challenge_method")).toBe("S256");
     const state = location.searchParams.get("state");
     expect(state).toBeTruthy();
@@ -116,9 +110,7 @@ describe("createSsoMiddleware", () => {
     // PKCE verifier cookie（httpOnly，供 callback 使用）
     expect(res.cookies.get(`__Secure-nihplod_sso_verifier_${state}`)?.value).toBeTruthy();
     // return URL cookie 记录原始路径
-    expect(res.cookies.get(`__Host-nihplod_sso_return_${state}`)?.value).toBe(
-      "/dashboard?tab=1"
-    );
+    expect(res.cookies.get(`__Host-nihplod_sso_return_${state}`)?.value).toBe("/dashboard?tab=1");
     // 不再写入固定名称（避免并发登录互相覆盖）
     expect(res.cookies.get("__Host-nihplod_sso_state")).toBeUndefined();
     expect(res.cookies.get("__Secure-nihplod_sso_verifier")).toBeUndefined();
@@ -128,9 +120,9 @@ describe("createSsoMiddleware", () => {
     // __Host-user_token 是主站内部 token（type="user"），introspect 恒返回 inactive；
     // 且 __Host- Cookie 不下发到子域。该快速通道已移除，会话检测只认本站
     // access_token Cookie（__Host-nihplod_sso_at）。
-    const fetchSpy = vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-      jsonResponse({ active: true })
-    );
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementation(async () => jsonResponse({ active: true }));
     const middleware = createSsoMiddleware(config);
     const req = new NextRequest("https://myapp.com/dashboard", {
       headers: { cookie: "__Host-user_token=token-active-1" },
@@ -142,9 +134,7 @@ describe("createSsoMiddleware", () => {
   });
 
   it("本站 access_token Cookie 有效（introspection active）时放行", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-      jsonResponse({ active: true })
-    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({ active: true }));
     const middleware = createSsoMiddleware(config);
     const req = new NextRequest("https://myapp.com/dashboard", {
       headers: { cookie: "__Host-nihplod_sso_at=token-active-1" },
@@ -170,6 +160,30 @@ describe("createSsoMiddleware", () => {
     // 缓存命中：不再发起 introspection 请求
     await middleware(makeReq());
     expect(fetchSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it("active 缓存不得超过 access token 自身 exp", async () => {
+    const now = Date.now();
+    const dateSpy = vi.spyOn(Date, "now").mockReturnValue(now);
+    const fetchSpy = vi
+      .spyOn(globalThis, "fetch")
+      .mockImplementationOnce(async () =>
+        jsonResponse({ active: true, exp: Math.floor(now / 1000) + 5 })
+      )
+      .mockImplementationOnce(async () => jsonResponse({ active: false }));
+    const middleware = createSsoMiddleware(config);
+    const makeReq = () =>
+      new NextRequest("https://myapp.com/dashboard", {
+        headers: { cookie: "__Host-nihplod_sso_at=token-short-lived" },
+      });
+
+    const first = await middleware(makeReq());
+    expect(first.headers.get("location")).toBeNull();
+    dateSpy.mockReturnValue(now + 6_000);
+    const second = await middleware(makeReq());
+
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+    expect(second.headers.get("location")).toContain("/api/oauth/authorize");
   });
 
   it("introspect 请求携带超时 AbortSignal", async () => {
@@ -246,9 +260,7 @@ describe("createSsoMiddleware", () => {
   });
 
   it("introspect 确证 token 无效（active:false）：access token cookie 仍被清除并重定向", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-      jsonResponse({ active: false })
-    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({ active: false }));
     const middleware = createSsoMiddleware(config);
     const req = new NextRequest("https://myapp.com/dashboard", {
       headers: { cookie: "__Host-nihplod_sso_at=token-confirmed-inactive" },
@@ -288,9 +300,7 @@ describe("createSsoMiddleware", () => {
   });
 
   it("failClosedOnIntrospectionError=true：introspect 确证 token 无效（active:false）仍清除 cookie 并重定向", async () => {
-    vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
-      jsonResponse({ active: false })
-    );
+    vi.spyOn(globalThis, "fetch").mockImplementation(async () => jsonResponse({ active: false }));
     const middleware = createSsoMiddleware({
       ...config,
       failClosedOnIntrospectionError: true,
@@ -330,9 +340,7 @@ describe("createSsoMiddleware", () => {
     const middleware = createSsoMiddleware({ ...config, insecureLocalDev: true });
     expect(warnSpy).toHaveBeenCalled();
 
-    const res = await middleware(
-      new NextRequest("http://localhost:3002/dashboard")
-    );
+    const res = await middleware(new NextRequest("http://localhost:3002/dashboard"));
     expect(res.status).toBe(307);
     const state = new URL(res.headers.get("location")!).searchParams.get("state")!;
 
@@ -358,9 +366,7 @@ describe("createSsoMiddleware", () => {
     // 告警明确说明开关被忽略
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("已被忽略"));
 
-    const res = await middleware(
-      new NextRequest("https://myapp.com/dashboard")
-    );
+    const res = await middleware(new NextRequest("https://myapp.com/dashboard"));
     expect(res.status).toBe(307);
     const state = new URL(res.headers.get("location")!).searchParams.get("state")!;
 
@@ -388,9 +394,7 @@ describe("createSsoMiddleware", () => {
     expect(warnSpy).toHaveBeenCalledWith(
       expect.stringContaining("validateSsoCookie / ssoCookieName 已废弃")
     );
-    expect(warnSpy).toHaveBeenCalledWith(
-      expect.stringContaining("未配置 clientSecret")
-    );
+    expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("未配置 clientSecret"));
   });
 
   it("insecureLocalDev=true 且 ssoBaseUrl 为 http（如本地 http SSO）：生产环境也不触发守卫", async () => {
@@ -403,9 +407,7 @@ describe("createSsoMiddleware", () => {
     // http 地址不触发生产守卫，走常规开发告警
     expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining("仅限 http://localhost"));
 
-    const res = await middleware(
-      new NextRequest("http://localhost:3002/dashboard")
-    );
+    const res = await middleware(new NextRequest("http://localhost:3002/dashboard"));
     const state = new URL(res.headers.get("location")!).searchParams.get("state")!;
     expect(res.cookies.get(`nihplod_sso_state_${state}`)?.value).toBeTruthy();
     expect(res.cookies.get("__Host-nihplod_sso_state")).toBeUndefined();

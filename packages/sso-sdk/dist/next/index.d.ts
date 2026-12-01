@@ -173,9 +173,8 @@ interface CallbackRouteConfig {
     /** PKCE Verifier Cookie 名称，默认 __Secure-nihplod_sso_verifier */
     verifierCookieName?: string;
     /**
-     * 请求的 OAuth scope（空格分隔），建议与 createSsoMiddleware 的 scopes 保持一致。
-     * 仅当**显式配置**且包含 openid 时回调才强制要求 token 响应携带 id_token（fail-closed）；
-     * 未配置时保持兼容行为（id_token 存在则校验，缺失不拒绝），避免升级后旧接入方登录失败。
+     * 请求的 OAuth scope（空格分隔），默认 "openid profile"，应与 createSsoMiddleware 一致。
+     * 只要包含 openid，回调就强制要求并验证 ID Token。
      */
     scopes?: string;
     /**

@@ -334,7 +334,12 @@ describe("JWT 工具", () => {
     const mockFindUnique = prisma.oAuthSession.findUnique as ReturnType<typeof vi.fn>;
 
     function activeSession() {
-      return { revokedAt: null, expiresAt: new Date(Date.now() + 3600_000) };
+      return {
+        revokedAt: null,
+        expiresAt: new Date(Date.now() + 3600_000),
+        userId: "user-1",
+        clientId: "client-1",
+      };
     }
 
     async function signSidToken(sid = "sess-1") {
@@ -364,8 +369,16 @@ describe("JWT 工具", () => {
       expect(payload).toMatchObject({ id: "user-1", sid: "sess-1" });
       expect(mockFindUnique).toHaveBeenCalledWith({
         where: { sessionId: "sess-1" },
-        select: { revokedAt: true, expiresAt: true },
+        select: { revokedAt: true, expiresAt: true, userId: true, clientId: true },
       });
+    });
+
+    it("sid 对应其他用户或 client 的 session 时拒绝", async () => {
+      const token = await signSidToken();
+      mockFindUnique.mockResolvedValue({ ...activeSession(), userId: "user-2" });
+      expect(await verifyOAuthAccessToken(token, "client-1")).toBeNull();
+      mockFindUnique.mockResolvedValue({ ...activeSession(), clientId: "client-2" });
+      expect(await verifyOAuthAccessToken(token, "client-1")).toBeNull();
     });
 
     it("session 被撤销（revokedAt 非空）应返回 null", async () => {

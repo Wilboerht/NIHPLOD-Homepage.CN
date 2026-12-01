@@ -1686,7 +1686,8 @@ describe("POST /api/oauth/token", () => {
         expect.any(String),
         sessionExpiresAt,
         expect.anything(),
-        "test-client"
+        "test-client",
+        "sess-cap-1"
       );
     });
   });

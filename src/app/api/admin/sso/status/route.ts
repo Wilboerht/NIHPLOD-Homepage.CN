@@ -10,6 +10,8 @@ import { prisma } from "@/lib/prisma";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
 import { createAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
+import { BODY_LIMITS } from "@/lib/body-limits";
+import { isBodyTooLargeError, payloadTooLargeResponse, readJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -40,8 +42,9 @@ export async function POST(request: NextRequest) {
 
   let parsed;
   try {
-    parsed = statusSchema.safeParse(await request.json());
-  } catch {
+    parsed = statusSchema.safeParse(await readJsonBody(request, BODY_LIMITS.authJson));
+  } catch (error) {
+    if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);
     return jsonError("INVALID_REQUEST", "请求格式错误", 400);
   }
   if (!parsed.success) {

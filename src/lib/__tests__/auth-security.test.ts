@@ -17,6 +17,9 @@ import {
 vi.mock("@/lib/sso-audit", () => ({
   recordSsoEvent: vi.fn().mockResolvedValue(undefined),
 }));
+vi.mock("@/lib/backchannel-logout", () => ({
+  sendBackchannelLogout: vi.fn().mockResolvedValue(undefined),
+}));
 
 // 模拟 prisma 模块，避免连接真实数据库
 vi.mock("@/lib/prisma", () => {
@@ -742,6 +745,61 @@ describe("auth-security", () => {
       expect(mockRt.updateMany).toHaveBeenCalledTimes(1);
       expect(mockRt.create).not.toHaveBeenCalled();
       expect(recordSsoEvent).not.toHaveBeenCalled();
+    });
+
+    it("同设备轮换显式绑定本次 sid，并撤销被替换的另一会话", async () => {
+      const { prisma } = await import("../prisma");
+      const mockRt = await getMockRefreshToken();
+      const mockUser = await getMockUser();
+      const mockSession = await getMockOAuthSession();
+      mockRt.findFirst.mockResolvedValueOnce({
+        id: "rt-old",
+        userId: "user-1",
+        clientId: "client-1",
+        oauthSessionId: "sid-current",
+        revokedAt: null,
+      });
+      mockUser.findUnique.mockResolvedValueOnce({ status: "ACTIVE" });
+      mockRt.updateMany.mockResolvedValueOnce({ count: 1 });
+      mockRt.findMany.mockResolvedValueOnce([
+        {
+          id: "rt-same-device",
+          userId: "user-1",
+          clientId: "client-1",
+          oauthSessionId: "sid-stale",
+          revokedAt: null,
+        },
+      ]);
+      vi.mocked(prisma.$transaction).mockImplementation(async (callback) =>
+        callback(prisma as unknown as never)
+      );
+
+      const result = await atomicallyRotateRefreshToken(
+        "user-1",
+        "old-token",
+        "new-token",
+        new Date(Date.now() + 3600_000),
+        undefined,
+        "client-1",
+        "sid-current"
+      );
+
+      expect(result.valid).toBe(true);
+      expect(mockRt.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { id: "rt-same-device" },
+          data: expect.objectContaining({ oauthSessionId: "sid-current" }),
+        })
+      );
+      expect(mockSession.updateMany).toHaveBeenCalledWith({
+        where: {
+          userId: "user-1",
+          clientId: "client-1",
+          sessionId: "sid-stale",
+          revokedAt: null,
+        },
+        data: { revokedAt: expect.any(Date) },
+      });
     });
   });
 

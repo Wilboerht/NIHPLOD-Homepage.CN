@@ -104,8 +104,13 @@ function introspectCacheGet(key) {
   introspectionCache.set(key, entry);
   return entry;
 }
-function introspectCacheSet(key, active) {
+function introspectCacheSet(key, active, tokenExpiresAtMs) {
   const now = Date.now();
+  const ttl = tokenExpiresAtMs ? Math.min(INTROSPECT_CACHE_TTL_MS, tokenExpiresAtMs - now) : INTROSPECT_CACHE_TTL_MS;
+  if (ttl <= 0) {
+    introspectionCache.delete(key);
+    return;
+  }
   for (const [k, v] of introspectionCache) {
     if (v.until <= now) introspectionCache.delete(k);
   }
@@ -114,7 +119,7 @@ function introspectCacheSet(key, active) {
     if (oldest.done) break;
     introspectionCache.delete(oldest.value);
   }
-  introspectionCache.set(key, { active, until: now + INTROSPECT_CACHE_TTL_MS });
+  introspectionCache.set(key, { active, until: now + ttl });
 }
 async function introspectAccessToken(token, ssoBaseUrl, clientId, clientSecret) {
   const cacheKey = await introspectCacheKey(token, clientId);
@@ -161,8 +166,10 @@ async function introspectAccessToken(token, ssoBaseUrl, clientId, clientSecret) 
     }
     const data = await res.json();
     const active = data.active === true;
-    introspectCacheSet(cacheKey, active);
-    return active ? "active" : "inactive";
+    const tokenExpiresAtMs = typeof data.exp === "number" ? data.exp * 1e3 : void 0;
+    const usable = active && (!tokenExpiresAtMs || tokenExpiresAtMs > Date.now());
+    introspectCacheSet(cacheKey, usable, usable ? tokenExpiresAtMs : void 0);
+    return usable ? "active" : "inactive";
   } catch {
     return "unreachable";
   }
@@ -666,7 +673,10 @@ function defaultErrorResponse(request, status, error, errorDescription) {
       }
     });
   }
-  return NextResponse2.json({ error, error_description: errorDescription }, { status });
+  return NextResponse2.json(
+    { error, error_description: errorDescription },
+    { status, headers: { "Cache-Control": "no-store" } }
+  );
 }
 function createCallbackRouteHandler(config) {
   const {
@@ -675,7 +685,7 @@ function createCallbackRouteHandler(config) {
     redirectUri,
     clientSecret,
     defaultReturnPath = "/",
-    scopes,
+    scopes = "openid profile",
     insecureLocalDev: insecureLocalDevOpt = false
   } = config;
   const insecureLocalDev = resolveInsecureLocalDev(insecureLocalDevOpt, ssoBaseUrl);
@@ -849,7 +859,18 @@ function createCallbackRouteHandler(config) {
         config.renderErrorPage
       );
     }
-    const tokenData = await res.json();
+    let tokenData;
+    try {
+      tokenData = await res.json();
+    } catch {
+      return buildErrorResponse(
+        request,
+        502,
+        "server_error",
+        "\u767B\u5F55\u670D\u52A1\u8FD4\u56DE\u4E86\u65E0\u6CD5\u89E3\u6790\u7684\u54CD\u5E94\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5",
+        config.renderErrorPage
+      );
+    }
     if (!tokenData.access_token || !tokenData.refresh_token || typeof tokenData.expires_in !== "number" || !Number.isFinite(tokenData.expires_in) || tokenData.expires_in <= 0) {
       return buildErrorResponse(
         request,
@@ -859,7 +880,7 @@ function createCallbackRouteHandler(config) {
         config.renderErrorPage
       );
     }
-    const requiresIdToken = scopes !== void 0 && scopes.split(" ").filter(Boolean).includes("openid");
+    const requiresIdToken = scopes.split(" ").filter(Boolean).includes("openid");
     if (requiresIdToken && !tokenData.id_token) {
       return buildErrorResponse(
         request,

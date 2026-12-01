@@ -86,9 +86,8 @@ export interface CallbackRouteConfig {
   verifierCookieName?: string;
 
   /**
-   * 请求的 OAuth scope（空格分隔），建议与 createSsoMiddleware 的 scopes 保持一致。
-   * 仅当**显式配置**且包含 openid 时回调才强制要求 token 响应携带 id_token（fail-closed）；
-   * 未配置时保持兼容行为（id_token 存在则校验，缺失不拒绝），避免升级后旧接入方登录失败。
+   * 请求的 OAuth scope（空格分隔），默认 "openid profile"，应与 createSsoMiddleware 一致。
+   * 只要包含 openid，回调就强制要求并验证 ID Token。
    */
   scopes?: string;
 
@@ -236,7 +235,10 @@ function defaultErrorResponse(
       },
     });
   }
-  return NextResponse.json({ error, error_description: errorDescription }, { status });
+  return NextResponse.json(
+    { error, error_description: errorDescription },
+    { status, headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 // ============================================
@@ -250,7 +252,7 @@ export function createCallbackRouteHandler(config: CallbackRouteConfig) {
     redirectUri,
     clientSecret,
     defaultReturnPath = "/",
-    scopes,
+    scopes = "openid profile",
     insecureLocalDev: insecureLocalDevOpt = false,
   } = config;
 
@@ -469,13 +471,24 @@ export function createCallbackRouteHandler(config: CallbackRouteConfig) {
       );
     }
 
-    const tokenData: {
+    let tokenData: {
       access_token: string;
       token_type: string;
       expires_in: number;
       refresh_token: string;
       id_token?: string;
-    } = await res.json();
+    };
+    try {
+      tokenData = await res.json();
+    } catch {
+      return buildErrorResponse(
+        request,
+        502,
+        "server_error",
+        "登录服务返回了无法解析的响应，请稍后重试",
+        config.renderErrorPage
+      );
+    }
 
     // 服务端异常可能省略必要字段；不校验会把字符串 "undefined" 写进 cookie。
     // expires_in 必须为有限正数，否则 access_token cookie 的 maxAge 为 NaN
@@ -496,10 +509,8 @@ export function createCallbackRouteHandler(config: CallbackRouteConfig) {
       );
     }
 
-    // OIDC fail-closed（仅在显式配置 scopes 且含 openid 时生效）：
-    // 防止 nonce/at_hash 绑定校验被静默跳过。未显式配置 scope 的旧接入方保持兼容行为。
-    const requiresIdToken =
-      scopes !== undefined && scopes.split(" ").filter(Boolean).includes("openid");
+    // 默认与 middleware 一样请求 openid profile；此时缺少 ID Token 必须 fail-closed。
+    const requiresIdToken = scopes.split(" ").filter(Boolean).includes("openid");
     if (requiresIdToken && !tokenData.id_token) {
       return buildErrorResponse(
         request,

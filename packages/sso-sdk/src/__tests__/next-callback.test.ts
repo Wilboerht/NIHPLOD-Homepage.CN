@@ -65,7 +65,9 @@ function base64UrlEncodeBytes(bytes: Uint8Array): string {
 }
 
 async function buildRs256IdToken(payload: Record<string, unknown>): Promise<string> {
-  const headerB64 = base64UrlEncodeStr(JSON.stringify({ alg: "RS256", typ: "JWT", kid: "test-key-1" }));
+  const headerB64 = base64UrlEncodeStr(
+    JSON.stringify({ alg: "RS256", typ: "JWT", kid: "test-key-1" })
+  );
   const bodyB64 = base64UrlEncodeStr(JSON.stringify(payload));
   const data = new TextEncoder().encode(`${headerB64}.${bodyB64}`);
   const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", privateKey, data);
@@ -113,7 +115,12 @@ function installFetchRouterWithIdToken(idToken: string) {
 describe("createCallbackRouteHandler", () => {
   beforeAll(async () => {
     const keyPair = await crypto.subtle.generateKey(
-      { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+      {
+        name: "RSASSA-PKCS1-v1_5",
+        modulusLength: 2048,
+        publicExponent: new Uint8Array([1, 0, 1]),
+        hash: "SHA-256",
+      },
       true,
       ["sign", "verify"]
     );
@@ -140,10 +147,7 @@ describe("createCallbackRouteHandler", () => {
     const fetchSpy = vi.spyOn(globalThis, "fetch");
     const handler = createCallbackRouteHandler(config);
     const res = await handler(
-      buildRequest(
-        { code: "auth-code", state: "wrong-state" },
-        { [STATE_COOKIE]: "saved-state" }
-      )
+      buildRequest({ code: "auth-code", state: "wrong-state" }, { [STATE_COOKIE]: "saved-state" })
     );
     expect(res.status).toBe(400);
     const body = await res.json();
@@ -156,10 +160,7 @@ describe("createCallbackRouteHandler", () => {
   it("缺少 PKCE verifier cookie 时返回 400", async () => {
     const handler = createCallbackRouteHandler(config);
     const res = await handler(
-      buildRequest(
-        { code: "auth-code", state: "saved-state" },
-        { [STATE_COOKIE]: "saved-state" }
-      )
+      buildRequest({ code: "auth-code", state: "saved-state" }, { [STATE_COOKIE]: "saved-state" })
     );
     expect(res.status).toBe(400);
     const body = await res.json();
@@ -343,6 +344,26 @@ describe("createCallbackRouteHandler", () => {
     expect(res.cookies.get(STATE_COOKIE)?.value).toBe("");
   });
 
+  it("token 成功状态但响应 JSON 损坏时返回 502 且不写 Cookie", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => {
+        throw new Error("invalid json");
+      },
+    } as unknown as Response);
+    const handler = createCallbackRouteHandler(config);
+    const res = await handler(
+      buildRequest(
+        { code: "auth-code", state: "saved-state" },
+        { [STATE_COOKIE]: "saved-state", [VERIFIER_COOKIE]: "v" }
+      )
+    );
+
+    expect(res.status).toBe(502);
+    expect(res.cookies.get("__Host-nihplod_sso_at")).toBeUndefined();
+  });
+
   it("scope 含 openid 但 token 响应缺少 id_token 时返回 400（fail-closed）", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
       jsonResponse({
@@ -364,7 +385,7 @@ describe("createCallbackRouteHandler", () => {
     expect(body.error).toBe("id_token_invalid");
   });
 
-  it("未显式配置 scopes 时保持兼容：缺少 id_token 不拒绝（升级平滑）", async () => {
+  it("未显式配置 scopes 时默认 openid profile，缺少 id_token 同样拒绝", async () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async () =>
       jsonResponse({
         access_token: "at-compat",
@@ -383,8 +404,9 @@ describe("createCallbackRouteHandler", () => {
       )
     );
 
-    expect(res.status).toBe(307);
-    expect(res.cookies.get("__Host-nihplod_sso_at")?.value).toBe("at-compat");
+    expect(res.status).toBe(400);
+    expect(res.cookies.get("__Host-nihplod_sso_at")).toBeUndefined();
+    expect(res.headers.get("cache-control")).toBe("no-store");
   });
 
   it("returnUrl cookie 为跨域地址时回退到 /", async () => {
@@ -423,7 +445,11 @@ describe("createCallbackRouteHandler", () => {
     const qs = new URLSearchParams({ code: "auth-code", state: "saved-state" }).toString();
     const req = new NextRequest(`http://0.0.0.0:3002/api/auth/callback?${qs}`, {
       headers: {
-        cookie: [STATE_COOKIE + "=saved-state", VERIFIER_COOKIE + "=v", RETURN_COOKIE + "=/dashboard"].join("; "),
+        cookie: [
+          STATE_COOKIE + "=saved-state",
+          VERIFIER_COOKIE + "=v",
+          RETURN_COOKIE + "=/dashboard",
+        ].join("; "),
       },
     });
     const res = await handler(req);
@@ -445,7 +471,11 @@ describe("createCallbackRouteHandler", () => {
     const qs = new URLSearchParams({ code: "auth-code", state: "saved-state" }).toString();
     const req = new NextRequest(`http://0.0.0.0:3002/api/auth/callback?${qs}`, {
       headers: {
-        cookie: [STATE_COOKIE + "=saved-state", VERIFIER_COOKIE + "=v", RETURN_COOKIE + "=https%3A%2F%2Fmyapp.com%2Fdashboard"].join("; "),
+        cookie: [
+          STATE_COOKIE + "=saved-state",
+          VERIFIER_COOKIE + "=v",
+          RETURN_COOKIE + "=https%3A%2F%2Fmyapp.com%2Fdashboard",
+        ].join("; "),
       },
     });
     const res = await handler(req);

@@ -80,9 +80,7 @@ const recentCodeConsumptions = new LRUCache<string, number>({ max: 5000, ttl: 60
 
 function legalConsentErrorPayload(request: NextRequest) {
   const base =
-    process.env.NEXT_PUBLIC_APP_URL ||
-    process.env.NEXT_PUBLIC_BASE_URL ||
-    request.nextUrl.origin;
+    process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_BASE_URL || request.nextUrl.origin;
   const consentUrl = new URL("/consent", base);
   consentUrl.searchParams.set("return_to", "/");
   return {
@@ -1154,7 +1152,8 @@ export async function POST(request: NextRequest) {
         newRefreshToken,
         newRefreshExpiresAt,
         deviceInfo,
-        client_id
+        client_id,
+        session.sessionId
       );
 
       if (!rotationResult.valid) {

@@ -10,6 +10,7 @@ import { rateLimit } from "@/lib/ratelimit";
 import {
   authenticateOAuthResourceRequest,
   buildBearerChallenge,
+  buildDPoPChallenge,
   isM2mPayload,
   type OAuthResJson,
 } from "@/lib/oauth-resource-auth";
@@ -73,15 +74,16 @@ export async function authenticateOAuthUserRequest(
       success: false,
       detail: { action: options.action, reason: "insufficient_scope" },
     });
+    const challenge = (payload as { cnf?: { jkt?: string } }).cnf?.jkt
+      ? buildDPoPChallenge
+      : buildBearerChallenge;
     return {
       ok: false,
       response: resJson(
         { error: "insufficient_scope", error_description: `需要 ${options.scope} scope` },
         403,
         {
-          "WWW-Authenticate": buildBearerChallenge(
-            `error="insufficient_scope", scope="${options.scope}"`
-          ),
+          "WWW-Authenticate": challenge(`error="insufficient_scope", scope="${options.scope}"`),
         }
       ),
     };

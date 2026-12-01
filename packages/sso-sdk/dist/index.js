@@ -1031,6 +1031,7 @@ var _SsoClient = class _SsoClient {
         const handleMessage = (event) => {
           if (completed) return;
           if (event.origin !== redirectUriOrigin) return;
+          if (event.source !== popup) return;
           if (!event.data || event.data.type !== "nihplod_sso_popup_callback") return;
           if (!event.data.callbackUrl) return;
           const savedNonce = getPkceVerifier(`${this.config.clientId}_popup_nonce`);

@@ -369,7 +369,24 @@ export async function saveRefreshToken(
       });
 
       if (sameDeviceToken) {
-        // 更新同一设备、同一 client 的 Token
+        // 同设备重新授权会换用新 sid；旧会话必须同步撤销，避免旧 access token 成为孤儿。
+        if (
+          clientId &&
+          oauthSessionId &&
+          sameDeviceToken.oauthSessionId &&
+          sameDeviceToken.oauthSessionId !== oauthSessionId
+        ) {
+          await tx.oAuthSession.updateMany({
+            where: {
+              userId,
+              clientId,
+              sessionId: sameDeviceToken.oauthSessionId,
+              revokedAt: null,
+            },
+            data: { revokedAt: new Date() },
+          });
+          evictedSessions.push({ clientId, sessionId: sameDeviceToken.oauthSessionId });
+        }
         await tx.refreshToken.update({
           where: { id: sameDeviceToken.id },
           data: {
@@ -536,6 +553,8 @@ const NON_LEAK_REVOKED_REASONS: ReadonlySet<string> = new Set([
  * 在单个数据库事务中完成：验证旧 Token → 撤销旧 Token → 创建新 Token
  * 消除 validate + revoke + create 之间的 Race Condition 窗口
  *
+ * @param oauthSessionId 新 refresh JWT 明确绑定的 OAuthSession.sessionId；OAuth 刷新必须传入，
+ * 避免同设备复用另一 token 行时把新 JWT 关联到错误会话。
  * @returns 成功时返回 { valid: true }，失败时返回失败原因
  */
 export async function atomicallyRotateRefreshToken(
@@ -544,7 +563,8 @@ export async function atomicallyRotateRefreshToken(
   newToken: string,
   expiresAt: Date,
   deviceInfo?: DeviceInfo,
-  clientId?: string
+  clientId?: string,
+  oauthSessionId?: string
 ): Promise<RefreshTokenValidationResult> {
   try {
     const oldTokenHash = hashToken(oldToken);
@@ -725,13 +745,31 @@ export async function atomicallyRotateRefreshToken(
       });
 
       if (sameDeviceToken) {
+        const nextOAuthSessionId =
+          oauthSessionId ?? existing.oauthSessionId ?? sameDeviceToken.oauthSessionId;
+        if (
+          clientId &&
+          sameDeviceToken.oauthSessionId &&
+          sameDeviceToken.oauthSessionId !== nextOAuthSessionId
+        ) {
+          await tx.oAuthSession.updateMany({
+            where: {
+              userId,
+              clientId,
+              sessionId: sameDeviceToken.oauthSessionId,
+              revokedAt: null,
+            },
+            data: { revokedAt: new Date() },
+          });
+          evictedSessions.push({ clientId, sessionId: sameDeviceToken.oauthSessionId });
+        }
         await tx.refreshToken.update({
           where: { id: sameDeviceToken.id },
           data: {
             token: newTokenHash,
             expiresAt,
             clientId: clientId ?? sameDeviceToken.clientId,
-            oauthSessionId: sameDeviceToken.oauthSessionId,
+            oauthSessionId: nextOAuthSessionId,
             deviceName: deviceInfo?.deviceName ?? sameDeviceToken.deviceName,
             deviceInfo: deviceInfo?.deviceInfo ?? sameDeviceToken.deviceInfo,
             ipAddress: deviceInfo?.ipAddress ?? sameDeviceToken.ipAddress,
@@ -801,7 +839,7 @@ export async function atomicallyRotateRefreshToken(
           data: {
             userId,
             clientId,
-            oauthSessionId: existing.oauthSessionId,
+            oauthSessionId: oauthSessionId ?? existing.oauthSessionId,
             token: newTokenHash,
             expiresAt,
             deviceName: deviceInfo?.deviceName,

@@ -41,6 +41,10 @@ vi.mock("@/lib/logger", () => ({
 // === Mock security 核心的外部依赖 ===
 vi.mock("@/lib/backchannel-logout", () => ({
   enqueueBackchannelLogoutNotifications: vi.fn().mockResolvedValue(1),
+  enqueueBackchannelLogoutForActiveSessions: vi.fn().mockResolvedValue({
+    sessionCount: 0,
+    userClientCount: 0,
+  }),
   scheduleBackchannelRedelivery: vi.fn(),
 }));
 vi.mock("@/lib/auth-logger", () => ({
@@ -54,7 +58,7 @@ vi.mock("@/lib/auth-security", () => ({
 // === Mock prisma ===
 const prismaMock = vi.hoisted(() => {
   const m = {
-    refreshToken: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
+    refreshToken: { findMany: vi.fn(), findFirst: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     oAuthSession: { findMany: vi.fn(), findFirst: vi.fn(), updateMany: vi.fn() },
     oAuthClient: {
       findMany: vi.fn(),
@@ -412,6 +416,68 @@ describe("/api/oauth/security/*", () => {
     );
     expect(res.status).toBe(200);
     expect(prismaMock.externalIdentity.deleteMany).toHaveBeenCalled();
+  });
+
+  it("解绑小程序身份时同步撤销其派生会话与 refresh token", async () => {
+    prismaMock.externalIdentity.findFirst.mockResolvedValue({
+      id: "id-mp",
+      provider: "wechat_miniprogram",
+      subjectId: "open-mp",
+      unionId: null,
+      identityNamespace: "wechat-mp-points",
+      metadata: { mpClientId: "wechat-mp-points" },
+    });
+
+    const res = await identityDELETE(
+      makeRequest("DELETE", "/api/oauth/security/identities/id-mp"),
+      context({ id: "clidentity1234567890abc" })
+    );
+
+    expect(res.status).toBe(200);
+    expect(prismaMock.oAuthSession.updateMany).toHaveBeenCalledWith({
+      where: { userId: "user-1", clientId: "wechat-mp-points", revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
+    expect(prismaMock.refreshToken.updateMany).toHaveBeenCalledWith({
+      where: { userId: "user-1", clientId: "wechat-mp-points", revokedAt: null },
+      data: { revokedAt: expect.any(Date), revokedReason: "user_revoke" },
+    });
+    expect(prismaMock.oAuthAuthorizationCode.deleteMany).toHaveBeenCalledWith({
+      where: { userId: "user-1", clientId: "wechat-mp-points", used: false },
+    });
+  });
+
+  it("解绑网页微信身份时，其他小程序相同 OpenID 不会阻止旧列清理", async () => {
+    prismaMock.externalIdentity.findFirst.mockResolvedValue({
+      id: "id-web",
+      provider: "wechat_open",
+      subjectId: "shared-openid",
+      unionId: null,
+      identityNamespace: "",
+      metadata: null,
+    });
+    prismaMock.user.findUnique
+      .mockResolvedValueOnce({ status: "ACTIVE" })
+      .mockResolvedValueOnce({ phone: "13800138000", status: "ACTIVE" })
+      .mockResolvedValueOnce({ wechatOpenId: "shared-openid", wechatUnionId: null });
+    prismaMock.externalIdentity.findMany.mockResolvedValue([
+      {
+        provider: "wechat_miniprogram",
+        subjectId: "shared-openid",
+        unionId: null,
+      },
+    ]);
+
+    const res = await identityDELETE(
+      makeRequest("DELETE", "/api/oauth/security/identities/id-web"),
+      context({ id: "clidentity1234567890abc" })
+    );
+
+    expect(res.status).toBe(200);
+    expect(prismaMock.user.update).toHaveBeenCalledWith({
+      where: { id: "user-1" },
+      data: { wechatOpenId: null },
+    });
   });
 
   it("登录历史透传（脱敏字段由核心处理）", async () => {

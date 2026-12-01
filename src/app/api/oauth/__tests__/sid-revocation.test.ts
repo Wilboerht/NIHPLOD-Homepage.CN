@@ -1,4 +1,4 @@
-﻿/**
+/**
  * sid 会话校验集成测试
  *
  * OAuth access token 携带 sid claim（= OAuthSession.sessionId），
@@ -64,7 +64,12 @@ const SID = "sess-revoke-1";
 const mockFindSession = prisma.oAuthSession.findUnique as ReturnType<typeof vi.fn>;
 
 function activeSession() {
-  return { revokedAt: null, expiresAt: new Date(Date.now() + 3600_000) };
+  return {
+    revokedAt: null,
+    expiresAt: new Date(Date.now() + 3600_000),
+    userId: "user-1",
+    clientId: "test-client",
+  };
 }
 
 async function signSidToken() {
@@ -127,7 +132,7 @@ describe("sid 会话校验：session 撤销后 userinfo / introspect 立即失�
       // sid 校验确实查询了对应 session
       expect(mockFindSession).toHaveBeenCalledWith({
         where: { sessionId: SID },
-        select: { revokedAt: true, expiresAt: true },
+        select: { revokedAt: true, expiresAt: true, userId: true, clientId: true },
       });
     });
 

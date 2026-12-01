@@ -12,6 +12,11 @@
 import { prisma } from "@/lib/prisma";
 import { logAuthEvent } from "@/lib/auth-logger";
 import { WECHAT_PLACEHOLDER_PHONE_PREFIX } from "@/types/auth";
+import {
+  enqueueBackchannelLogoutForActiveSessions,
+  scheduleBackchannelRedelivery,
+} from "@/lib/backchannel-logout";
+import { apiConsole } from "@/lib/logger";
 
 export interface SecurityIdentityView {
   id: string;
@@ -63,9 +68,7 @@ export async function listSecurityIdentities(
       createdAt: i.createdAt.toISOString(),
       lastSyncAt: i.updatedAt.toISOString(),
       isCurrentLogin:
-        i.provider === "wechat_miniprogram" &&
-        !!currentClientId &&
-        mpClientId === currentClientId,
+        i.provider === "wechat_miniprogram" && !!currentClientId && mpClientId === currentClientId,
       canUnbind: hasRealPhone,
     };
   });
@@ -82,7 +85,14 @@ export async function unbindSecurityIdentity(params: {
 
   const identity = await prisma.externalIdentity.findFirst({
     where: { id: identityId, userId },
-    select: { id: true, provider: true, subjectId: true, unionId: true },
+    select: {
+      id: true,
+      provider: true,
+      subjectId: true,
+      unionId: true,
+      identityNamespace: true,
+      metadata: true,
+    },
   });
   if (!identity) {
     return { ok: false, status: 404, code: "NOT_FOUND", message: "绑定不存在或已解绑" };
@@ -101,7 +111,14 @@ export async function unbindSecurityIdentity(params: {
     };
   }
 
-  // 事务：删除身份 + 清理失去身份支撑的微信旧列（与 admin 解绑同一口径）
+  const metadata = (identity.metadata ?? null) as { mpClientId?: string | null } | null;
+  const mpClientId =
+    identity.provider === "wechat_miniprogram"
+      ? identity.identityNamespace || metadata?.mpClientId || null
+      : null;
+  const revocationStartedAt = new Date();
+
+  // 删除身份、撤销其派生会话并清理旧列必须在同一事务内完成。
   const IDENTITY_GONE = "IDENTITY_GONE";
   try {
     await prisma.$transaction(async (tx) => {
@@ -113,6 +130,20 @@ export async function unbindSecurityIdentity(params: {
         throw new Error(IDENTITY_GONE);
       }
 
+      if (mpClientId) {
+        await tx.oAuthSession.updateMany({
+          where: { userId, clientId: mpClientId, revokedAt: null },
+          data: { revokedAt: revocationStartedAt },
+        });
+        await tx.refreshToken.updateMany({
+          where: { userId, clientId: mpClientId, revokedAt: null },
+          data: { revokedAt: revocationStartedAt, revokedReason: "user_revoke" },
+        });
+        await tx.oAuthAuthorizationCode.deleteMany({
+          where: { userId, clientId: mpClientId, used: false },
+        });
+      }
+
       if (identity.provider.startsWith("wechat")) {
         const owner = await tx.user.findUnique({
           where: { id: userId },
@@ -121,9 +152,13 @@ export async function unbindSecurityIdentity(params: {
         if (owner && (owner.wechatOpenId || owner.wechatUnionId)) {
           const remaining = await tx.externalIdentity.findMany({
             where: { userId, provider: { startsWith: "wechat" } },
-            select: { subjectId: true, unionId: true },
+            select: { provider: true, subjectId: true, unionId: true },
           });
-          const openIdReferenced = remaining.some((r) => r.subjectId === owner.wechatOpenId);
+          const openIdReferenced = remaining.some(
+            (r) =>
+              (r.provider === "wechat_open" || r.provider === "wechat_mp") &&
+              r.subjectId === owner.wechatOpenId
+          );
           const unionIdReferenced = remaining.some(
             (r) => !!r.unionId && r.unionId === owner.wechatUnionId
           );
@@ -144,11 +179,25 @@ export async function unbindSecurityIdentity(params: {
     throw error;
   }
 
+  if (mpClientId) {
+    try {
+      await enqueueBackchannelLogoutForActiveSessions({
+        userId,
+        clientId: mpClientId,
+        omitSid: true,
+        revokedSince: revocationStartedAt,
+      });
+      scheduleBackchannelRedelivery();
+    } catch (error) {
+      apiConsole.warn("[SecurityIdentity] 解绑后的 backchannel 入队失败:", error);
+    }
+  }
+
   logAuthEvent("user_oauth_revoke", {
     userId,
     identifier: account.phone,
     success: true,
-    detail: { provider: identity.provider, self: true },
+    detail: { provider: identity.provider, self: true, revokedClientId: mpClientId },
   });
 
   return { ok: true };

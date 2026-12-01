@@ -12,6 +12,12 @@ import { authenticateOAuthUserRequest } from "@/lib/oauth-user-auth";
 import { decorateOAuthResponse } from "@/lib/oauth-resource-auth";
 import { getConsentStatus, recordConsent } from "@/lib/privacy-consent";
 import { apiConsole } from "@/lib/logger";
+import { BODY_LIMITS } from "@/lib/body-limits";
+import {
+  isBodyTooLargeError,
+  payloadTooLargeResponse,
+  readJsonBodyOrDefault,
+} from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -54,7 +60,7 @@ export async function POST(request: NextRequest) {
     });
     if (!auth.ok) return auth.response;
 
-    const body = await request.json().catch(() => ({}));
+    const body = await readJsonBodyOrDefault(request, BODY_LIMITS.oauthJson, {});
     const parsed = consentSchema.safeParse(body);
     if (!parsed.success) {
       return auth.resJson(
@@ -104,6 +110,7 @@ export async function POST(request: NextRequest) {
       auth.corsHeaders
     );
   } catch (error) {
+    if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);
     apiConsole.error("[OAuthConsent] 保存异常:", error);
     return NextResponse.json(
       { success: false, error: { code: "INTERNAL_ERROR", message: "服务器错误" } },

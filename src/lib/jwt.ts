@@ -1467,11 +1467,19 @@ export async function verifyOAuthAccessToken(
     // 无 sid 的 token（上线前签发的旧 token、M2M token）跳过此校验，保持向后兼容。
     const sid = (payload as { sid?: string }).sid;
     if (sid) {
+      const tokenClientId = (payload as { client_id?: string }).client_id;
+      if (!userId || !tokenClientId) return null;
       const session = await prisma.oAuthSession.findUnique({
         where: { sessionId: sid },
-        select: { revokedAt: true, expiresAt: true },
+        select: { revokedAt: true, expiresAt: true, userId: true, clientId: true },
       });
-      if (!session || session.revokedAt || session.expiresAt <= new Date()) {
+      if (
+        !session ||
+        session.revokedAt ||
+        session.expiresAt <= new Date() ||
+        session.userId !== userId ||
+        session.clientId !== tokenClientId
+      ) {
         return null;
       }
     }

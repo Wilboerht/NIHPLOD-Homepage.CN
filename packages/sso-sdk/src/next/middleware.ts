@@ -256,8 +256,15 @@ function introspectCacheGet(key: string): { active: boolean; until: number } | n
 }
 
 /** 写入缓存（先清过期项，再按插入顺序淘汰最旧项） */
-function introspectCacheSet(key: string, active: boolean): void {
+function introspectCacheSet(key: string, active: boolean, tokenExpiresAtMs?: number): void {
   const now = Date.now();
+  const ttl = tokenExpiresAtMs
+    ? Math.min(INTROSPECT_CACHE_TTL_MS, tokenExpiresAtMs - now)
+    : INTROSPECT_CACHE_TTL_MS;
+  if (ttl <= 0) {
+    introspectionCache.delete(key);
+    return;
+  }
   for (const [k, v] of introspectionCache) {
     if (v.until <= now) introspectionCache.delete(k);
   }
@@ -266,7 +273,7 @@ function introspectCacheSet(key: string, active: boolean): void {
     if (oldest.done) break;
     introspectionCache.delete(oldest.value);
   }
-  introspectionCache.set(key, { active, until: now + INTROSPECT_CACHE_TTL_MS });
+  introspectionCache.set(key, { active, until: now + ttl });
 }
 
 type IntrospectResult = "active" | "inactive" | "unreachable";
@@ -333,10 +340,12 @@ async function introspectAccessToken(
       }
       return "unreachable";
     }
-    const data = (await res.json()) as { active?: boolean };
+    const data = (await res.json()) as { active?: boolean; exp?: number };
     const active = data.active === true;
-    introspectCacheSet(cacheKey, active);
-    return active ? "active" : "inactive";
+    const tokenExpiresAtMs = typeof data.exp === "number" ? data.exp * 1000 : undefined;
+    const usable = active && (!tokenExpiresAtMs || tokenExpiresAtMs > Date.now());
+    introspectCacheSet(cacheKey, usable, usable ? tokenExpiresAtMs : undefined);
+    return usable ? "active" : "inactive";
   } catch {
     // 网络异常/超时：introspect 不可达，不缓存，下次请求会重试 introspection
     return "unreachable";
