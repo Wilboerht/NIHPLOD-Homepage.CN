@@ -37,7 +37,7 @@ export const faqData: FaqEntry[] = [
       "然而，这些有效成分是否真的能被皮肤吸收而不被氧化、分解或产生不良反应，这可能是您真正需要认真考虑的问题。",
       "NIHPLOD 的主要产品，结合了当今前沿的脂质体技术，将重要的活性成分和生长因子靶向输送到皮肤进行修复或改善，从而更有效地达到理想的护肤效果。",
     ],
-    links: [{ paragraphIndex: 2, keyword: "脂质体", href: "/technology" }],
+    links: [{ paragraphIndex: 2, keyword: "脂质体技术", href: "/technology" }],
   },
   {
     question: "使用 NIHPLOD 的产品多久可以看到效果？",

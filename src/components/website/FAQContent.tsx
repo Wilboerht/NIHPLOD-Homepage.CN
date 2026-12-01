@@ -25,7 +25,7 @@ function renderParagraphWithLink(paragraph: string, link: FaqLink) {
       {paragraph.slice(0, index)}
       <Link
         href={link.href}
-        className="text-brand-primary underline decoration-brand-primary/40 underline-offset-2 transition-colors hover:decoration-brand-primary"
+        className="ml-1 text-brand-primary underline decoration-brand-primary/40 underline-offset-2 transition-colors hover:decoration-brand-primary"
       >
         {link.keyword}
       </Link>
