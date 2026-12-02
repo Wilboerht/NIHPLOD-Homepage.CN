@@ -38,7 +38,7 @@ async function postWechatTemplate(
 
   let data = await post(await getWechatAccessToken());
   if (data.errcode === 40001 || data.errcode === 42001) {
-    invalidateWechatAccessToken();
+    await invalidateWechatAccessToken();
     data = await post(await getWechatAccessToken());
   }
   return data;

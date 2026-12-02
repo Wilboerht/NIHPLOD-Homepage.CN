@@ -849,6 +849,18 @@ enum NotificationStatus {
   SKIPPED
 }
 
+// ============================================
+// 多实例共享的短期凭证缓存（微信 access_token / JSAPI ticket 等）
+// 进程内存缓存无法跨实例共享；以数据库为唯一事实源，配合 advisory lock 互斥刷新
+// ============================================
+
+model SharedCacheEntry {
+  key       String   @id // 如 wechat:access_token:<appId> / wechat:jsapi_ticket:<appId>
+  value     String   @db.Text
+  expiresAt DateTime // 业务过期时间（写入时已含安全缓冲）
+  updatedAt DateTime @updatedAt
+}
+
 /**
  * 通知发件箱：业务事务内入队，后台 worker 发送。
  * idempotencyKey 唯一，保证重试/并发不会重复发送同一业务事件。

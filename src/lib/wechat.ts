@@ -4,9 +4,17 @@
  */
 
 import crypto from "crypto";
+import {
+  deleteSharedCacheEntry,
+  getOrRefreshSharedToken,
+  type SharedTokenEntry,
+} from "@/lib/shared-cache";
 
 /** WeChat API 请求超时（毫秒） */
 const WECHAT_API_TIMEOUT_MS = 10_000;
+
+/** 内存微缓存 TTL：以数据库共享缓存为准，内存仅用于削减单实例的 DB 读取频率 */
+const MEMORY_CACHE_TTL_MS = 30_000;
 
 /** 带超时的 WeChat API fetch（appSecret 在 query string 中是微信 API 设计要求；init 可传 POST 等） */
 async function wechatFetch(url: string, init?: RequestInit): Promise<Response> {
@@ -39,20 +47,30 @@ export interface WechatSignature {
   signature: string;
 }
 
-/** 缓存的 Access Token */
+/** 缓存的 Access Token（内存微缓存，共享事实源为 SharedCacheEntry 表） */
 interface CachedToken {
   accessToken: string;
   expiresAt: number;
+  /** 内存写入时间：超过 MEMORY_CACHE_TTL_MS 后重新读共享缓存 */
+  cachedAt: number;
 }
 
 /** 缓存的 JSApi Ticket */
 interface CachedTicket {
   ticket: string;
   expiresAt: number;
+  cachedAt: number;
+}
+
+function readMemoryCache(
+  entry: { expiresAt: number; cachedAt: number } | null | undefined
+): boolean {
+  const now = Date.now();
+  return Boolean(entry && entry.expiresAt > now && now - entry.cachedAt < MEMORY_CACHE_TTL_MS);
 }
 
 // ============================================
-// 缓存 (生产环境应使用 Redis)
+// 缓存：SharedCacheEntry 表为多实例共享事实源，以下为进程内 30 秒微缓存
 // ============================================
 
 let cachedAccessToken: CachedToken | null = null;
@@ -66,8 +84,9 @@ let jsApiTicketPromise: Promise<string> | null = null;
 
 /**
  * 获取 Access Token
- * 有效期 7200 秒，需要缓存
- * 使用 Promise 锁防止并发刷新导致频率超限
+ * 有效期 7200 秒；共享缓存（SharedCacheEntry 表）为事实源，多实例经 advisory lock 互斥刷新，
+ * 内存仅作 30 秒微缓存削减 DB 读取；Promise 锁防止单实例并发刷新导致频率超限。
+ * DB 不可用时回退为进程内直接获取，保证单实例/开发环境可用。
  */
 export async function getWechatAccessToken(): Promise<string> {
   const appId = process.env.WECHAT_APP_ID;
@@ -77,10 +96,8 @@ export async function getWechatAccessToken(): Promise<string> {
     throw new Error("微信 AppID 或 AppSecret 未配置");
   }
 
-  // 检查缓存
-  const now = Date.now();
-  if (cachedAccessToken && cachedAccessToken.expiresAt > now) {
-    return cachedAccessToken.accessToken;
+  if (readMemoryCache(cachedAccessToken)) {
+    return cachedAccessToken!.accessToken;
   }
 
   // 如果已有请求在获取中，复用该 Promise
@@ -90,26 +107,34 @@ export async function getWechatAccessToken(): Promise<string> {
 
   accessTokenPromise = (async () => {
     try {
-      // 请求新的 Access Token
-      const url = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${appId}&secret=${appSecret}`;
+      const entry = await getOrRefreshSharedToken({
+        key: `wechat:access_token:${appId}`,
+        refresh: async (): Promise<SharedTokenEntry> => {
+          const url = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${appId}&secret=${appSecret}`;
 
-      const response = await wechatFetch(url);
-      if (!response.ok) {
-        throw new Error(`Access Token 请求失败: HTTP ${response.status}`);
-      }
-      const data = await response.json();
+          const response = await wechatFetch(url);
+          if (!response.ok) {
+            throw new Error(`Access Token 请求失败: HTTP ${response.status}`);
+          }
+          const data = await response.json();
 
-      if (data.errcode) {
-        throw new Error(`获取 Access Token 失败: ${data.errmsg}`);
-      }
+          if (data.errcode) {
+            throw new Error(`获取 Access Token 失败: ${data.errmsg}`);
+          }
 
-      const expiresIn = validateExpiresIn(data.expires_in, "access_token");
+          const expiresIn = validateExpiresIn(data.expires_in, "access_token");
+          return {
+            value: data.access_token,
+            expiresAt: Date.now() + (expiresIn - 300) * 1000,
+          };
+        },
+      });
       cachedAccessToken = {
-        accessToken: data.access_token,
-        expiresAt: now + (expiresIn - 300) * 1000,
+        accessToken: entry.value,
+        expiresAt: entry.expiresAt,
+        cachedAt: Date.now(),
       };
-
-      return data.access_token;
+      return entry.value;
     } finally {
       accessTokenPromise = null;
     }
@@ -118,9 +143,11 @@ export async function getWechatAccessToken(): Promise<string> {
   return accessTokenPromise;
 }
 
-/** 使公众号 access_token 缓存失效：微信返回 40001/42001（token 被作废）时由发送方调用后重试 */
-export function invalidateWechatAccessToken(): void {
+/** 使公众号 access_token 失效（内存 + 共享缓存）：微信返回 40001/42001 时由发送方 await 后重试 */
+export async function invalidateWechatAccessToken(): Promise<void> {
   cachedAccessToken = null;
+  const appId = process.env.WECHAT_APP_ID;
+  if (appId) await deleteSharedCacheEntry(`wechat:access_token:${appId}`);
 }
 
 /**
@@ -129,10 +156,8 @@ export function invalidateWechatAccessToken(): void {
  * 使用 Promise 锁防止并发刷新
  */
 async function getJsApiTicket(): Promise<string> {
-  // 检查缓存
-  const now = Date.now();
-  if (cachedJsApiTicket && cachedJsApiTicket.expiresAt > now) {
-    return cachedJsApiTicket.ticket;
+  if (readMemoryCache(cachedJsApiTicket)) {
+    return cachedJsApiTicket!.ticket;
   }
 
   // 如果已有请求在获取中，复用该 Promise
@@ -142,29 +167,38 @@ async function getJsApiTicket(): Promise<string> {
 
   jsApiTicketPromise = (async () => {
     try {
-      // 先获取 Access Token
-      const accessToken = await getWechatAccessToken();
+      const appId = process.env.WECHAT_APP_ID;
+      const entry = await getOrRefreshSharedToken({
+        key: `wechat:jsapi_ticket:${appId}`,
+        refresh: async (): Promise<SharedTokenEntry> => {
+          // 先获取 Access Token
+          const accessToken = await getWechatAccessToken();
 
-      // 请求 JSApi Ticket
-      const url = `https://api.weixin.qq.com/cgi-bin/ticket/getticket?access_token=${accessToken}&type=jsapi`;
+          const url = `https://api.weixin.qq.com/cgi-bin/ticket/getticket?access_token=${accessToken}&type=jsapi`;
 
-      const response = await wechatFetch(url);
-      if (!response.ok) {
-        throw new Error(`JSApi Ticket 请求失败: HTTP ${response.status}`);
-      }
-      const data = await response.json();
+          const response = await wechatFetch(url);
+          if (!response.ok) {
+            throw new Error(`JSApi Ticket 请求失败: HTTP ${response.status}`);
+          }
+          const data = await response.json();
 
-      if (data.errcode !== 0) {
-        throw new Error(`获取 JSApi Ticket 失败: ${data.errmsg}`);
-      }
+          if (data.errcode !== 0) {
+            throw new Error(`获取 JSApi Ticket 失败: ${data.errmsg}`);
+          }
 
-      const expiresIn = validateExpiresIn(data.expires_in, "jsapi_ticket");
+          const expiresIn = validateExpiresIn(data.expires_in, "jsapi_ticket");
+          return {
+            value: data.ticket,
+            expiresAt: Date.now() + (expiresIn - 300) * 1000,
+          };
+        },
+      });
       cachedJsApiTicket = {
-        ticket: data.ticket,
-        expiresAt: now + (expiresIn - 300) * 1000,
+        ticket: entry.value,
+        expiresAt: entry.expiresAt,
+        cachedAt: Date.now(),
       };
-
-      return data.ticket;
+      return entry.value;
     } finally {
       jsApiTicketPromise = null;
     }
@@ -456,10 +490,9 @@ async function getMiniprogramAccessToken(credentials?: MiniprogramCredentials): 
   }
   const { appId, appSecret } = cred;
 
-  const now = Date.now();
   const cached = mpAccessTokenCache.get(appId);
-  if (cached && cached.expiresAt > now) {
-    return cached.accessToken;
+  if (readMemoryCache(cached)) {
+    return cached!.accessToken;
   }
   const inflight = mpAccessTokenPromises.get(appId);
   if (inflight) {
@@ -467,21 +500,31 @@ async function getMiniprogramAccessToken(credentials?: MiniprogramCredentials): 
   }
 
   const promise = (async () => {
-    const url = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${appId}&secret=${appSecret}`;
-    const response = await wechatFetch(url);
-    if (!response.ok) {
-      throw new Error(`小程序 Access Token 请求失败: HTTP ${response.status}`);
-    }
-    const data = await response.json();
-    if (data.errcode) {
-      throw new Error(`获取小程序 Access Token 失败: ${data.errmsg}`);
-    }
-    const expiresIn = validateExpiresIn(data.expires_in, "miniprogram_access_token");
-    mpAccessTokenCache.set(appId, {
-      accessToken: data.access_token,
-      expiresAt: Date.now() + (expiresIn - 300) * 1000,
+    const entry = await getOrRefreshSharedToken({
+      key: `wechat:mp_access_token:${appId}`,
+      refresh: async (): Promise<SharedTokenEntry> => {
+        const url = `https://api.weixin.qq.com/cgi-bin/token?grant_type=client_credential&appid=${appId}&secret=${appSecret}`;
+        const response = await wechatFetch(url);
+        if (!response.ok) {
+          throw new Error(`小程序 Access Token 请求失败: HTTP ${response.status}`);
+        }
+        const data = await response.json();
+        if (data.errcode) {
+          throw new Error(`获取小程序 Access Token 失败: ${data.errmsg}`);
+        }
+        const expiresIn = validateExpiresIn(data.expires_in, "miniprogram_access_token");
+        return {
+          value: data.access_token,
+          expiresAt: Date.now() + (expiresIn - 300) * 1000,
+        };
+      },
     });
-    return data.access_token as string;
+    mpAccessTokenCache.set(appId, {
+      accessToken: entry.value,
+      expiresAt: entry.expiresAt,
+      cachedAt: Date.now(),
+    });
+    return entry.value;
   })();
 
   mpAccessTokenPromises.set(appId, promise);
@@ -490,6 +533,12 @@ async function getMiniprogramAccessToken(credentials?: MiniprogramCredentials): 
   } finally {
     mpAccessTokenPromises.delete(appId);
   }
+}
+
+/** 使指定小程序的 access_token 失效（内存 + 共享缓存），供 40001/42001 自愈重试 */
+async function invalidateMiniprogramAccessToken(appId: string): Promise<void> {
+  mpAccessTokenCache.delete(appId);
+  await deleteSharedCacheEntry(`wechat:mp_access_token:${appId}`);
 }
 
 /**
@@ -590,9 +639,9 @@ export async function sendMiniprogramSubscribeMessage(params: {
 
   const first = await post();
   // 40001/42001 = token 被微信侧作废（多实例刷新/主动失效）：
-  // 清缓存重取 token 并重试一次，避免重试期间持续使用已失效的缓存 token
+  // 清内存与共享缓存后重取 token 并重试一次，避免持续使用已失效的 token
   if ((first.errcode === 40001 || first.errcode === 42001) && cred) {
-    mpAccessTokenCache.delete(cred.appId);
+    await invalidateMiniprogramAccessToken(cred.appId);
     return post();
   }
   return first;
