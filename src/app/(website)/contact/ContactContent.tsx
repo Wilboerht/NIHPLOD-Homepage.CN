@@ -259,18 +259,24 @@ export function ContactContent({ content }: ContactContentProps) {
           className="relative flex w-full items-center justify-center md:justify-between"
           style={{ pointerEvents: "auto" }}
         >
-          {/* Logo - mobile centered, desktop left */}
-          <Link href="/">
-            <div className="relative h-[30px] w-[107px] md:h-[40px] md:w-[143px]">
-              <Image
-                src="/images/NIHPLOD-logo.svg"
-                alt="NIHPLOD"
-                fill
-                className="object-contain object-center md:object-left"
-                priority
-              />
-            </div>
-          </Link>
+          {/* Logo + Page Title */}
+          <div className="flex items-center gap-4">
+            <Link href="/">
+              <div className="relative h-[30px] w-[107px] md:h-[40px] md:w-[143px]">
+                <Image
+                  src="/images/NIHPLOD-logo.svg"
+                  alt="NIHPLOD"
+                  fill
+                  className="object-contain object-center md:object-left"
+                  priority
+                />
+              </div>
+            </Link>
+            <div className="h-5 w-px bg-brand-charcoal/20 md:h-6" />
+            <span className="text-[13px] font-light tracking-[0.15em] text-brand-charcoal/70 md:text-[15px]">
+              联系我们
+            </span>
+          </div>
 
           {/* Desktop nav links */}
           <div className="hidden items-center gap-1 md:flex">
@@ -485,7 +491,7 @@ export function ContactContent({ content }: ContactContentProps) {
               <div>
                 <label
                   htmlFor="name"
-                  className="mb-1 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/70 md:mb-1.5"
+                  className="mb-1 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/80 md:mb-1.5 md:text-[15px]"
                 >
                   称呼 <span className="text-red-400">*</span>
                 </label>
@@ -501,7 +507,7 @@ export function ContactContent({ content }: ContactContentProps) {
                   maxLength={50}
                   aria-invalid={Boolean(errors.name)}
                   className={cn(
-                    "w-full rounded-none border-0 border-b px-0 py-3 text-base font-light tracking-wide outline-none transition-colors placeholder:text-sm placeholder:uppercase placeholder:tracking-wider md:h-11 md:rounded-lg md:border md:px-4 md:py-0 md:text-[15px] md:tracking-[0.06em] md:placeholder:text-[15px] md:placeholder:font-light md:placeholder:normal-case md:placeholder:tracking-[0.06em]",
+                    "w-full rounded-none border-0 border-b px-0 py-3 text-base font-light tracking-wide outline-none transition-colors placeholder:text-sm placeholder:uppercase placeholder:tracking-wider md:h-11 md:rounded-lg md:border md:px-4 md:py-0 md:text-[15px] md:tracking-[0.04em] md:placeholder:text-[15px] md:placeholder:font-light md:placeholder:normal-case md:placeholder:tracking-[0.04em]",
                     errors.name
                       ? "border-red-300 placeholder:text-red-400 focus:border-red-500 md:focus:ring-2 md:focus:ring-red-100"
                       : "border-brand-charcoal/25 placeholder:text-brand-charcoal/40 focus:border-brand-primary/60 md:border-brand-charcoal/20 md:focus:border-[#00263E]/40 md:focus:ring-4 md:focus:ring-[#00263E]/10"
@@ -511,7 +517,7 @@ export function ContactContent({ content }: ContactContentProps) {
               <div>
                 <label
                   htmlFor="phone"
-                  className="mb-1 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/70 md:mb-1.5"
+                  className="mb-1 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/80 md:mb-1.5 md:text-[15px]"
                 >
                   手机号 <span className="text-red-400">*</span>
                 </label>
@@ -528,7 +534,7 @@ export function ContactContent({ content }: ContactContentProps) {
                   maxLength={11}
                   aria-invalid={Boolean(errors.phone)}
                   className={cn(
-                    "w-full rounded-none border-0 border-b px-0 py-3 text-base font-light tracking-wide outline-none transition-colors placeholder:text-sm placeholder:uppercase placeholder:tracking-wider md:h-11 md:rounded-lg md:border md:px-4 md:py-0 md:text-[15px] md:tracking-[0.06em] md:placeholder:text-[15px] md:placeholder:font-light md:placeholder:normal-case md:placeholder:tracking-[0.06em]",
+                    "w-full rounded-none border-0 border-b px-0 py-3 text-base font-light tracking-wide outline-none transition-colors placeholder:text-sm placeholder:uppercase placeholder:tracking-wider md:h-11 md:rounded-lg md:border md:px-4 md:py-0 md:text-[15px] md:tracking-[0.04em] md:placeholder:text-[15px] md:placeholder:font-light md:placeholder:normal-case md:placeholder:tracking-[0.04em]",
                     errors.phone
                       ? "border-red-300 placeholder:text-red-400 focus:border-red-500 md:focus:ring-2 md:focus:ring-red-100"
                       : "border-brand-charcoal/25 placeholder:text-brand-charcoal/40 focus:border-brand-primary/60 md:border-brand-charcoal/20 md:focus:border-[#00263E]/40 md:focus:ring-4 md:focus:ring-[#00263E]/10"
@@ -541,7 +547,7 @@ export function ContactContent({ content }: ContactContentProps) {
             <div>
               <label
                 htmlFor="type"
-                className="mb-1 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/70 md:mb-1.5"
+                className="mb-1 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/80 md:mb-1.5 md:text-[15px]"
               >
                 留言类型 <span className="text-red-400">*</span>
               </label>
@@ -557,7 +563,7 @@ export function ContactContent({ content }: ContactContentProps) {
                   onBlur={handleBlur}
                   aria-invalid={Boolean(errors.type)}
                   className={cn(
-                    "w-full appearance-none rounded-none border-0 border-b px-0 py-3 pr-8 text-base font-light tracking-wide outline-none transition-colors md:h-11 md:rounded-lg md:border md:px-4 md:py-0 md:pr-12 md:text-[15px] md:tracking-[0.06em]",
+                    "w-full appearance-none rounded-none border-0 border-b px-0 py-3 pr-8 text-base font-light tracking-wide outline-none transition-colors md:h-11 md:rounded-lg md:border md:px-4 md:py-0 md:pr-12 md:text-[15px] md:tracking-[0.04em]",
                     !formData.type &&
                       (errors.type ? "text-sm text-red-400" : "text-sm text-brand-charcoal/40"),
                     errors.type
@@ -579,7 +585,7 @@ export function ContactContent({ content }: ContactContentProps) {
             <div>
               <label
                 htmlFor="content"
-                className="mb-1 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/70 md:mb-1.5"
+                className="mb-1 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/80 md:mb-1.5 md:text-[15px]"
               >
                 留言内容 <span className="text-red-400">*</span>
               </label>
@@ -595,7 +601,7 @@ export function ContactContent({ content }: ContactContentProps) {
                 maxLength={2000}
                 aria-invalid={Boolean(errors.content)}
                 className={cn(
-                  "w-full resize-none rounded-none border-0 border-b px-0 py-3 text-base font-light tracking-wide outline-none transition-colors placeholder:text-sm placeholder:uppercase placeholder:tracking-wider md:rounded-lg md:border md:px-4 md:py-3.5 md:text-[15px] md:tracking-[0.06em] md:placeholder:text-[15px] md:placeholder:font-light md:placeholder:normal-case md:placeholder:tracking-[0.06em]",
+                  "w-full resize-none rounded-none border-0 border-b px-0 py-3 text-base font-light tracking-wide outline-none transition-colors placeholder:text-sm placeholder:uppercase placeholder:tracking-wider md:rounded-lg md:border md:px-4 md:py-3.5 md:text-[15px] md:tracking-[0.04em] md:placeholder:text-[15px] md:placeholder:font-light md:placeholder:normal-case md:placeholder:tracking-[0.04em]",
                   errors.content
                     ? "border-red-300 placeholder:text-red-400 focus:border-red-500 md:focus:ring-2 md:focus:ring-red-100"
                     : "border-brand-charcoal/25 placeholder:text-brand-charcoal/40 focus:border-brand-primary/60 md:border-brand-charcoal/20 md:focus:border-[#00263E]/40 md:focus:ring-4 md:focus:ring-[#00263E]/10"
@@ -615,7 +621,7 @@ export function ContactContent({ content }: ContactContentProps) {
                 }}
                 aria-invalid={Boolean(errors.consent)}
                 label={
-                  <span className="text-[13px] font-light leading-5 text-brand-charcoal/70">
+                  <span className="text-pretty text-[14px] font-light leading-[1.9] text-brand-charcoal/80">
                     我已阅读并同意
                     <Link
                       href="/privacy"
@@ -650,7 +656,7 @@ export function ContactContent({ content }: ContactContentProps) {
       <footer className="mt-12 md:mt-16 md:border-t md:border-brand-charcoal/10">
         <div className="mx-auto overflow-visible px-6 py-6 text-center md:px-8 md:py-10 lg:px-12 xl:px-16">
           <div className="flex items-center justify-center gap-3">
-            <span className="text-[11px] font-light tracking-[0.08em] text-brand-charcoal/[0.48] md:text-xs md:tracking-[0.12em]">
+            <span className="text-[11px] font-light tracking-[0.08em] text-brand-charcoal/70 md:text-xs md:tracking-[0.12em]">
               &copy; {new Date().getFullYear()} NIHPLOD. All Rights Reserved.
             </span>
             <span className="text-[11px] font-light text-brand-charcoal/20">|</span>
@@ -658,7 +664,7 @@ export function ContactContent({ content }: ContactContentProps) {
             <button
               type="button"
               onClick={() => setQrModalOpen(true)}
-              className="text-[11px] font-light tracking-[0.08em] text-brand-charcoal/[0.48] transition-colors active:text-brand-charcoal/70 md:hidden"
+              className="text-[11px] font-light tracking-[0.08em] text-brand-charcoal/70 transition-colors active:text-brand-charcoal md:hidden"
             >
               服务号
             </button>
@@ -667,7 +673,7 @@ export function ContactContent({ content }: ContactContentProps) {
               type="button"
               onClick={() => setQrModalOpen(true)}
               aria-haspopup="dialog"
-              className="group relative hidden cursor-pointer rounded-sm text-[11px] font-light tracking-[0.15em] text-brand-charcoal/[0.48] transition-colors hover:text-brand-charcoal/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/25 focus-visible:ring-offset-2 focus-visible:ring-offset-[#fefcf8] md:inline-flex"
+              className="group relative hidden cursor-pointer rounded-sm text-[11px] font-light tracking-[0.15em] text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/25 focus-visible:ring-offset-2 focus-visible:ring-offset-[#fefcf8] md:inline-flex"
             >
               服务号
               <span className="invisible absolute bottom-full left-1/2 z-50 block w-40 -translate-x-1/2 pb-2 opacity-0 transition-[opacity,visibility] duration-200 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100">
