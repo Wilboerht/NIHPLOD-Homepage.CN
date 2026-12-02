@@ -67,8 +67,8 @@ vi.mock("@/lib/admin-totp", () => ({
   requireAdminStepUp: vi.fn().mockResolvedValue(null),
 }));
 
-vi.mock("@/lib/sms", () => ({
-  sendAdminPasswordResetNotification: vi.fn().mockResolvedValue(undefined),
+vi.mock("@/lib/security-notify", () => ({
+  enqueueSecuritySmsNotification: vi.fn().mockResolvedValue("outbox-1"),
 }));
 
 import { POST } from "../[id]/reset-password/route";
@@ -78,7 +78,7 @@ import { beginAuditLog, finishAuditLog } from "@/lib/audit";
 import { updateUserPassword } from "@/lib/password-policy";
 import { blacklistUserTokens } from "@/lib/token-blacklist";
 import { requireAdminStepUp } from "@/lib/admin-totp";
-import { sendAdminPasswordResetNotification } from "@/lib/sms";
+import { enqueueSecuritySmsNotification } from "@/lib/security-notify";
 
 const OWNER = { id: "admin-1", email: "owner@test.com", name: "Owner", role: "owner" };
 const ADMIN = { ...OWNER, role: "admin" };
@@ -178,14 +178,20 @@ describe("POST /api/admin/users/[id]/reset-password", () => {
     expect(requireAdminStepUp).toHaveBeenCalledWith(expect.anything(), expect.anything());
   });
 
-  it("重置成功后向被重置用户手机号发送安全提醒短信", async () => {
+  it("重置成功后向被重置用户手机号入队安全提醒短信（Outbox）", async () => {
     const res = await POST(createRequest(), context);
     expect(res.status).toBe(200);
-    expect(sendAdminPasswordResetNotification).toHaveBeenCalledWith("13800000000");
+    expect(enqueueSecuritySmsNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "admin_password_reset",
+        phone: "13800000000",
+        userId: "user-1",
+      })
+    );
   });
 
-  it("安全提醒短信发送失败不影响重置结果", async () => {
-    vi.mocked(sendAdminPasswordResetNotification).mockRejectedValueOnce(new Error("sms down"));
+  it("安全提醒短信入队失败不影响重置结果", async () => {
+    vi.mocked(enqueueSecuritySmsNotification).mockRejectedValueOnce(new Error("sms down"));
     const res = await POST(createRequest(), context);
     expect(res.status).toBe(200);
     const data = await res.json();

@@ -47,12 +47,15 @@ vi.mock("@/lib/sms", () => ({
   verifySmsCodeWithLimit: vi.fn(),
   recordSmsCodeFailure: vi.fn().mockResolvedValue(undefined),
   sendLoginCode: vi.fn().mockResolvedValue({ success: true }),
-  sendPhoneChangedNotification: vi.fn().mockResolvedValue(undefined),
   generateVerifyCode: vi.fn().mockReturnValue("123456"),
   hashVerifyCode: vi.fn().mockReturnValue("hashed-code"),
   simulateSmsSendLatency: vi.fn().mockResolvedValue(undefined),
   recordFakeSmsThrottleEntry: vi.fn().mockResolvedValue(undefined),
   SMS_CODE_MAX_ATTEMPTS: 5,
+}));
+
+vi.mock("@/lib/security-notify", () => ({
+  enqueueSecuritySmsNotification: vi.fn().mockResolvedValue("outbox-1"),
 }));
 
 vi.mock("@/lib/points", () => ({
@@ -69,19 +72,15 @@ vi.mock("@/lib/logger", () => ({
 
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/ratelimit";
-import {
-  verifySmsCodeWithLimit,
-  sendLoginCode,
-  sendPhoneChangedNotification,
-  recordFakeSmsThrottleEntry,
-} from "@/lib/sms";
+import { verifySmsCodeWithLimit, sendLoginCode, recordFakeSmsThrottleEntry } from "@/lib/sms";
+import { enqueueSecuritySmsNotification } from "@/lib/security-notify";
 import { invalidateProfileCache } from "@/lib/points";
 import { logAuthEvent } from "@/lib/auth-logger";
 import { PUT } from "@/app/api/user/phone/route";
 import { POST } from "@/app/api/user/phone/send-code/route";
 
 const mockRateLimit = rateLimit as ReturnType<typeof vi.fn>;
-const mockSendPhoneChangedNotification = sendPhoneChangedNotification as ReturnType<typeof vi.fn>;
+const mockEnqueueSecuritySms = enqueueSecuritySmsNotification as ReturnType<typeof vi.fn>;
 const mockRecordFakeSmsThrottleEntry = recordFakeSmsThrottleEntry as ReturnType<typeof vi.fn>;
 const mockLogAuthEvent = logAuthEvent as ReturnType<typeof vi.fn>;
 
@@ -274,8 +273,10 @@ describe("换绑手机号", () => {
         "user_phone_changed",
         expect.objectContaining({ detail: { newPhone: "139****9000" } })
       );
-      // 安全通知发往旧手机号
-      expect(mockSendPhoneChangedNotification).toHaveBeenCalledWith("13800138000");
+      // 安全通知发往旧手机号（Outbox 入队）
+      expect(mockEnqueueSecuritySms).toHaveBeenCalledWith(
+        expect.objectContaining({ kind: "phone_changed", phone: "13800138000" })
+      );
     });
 
     it("微信占位手机号账号换绑：不向旧号发送通知（无短信通道）", async () => {
@@ -288,7 +289,7 @@ describe("换绑手机号", () => {
         createRequest("/api/user/phone", { newPhone: "13900139000", newCode: "654321" }, "PUT")
       );
       expect(res.status).toBe(200);
-      expect(mockSendPhoneChangedNotification).not.toHaveBeenCalled();
+      expect(mockEnqueueSecuritySms).not.toHaveBeenCalled();
     });
 
     it("微信占位手机号账号换绑：跳过当前验证码，仅核销新手机验证码", async () => {

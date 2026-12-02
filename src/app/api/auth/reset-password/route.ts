@@ -17,11 +17,8 @@ import { isBodyTooLargeError, payloadTooLargeResponse, readJsonBody } from "@/li
 import { recordLoginAttempt, clearLoginAttempts } from "@/lib/auth-security";
 import { checkUserStatus } from "@/lib/auth";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
-import {
-  verifySmsCodeWithLimit,
-  sendPasswordChangedNotification,
-  SMS_CODE_MAX_ATTEMPTS,
-} from "@/lib/sms";
+import { verifySmsCodeWithLimit, SMS_CODE_MAX_ATTEMPTS } from "@/lib/sms";
+import { enqueueSecuritySmsNotification } from "@/lib/security-notify";
 import { updateUserPassword, checkPasswordHistory } from "@/lib/password-policy";
 
 // 请求参数验证
@@ -269,9 +266,14 @@ export async function POST(request: NextRequest) {
     // 清除所有类型的失败记录（短信 + 密码）
     await clearLoginAttempts(phone);
 
-    // 向用户发送安全通知：密码已被重置
-    sendPasswordChangedNotification(phone).catch((err) => {
-      apiConsole.error("[ResetPassword] 安全通知发送失败:", err);
+    // 向用户发送安全通知：密码已被重置（Outbox 入队，worker 发送并支持失败重试）
+    enqueueSecuritySmsNotification({
+      kind: "password_changed",
+      phone,
+      userId: user.id,
+      reference: `${user.id}:${Date.now()}`,
+    }).catch((err) => {
+      apiConsole.error("[ResetPassword] 安全通知入队失败:", err);
     });
 
     logAuthEvent("user_reset_password", {

@@ -118,6 +118,11 @@ export async function getWechatAccessToken(): Promise<string> {
   return accessTokenPromise;
 }
 
+/** 使公众号 access_token 缓存失效：微信返回 40001/42001（token 被作废）时由发送方调用后重试 */
+export function invalidateWechatAccessToken(): void {
+  cachedAccessToken = null;
+}
+
 /**
  * 获取 JSApi Ticket
  * 有效期 7200 秒，需要缓存
@@ -557,25 +562,38 @@ export async function sendMiniprogramSubscribeMessage(params: {
   data: Record<string, { value: string }>;
   credentials?: MiniprogramCredentials;
 }): Promise<{ ok: boolean; errcode?: number; errmsg?: string }> {
-  const accessToken = await getMiniprogramAccessToken(params.credentials);
-  const url = `https://api.weixin.qq.com/cgi-bin/message/subscribe/send?access_token=${accessToken}`;
+  const cred = params.credentials ?? legacyMiniprogramCredentials();
 
-  const response = await wechatFetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      touser: params.openid,
-      template_id: params.templateId,
-      ...(params.page ? { page: params.page } : {}),
-      data: params.data,
-    }),
-  });
+  const post = async (): Promise<{ ok: boolean; errcode?: number; errmsg?: string }> => {
+    const accessToken = await getMiniprogramAccessToken(params.credentials);
+    const url = `https://api.weixin.qq.com/cgi-bin/message/subscribe/send?access_token=${accessToken}`;
 
-  if (!response.ok) {
-    throw new Error(`小程序订阅消息请求失败: HTTP ${response.status}`);
+    const response = await wechatFetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        touser: params.openid,
+        template_id: params.templateId,
+        ...(params.page ? { page: params.page } : {}),
+        data: params.data,
+      }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`小程序订阅消息请求失败: HTTP ${response.status}`);
+    }
+
+    const data = (await response.json()) as { errcode?: number; errmsg?: string };
+    const errcode = data.errcode ?? 0;
+    return { ok: errcode === 0, errcode, errmsg: data.errmsg };
+  };
+
+  const first = await post();
+  // 40001/42001 = token 被微信侧作废（多实例刷新/主动失效）：
+  // 清缓存重取 token 并重试一次，避免重试期间持续使用已失效的缓存 token
+  if ((first.errcode === 40001 || first.errcode === 42001) && cred) {
+    mpAccessTokenCache.delete(cred.appId);
+    return post();
   }
-
-  const data = (await response.json()) as { errcode?: number; errmsg?: string };
-  const errcode = data.errcode ?? 0;
-  return { ok: errcode === 0, errcode, errmsg: data.errmsg };
+  return first;
 }

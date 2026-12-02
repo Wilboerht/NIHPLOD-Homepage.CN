@@ -18,12 +18,12 @@ import {
   verifySmsCodeWithLimit,
   SMS_CODE_MAX_ATTEMPTS,
   sendLoginCode,
-  sendPhoneChangedNotification,
   generateVerifyCode,
   hashVerifyCode,
   simulateSmsSendLatency,
   recordFakeSmsThrottleEntry,
 } from "@/lib/sms";
+import { enqueueSecuritySmsNotification } from "@/lib/security-notify";
 import { maskPhone } from "@/lib/mask-phone";
 import { invalidateProfileCache } from "@/lib/points";
 import { logAuthEvent } from "@/lib/auth-logger";
@@ -392,11 +392,16 @@ export async function changeUserPhone(params: {
       ...(params.clientId ? { clientId: params.clientId } : {}),
     });
 
-    // 换绑成功后向旧手机号发送安全通知（fail-soft：失败仅记日志，不阻断主流程）；
-    // 微信占位手机号（wx_ 前缀）无短信通道，跳过
+    // 换绑成功后向旧手机号发送安全通知（Outbox 入队，worker 发送 + 失败重试；
+    // 入队失败仅记日志，不阻断主流程）；微信占位手机号（wx_ 前缀）无短信通道，跳过
     if (isRealPhone(user.phone)) {
-      sendPhoneChangedNotification(user.phone).catch((err) => {
-        apiConsole.error("[PhoneRebind] 旧手机号安全通知发送失败:", err);
+      enqueueSecuritySmsNotification({
+        kind: "phone_changed",
+        phone: user.phone,
+        userId: user.id,
+        reference: `${user.id}:${Date.now()}`,
+      }).catch((err) => {
+        apiConsole.error("[PhoneRebind] 旧手机号安全通知入队失败:", err);
       });
     }
 

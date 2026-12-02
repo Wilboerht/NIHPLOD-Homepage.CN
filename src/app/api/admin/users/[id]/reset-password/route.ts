@@ -25,7 +25,7 @@ import { sendBackchannelLogout } from "@/lib/backchannel-logout";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { maskPhone } from "@/lib/mask-phone";
 import { requireAdminStepUp } from "@/lib/admin-totp";
-import { sendAdminPasswordResetNotification } from "@/lib/sms";
+import { enqueueSecuritySmsNotification } from "@/lib/security-notify";
 
 export const dynamic = "force-dynamic";
 
@@ -231,9 +231,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       revokedOAuthSessions,
     });
 
-    // 安全提醒短信（fail-soft：发送失败仅记日志，不影响重置结果）
-    sendAdminPasswordResetNotification(user.phone).catch((err) => {
-      apiConsole.error("[AdminResetPassword] 安全通知发送失败:", err);
+    // 安全提醒短信（Outbox 入队，worker 发送 + 失败重试；入队失败仅记日志，不影响重置结果）
+    enqueueSecuritySmsNotification({
+      kind: "admin_password_reset",
+      phone: user.phone,
+      userId: user.id,
+      reference: `${user.id}:${auditId}`,
+    }).catch((err) => {
+      apiConsole.error("[AdminResetPassword] 安全通知入队失败:", err);
     });
 
     return NextResponse.json(

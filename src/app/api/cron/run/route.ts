@@ -23,6 +23,8 @@ import { BODY_LIMITS } from "@/lib/body-limits";
 import { readTextBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
+// 与 CRON_RUN_TIMEOUT_MS 对齐：避免 serverless 平台默认函数时限在调度途中杀掉进程
+export const maxDuration = 300;
 
 /** advisory lock key（任意稳定 64 位整数即可；此处取 "NPCRON" 的十六进制值） */
 const CRON_ADVISORY_LOCK_KEY = BigInt("0x4e5043524f4e");

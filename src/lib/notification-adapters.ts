@@ -91,7 +91,12 @@ function formatWxDate(date: Date): string {
 }
 
 function nonRetryable(message: string): boolean {
-  return /未配置|模板|not configured|未绑定|无小程序身份|未订阅/i.test(message);
+  // 配置/凭证类错误（含 SMS_PROVIDER_NOT_CONFIGURED 等英文错误码）重试无意义；
+  // isv.SIGN/TEMPLATE/BLACK_KEY/MOBILE_NUMBER 为阿里云永久性业务错误（签名/模板/黑名单/号码），
+  // 其余厂商错误默认仍可重试，避免把临时故障误判为永久失败。
+  return /未配置|模板|not configured|未绑定|无小程序身份|未订阅|NOT_CONFIGURED|PROVIDER_INVALID|isv\.(?:SIGN|TEMPLATE|BLACK_KEY|MOBILE_NUMBER)/i.test(
+    message
+  );
 }
 
 async function sendSmsJob(job: NotificationOutboxJob): Promise<NotificationSendResult> {
@@ -102,6 +107,12 @@ async function sendSmsJob(job: NotificationOutboxJob): Promise<NotificationSendR
   const key = job.templateKey ?? job.eventType;
   let template: SMSTemplate;
   let params: Record<string, string>;
+
+  /** 安全类通知使用 payload 中的操作时间；缺失/非法时回退当前时间 */
+  const payloadTime = (() => {
+    const parsed = new Date(str(payload.time) || Date.now());
+    return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  })();
 
   switch (key) {
     case "spent_review_undo":
@@ -129,15 +140,15 @@ async function sendSmsJob(job: NotificationOutboxJob): Promise<NotificationSendR
       break;
     case "password_changed":
       template = "PASSWORD_RESET";
-      params = { time: formatWxTime(new Date()) };
+      params = { time: formatWxTime(payloadTime) };
       break;
     case "admin_password_reset":
       template = "ADMIN_PASSWORD_RESET";
-      params = { time: formatWxTime(new Date()) };
+      params = { time: formatWxTime(payloadTime) };
       break;
     case "phone_changed":
       template = "PHONE_CHANGED";
-      params = { time: formatWxTime(new Date()) };
+      params = { time: formatWxTime(payloadTime) };
       break;
     case "account_deleted": {
       template = "ACCOUNT_DELETED";

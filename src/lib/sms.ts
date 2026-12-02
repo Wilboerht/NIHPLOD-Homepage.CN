@@ -312,7 +312,8 @@ async function sendAliyunSMS(options: SMSParams): Promise<SMSResult> {
       return { success: true, messageId: result.BizId };
     } else {
       apiConsole.error("[Aliyun SMS] 发送失败:", result);
-      return { success: false, error: "短信发送失败" };
+      // 保留厂商错误码：Outbox 据此区分永久性错误（签名/模板/黑名单）与临时故障
+      return { success: false, error: `短信发送失败 (${result.Code ?? "UNKNOWN"})` };
     }
   } catch (error) {
     apiConsole.error("[Aliyun SMS] 发送异常:", error);
@@ -463,7 +464,8 @@ async function sendTencentSMS(options: SMSParams): Promise<SMSResult> {
       );
       return {
         success: false,
-        error: "短信发送失败",
+        // 保留厂商错误码，供 Outbox 做永久/临时错误分类
+        error: `短信发送失败 (${failed?.Code ?? "UNKNOWN"})`,
       };
     }
   } catch (error: unknown) {
@@ -500,142 +502,6 @@ export async function sendLoginCode(phone: string, code: string): Promise<SMSRes
     template: "LOGIN_CODE",
     params: { code },
   });
-}
-
-/**
- * 发送密码变更安全通知（密码重置/修改后调用）
- * 通知用户其密码已被修改，若非本人操作请及时联系客服
- */
-export async function sendPasswordChangedNotification(phone: string): Promise<void> {
-  try {
-    const result = await sendSMS({
-      phone,
-      template: "PASSWORD_RESET",
-      params: { time: new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) },
-    });
-    if (!result.success) {
-      apiConsole.error("[PasswordNotification] 短信发送失败:", result.error);
-    }
-  } catch (error) {
-    apiConsole.error("[PasswordNotification] 发送异常:", error);
-  }
-}
-
-/**
- * 发送"密码被管理员重置"安全通知（管理端重置用户密码后调用）
- * 模板未配置或发送失败仅记日志，不影响重置主流程（fail-soft）
- */
-export async function sendAdminPasswordResetNotification(phone: string): Promise<void> {
-  try {
-    const result = await sendSMS({
-      phone,
-      template: "ADMIN_PASSWORD_RESET",
-      params: { time: new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) },
-    });
-    if (!result.success) {
-      apiConsole.error("[AdminPasswordResetNotification] 短信发送失败:", result.error);
-    }
-  } catch (error) {
-    apiConsole.error("[AdminPasswordResetNotification] 发送异常:", error);
-  }
-}
-
-/**
- * 发送"手机号已变更"安全通知（换绑成功后发往旧手机号）
- * 模板未配置或发送失败仅记日志，不影响换绑主流程（fail-soft）
- */
-export async function sendPhoneChangedNotification(oldPhone: string): Promise<void> {
-  try {
-    const result = await sendSMS({
-      phone: oldPhone,
-      template: "PHONE_CHANGED",
-      params: { time: new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) },
-    });
-    if (!result.success) {
-      apiConsole.error("[PhoneChangedNotification] 短信发送失败:", result.error);
-    }
-  } catch (error) {
-    apiConsole.error("[PhoneChangedNotification] 发送异常:", error);
-  }
-}
-
-/**
- * 发送消费补录审核结果通知（审核通过/驳回后调用）
- * 模板单参数：{1} 为审核结果（如"已通过"/"未通过"）
- */
-export async function sendSpentReviewNotification(phone: string, result: string): Promise<void> {
-  try {
-    const smsResult = await sendSMS({
-      phone,
-      template: "SPENT_REVIEW",
-      params: { result },
-    });
-    if (!smsResult.success) {
-      apiConsole.error("[SpentReviewNotification] 短信发送失败:", smsResult.error);
-    }
-  } catch (error) {
-    apiConsole.error("[SpentReviewNotification] 发送异常:", error);
-  }
-}
-
-/**
- * 客服代客提交消费补录后通知用户（fail-soft）。
- * 模板：SPENT_SUBMITTED，参数 {1}=订单号。
- */
-export async function sendSpentSubmittedNotification(
-  phone: string,
-  orderNo: string
-): Promise<void> {
-  try {
-    const result = await sendSMS({
-      phone,
-      template: "SPENT_SUBMITTED",
-      params: { orderNo },
-    });
-    if (!result.success) {
-      apiConsole.error("[SpentSubmittedNotification] 短信发送失败:", result.error);
-    }
-  } catch (error) {
-    apiConsole.error("[SpentSubmittedNotification] 短信异常:", error);
-  }
-}
-
-/**
- * 发送账号注销完成或执行注销失败通知（发送到注销前的手机号，
- * 模板未配置或用户失败仅记录日志，不影响注销主流程，fail-soft）。
- */
-export async function sendAccountDeletedNotification(phone: string): Promise<void> {
-  try {
-    const result = await sendSMS({
-      phone,
-      template: "ACCOUNT_DELETED",
-      params: { time: new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) },
-    });
-    if (!result.success) {
-      apiConsole.error("[AccountDeletedNotification] 短信发送失败:", result.error);
-    }
-  } catch (error) {
-    apiConsole.error("[AccountDeletedNotification] 发送异常:", error);
-  }
-}
-
-/**
- * 发送注销到期前 24 小时提醒（冷静期即将结束，引导需要保留账号的用户撤回）
- * 模板未配置或发送失败仅记日志，不影响注销主流程（fail-soft）
- */
-export async function sendAccountDeletionReminder(phone: string, scheduledAt: Date): Promise<void> {
-  try {
-    const result = await sendSMS({
-      phone,
-      template: "ACCOUNT_DELETION_REMINDER",
-      params: { time: scheduledAt.toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) },
-    });
-    if (!result.success) {
-      apiConsole.error("[AccountDeletionReminder] 短信发送失败:", result.error);
-    }
-  } catch (error) {
-    apiConsole.error("[AccountDeletionReminder] 发送异常:", error);
-  }
 }
 
 /**

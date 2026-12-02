@@ -17,10 +17,10 @@ import {
   verifySmsCodeWithLimit,
   SMS_CODE_MAX_ATTEMPTS,
   sendLoginCode,
-  sendPasswordChangedNotification,
   generateVerifyCode,
   hashVerifyCode,
 } from "@/lib/sms";
+import { enqueueSecuritySmsNotification } from "@/lib/security-notify";
 import { updateUserPassword } from "@/lib/password-policy";
 import { revokeOtherSessionsAfterCredentialChange } from "@/lib/session-revocation";
 import { invalidateProfileCache } from "@/lib/points";
@@ -102,8 +102,14 @@ async function afterCredentialChange(params: {
     apiConsole.error(`[${params.logTag}] 撤销其他设备会话失败:`, err);
   }
 
-  sendPasswordChangedNotification(params.phone).catch((err) => {
-    apiConsole.error(`[${params.logTag}] 安全通知发送失败:`, err);
+  // 安全通知走 Outbox（worker 发送 + 失败重试）；入队失败仅记日志，不阻断主流程
+  enqueueSecuritySmsNotification({
+    kind: "password_changed",
+    phone: params.phone,
+    userId: params.userId,
+    reference: `${params.userId}:${Date.now()}`,
+  }).catch((err) => {
+    apiConsole.error(`[${params.logTag}] 安全通知入队失败:`, err);
   });
 
   // 失效资料缓存：profile 缓存携带 hasPassword，变更后必须立即失效

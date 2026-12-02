@@ -331,7 +331,7 @@ export async function POST(request: NextRequest) {
 
     // 先入库再发短信：入库占用 slot，阻止并发请求通过冷却检查
     // 入库失败（唯一约束冲突）说明并发请求已占用，这是正确的竞态防护
-    await prisma.smsCode.create({
+    const createdCode = await prisma.smsCode.create({
       data: {
         phone,
         codeHash,
@@ -345,11 +345,12 @@ export async function POST(request: NextRequest) {
     const smsResult = await sendLoginCode(phone, code);
 
     if (!smsResult.success) {
-      // 运营商发送失败（未交付）：删除已入库的行，释放 60s 冷却与小时配额——
-      // 否则运营商故障期间用户连试 5 次会一条短信没收到却被锁一小时
+      // 运营商发送失败（未交付）：仅删除本次入库的行，释放 60s 冷却与小时配额——
+      // 否则运营商故障期间用户连试 5 次会一条短信没收到却被锁一小时。
+      // 必须按 id 精确删除：按 phone+used 全量删会误删并发请求刚创建且发送成功的验证码。
       apiConsole.error("[SendCode] 短信发送失败:", smsResult.error);
       await prisma.smsCode.deleteMany({
-        where: { phone, type, used: false },
+        where: { id: createdCode.id },
       });
       return NextResponse.json(
         {

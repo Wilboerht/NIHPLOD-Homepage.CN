@@ -7,7 +7,42 @@
  */
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
-import { getWechatAccessToken } from "@/lib/wechat";
+import { getWechatAccessToken, invalidateWechatAccessToken } from "@/lib/wechat";
+
+/**
+ * 发送公众号模板消息（15s 超时），40001/42001（token 被微信作废）时
+ * 清缓存重取 token 并重试一次，避免重试期间持续使用已失效的缓存 token。
+ * 网络/超时异常向上抛出，由各发送函数统一映射错误。
+ */
+async function postWechatTemplate(
+  payload: Record<string, unknown>
+): Promise<{ errcode?: number; errmsg?: string }> {
+  const post = async (accessToken: string) => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 15000);
+    try {
+      const wxResponse = await fetch(
+        `https://api.weixin.qq.com/cgi-bin/message/template/send?access_token=${accessToken}`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+          signal: controller.signal,
+        }
+      );
+      return (await wxResponse.json()) as { errcode?: number; errmsg?: string };
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+
+  let data = await post(await getWechatAccessToken());
+  if (data.errcode === 40001 || data.errcode === 42001) {
+    invalidateWechatAccessToken();
+    data = await post(await getWechatAccessToken());
+  }
+  return data;
+}
 
 export interface SendTemplateMessageInput {
   userId: string;
@@ -64,10 +99,9 @@ export async function sendWechatTemplateMessage(
     };
   }
 
-  // 2. 获取 AccessToken
-  let accessToken: string;
+  // 2. 获取 AccessToken（预取以区分 token 配置/获取失败；发送时 postWechatTemplate 复用缓存并处理失效重试）
   try {
-    accessToken = await getWechatAccessToken();
+    await getWechatAccessToken();
   } catch (error) {
     apiConsole.error("[WechatInternal] 获取 AccessToken 失败:", error);
     return {
@@ -108,22 +142,8 @@ export async function sendWechatTemplateMessage(
     },
   };
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
-
   try {
-    const wxResponse = await fetch(
-      `https://api.weixin.qq.com/cgi-bin/message/template/send?access_token=${accessToken}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      }
-    );
-    clearTimeout(timeout);
-
-    const wxData = await wxResponse.json();
+    const wxData = await postWechatTemplate(payload);
 
     if (wxData.errcode === 0) {
       apiConsole.info(
@@ -142,7 +162,6 @@ export async function sendWechatTemplateMessage(
       error: { code: "WECHAT_API_ERROR", message: wxData.errmsg || "发送失败" },
     };
   } catch (error) {
-    clearTimeout(timeout);
     apiConsole.error("[WechatInternal] 微信请求异常:", error);
     return {
       success: false,
@@ -176,10 +195,9 @@ export async function sendSpentAdjustmentReviewMessage(
     return { success: true, sent: false, reason: "用户账户不可用" };
   }
 
-  // 2. 获取 AccessToken
-  let accessToken: string;
+  // 2. 获取 AccessToken（预取以区分 token 配置/获取失败；发送由 postWechatTemplate 复用缓存并处理失效重试）
   try {
-    accessToken = await getWechatAccessToken();
+    await getWechatAccessToken();
   } catch (error) {
     apiConsole.error("[SpentAdjustment] 获取 AccessToken 失败:", error);
     return {
@@ -229,22 +247,8 @@ export async function sendSpentAdjustmentReviewMessage(
     },
   };
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
-
   try {
-    const wxResponse = await fetch(
-      `https://api.weixin.qq.com/cgi-bin/message/template/send?access_token=${accessToken}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      }
-    );
-    clearTimeout(timeout);
-
-    const wxData = await wxResponse.json();
+    const wxData = await postWechatTemplate(payload);
 
     if (wxData.errcode === 0) {
       apiConsole.info(`[SpentAdjustment] 审核结果模板消息发送成功: userId=${userId}`);
@@ -258,7 +262,6 @@ export async function sendSpentAdjustmentReviewMessage(
       error: { code: "WECHAT_API_ERROR", message: wxData.errmsg || "发送失败" },
     };
   } catch (error) {
-    clearTimeout(timeout);
     apiConsole.error("[SpentAdjustment] 微信请求异常:", error);
     return {
       success: false,
@@ -297,9 +300,8 @@ export async function sendSpentAdjustmentSubmittedMessage(input: {
     return { success: true, sent: false, reason: "代提交模板未配置" };
   }
 
-  let accessToken: string;
   try {
-    accessToken = await getWechatAccessToken();
+    await getWechatAccessToken();
   } catch (error) {
     apiConsole.error("[SpentAdjustment] 获取 AccessToken 失败:", error);
     return {
@@ -320,22 +322,9 @@ export async function sendSpentAdjustmentSubmittedMessage(input: {
     },
   };
 
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 15000);
-
   try {
-    const wxResponse = await fetch(
-      `https://api.weixin.qq.com/cgi-bin/message/template/send?access_token=${accessToken}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-        signal: controller.signal,
-      }
-    );
-    clearTimeout(timeout);
+    const wxData = await postWechatTemplate(payload);
 
-    const wxData = await wxResponse.json();
     if (wxData.errcode === 0) {
       apiConsole.info(`[SpentAdjustment] 代提交模板消息发送成功: userId=${userId}`);
       return { success: true, sent: true };
@@ -348,7 +337,6 @@ export async function sendSpentAdjustmentSubmittedMessage(input: {
       error: { code: "WECHAT_API_ERROR", message: wxData.errmsg || "发送失败" },
     };
   } catch (error) {
-    clearTimeout(timeout);
     apiConsole.error("[SpentAdjustment] 代提交微信请求异常:", error);
     return {
       success: false,

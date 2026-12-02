@@ -548,7 +548,7 @@ describe("POST /api/auth/send-code 防枚举限流一致性回归", () => {
     expect(mockSendLoginCode).not.toHaveBeenCalled();
   });
 
-  it("运营商发送失败：删除已入库行（deleteMany），立即重发不受 60 秒冷却阻塞", async () => {
+  it("运营商发送失败：按 id 精确删除本次入库行，立即重发不受 60 秒冷却阻塞", async () => {
     mockGetSubsiteProxiedClientIP.mockReturnValue("203.0.113.5");
     mockPrisma.user.findUnique.mockResolvedValue({ id: "user-1" });
     mockSendLoginCode.mockResolvedValueOnce({ success: false, error: "运营商故障" });
@@ -562,8 +562,9 @@ describe("POST /api/auth/send-code 防枚举限流一致性回归", () => {
 
     expect(res1.status).toBe(500);
     expect(data1.error.code).toBe("SMS_FAILED");
+    // 只删本次创建的行，避免误删并发请求已发送成功的验证码
     expect(mockPrisma.smsCode.deleteMany).toHaveBeenCalledWith({
-      where: { phone: bindBody.phone, type: "bind", used: false },
+      where: { id: "sms-1" },
     });
 
     // 失败后行已删除：立即重发时冷却查询无记录，可正常发码
