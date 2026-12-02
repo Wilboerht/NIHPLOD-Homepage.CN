@@ -24,6 +24,24 @@ interface WecomBotMessage {
 
 export type WecomNotificationType = "admin" | "contact" | "job" | "points" | "redemption" | "ops";
 
+/** 企业微信机器人 markdown 内容上限（字节，中文按 UTF-8 多字节计） */
+export const WECOM_MARKDOWN_MAX_BYTES = 4096;
+
+/** 按 UTF-8 字节安全截断：按码点遍历，不切断多字节字符，超出时以省略号收尾 */
+export function truncateUtf8Bytes(text: string, maxBytes: number): string {
+  if (Buffer.byteLength(text, "utf8") <= maxBytes) return text;
+  const budget = Math.max(0, maxBytes - Buffer.byteLength("…", "utf8"));
+  let bytes = 0;
+  let result = "";
+  for (const char of text) {
+    const size = Buffer.byteLength(char, "utf8");
+    if (bytes + size > budget) break;
+    result += char;
+    bytes += size;
+  }
+  return `${result}…`;
+}
+
 const TYPE_LABELS: Record<WecomNotificationType, string> = {
   admin: "管理端",
   contact: "留言",
@@ -77,10 +95,15 @@ async function postWecomMarkdown(
   const timeoutId = setTimeout(() => controller.abort(), 10000);
 
   try {
+    // 硬兜底：任何通知（含未来新增）超过 4096 字节时截断，避免 WeCom 直接拒发
+    const safeContent = truncateUtf8Bytes(content, WECOM_MARKDOWN_MAX_BYTES);
+    if (safeContent !== content) {
+      apiConsole.warn("[WeCom] markdown 内容超过 4096 字节，已按字节截断后发送");
+    }
     const message: WecomBotMessage = {
       msgtype: "markdown",
       markdown: {
-        content: content,
+        content: safeContent,
       },
     };
 
@@ -198,11 +221,18 @@ export function formatContactToWecom(data: {
 
   lines.push("", `[前往留言处理](${SITE_URL}/admin/messages?status=unread)`);
 
+  // 留言最长 2000 字符（纯中文约 6000 字节），转义后可能超过 WeCom 4096 字节上限；
+  // 预留头部/链接空间后截断，并引导到后台查看完整内容
+  const escapedContent = escapeWecomMarkdown(data.content);
+  const truncatedContent = truncateUtf8Bytes(escapedContent, 2800);
+  const truncationNotice =
+    truncatedContent !== escapedContent ? "\n\n（留言过长已截断，完整内容请前往后台查看）" : "";
+
   return `### 留言通知
 ${lines.join("\n")}
 
 **留言内容**:
-${escapeWecomMarkdown(data.content)}`;
+${truncatedContent}${truncationNotice}`;
 }
 
 /**
@@ -282,7 +312,7 @@ export function formatSpentApplicationToWecom(data: {
     `> **审核链接**: [前往消费审核](${SITE_URL}/admin/spent-adjustments?status=PENDING)`
   );
   if (data.note) {
-    lines.push("", "**备注**:", escapeWecomMarkdown(data.note));
+    lines.push("", "**备注**:", truncateUtf8Bytes(escapeWecomMarkdown(data.note), 1500));
   }
 
   return `### 积分申请

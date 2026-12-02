@@ -42,6 +42,9 @@ vi.mock("@/lib/wecom", async (importOriginal) => {
   return { ...actual, sendWecomNotification: mockSend };
 });
 
+const mockAudit = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/audit", () => ({ createAuditLog: mockAudit }));
+
 import { claimAlert, notifyWithCooldown } from "@/lib/alert-notify";
 
 describe("alert-notify", () => {
@@ -49,6 +52,7 @@ describe("alert-notify", () => {
     vi.clearAllMocks();
     prismaMock.state.clear();
     mockSend.mockResolvedValue({ success: true });
+    mockAudit.mockResolvedValue(undefined);
   });
 
   it("冷却期内同一 ruleKey 只 claim 成功一次", async () => {
@@ -83,5 +87,47 @@ describe("alert-notify", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(mockSend).toHaveBeenCalledTimes(1);
+  });
+
+  it("发送成功时不写告警失败审计", async () => {
+    notifyWithCooldown({
+      ruleKey: "cron-failure:audit-ok",
+      count: 1,
+      cooldownMs: 60_000,
+      type: "admin",
+      title: "定时任务失败",
+      lines: ["- 任务：test"],
+    });
+
+    await vi.waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
+    expect(mockAudit).not.toHaveBeenCalled();
+  });
+
+  it("告警投递失败时落审计，避免通知系统故障全链路静默", async () => {
+    mockSend.mockResolvedValue({ success: false, error: "WECOM_BOT_WEBHOOK not configured" });
+
+    notifyWithCooldown({
+      ruleKey: "notification-outbox-dead",
+      count: 2,
+      cooldownMs: 60_000,
+      type: "admin",
+      title: "事务通知出现死信",
+      lines: ["- 新增死信：2 条"],
+    });
+
+    await vi.waitFor(() => expect(mockAudit).toHaveBeenCalledTimes(1));
+    expect(mockAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "alert_delivery_failed",
+        targetType: "notification",
+        outcome: "FAILURE",
+        source: "SYSTEM",
+        detail: expect.objectContaining({
+          title: "事务通知出现死信",
+          type: "admin",
+          error: "WECOM_BOT_WEBHOOK not configured",
+        }),
+      })
+    );
   });
 });

@@ -8,6 +8,7 @@
  * - TRUST_PROXY / TRUST_PROXY_HOPS：否则 getClientIP 生产抛错，所有限流接口 500
  * - RATE_LIMIT_STORAGE：否则 rateLimit 生产抛错
  * - ALI_OSS_PRIVATE_BUCKET / ALLOW_LOCAL_RESUME_STORAGE：简历 PII 存储策略
+ * - ENABLE_LOCAL_CRON / CRON_SECRET：通知 Outbox 等定时任务的调度来源，两者都缺失时入队通知永不发送
  */
 import dotenv from "dotenv";
 
@@ -118,6 +119,21 @@ if (!isProduction && !force) {
 
   if (process.env.STORAGE_MODE === "local") {
     warn("STORAGE_MODE", "local：其他公开上传也写本地磁盘，请确认持久卷/备份");
+  }
+
+  // 通知 Outbox 依赖每分钟一次的真实调度；两种调度方式都缺失时入队通知永不发送
+  if (process.env.ENABLE_LOCAL_CRON === "true") {
+    pass("CRON_SCHEDULE", "ENABLE_LOCAL_CRON=true：进程内调度（含通知 Outbox worker）");
+  } else if (process.env.CRON_SECRET) {
+    pass(
+      "CRON_SCHEDULE",
+      "已配置 CRON_SECRET：请确认外部调度器每分钟调用 POST /api/cron/run（通知 Outbox 依赖该频率）"
+    );
+  } else {
+    warn(
+      "CRON_SCHEDULE",
+      "ENABLE_LOCAL_CRON 非 true 且未配置 CRON_SECRET：通知 Outbox 等定时任务不会执行，入队通知永不发送"
+    );
   }
 }
 

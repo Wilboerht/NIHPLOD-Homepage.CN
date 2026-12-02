@@ -1,13 +1,14 @@
 /**
  * 客服代客提交消费补录后的申请人通知：
  * 写入通知 Outbox，由后台 worker 统一发送短信/微信模板/小程序订阅消息。
+ * 通过 runAfterResponse 在响应后执行，避免 serverless 响应结束后异步入队被回收。
  */
 import { prisma } from "./prisma";
-import { apiConsole } from "./logger";
 import { enqueueNotification } from "./notification-outbox";
+import { runAfterResponse } from "./alert-notify";
 
 export function notifySpentApplicationSubmittedByAdmin(applicationId: string): void {
-  void (async () => {
+  runAfterResponse(async () => {
     const application = await prisma.spentAdjustmentApplication.findUnique({
       where: { id: applicationId },
       select: {
@@ -55,5 +56,5 @@ export function notifySpentApplicationSubmittedByAdmin(applicationId: string): v
         aggregateId: applicationId,
       }),
     ]);
-  })().catch((error) => apiConsole.warn("[SpentSubmittedNotify] 通知入队异常:", error));
+  }, "SpentSubmittedNotify");
 }

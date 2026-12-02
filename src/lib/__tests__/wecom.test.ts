@@ -10,10 +10,13 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import {
+  formatContactToWecom,
   resolveWecomTargets,
   resolveWecomWebhookUrls,
   sendWecomNotification,
   sendWecomNotificationToTarget,
+  truncateUtf8Bytes,
+  WECOM_MARKDOWN_MAX_BYTES,
 } from "@/lib/wecom";
 import type { WecomNotificationType } from "@/lib/wecom";
 
@@ -167,5 +170,54 @@ describe("sendWecomNotificationToTarget", () => {
     expect(result.success).toBe(false);
     expect(result.error).toContain("not configured");
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("长内容 4096 字节保护", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockResolvedValue({ json: async () => ({ errcode: 0 }) });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("truncateUtf8Bytes：未超限原样返回", () => {
+    expect(truncateUtf8Bytes("你好 hello", 100)).toBe("你好 hello");
+  });
+
+  it("truncateUtf8Bytes：按字节截断、不切断多字节字符、以省略号收尾", () => {
+    const result = truncateUtf8Bytes("中".repeat(2000), 100);
+
+    expect(Buffer.byteLength(result, "utf8")).toBeLessThanOrEqual(100);
+    expect(result.endsWith("…")).toBe(true);
+    // 不出现切断多字节字符产生的 U+FFFD 替换符
+    expect(result).not.toContain(String.fromCharCode(0xfffd));
+  });
+
+  it("2000 字纯中文留言的通知整体不超过 4096 字节，并带后台查看提示", () => {
+    const content = formatContactToWecom({
+      name: "张三",
+      phone: "13800138000",
+      content: "中".repeat(2000),
+      type: "产品咨询",
+    });
+
+    expect(Buffer.byteLength(content, "utf8")).toBeLessThanOrEqual(WECOM_MARKDOWN_MAX_BYTES);
+    expect(content).toContain("完整内容请前往后台查看");
+  });
+
+  it("sendWecomNotification 对任意超长内容做硬截断后再发送", async () => {
+    stubWebhooks({ boss: BOSS });
+
+    await sendWecomNotification("中".repeat(5000), "admin");
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body as string);
+    expect(Buffer.byteLength(body.markdown.content, "utf8")).toBeLessThanOrEqual(
+      WECOM_MARKDOWN_MAX_BYTES
+    );
   });
 });

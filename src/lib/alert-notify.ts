@@ -7,6 +7,26 @@ import { after } from "next/server";
 import { prisma } from "./prisma";
 import { apiConsole } from "./logger";
 import { sendWecomNotification, type WecomNotificationType } from "./wecom";
+import { createAuditLog } from "./audit";
+
+/**
+ * 告警投递失败落审计（best-effort）：WeCom 配置错误/故障时告警本身也发不出去，
+ * 至少留下持久记录，避免通知系统故障时全链路静默。审计动作按 system/LOW/best-effort
+ * 派生，写入失败只记日志，不再向上抛出。
+ */
+function recordAlertDeliveryFailure(
+  title: string,
+  type: WecomNotificationType,
+  error?: string
+): void {
+  void createAuditLog({
+    action: "alert_delivery_failed",
+    targetType: "notification",
+    detail: { title, type, error: error ?? "unknown" },
+    outcome: "FAILURE",
+    source: "SYSTEM",
+  }).catch((auditError) => apiConsole.error("[AlertNotify] 告警失败审计写入异常:", auditError));
+}
 
 /** 响应返回后执行；非请求上下文（cron/测试）直接 fire-and-forget */
 export function runAfterResponse(task: () => Promise<void>, context = "告警"): void {
@@ -40,13 +60,14 @@ export async function claimAlert(
   return true;
 }
 
-/** 发送 Markdown 告警（响应后异步，失败仅记录日志） */
+/** 发送 Markdown 告警（响应后异步；失败记录日志并落审计，避免告警通道故障时静默） */
 export function sendAlert(type: WecomNotificationType, title: string, lines: string[]): void {
   runAfterResponse(async () => {
     const content = [`## ${title}`, "", ...lines].join("\n");
     const result = await sendWecomNotification(content, type);
     if (!result.success) {
       apiConsole.warn(`[AlertNotify] 企业微信通知未发送 (${title}): ${result.error ?? "unknown"}`);
+      recordAlertDeliveryFailure(title, type, result.error);
     }
   }, "AlertNotify");
 }
@@ -74,6 +95,7 @@ export function notifyWithCooldown(params: {
     const result = await sendWecomNotification(content, type);
     if (!result.success) {
       apiConsole.warn(`[AlertNotify] 企业微信通知未发送 (${title}): ${result.error ?? "unknown"}`);
+      recordAlertDeliveryFailure(title, type, result.error);
     }
   }, "AlertNotify");
 }

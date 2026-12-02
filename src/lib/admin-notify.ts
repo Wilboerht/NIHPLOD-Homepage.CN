@@ -1,7 +1,8 @@
 /**
  * 管理端企业微信业务通知：新积分申请（消费补录）与积分兑换申请。
  *
- * 在响应返回后通过 after() 异步发送，失败只记录日志，不影响用户提交结果。
+ * 在响应返回后通过 after() 异步发送，不影响用户提交结果；
+ * 发送失败转入通知 Outbox 由 cron 重试，与留言/求职通知同一兜底口径。
  * 用户标识沿用审批通知口径：昵称优先，否则脱敏手机号。
  */
 import { after } from "next/server";
@@ -10,11 +11,8 @@ import { apiConsole } from "./logger";
 import { maskPhone } from "./mask-phone";
 import { levelDisplay } from "./membership";
 import { SPENT_CHANNEL_LABELS } from "./spent-adjustment-meta";
-import {
-  formatRedemptionToWecom,
-  formatSpentApplicationToWecom,
-  sendWecomNotification,
-} from "./wecom";
+import { formatRedemptionToWecom, formatSpentApplicationToWecom } from "./wecom";
+import { sendWecomWithOutboxFallback } from "./wecom-notify";
 
 function notifyAfterResponse(task: () => Promise<void>): void {
   const run = () => {
@@ -25,13 +23,6 @@ function notifyAfterResponse(task: () => Promise<void>): void {
   } catch {
     // 非请求上下文（测试等）：直接 fire-and-forget
     run();
-  }
-}
-
-async function send(content: string, type: "points" | "redemption"): Promise<void> {
-  const result = await sendWecomNotification(content, type);
-  if (!result.success) {
-    apiConsole.warn(`[AdminNotify] 企业微信通知未发送: ${result.error ?? "unknown"}`);
   }
 }
 
@@ -54,8 +45,8 @@ export function notifyNewSpentApplication(
     });
     if (!application) return;
 
-    await send(
-      formatSpentApplicationToWecom({
+    await sendWecomWithOutboxFallback({
+      content: formatSpentApplicationToWecom({
         userLabel: application.user.nickname || maskPhone(application.user.phone),
         channel: SPENT_CHANNEL_LABELS[application.channel],
         orderNo: application.orderNo,
@@ -65,8 +56,12 @@ export function notifyNewSpentApplication(
         note: application.note,
         onBehalfByName: options?.onBehalfByName,
       }),
-      "points"
-    );
+      type: "points",
+      idempotencyKey: `spent-application:${applicationId}`,
+      eventType: "spent_application",
+      aggregateType: "spent_adjustment",
+      aggregateId: applicationId,
+    });
   });
 }
 
@@ -84,15 +79,19 @@ export function notifyNewRedemption(redemptionId: string): void {
     });
     if (!redemption) return;
 
-    await send(
-      formatRedemptionToWecom({
+    await sendWecomWithOutboxFallback({
+      content: formatRedemptionToWecom({
         userLabel: redemption.user.nickname || maskPhone(redemption.user.phone),
         productName: redemption.productName,
         points: redemption.points,
         levelLabel: levelDisplay(redemption.level),
         submittedAt: redemption.createdAt,
       }),
-      "redemption"
-    );
+      type: "redemption",
+      idempotencyKey: `redemption-created:${redemptionId}`,
+      eventType: "redemption_created",
+      aggregateType: "point_redemption",
+      aggregateId: redemptionId,
+    });
   });
 }

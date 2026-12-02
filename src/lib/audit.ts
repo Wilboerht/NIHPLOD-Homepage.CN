@@ -136,6 +136,7 @@ export type AuditAction =
   | "webhook_failure_delete"
   | "notification_outbox_retry"
   | "notification_outbox_drop"
+  | "alert_delivery_failed"
   | "user_set_password"
   | "admin_login"
   | "admin_logout"
@@ -364,6 +365,7 @@ export const AUDIT_ACTIONS = [
   "webhook_failure_delete",
   "notification_outbox_retry",
   "notification_outbox_drop",
+  "alert_delivery_failed",
   "user_set_password",
   "user_phone_changed",
   "admin_login",

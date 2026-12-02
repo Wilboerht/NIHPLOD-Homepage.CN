@@ -125,8 +125,13 @@ function terminalPiiScrub(row: ClaimedRow): Record<string, unknown> {
   return row.eventType === "account_deleted" ? { recipient: Prisma.JsonNull, payload: {} } : {};
 }
 
-/** 发送成功后立即清空 payload 的事件：留言/求职通知含明文手机号与全文，缩短 PII 副本留存 */
-const SENT_PAYLOAD_SCRUB_EVENTS = new Set(["contact_message", "job_application"]);
+/** 发送成功后立即清空 payload 的事件：这些通知含手机号/留言全文/订单信息，缩短 PII 副本留存 */
+const SENT_PAYLOAD_SCRUB_EVENTS = new Set([
+  "contact_message",
+  "job_application",
+  "spent_application",
+  "redemption_created",
+]);
 
 function successPiiScrub(row: ClaimedRow): Record<string, unknown> {
   // DEAD/SKIPPED 仍保留 payload 以支持管理端重试；仅 SENT 时额外脱敏
@@ -209,7 +214,7 @@ export async function processNotificationOutbox(
     failed: 0,
   };
 
-  for (const row of rows) {
+  const processRow = async (row: ClaimedRow): Promise<void> => {
     const job: NotificationOutboxJob = {
       id: row.id,
       channel: row.channel,
@@ -234,14 +239,26 @@ export async function processNotificationOutbox(
       stats.failed += 1;
       const message = error instanceof Error ? error.message : String(error);
       apiConsole.error("[NotificationOutbox] 发送异常:", { id: row.id, error: message });
-      await finishFailure(row, leaseToken, {
+      // 异常路径也必须按终态计数：达到重试上限的死信若只计入 failed，
+      // cron 层的死信告警（stats.dead）会漏报。
+      const status = await finishFailure(row, leaseToken, {
         ok: false,
         retryable: true,
         error: message,
-      }).catch((updateError) =>
-        apiConsole.error("[NotificationOutbox] 失败状态写入失败:", updateError)
-      );
+      }).catch((updateError) => {
+        apiConsole.error("[NotificationOutbox] 失败状态写入失败:", updateError);
+        return null;
+      });
+      if (status === "DEAD") stats.dead += 1;
+      else if (status === "SKIPPED") stats.skipped += 1;
+      else if (status === "PENDING") stats.retried += 1;
     }
+  };
+
+  // 有限并发发送：串行时单条供应商超时（10-15s）会拖慢整轮，故障恢复后积压消化过慢
+  const SEND_CONCURRENCY = 3;
+  for (let i = 0; i < rows.length; i += SEND_CONCURRENCY) {
+    await Promise.all(rows.slice(i, i + SEND_CONCURRENCY).map(processRow));
   }
 
   return stats;

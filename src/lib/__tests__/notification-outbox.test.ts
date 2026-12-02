@@ -168,6 +168,28 @@ describe("notification outbox", () => {
     expect(deadUpdate?.[0]?.data?.payload).toBeUndefined();
   });
 
+  it("dispatch 抛异常且达到重试上限时计入 dead，死信告警不漏报", async () => {
+    mockQueryRaw.mockResolvedValue([
+      {
+        id: "outbox-crash",
+        channel: "WECOM",
+        eventType: "test",
+        userId: null,
+        recipient: null,
+        templateKey: null,
+        payload: { content: "x" },
+        attempts: 6,
+        maxAttempts: 6,
+      },
+    ]);
+    mockDispatch.mockRejectedValue(new Error("adapter crashed"));
+
+    const stats = await processNotificationOutbox({ limit: 10 });
+
+    expect(stats.failed).toBe(1);
+    expect(stats.dead).toBe(1);
+  });
+
   it("重试/丢弃只允许终态", async () => {
     await expect(requeueNotificationOutbox("outbox-1")).resolves.toBe(true);
     await expect(discardNotificationOutbox("outbox-1")).resolves.toBe(true);
