@@ -207,17 +207,24 @@ export function ServicesContent({ content }: ServicesContentProps) {
           className="relative flex w-full items-center justify-center md:justify-between"
           style={{ pointerEvents: "auto" }}
         >
-          <Link href="/">
-            <div className="relative h-[30px] w-[107px] md:h-[40px] md:w-[143px]">
-              <Image
-                src="/images/NIHPLOD-logo.svg"
-                alt="NIHPLOD"
-                fill
-                className="object-contain object-center md:object-left"
-                priority
-              />
-            </div>
-          </Link>
+          {/* Logo + Page Title */}
+          <div className="flex items-center gap-4">
+            <Link href="/">
+              <div className="relative h-[30px] w-[107px] md:h-[40px] md:w-[143px]">
+                <Image
+                  src="/images/NIHPLOD-logo.svg"
+                  alt="NIHPLOD"
+                  fill
+                  className="object-contain object-center md:object-left"
+                  priority
+                />
+              </div>
+            </Link>
+            <div className="h-5 w-px bg-brand-charcoal/20 md:h-6" />
+            <span className="text-[13px] font-light tracking-[0.15em] text-brand-charcoal/70 md:text-[15px]">
+              服务入口
+            </span>
+          </div>
 
           <div className="hidden items-center gap-1 md:flex">
             <Link
@@ -411,11 +418,11 @@ export function ServicesContent({ content }: ServicesContentProps) {
 
       {/* Services Grid - centered vertically */}
       <main className="flex flex-1 flex-col items-center justify-center px-6 md:px-0">
-        <h1 className="mb-2 text-[19px] font-normal tracking-[0.15em] text-brand-charcoal md:mb-4 md:text-4xl md:font-light md:tracking-wider">
+        <h1 className="mb-2 text-[22px] font-normal leading-[1.3] tracking-[0.08em] text-brand-charcoal sm:text-[26px] md:mb-4">
           {pageTitle.zh}
         </h1>
         <div className="mb-4 w-[70px] border-b border-brand-primary md:hidden" />
-        <p className="mb-10 text-center text-[13px] font-light leading-[1.8] tracking-[0.06em] text-brand-charcoal/60 md:mb-16 md:text-base md:leading-normal md:tracking-[0.12em]">
+        <p className="mb-10 text-center text-[14px] font-light leading-[1.9] tracking-[0.04em] text-brand-charcoal/70 md:mb-16">
           NIHPLOD 旎柏以卓越品质与全方位服务，
           <br className="md:hidden" />
           为您呈献逆转时光的奢华体验
@@ -446,7 +453,7 @@ export function ServicesContent({ content }: ServicesContentProps) {
       <footer className="md:border-t md:border-brand-charcoal/10">
         <div className="mx-auto overflow-visible px-6 py-6 text-center md:px-8 lg:px-12 xl:px-16">
           <div className="flex items-center justify-center gap-3">
-            <span className="text-[11px] font-light tracking-[0.08em] text-brand-charcoal/[0.48] md:tracking-[0.15em]">
+            <span className="text-[11px] font-light tracking-[0.08em] text-brand-charcoal/70 md:tracking-[0.15em]">
               &copy; {new Date().getFullYear()} NIHPLOD. All Rights Reserved.
             </span>
             <span className="text-[11px] font-light text-brand-charcoal/20">|</span>
@@ -454,7 +461,7 @@ export function ServicesContent({ content }: ServicesContentProps) {
             <button
               type="button"
               onClick={() => setQrModalOpen(true)}
-              className="text-[11px] font-light tracking-[0.08em] text-brand-charcoal/[0.48] transition-colors active:text-brand-charcoal/70 md:hidden"
+              className="text-[11px] font-light tracking-[0.08em] text-brand-charcoal/70 transition-colors active:text-brand-charcoal md:hidden"
             >
               服务号
             </button>
@@ -463,7 +470,7 @@ export function ServicesContent({ content }: ServicesContentProps) {
               type="button"
               onClick={() => setQrModalOpen(true)}
               aria-haspopup="dialog"
-              className="group relative hidden cursor-pointer rounded-sm text-[11px] font-light tracking-[0.15em] text-brand-charcoal/[0.48] transition-colors hover:text-brand-charcoal/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/25 focus-visible:ring-offset-2 focus-visible:ring-offset-[#fefcf8] md:inline-flex"
+              className="group relative hidden cursor-pointer rounded-sm text-[11px] font-light tracking-[0.15em] text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/25 focus-visible:ring-offset-2 focus-visible:ring-offset-[#fefcf8] md:inline-flex"
             >
               服务号
               <span className="invisible absolute bottom-full left-1/2 z-50 block w-40 -translate-x-1/2 pb-2 opacity-0 transition-[opacity,visibility] duration-200 group-hover:visible group-hover:opacity-100 group-focus-visible:visible group-focus-visible:opacity-100">
@@ -555,7 +562,7 @@ function ServiceListItem({ service, index }: { service: ServiceDetail; index: nu
         <div className="flex h-10 w-10 shrink-0 items-center justify-center">
           <Icon className="h-7 w-7" isHovered={false} color={ICON_MOBILE_COLOR} />
         </div>
-        <span className="text-[14px] font-light tracking-[0.08em] text-brand-charcoal">
+        <span className="text-[14px] font-light tracking-[0.04em] text-brand-charcoal">
           {service.label}
         </span>
         {!isDisabled && (
@@ -594,7 +601,7 @@ function ServiceCard({ service, index }: { service: ServiceDetail; index: number
         <div className="flex h-14 w-14 items-center justify-center sm:h-20 sm:w-20 md:h-24 md:w-24">
           <Icon className="h-10 w-10 sm:h-14 sm:w-14 md:h-16 md:w-16" isHovered={isHovered} />
         </div>
-        <span className="flex items-center gap-2 text-[13px] font-light tracking-[0.08em] text-brand-charcoal md:text-[15px] md:tracking-[0.15em]">
+        <span className="flex items-center gap-2 text-[14px] font-light tracking-[0.04em] text-brand-charcoal md:text-[15px]">
           {service.label}
         </span>
       </Link>
