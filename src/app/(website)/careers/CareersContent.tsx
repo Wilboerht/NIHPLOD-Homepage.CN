@@ -156,17 +156,24 @@ export function CareersContent({
             className="relative flex w-full items-center justify-center md:justify-between"
             style={{ pointerEvents: "auto" }}
           >
-            <Link href="/">
-              <div className="relative h-[30px] w-[107px] md:h-[40px] md:w-[143px]">
-                <Image
-                  src="/images/NIHPLOD-logo.svg"
-                  alt="NIHPLOD"
-                  fill
-                  className="object-contain object-center md:object-left"
-                  priority
-                />
-              </div>
-            </Link>
+            {/* Logo + Page Title */}
+            <div className="flex items-center gap-4">
+              <Link href="/">
+                <div className="relative h-[30px] w-[107px] md:h-[40px] md:w-[143px]">
+                  <Image
+                    src="/images/NIHPLOD-logo.svg"
+                    alt="NIHPLOD"
+                    fill
+                    className="object-contain object-center md:object-left"
+                    priority
+                  />
+                </div>
+              </Link>
+              <div className="h-5 w-px bg-brand-charcoal/20 md:h-6" />
+              <span className="text-[13px] font-light tracking-[0.15em] text-brand-charcoal/70 md:text-[15px]">
+                加入我们
+              </span>
+            </div>
 
             <div className="hidden items-center gap-1 md:flex">
               <Link
@@ -362,11 +369,11 @@ export function CareersContent({
 
         {/* Header */}
         <div className="pb-8 pt-8 text-center md:pb-12 md:pt-20">
-          <h1 className="mb-2 text-[19px] font-normal tracking-[0.15em] text-brand-charcoal md:mb-4 md:text-4xl md:font-light md:tracking-wider">
+          <h1 className="mb-2 text-[22px] font-normal leading-[1.3] tracking-[0.08em] text-brand-charcoal sm:text-[26px] md:mb-4">
             {title.zh}
           </h1>
           <div className="mx-auto mb-4 w-[70px] border-b border-brand-primary md:hidden" />
-          <p className="mx-auto max-w-2xl px-6 text-[13px] font-light leading-[1.8] tracking-[0.06em] text-brand-charcoal/70 md:px-0 md:text-base md:tracking-[0.12em]">
+          <p className="mx-auto max-w-2xl px-6 text-[14px] font-light leading-[1.9] tracking-[0.04em] text-brand-charcoal/70 md:px-0">
             {descLine1}
             {descLine2 !== undefined && (
               <>
@@ -385,7 +392,7 @@ export function CareersContent({
                 <button
                   key={item.id}
                   onClick={() => setFilterType(item.id)}
-                  className={`rounded-full px-3 py-1.5 text-[13px] font-light tracking-[0.08em] transition-colors md:px-4 md:py-2 md:text-[15px] md:tracking-[0.12em] ${
+                  className={`rounded-full px-3 py-1.5 text-[14px] font-light tracking-[0.04em] transition-colors md:px-4 md:py-2 md:text-[15px] md:tracking-[0.04em] ${
                     filterType === item.id
                       ? "bg-[#00263E]/10 text-brand-charcoal"
                       : "text-brand-charcoal/70 hover:text-brand-charcoal/70"
@@ -405,7 +412,7 @@ export function CareersContent({
             {filteredJobs.length === 0 ? (
               <div className="flex min-h-[30vh] flex-col items-center justify-center text-center">
                 <Briefcase className="mx-auto mb-3 h-10 w-10 text-[#E4DFD9]" />
-                <p className="text-[15px] font-light tracking-[0.12em] text-brand-charcoal/70">
+                <p className="text-[14px] font-light tracking-[0.04em] text-brand-charcoal/70 md:text-[15px]">
                   暂无开放职位，请稍后再来查看
                 </p>
               </div>
@@ -496,7 +503,7 @@ function JobCard({ job, onClick }: { job: Job; onClick: () => void }) {
       className="w-full rounded-xl border border-zinc-200/60 p-4 text-left transition-all duration-200 active:scale-[0.98] active:bg-brand-charcoal/[0.02] md:p-5 md:hover:border-[#00263E]/30 md:hover:bg-white/50"
     >
       <div className="flex items-center justify-between gap-3">
-        <h3 className="text-[15px] font-light tracking-[0.08em] text-brand-charcoal md:text-lg md:tracking-[0.12em]">
+        <h3 className="text-[16px] font-normal leading-[1.5] tracking-[0.06em] text-brand-charcoal md:text-[18px]">
           {job.title}
         </h3>
         <svg
@@ -513,7 +520,7 @@ function JobCard({ job, onClick }: { job: Job; onClick: () => void }) {
           <path d="m6 9 6 6 6-6" />
         </svg>
       </div>
-      <div className="mt-2.5 flex items-center gap-2.5 text-[13px] font-light text-brand-charcoal/70">
+      <div className="mt-2.5 flex items-center gap-2.5 text-[14px] font-light tracking-[0.04em] text-brand-charcoal/70 md:text-[15px]">
         <span className="font-light text-brand-charcoal/70">{typeInfo.label}</span>
         <span className="text-zinc-300">|</span>
         {job.salary && (
@@ -528,7 +535,7 @@ function JobCard({ job, onClick }: { job: Job; onClick: () => void }) {
         </span>
       </div>
       {descriptionSummary && (
-        <p className="mt-2.5 line-clamp-1 text-[13px] leading-relaxed text-brand-charcoal/70">
+        <p className="mt-2.5 line-clamp-1 text-[14px] leading-[1.9] tracking-[0.04em] text-brand-charcoal/70 md:text-[15px]">
           {descriptionSummary}
         </p>
       )}
@@ -857,11 +864,11 @@ function JobModal({
           <div>
             <h2
               id={`job-modal-title-${job.id}`}
-              className="text-[17px] font-normal tracking-[0.08em] text-brand-charcoal md:text-xl md:font-light md:tracking-[0.12em]"
+              className="text-[18px] font-normal leading-[1.5] tracking-[0.06em] text-brand-charcoal"
             >
               {job.title}
             </h2>
-            <div className="mt-2 flex items-center gap-2 text-[13px] font-light text-brand-charcoal/70">
+            <div className="mt-2 flex items-center gap-2 text-[14px] font-light tracking-[0.04em] text-brand-charcoal/70 md:text-[15px]">
               <span className={`rounded-full px-2 py-0.5 text-xs ${typeInfo.color}`}>
                 {typeInfo.label}
               </span>
@@ -902,11 +909,11 @@ function JobModal({
 
           {/* Description */}
           <div>
-            <h3 className="mb-3 text-base font-light tracking-[0.12em] text-brand-charcoal">
+            <h3 className="mb-3 text-[16px] font-normal leading-[1.5] tracking-[0.06em] text-brand-charcoal md:text-[18px]">
               职位描述
             </h3>
             <div
-              className="prose prose-sm max-w-none font-light text-brand-charcoal/80 [&_li]:text-sm [&_li]:leading-7 [&_ol]:space-y-1 [&_p]:text-sm [&_p]:leading-7"
+              className="prose max-w-none font-light text-brand-charcoal/80 [&_li]:text-[14px] [&_li]:leading-[1.9] [&_li]:tracking-[0.04em] md:[&_li]:text-[15px] [&_ol]:space-y-1 [&_p]:text-[14px] [&_p]:leading-[1.9] [&_p]:tracking-[0.04em] md:[&_p]:text-[15px]"
               dangerouslySetInnerHTML={{
                 __html: sanitizeHtml(descriptionHtml),
               }}
@@ -916,11 +923,11 @@ function JobModal({
           {/* Requirements */}
           {job.requirements && (
             <div>
-              <h3 className="mb-3 text-base font-light tracking-[0.12em] text-brand-charcoal">
+              <h3 className="mb-3 text-[16px] font-normal leading-[1.5] tracking-[0.06em] text-brand-charcoal md:text-[18px]">
                 任职要求
               </h3>
               <div
-                className="prose prose-sm max-w-none font-light text-brand-charcoal/80 [&_li]:text-sm [&_li]:leading-7 [&_ol]:space-y-1 [&_p]:text-sm [&_p]:leading-7"
+                className="prose max-w-none font-light text-brand-charcoal/80 [&_li]:text-[14px] [&_li]:leading-[1.9] [&_li]:tracking-[0.04em] md:[&_li]:text-[15px] [&_ol]:space-y-1 [&_p]:text-[14px] [&_p]:leading-[1.9] [&_p]:tracking-[0.04em] md:[&_p]:text-[15px]"
                 dangerouslySetInnerHTML={{
                   __html: sanitizeHtml(requirementsHtml),
                 }}
@@ -930,10 +937,10 @@ function JobModal({
 
           {/* Application Form */}
           <div className="border-t border-zinc-100 pt-6">
-            <h3 className="mb-4 text-base font-light tracking-[0.12em] text-brand-charcoal">
+            <h3 className="mb-4 text-[16px] font-normal leading-[1.5] tracking-[0.06em] text-brand-charcoal md:text-[18px]">
               投递简历
             </h3>
-            <p className="mb-4 whitespace-pre-line text-[14px] font-light text-brand-charcoal/70">
+            <p className="mb-4 whitespace-pre-line text-[14px] font-light leading-[1.9] tracking-[0.04em] text-brand-charcoal/70 md:text-[15px]">
               {submitTip?.content}
             </p>
 
@@ -946,7 +953,7 @@ function JobModal({
               <form onSubmit={handleSubmit} className="space-y-4">
                 <div className="grid grid-cols-2 gap-4">
                   <div>
-                    <label className="mb-1.5 block text-[14px] font-light text-brand-charcoal/70">
+                    <label className="mb-1.5 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/80 md:text-[15px]">
                       姓名 *
                     </label>
                     <input
@@ -963,7 +970,7 @@ function JobModal({
                         const err = validateField("name", formData.name);
                         setFieldErrors((prev) => (err ? { ...prev, name: err } : prev));
                       }}
-                      className="w-full rounded-xl border border-zinc-200 px-4 py-2.5 text-sm outline-none transition-all focus:border-[#00263E]/40 focus:ring-4 focus:ring-[#00263E]/10"
+                      className="w-full rounded-xl border border-zinc-200 px-4 py-2.5 text-[15px] tracking-[0.04em] outline-none transition-all placeholder:text-[15px] focus:border-[#00263E]/40 focus:ring-4 focus:ring-[#00263E]/10"
                       placeholder="您的姓名"
                     />
                     {fieldErrors.name && (
@@ -971,7 +978,7 @@ function JobModal({
                     )}
                   </div>
                   <div>
-                    <label className="mb-1.5 block text-[14px] font-light text-brand-charcoal/70">
+                    <label className="mb-1.5 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/80 md:text-[15px]">
                       电话 *
                     </label>
                     <input
@@ -989,7 +996,7 @@ function JobModal({
                         const err = validateField("phone", formData.phone);
                         setFieldErrors((prev) => (err ? { ...prev, phone: err } : prev));
                       }}
-                      className="w-full rounded-xl border border-zinc-200 px-4 py-2.5 text-sm outline-none transition-all focus:border-[#00263E]/40 focus:ring-4 focus:ring-[#00263E]/10"
+                      className="w-full rounded-xl border border-zinc-200 px-4 py-2.5 text-[15px] tracking-[0.04em] outline-none transition-all placeholder:text-[15px] focus:border-[#00263E]/40 focus:ring-4 focus:ring-[#00263E]/10"
                       placeholder="您的手机号"
                     />
                     {fieldErrors.phone && (
@@ -999,7 +1006,7 @@ function JobModal({
                 </div>
 
                 <div>
-                  <label className="mb-1.5 block text-[14px] font-light text-brand-charcoal/70">
+                  <label className="mb-1.5 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/80 md:text-[15px]">
                     简历 *
                   </label>
                   <input
@@ -1021,7 +1028,7 @@ function JobModal({
                         fileInputRef.current?.click();
                       }
                     }}
-                    className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-dashed border-zinc-300 px-4 py-4 text-[14px] font-light text-brand-charcoal/70 transition-colors hover:border-[#00263E]/40 hover:text-brand-charcoal focus:outline-none focus:ring-2 focus:ring-[#00263E]/20"
+                    className="flex w-full cursor-pointer items-center gap-3 rounded-xl border border-dashed border-zinc-300 px-4 py-4 text-[14px] font-light tracking-[0.04em] text-brand-charcoal/80 transition-colors hover:border-[#00263E]/40 hover:text-brand-charcoal focus:outline-none focus:ring-2 focus:ring-[#00263E]/20 md:text-[15px]"
                   >
                     {resumeFile ? (
                       <>
@@ -1088,7 +1095,7 @@ function JobModal({
                     }}
                     aria-invalid={Boolean(fieldErrors.consent)}
                     label={
-                      <span className="text-[13px] font-light leading-5 text-brand-charcoal/70">
+                      <span className="text-pretty text-[14px] font-light leading-[1.9] text-brand-charcoal/80">
                         我已阅读并同意
                         <Link
                           href="/privacy"
@@ -1118,7 +1125,7 @@ function JobModal({
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#00263E] px-6 py-3 text-sm font-light tracking-[0.15em] text-white transition-colors hover:bg-[#00263E]/90 disabled:opacity-50"
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#00263E] px-6 py-3 text-[15px] font-light tracking-[0.15em] text-white transition-colors hover:bg-[#00263E]/90 disabled:opacity-50"
                 >
                   {isSubmitting ? (
                     <>

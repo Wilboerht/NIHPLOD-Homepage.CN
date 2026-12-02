@@ -154,4 +154,13 @@ describe("POST /api/contact", () => {
       })
     );
   });
+
+  it("location 为纯空白时按未填写处理，不入库", async () => {
+    const response = await POST(jsonRequest({ ...validPayload, location: "   " }));
+
+    expect(response.status).toBe(200);
+    expect(mocks.createMessage).toHaveBeenCalledWith({
+      data: expect.objectContaining({ location: null }),
+    });
+  });
 });

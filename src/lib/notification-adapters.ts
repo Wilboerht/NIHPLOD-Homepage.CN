@@ -10,7 +10,11 @@ import {
 import { sendMiniprogramSubscribeMessage } from "@/lib/wechat";
 import { resolveMiniprogramCredentials } from "@/lib/miniprogram-clients";
 import { POINTS_MP_CLIENT_ID } from "@/lib/miniprogram-notify";
-import { sendWecomNotification, type WecomNotificationType } from "@/lib/wecom";
+import {
+  sendWecomNotification,
+  sendWecomNotificationToTarget,
+  type WecomNotificationType,
+} from "@/lib/wecom";
 import { prisma } from "@/lib/prisma";
 
 export interface NotificationOutboxJob {
@@ -317,8 +321,15 @@ async function sendWecomJob(job: NotificationOutboxJob): Promise<NotificationSen
   const payload = record(job.payload);
   const content = str(payload.content);
   if (!content) return { ok: false, skipped: true, error: "缺少 WeCom 内容" };
-  const type = (str(payload.wecomType) || "admin") as WecomNotificationType;
-  const result = await sendWecomNotification(content, type);
+  const target = str(payload.target);
+  // 新记录按目标角色只重试失败的群，避免其他群重复接收；存量无 target 记录走整组发送
+  const result =
+    target === "main" || target === "ops" || target === "jobs"
+      ? await sendWecomNotificationToTarget(content, target)
+      : await sendWecomNotification(
+          content,
+          (str(payload.wecomType) || "admin") as WecomNotificationType
+        );
   if (result.success) return { ok: true };
   return {
     ok: false,

@@ -116,6 +116,58 @@ describe("notification outbox", () => {
     );
   });
 
+  it("留言通知发送成功后立即清空 payload（PII 脱敏）", async () => {
+    mockQueryRaw.mockResolvedValue([
+      {
+        id: "outbox-contact",
+        channel: "WECOM",
+        eventType: "contact_message",
+        userId: null,
+        recipient: null,
+        templateKey: null,
+        payload: { content: "含手机号的留言全文", wecomType: "contact", target: "main" },
+        attempts: 1,
+        maxAttempts: 6,
+      },
+    ]);
+
+    const stats = await processNotificationOutbox({ limit: 10 });
+
+    expect(stats).toMatchObject({ claimed: 1, sent: 1 });
+    expect(mockUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: "outbox-contact" }),
+        data: expect.objectContaining({ status: "SENT", payload: {} }),
+      })
+    );
+  });
+
+  it("留言通知进入 DEAD 时保留 payload，支持管理端重试", async () => {
+    mockQueryRaw.mockResolvedValue([
+      {
+        id: "outbox-job",
+        channel: "WECOM",
+        eventType: "job_application",
+        userId: null,
+        recipient: null,
+        templateKey: null,
+        payload: { content: "求职通知", wecomType: "job", target: "jobs" },
+        attempts: 6,
+        maxAttempts: 6,
+      },
+    ]);
+    mockDispatch.mockResolvedValue({ ok: false, retryable: true, error: "network" });
+
+    const stats = await processNotificationOutbox({ limit: 10 });
+
+    expect(stats).toMatchObject({ claimed: 1, dead: 1 });
+    const deadUpdate = mockUpdateMany.mock.calls.find(
+      (call) => call[0]?.where?.id === "outbox-job"
+    );
+    expect(deadUpdate?.[0]?.data?.status).toBe("DEAD");
+    expect(deadUpdate?.[0]?.data?.payload).toBeUndefined();
+  });
+
   it("重试/丢弃只允许终态", async () => {
     await expect(requeueNotificationOutbox("outbox-1")).resolves.toBe(true);
     await expect(discardNotificationOutbox("outbox-1")).resolves.toBe(true);

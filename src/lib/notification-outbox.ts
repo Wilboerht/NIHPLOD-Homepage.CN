@@ -125,6 +125,15 @@ function terminalPiiScrub(row: ClaimedRow): Record<string, unknown> {
   return row.eventType === "account_deleted" ? { recipient: Prisma.JsonNull, payload: {} } : {};
 }
 
+/** 发送成功后立即清空 payload 的事件：留言/求职通知含明文手机号与全文，缩短 PII 副本留存 */
+const SENT_PAYLOAD_SCRUB_EVENTS = new Set(["contact_message", "job_application"]);
+
+function successPiiScrub(row: ClaimedRow): Record<string, unknown> {
+  // DEAD/SKIPPED 仍保留 payload 以支持管理端重试；仅 SENT 时额外脱敏
+  if (SENT_PAYLOAD_SCRUB_EVENTS.has(row.eventType)) return { payload: {} };
+  return terminalPiiScrub(row);
+}
+
 async function finishSuccess(row: ClaimedRow, leaseToken: string, result: NotificationSendResult) {
   await prisma.notificationOutbox.updateMany({
     where: { id: row.id, status: "SENDING", leaseToken },
@@ -135,7 +144,7 @@ async function finishSuccess(row: ClaimedRow, leaseToken: string, result: Notifi
       providerMessageId: result.providerMessageId ?? null,
       leaseToken: null,
       lockedUntil: null,
-      ...terminalPiiScrub(row),
+      ...successPiiScrub(row),
     },
   });
 }
@@ -160,7 +169,9 @@ async function finishFailure(
       lastError: error,
       leaseToken: null,
       lockedUntil: null,
-      ...(status === "PENDING" ? { nextAttemptAt: backoffFor(row.attempts) } : terminalPiiScrub(row)),
+      ...(status === "PENDING"
+        ? { nextAttemptAt: backoffFor(row.attempts) }
+        : terminalPiiScrub(row)),
     },
   });
   return status;

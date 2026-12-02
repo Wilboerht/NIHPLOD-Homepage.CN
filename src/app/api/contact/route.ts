@@ -18,7 +18,7 @@ const ContactFormSchema = z.object({
   type: z.enum(["consultation", "cooperation", "feedback", "complaint", "application", "other"], {
     message: "请选择留言类型",
   }),
-  location: z.string().max(100, "所在地最多100个字符").optional(),
+  location: z.string().trim().max(100, "所在地最多100个字符").optional(),
   // 隐私政策同意
   consent: z.literal(true, { message: "请阅读并同意隐私政策" }),
   // 蜜罐字段 - 如果有值说明是机器人
@@ -106,7 +106,7 @@ export async function POST(request: NextRequest) {
         userId,
         type, // 保存原始英文枚举值到 DB
         content,
-        location: location ?? null,
+        location: location || null, // trim 后的空白字符串视为未填写
       },
     });
     if (process.env.NODE_ENV === "development")

@@ -216,16 +216,12 @@ export async function POST(request: NextRequest) {
       select: { id: true },
     });
     if (recentApplication) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: {
-            code: "DUPLICATE_APPLICATION",
-            message: "您已投递过该职位，我们会尽快评估并与您联系，无需重复投递",
-          },
-        },
-        { status: 409 }
-      );
+      // 静默成功：与蜜罐/留言去重口径一致。既避免重复记录与存储放大，
+      // 也不向第三方泄露"该手机号是否投递过某职位"的历史信息。
+      return NextResponse.json({
+        success: true,
+        data: { message: SUCCESS_MESSAGE },
+      });
     }
 
     // 简历含 PII：只允许私有存储（OSS 私有 bucket 或服务器 private 目录）

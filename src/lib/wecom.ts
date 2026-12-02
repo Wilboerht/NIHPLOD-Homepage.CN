@@ -41,18 +41,31 @@ const OPS_TYPES: ReadonlySet<WecomNotificationType> = new Set([
   "ops",
 ]);
 
-/** 解析某类通知应投递的全部 webhook（综合管理群始终包含，其余按类型追加并去重） */
-export function resolveWecomWebhookUrls(type: WecomNotificationType): string[] {
-  const urls: string[] = [];
-  const add = (url: string | undefined) => {
+/** webhook 目标角色：main=综合管理群，ops=运营群，jobs=招聘群 */
+export type WecomTargetId = "main" | "ops" | "jobs";
+
+export interface WecomTarget {
+  id: WecomTargetId;
+  url: string;
+}
+
+/** 解析某类通知应投递的全部目标（综合管理群始终包含，其余按类型追加；同 URL 去重并保留首个角色） */
+export function resolveWecomTargets(type: WecomNotificationType): WecomTarget[] {
+  const targets: WecomTarget[] = [];
+  const add = (id: WecomTargetId, url: string | undefined) => {
     const trimmed = url?.trim();
-    if (trimmed && !urls.includes(trimmed)) urls.push(trimmed);
+    if (trimmed && !targets.some((t) => t.url === trimmed)) targets.push({ id, url: trimmed });
   };
 
-  add(process.env.WECOM_BOT_WEBHOOK);
-  if (type === "job") add(process.env.WECOM_JOBS_WEBHOOK);
-  if (OPS_TYPES.has(type)) add(process.env.WECOM_OPS_WEBHOOK);
-  return urls;
+  add("main", process.env.WECOM_BOT_WEBHOOK);
+  if (type === "job") add("jobs", process.env.WECOM_JOBS_WEBHOOK);
+  if (OPS_TYPES.has(type)) add("ops", process.env.WECOM_OPS_WEBHOOK);
+  return targets;
+}
+
+/** 解析某类通知应投递的全部 webhook（综合管理群始终包含，其余按类型追加并去重） */
+export function resolveWecomWebhookUrls(type: WecomNotificationType): string[] {
+  return resolveWecomTargets(type).map((t) => t.url);
 }
 
 async function postWecomMarkdown(
@@ -128,6 +141,27 @@ export async function sendWecomNotification(
     .filter((error): error is string => error !== null);
 
   return errors.length === 0 ? { success: true } : { success: false, error: errors.join("; ") };
+}
+
+/**
+ * 向单个目标角色发送通知。
+ * 供 Outbox 按目标独立重试使用：URL 在发送时按角色重新解析当前环境变量，
+ * 避免把含密钥的 webhook 地址持久化到 Outbox payload。
+ */
+export async function sendWecomNotificationToTarget(
+  content: string,
+  target: WecomTargetId
+): Promise<{ success: boolean; error?: string }> {
+  const urlByTarget: Record<WecomTargetId, string | undefined> = {
+    main: process.env.WECOM_BOT_WEBHOOK,
+    ops: process.env.WECOM_OPS_WEBHOOK,
+    jobs: process.env.WECOM_JOBS_WEBHOOK,
+  };
+  const url = urlByTarget[target]?.trim();
+  if (!url) {
+    return { success: false, error: `WeCom target ${target} not configured` };
+  }
+  return postWecomMarkdown(url, content);
 }
 
 /**

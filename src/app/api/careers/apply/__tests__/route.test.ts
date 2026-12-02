@@ -13,7 +13,8 @@ const mocks = vi.hoisted(() => {
     enqueueNotification: vi.fn(),
     uploadResumeFile: vi.fn(),
     deleteResumeFile: vi.fn(),
-    sendWecomNotification: vi.fn(),
+    resolveWecomTargets: vi.fn(),
+    sendWecomNotificationToTarget: vi.fn(),
     formatJobApplicationToWecom: vi.fn(),
     fileTypeFromBuffer: vi.fn(),
     validateCSRFToken: vi.fn(),
@@ -45,7 +46,8 @@ vi.mock("@/lib/resume-files", () => ({
   sanitizeResumeFileName: (name: string) => name,
 }));
 vi.mock("@/lib/wecom", () => ({
-  sendWecomNotification: mocks.sendWecomNotification,
+  resolveWecomTargets: mocks.resolveWecomTargets,
+  sendWecomNotificationToTarget: mocks.sendWecomNotificationToTarget,
   formatJobApplicationToWecom: mocks.formatJobApplicationToWecom,
 }));
 vi.mock("@/lib/ratelimit", () => ({
@@ -92,7 +94,10 @@ describe("POST /api/careers/apply", () => {
     mocks.findRecentApplication.mockResolvedValue(null);
     mocks.createApplication.mockResolvedValue({ id: "app-1" });
     mocks.enqueueNotification.mockResolvedValue("notif-1");
-    mocks.sendWecomNotification.mockResolvedValue({ success: true });
+    mocks.resolveWecomTargets.mockReturnValue([
+      { id: "main", url: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=boss" },
+    ]);
+    mocks.sendWecomNotificationToTarget.mockResolvedValue({ success: true });
     mocks.formatJobApplicationToWecom.mockReturnValue("msg");
     mocks.deleteResumeFile.mockResolvedValue(undefined);
   });
@@ -167,11 +172,11 @@ describe("POST /api/careers/apply", () => {
         consentAt: expect.any(Date),
       }),
     });
-    expect(mocks.sendWecomNotification).not.toHaveBeenCalled();
+    expect(mocks.sendWecomNotificationToTarget).not.toHaveBeenCalled();
 
     expect(mocks.afterCallbacks).toHaveLength(1);
     await mocks.afterCallbacks[0]();
-    expect(mocks.sendWecomNotification).toHaveBeenCalledWith("msg", "job");
+    expect(mocks.sendWecomNotificationToTarget).toHaveBeenCalledWith("msg", "main");
   });
 
   it("数据库写入失败时会等待清理已上传文件", async () => {
@@ -192,7 +197,7 @@ describe("POST /api/careers/apply", () => {
     expect(mocks.deleteResumeFile).toHaveBeenCalledWith("private-oss:resumes/x.pdf");
   });
 
-  it("24 小时内同职位同手机号重复投递返回 409，不上传也不写库", async () => {
+  it("24 小时内同职位同手机号重复投递静默成功，不上传也不写库", async () => {
     mocks.findRecentApplication.mockResolvedValue({ id: "app-existing" });
 
     const response = await POST(
@@ -206,11 +211,12 @@ describe("POST /api/careers/apply", () => {
       })
     );
 
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(200);
     const body = await response.json();
-    expect(body.error.code).toBe("DUPLICATE_APPLICATION");
+    expect(body.success).toBe(true);
     expect(mocks.uploadResumeFile).not.toHaveBeenCalled();
     expect(mocks.createApplication).not.toHaveBeenCalled();
+    expect(mocks.afterCallbacks).toHaveLength(0);
   });
 
   it("请求体不是合法 multipart 表单时返回 400 而非 500", async () => {
@@ -226,8 +232,11 @@ describe("POST /api/careers/apply", () => {
     expect(body.error.code).toBe("INVALID_FORM_DATA");
   });
 
-  it("即时通知失败时写入 Outbox 兜底重试", async () => {
-    mocks.sendWecomNotification.mockResolvedValue({ success: false, error: "请求超时 (10s)" });
+  it("即时通知失败时按目标写入 Outbox 兜底重试", async () => {
+    mocks.sendWecomNotificationToTarget.mockResolvedValue({
+      success: false,
+      error: "请求超时 (10s)",
+    });
 
     const response = await POST(
       formRequest({
@@ -246,11 +255,45 @@ describe("POST /api/careers/apply", () => {
     await mocks.afterCallbacks[0]();
     expect(mocks.enqueueNotification).toHaveBeenCalledWith(
       expect.objectContaining({
-        idempotencyKey: "job-application:app-1",
+        idempotencyKey: "job-application:app-1:main",
         channel: "WECOM",
         eventType: "job_application",
         aggregateId: "app-1",
-        payload: { content: "msg", wecomType: "job" },
+        payload: { content: "msg", wecomType: "job", target: "main" },
+      })
+    );
+  });
+
+  it("部分群发送失败时只重试失败的群，已成功的群不重复接收", async () => {
+    mocks.resolveWecomTargets.mockReturnValue([
+      { id: "main", url: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=boss" },
+      { id: "jobs", url: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=jobs" },
+    ]);
+    mocks.sendWecomNotificationToTarget.mockImplementation(
+      async (_content: string, target: string) =>
+        target === "jobs" ? { success: false, error: "network" } : { success: true }
+    );
+
+    const response = await POST(
+      formRequest({
+        jobId: "job-1",
+        name: "张三",
+        phone: "13800138000",
+        consent: "true",
+        website: "",
+        resume: pdfFile(),
+      })
+    );
+    expect(response.status).toBe(200);
+
+    await mocks.afterCallbacks[0]();
+    expect(mocks.sendWecomNotificationToTarget).toHaveBeenCalledTimes(2);
+    // 仅失败的 jobs 群入队，main 群已发送成功不再重试
+    expect(mocks.enqueueNotification).toHaveBeenCalledTimes(1);
+    expect(mocks.enqueueNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idempotencyKey: "job-application:app-1:jobs",
+        payload: { content: "msg", wecomType: "job", target: "jobs" },
       })
     );
   });

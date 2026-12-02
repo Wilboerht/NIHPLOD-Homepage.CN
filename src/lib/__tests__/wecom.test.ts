@@ -9,7 +9,12 @@ vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), log: vi.fn(), debug: vi.fn() },
 }));
 
-import { resolveWecomWebhookUrls, sendWecomNotification } from "@/lib/wecom";
+import {
+  resolveWecomTargets,
+  resolveWecomWebhookUrls,
+  sendWecomNotification,
+  sendWecomNotificationToTarget,
+} from "@/lib/wecom";
 import type { WecomNotificationType } from "@/lib/wecom";
 
 const BOSS = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=boss";
@@ -117,5 +122,50 @@ describe("sendWecomNotification", () => {
 
     expect(result.success).toBe(false);
     expect(result.error).toContain("invalid");
+  });
+});
+
+describe("resolveWecomTargets", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("同 URL 去重时保留首个角色（main 优先于 ops/jobs）", () => {
+    stubWebhooks({ boss: BOSS, jobs: BOSS });
+
+    expect(resolveWecomTargets("job")).toEqual([{ id: "main", url: BOSS }]);
+  });
+});
+
+describe("sendWecomNotificationToTarget", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockResolvedValue({ json: async () => ({ errcode: 0 }) });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it("按角色只向对应 webhook 发送", async () => {
+    stubWebhooks({ boss: BOSS, ops: OPS, jobs: JOBS });
+
+    const result = await sendWecomNotificationToTarget("hello", "jobs");
+
+    expect(result.success).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][0]).toBe(JOBS);
+  });
+
+  it("目标角色未配置时返回失败且不请求（错误文案可被识别为不可重试）", async () => {
+    stubWebhooks({ boss: BOSS });
+
+    const result = await sendWecomNotificationToTarget("hello", "ops");
+
+    expect(result.success).toBe(false);
+    expect(result.error).toContain("not configured");
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });
