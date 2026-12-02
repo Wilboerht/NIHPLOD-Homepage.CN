@@ -9,6 +9,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Webhook, RefreshCw, RotateCw, Trash2 } from "lucide-react";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { SegmentedControl } from "@/components/admin/SegmentedControl";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import { DataTable, type Column } from "@/components/admin";
 import { Button } from "@/components/ui/Button";
@@ -20,7 +21,6 @@ import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useListQuery } from "@/hooks/useListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
-import { cn } from "@/lib/utils";
 
 type Kind = "webhook" | "backchannel";
 
@@ -328,32 +328,16 @@ function AdminWebhookFailuresContent() {
       <AdminHubTabs section="notifications" />
 
       {/* 队列切换 */}
-      <div className="flex flex-wrap gap-2">
-        {KIND_TABS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            aria-pressed={kind === tab.key}
-            onClick={() => update({ kind: tab.key })}
-            className={cn(
-              "flex items-center gap-2 rounded-full border px-4 py-1.5 text-sm transition-colors",
-              kind === tab.key
-                ? "border-brand-charcoal bg-brand-charcoal text-white"
-                : "border-line-strong bg-white text-brand-charcoal/70 hover:border-brand-charcoal/30"
-            )}
-          >
-            {tab.label}
-            <span
-              className={cn(
-                "rounded-full px-1.5 text-xs",
-                kind === tab.key ? "bg-white/20" : "bg-brand-charcoal/5"
-              )}
-            >
-              {counts[tab.key] ?? 0}
-            </span>
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        ariaLabel="按队列筛选"
+        value={kind}
+        onChange={(next) => update({ kind: next })}
+        options={KIND_TABS.map((tab) => ({
+          value: tab.key,
+          label: tab.label,
+          count: counts[tab.key] ?? 0,
+        }))}
+      />
 
             <DataTable
         columns={columns}

@@ -27,9 +27,12 @@ import { isTotpRequired, useTotpConfirm } from "@/hooks/useTotpConfirm";
 import { AuditExportDialog } from "@/components/admin/AuditExportDialog";
 import {
   AdminHubTabs,
+  AdminSearchInput,
   DataTable,
+  ErrorState,
   IconButton,
   PageHeader,
+  PanelCard,
   RequirePermission,
   type Column,
 } from "@/components/admin";
@@ -242,12 +245,6 @@ function AuditLogsContent() {
   const [loadError, setLoadError] = useState(false);
   const [pagination, setPagination] = useState({ page: 1, pageSize: 20, total: 0, totalPages: 0 });
   const searchParam = searchParams.get("search") || "";
-  const [searchDraft, setSearchDraft] = useState(searchParam);
-  const [prevSearchParam, setPrevSearchParam] = useState(searchParam);
-  if (prevSearchParam !== searchParam) {
-    setPrevSearchParam(searchParam);
-    setSearchDraft(searchParam);
-  }
   const [detail, setDetail] = useState<AuditLogItem | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailOpen, setDetailOpen] = useState(false);
@@ -328,14 +325,16 @@ function AuditLogsContent() {
     deferInEffect(fetchLogs);
   }, [fetchLogs]);
 
-  const updateParams = (newParams: Record<string, string>) => {
+  const updateParams = (newParams: Record<string, string>, options?: { replace?: boolean }) => {
     const params = new URLSearchParams(searchParams.toString());
     Object.entries(newParams).forEach(([k, v]) => {
       if (v) params.set(k, v);
       else params.delete(k);
     });
     if (!newParams.page) params.set("page", "1");
-    router.push(`/admin/audit-logs?${params.toString()}`);
+    const url = `/admin/audit-logs?${params.toString()}`;
+    if (options?.replace) router.replace(url);
+    else router.push(url);
   };
 
   useEffect(() => {
@@ -420,7 +419,6 @@ function AuditLogsContent() {
   );
 
   const clearFilters = () => {
-    setSearchDraft("");
     router.push("/admin/audit-logs");
   };
 
@@ -548,7 +546,7 @@ function AuditLogsContent() {
 
       <AdminHubTabs section="audit" />
 
-      <div className="rounded-card border border-line bg-white p-4">
+      <PanelCard padding="sm">
         <div className="flex flex-col gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <div className="w-full sm:w-36">
@@ -644,17 +642,13 @@ function AuditLogsContent() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <div className="w-full sm:w-56">
-              <Input
-                aria-label="关键词"
-                placeholder="搜索操作人/目标/请求ID"
-                value={searchDraft}
-                onChange={(e) => setSearchDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") updateParams({ search: searchDraft });
-                }}
-              />
-            </div>
+            <AdminSearchInput
+              value={searchParam}
+              onCommit={(next) => updateParams({ search: next }, { replace: true })}
+              ariaLabel="按关键词搜索"
+              placeholder="搜索操作人/目标/请求ID"
+              className="sm:w-56"
+            />
             <div className="w-full sm:w-44">
               <Input
                 key={`target-${targetId}`}
@@ -709,9 +703,6 @@ function AuditLogsContent() {
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <Button size="sm" onClick={() => updateParams({ search: searchDraft })}>
-              搜索
-            </Button>
             {hasFilters && (
               <Button
                 variant="ghost"
@@ -724,15 +715,16 @@ function AuditLogsContent() {
             )}
           </div>
         </div>
-      </div>
+      </PanelCard>
 
       {loadError ? (
-        <div className="flex flex-col items-center justify-center gap-3 py-12">
-          <p className="text-sm text-status-danger-fg">加载失败，请重试</p>
-          <Button variant="outline" size="sm" onClick={fetchLogs}>
-            重试
-          </Button>
-        </div>
+        <ErrorState
+          action={
+            <Button variant="outline" size="sm" onClick={fetchLogs}>
+              重试
+            </Button>
+          }
+        />
       ) : (
         <DataTable
           columns={columns}

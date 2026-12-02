@@ -13,7 +13,14 @@ import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { ApprovalRequestDialog } from "@/components/admin/ApprovalRequestDialog";
-import { AdminSearchInput, DateRangeFilter, PageHeader, RequirePermission } from "@/components/admin";
+import {
+  AdminSearchInput,
+  DateRangeFilter,
+  ErrorState,
+  PageHeader,
+  PanelCard,
+  RequirePermission,
+} from "@/components/admin";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
 import { formatDateTimeSeconds } from "@/lib/format";
 import { deferInEffect } from "@/hooks/deferInEffect";
@@ -434,7 +441,7 @@ function ApprovalsContent() {
         }
       />
 
-      <div className="rounded-card border border-line bg-white p-4">
+      <PanelCard padding="sm">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
           <div className="w-full sm:w-48">
             <Select
@@ -482,23 +489,25 @@ function ApprovalsContent() {
             24 小时内过期{expiringSoonCount > 0 ? ` (${expiringSoonCount})` : ""}
           </Button>
         </div>
-      </div>
+      </PanelCard>
 
       {loadError ? (
-        <div className="flex flex-col items-center justify-center gap-3 py-12">
-          <p className="text-sm text-status-danger-fg">加载失败</p>
-          <Button variant="outline" size="sm" onClick={fetchItems}>
-            重试
-          </Button>
-        </div>
+        <ErrorState
+          title="审批申请加载失败"
+          action={
+            <Button variant="outline" size="sm" onClick={fetchItems}>
+              重试
+            </Button>
+          }
+        />
       ) : loading ? (
-        <div className="rounded-card border border-line bg-white p-4">
+        <PanelCard padding="sm">
           <div className="space-y-3">
             {Array.from({ length: 4 }).map((_, index) => (
               <div key={index} className="h-20 animate-pulse rounded-xl bg-surface-muted" />
             ))}
           </div>
-        </div>
+        </PanelCard>
       ) : items.length === 0 ? (
         <Empty
           title="暂无审批申请"

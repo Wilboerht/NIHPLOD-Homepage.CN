@@ -21,6 +21,7 @@
 import { ReactNode } from "react";
 import { WifiOff, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { Spinner } from "@/components/ui/Spinner";
 import { useAdminSession } from "@/contexts/AdminSessionContext";
 import type { AdminPermission } from "@/lib/admin-permissions";
 import { AdminAccessDenied } from "./AdminAccessDenied";
@@ -41,7 +42,7 @@ export function RequirePermission({ permission, permissions, children }: Require
   if (loading || redirecting) {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-2">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-brand-primary border-t-transparent" />
+        <Spinner size="lg" />
         {redirecting && <p className="text-sm text-ink-muted">登录已过期，正在跳转...</p>}
       </div>
     );

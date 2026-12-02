@@ -598,7 +598,7 @@ function CertificatesContent() {
 
       <AdminHubTabs section="ba" />
 
-      <PanelCard className="p-4">
+      <PanelCard padding="sm">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-1 flex-col gap-2 sm:flex-row">
             <AdminSearchInput

@@ -9,7 +9,6 @@ import {
   AlertTriangle,
   Copy,
   Check,
-  Loader2,
   Eye,
   EyeOff,
   RefreshCw,
@@ -17,10 +16,13 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Spinner } from "@/components/ui/Spinner";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { FormSection } from "@/components/admin/FormSection";
 import { CollapsiblePanel } from "@/components/admin/CollapsiblePanel";
+import { InlineError } from "@/components/admin/ErrorState";
+import { PanelCard } from "@/components/admin/PanelCard";
 import { PasswordRulesChecklist } from "@/components/ui/PasswordRulesChecklist";
 import { useToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -305,7 +307,7 @@ export default function TOTPSettingsPage() {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-brand-primary" />
+        <Spinner size="lg" label="加载中" />
       </div>
     );
   }
@@ -336,7 +338,7 @@ export default function TOTPSettingsPage() {
       />
 
       {returnTo && (
-        <div className="rounded-2xl border border-status-info-line bg-status-info-soft p-4 text-sm text-status-info-strong">
+        <div className="rounded-xl border border-status-info-line bg-status-info-soft p-4 text-sm text-status-info-strong">
           {totpEnabled ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
               <span>二次验证已开启，可以继续访问测肤子站后台。</span>
@@ -355,7 +357,7 @@ export default function TOTPSettingsPage() {
         </div>
       )}
 
-      <section className="overflow-hidden rounded-card border border-line bg-white">
+      <PanelCard padding="none">
         <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-start sm:justify-between sm:p-5">
           <div className="flex items-start gap-3.5">
             <div
@@ -440,7 +442,7 @@ export default function TOTPSettingsPage() {
             </form>
           )
         )}
-      </section>
+      </PanelCard>
 
       {setupData && (
         <FormSection title="绑定验证器" description="完成以下 3 步后，二次验证才会正式启用。">
@@ -733,14 +735,7 @@ export default function TOTPSettingsPage() {
               className="font-mono"
             />
           )}
-          {passwordError && (
-            <p
-              role="alert"
-              className="rounded-lg border border-status-danger-line bg-status-danger-soft px-3 py-2 text-xs text-status-danger-strong"
-            >
-              {passwordError}
-            </p>
-          )}
+          {passwordError && <InlineError message={passwordError} />}
           <Button
             type="submit"
             loading={changingPassword}

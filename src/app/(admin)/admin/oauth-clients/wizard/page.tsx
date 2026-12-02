@@ -15,6 +15,7 @@ import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { InlineError } from "@/components/admin/ErrorState";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
@@ -487,19 +488,13 @@ const user = await userRes.json();`;
           </p>
           <div className="mb-6 max-w-md space-y-3">
             {availableScopes.length === 0 && scopesLoadFailed && (
-              <div className="flex flex-wrap items-center gap-2 rounded-lg border border-status-danger-line bg-status-danger-soft p-3 text-sm text-status-danger-strong">
-                <span className="min-w-0 flex-1">权限范围加载失败，请重试。</span>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => {
-                    setScopesLoadFailed(false);
-                    loadScopes();
-                  }}
-                >
-                  重试
-                </Button>
-              </div>
+              <InlineError
+                message="权限范围加载失败，请重试。"
+                onRetry={() => {
+                  setScopesLoadFailed(false);
+                  loadScopes();
+                }}
+              />
             )}
             {availableScopes.map((s) => (
               <label
@@ -574,15 +569,7 @@ const user = await userRes.json();`;
               </div>
             </div>
           </div>
-          {createError ? (
-            <div
-              role="alert"
-              className="mb-4 flex items-start gap-2 rounded-lg border border-status-danger-line bg-status-danger-soft px-3 py-2 text-sm text-status-danger-strong"
-            >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="min-w-0 flex-1">{createError}</span>
-            </div>
-          ) : null}
+          {createError ? <InlineError message={createError} className="mb-4" /> : null}
           <div className="flex justify-between">
             <Button
               variant="outline"
@@ -745,15 +732,7 @@ const user = await userRes.json();`;
             </Button>
           </div>
 
-          {testError ? (
-            <div
-              role="alert"
-              className="mb-4 flex items-start gap-2 rounded-lg border border-status-danger-line bg-status-danger-soft px-3 py-2 text-sm text-status-danger-strong"
-            >
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
-              <span className="min-w-0 flex-1">{testError}</span>
-            </div>
-          ) : null}
+          {testError ? <InlineError message={testError} className="mb-4" /> : null}
 
           {testResult && (
             <div

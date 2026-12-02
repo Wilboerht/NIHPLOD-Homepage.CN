@@ -1,9 +1,8 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef, Suspense } from "react";
+import { useEffect, useState, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import {
-  Search,
   LogOut,
   Trash2,
   Key,
@@ -27,7 +26,13 @@ import {
   formatDateTime as formatDate,
   formatDateTimeSeconds as formatFullDateTime,
 } from "@/lib/format";
-import { RequirePermission, DataTable, type Column } from "@/components/admin";
+import {
+  AdminSearchInput,
+  RequirePermission,
+  DataTable,
+  PanelCard,
+  type Column,
+} from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import { StatsCard } from "@/components/admin/StatsCard";
@@ -96,7 +101,6 @@ function OAuthSessionsPage() {
   const pageSize = 20;
 
   // Filters
-  const [search, setSearch] = useState(() => searchParams.get("search") || "");
   const [debouncedSearch, setDebouncedSearch] = useState(() => searchParams.get("search") || "");
   const [searchClientId, setSearchClientId] = useState(() => searchParams.get("clientId") || "");
   const [clientOptions, setClientOptions] = useState<ClientOption[]>([]);
@@ -172,30 +176,9 @@ function OAuthSessionsPage() {
       .catch(() => setClientOptions([]));
   }, [canReadClients]);
 
-  // 搜索防抖：输入停止 400ms 后才更新生效查询值，由 fetchSessions 统一发起请求。
-  // 跳过首次执行，避免 ?page=N 深链在挂载 400ms 后被重置回第 1 页。
-  const searchDebounceMountedRef = useRef(false);
-  useEffect(() => {
-    if (!searchDebounceMountedRef.current) {
-      searchDebounceMountedRef.current = true;
-      return;
-    }
-    const handler = setTimeout(() => {
-      setPage(1);
-      setDebouncedSearch(search);
-    }, 400);
-    return () => clearTimeout(handler);
-  }, [search]);
-
-  const handleSearch = () => {
-    setPage(1);
-    setDebouncedSearch(search);
-  };
-
-  const hasFilters = Boolean(search.trim() || searchClientId);
+  const hasFilters = Boolean(debouncedSearch.trim() || searchClientId);
 
   const handleReset = () => {
-    setSearch("");
     setDebouncedSearch("");
     setSearchClientId("");
     setPage(1);
@@ -446,34 +429,20 @@ function OAuthSessionsPage() {
       </div>
 
       {/* 工具栏：关键词与 Client 筛选 */}
-      <div className="rounded-card border border-line bg-white p-4">
+      <PanelCard padding="sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           <div className="flex w-full flex-col gap-2 sm:flex-row sm:items-center md:w-auto">
-            <div className="relative w-full sm:w-64">
-              <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-              <Input
-                aria-label="搜索手机号、昵称、Client ID 或名称"
-                placeholder="搜索手机号 / 昵称 / Client"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                className={search ? "pl-10 pr-10" : "pl-10"}
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearch("");
-                    setDebouncedSearch("");
-                    setPage(1);
-                  }}
-                  aria-label="清除搜索"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-charcoal"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
+            <AdminSearchInput
+              value={debouncedSearch}
+              onCommit={(next) => {
+                setDebouncedSearch(next);
+                setPage(1);
+              }}
+              ariaLabel="搜索手机号、昵称、Client ID 或名称"
+              placeholder="搜索手机号 / 昵称 / Client"
+              debounceMs={400}
+              className="sm:w-64"
+            />
             {canReadClients && (
               <div className="w-full sm:w-52">
                 <Select
@@ -506,7 +475,7 @@ function OAuthSessionsPage() {
           </div>
           <span className="text-sm text-ink-muted md:ml-auto">共 {total} 条会话</span>
         </div>
-      </div>
+      </PanelCard>
 
       {searchTruncated && (
         <p className="rounded-lg border border-status-warning-line bg-status-warning-soft px-4 py-2 text-sm text-status-warning-strong">

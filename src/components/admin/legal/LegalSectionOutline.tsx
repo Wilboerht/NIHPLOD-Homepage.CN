@@ -1,6 +1,7 @@
 "use client";
 
 import { ListTree } from "lucide-react";
+import { PanelCard } from "@/components/admin/PanelCard";
 import { cn } from "@/lib/utils";
 import type { LegalSection } from "@/types/legal";
 
@@ -23,20 +24,24 @@ export function LegalSectionOutline({
   const invalidCount = sections.filter((section) => stateById[section.id]?.invalid).length;
 
   return (
-    <section className="rounded-card border border-line bg-white p-4">
-      <div className="flex items-center justify-between gap-2">
-        <h2 className="flex items-center gap-2 text-sm font-semibold text-brand-charcoal">
+    <PanelCard
+      padding="sm"
+      title={
+        <span className="flex items-center gap-2">
           <ListTree className="h-4 w-4 text-ink-faint" aria-hidden="true" />
           章节目录
-        </h2>
+        </span>
+      }
+      action={
         <span className="text-2xs tabular-nums text-ink-faint">
           {sections.length} 章
         </span>
-      </div>
+      }
+    >
       {invalidCount > 0 ? (
-        <p className="mt-2 text-2xs text-status-warning-strong">{invalidCount} 个章节待完善</p>
+        <p className="mb-2 text-2xs text-status-warning-strong">{invalidCount} 个章节待完善</p>
       ) : null}
-      <ol className="mt-2 max-h-64 space-y-0.5 overflow-y-auto pr-1">
+      <ol className="max-h-64 space-y-0.5 overflow-y-auto pr-1">
         {sections.map((section, index) => {
           const state = stateById[section.id];
           return (
@@ -68,6 +73,6 @@ export function LegalSectionOutline({
           );
         })}
       </ol>
-    </section>
+    </PanelCard>
   );
 }

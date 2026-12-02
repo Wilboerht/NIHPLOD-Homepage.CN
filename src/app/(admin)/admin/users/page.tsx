@@ -13,7 +13,6 @@ import {
 } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
-  Search,
   RefreshCw,
   Download,
   Eye,
@@ -59,7 +58,13 @@ import { apiConsole } from "@/lib/logger";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useSensitiveReveal } from "@/hooks/useSensitiveReveal";
 import { useUrlDetail } from "@/hooks/useUrlDetail";
-import { DataTable, RequirePermission, type Column } from "@/components/admin";
+import {
+  AdminSearchInput,
+  DataTable,
+  PanelCard,
+  RequirePermission,
+  type Column,
+} from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { UserAvatar } from "@/components/admin/UserAvatar";
 import { UserAdvisorPanel } from "@/components/admin/UserAdvisorPanel";
@@ -505,13 +510,6 @@ function AdminUsersContent() {
   const search = searchParams.get("search") || "";
   const status = searchParams.get("status") || "";
   const level = searchParams.get("level") || "";
-  const [searchInput, setSearchInput] = useState(search);
-  // 浏览器前进/后退时同步搜索框，避免输入框与 URL 筛选不一致
-  const [prevSearch, setPrevSearch] = useState(search);
-  if (prevSearch !== search) {
-    setPrevSearch(search);
-    setSearchInput(search);
-  }
 
   // 批量操作状态（翻页/筛选/搜索变化时自动清空勾选）
   const userSelection = useRowSelection<UserItem>(
@@ -1502,32 +1500,15 @@ function AdminUsersContent() {
       />
 
       {/* 工具栏：搜索 + 筛选保持同一行，避免筛选器堆叠产生大片空白 */}
-      <div className="rounded-card border border-line bg-white p-4">
+      <PanelCard padding="sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center">
-          <div className="relative w-full md:max-w-sm md:flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-            <Input
-              aria-label="搜索用户"
-              placeholder="搜索用户 ID/完整手机号/昵称..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              onKeyDown={(e) => e.key === "Enter" && updateParams({ search: searchInput })}
-              className={searchInput ? "pl-10 pr-10" : "pl-10"}
-            />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearchInput("");
-                  updateParams({ search: "" });
-                }}
-                aria-label="清除搜索"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted hover:text-brand-charcoal"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+          <AdminSearchInput
+            value={search}
+            onCommit={(next) => updateParams({ search: next || null })}
+            ariaLabel="搜索用户"
+            placeholder="搜索用户 ID/完整手机号/昵称..."
+            className="md:max-w-sm md:flex-1"
+          />
 
           <div className="flex w-full flex-col gap-2 sm:flex-row md:w-auto md:items-center">
             <div className="w-full sm:w-36">
@@ -1563,7 +1544,6 @@ function AdminUsersContent() {
                 variant="ghost"
                 size="sm"
                 onClick={() => {
-                  setSearchInput("");
                   updateParams({ search: null, status: null, level: null });
                 }}
                 leftIcon={<X className="h-4 w-4" />}
@@ -1577,7 +1557,7 @@ function AdminUsersContent() {
             共 {pagination.total} 位用户
           </span>
         </div>
-      </div>
+      </PanelCard>
 
       {/* 批量操作独立一行，避免勾选后把筛选器挤到第二行 */}
       {canWriteUsers && isOwnerActor && selectedIds.size > 0 && (

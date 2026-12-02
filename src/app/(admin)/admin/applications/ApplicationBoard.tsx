@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { GripVertical, Loader2 } from "lucide-react";
+import { GripVertical } from "lucide-react";
+import { ErrorState } from "@/components/admin/ErrorState";
 import { Badge } from "@/components/ui/Badge";
+import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
 import { apiGet, apiPatch, ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
@@ -108,23 +110,25 @@ export function ApplicationBoard({
   if (loading && columns.length === 0) {
     return (
       <div className="flex items-center justify-center gap-2 py-16 text-sm text-ink-muted">
-        <Loader2 className="h-4 w-4 animate-spin" />
+        <Spinner size="sm" />
         加载招聘看板...
       </div>
     );
   }
   if (error && columns.length === 0) {
     return (
-      <div className="rounded-card border border-line bg-white py-12 text-center">
-        <p className="text-sm text-status-danger-fg">招聘看板加载失败</p>
-        <button
-          type="button"
-          className="mt-3 text-xs text-brand-primary hover:underline"
-          onClick={() => void load()}
-        >
-          重新加载
-        </button>
-      </div>
+      <ErrorState
+        title="招聘看板加载失败"
+        action={
+          <button
+            type="button"
+            className="text-sm text-brand-primary hover:underline"
+            onClick={() => void load()}
+          >
+            重新加载
+          </button>
+        }
+      />
     );
   }
 

@@ -32,6 +32,7 @@ import {
   AdminStatusIcon,
   DataTable,
   IconButton,
+  PanelCard,
   RequirePermission,
   TotpStatusIcon,
   type Column,
@@ -877,7 +878,7 @@ const selection = useRowSelection<AdminItem>(
         />
 
       {/* 搜索与筛选 */}
-      <div className="rounded-card border border-line bg-white p-4">
+      <PanelCard padding="sm">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
           <AdminSearchInput
             value={search}
@@ -963,7 +964,7 @@ const selection = useRowSelection<AdminItem>(
             )}
           </div>
         </div>
-      </div>
+      </PanelCard>
 
         {/* 列表（移动端卡片） */}
         <DataTable

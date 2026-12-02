@@ -6,6 +6,9 @@
  * - text-[10px]/text-[11px] 等任意字号
  * - text-brand-charcoal 低于 /65 的正文颜色
  * - bg-brand-charcoal/[0.0x] 等任意透明度表面
+ * - 手写搜索框（应使用 AdminSearchInput）
+ * - 手写分段控件（应使用 SegmentedControl）
+ * - 手写 border spinner（应使用 Spinner）
  *
  * 默认只报告；`--strict` 时存在违规即以非 0 退出，可用于 CI 防回归。
  */
@@ -58,7 +61,31 @@ const RULES: { name: string; pattern: RegExp }[] = [
     name: "arbitrary-alpha-surface",
     pattern: /\bbg-brand-(?:charcoal|primary)\/\[0\.\d+\]/g,
   },
+  {
+    name: "hand-rolled-search",
+    pattern: /aria-label="清除搜索"/g,
+  },
+  {
+    name: "hand-rolled-segmented",
+    pattern: /\baria-pressed\b/g,
+  },
+  {
+    name: "hand-rolled-spinner",
+    pattern: /animate-spin rounded-full border/g,
+  },
 ];
+
+/** 组件自身的实现或有意保留的语义化开关/决策按钮 */
+const RULE_FILE_ALLOWLIST: Record<string, string[]> = {
+  "hand-rolled-search": ["AdminSearchInput.tsx"],
+  "hand-rolled-segmented": [
+    "SegmentedControl.tsx",
+    "spent-adjustments/page.tsx",
+    "spent-adjustments/SpentOnBehalf.tsx",
+    "legal/LegalVersionDiff.tsx",
+  ],
+  "hand-rolled-spinner": [],
+};
 
 function walk(dir: string): string[] {
   if (!fs.existsSync(dir)) return [];
@@ -80,8 +107,11 @@ const findings: Finding[] = [];
 for (const file of files) {
   const content = fs.readFileSync(file, "utf8");
   const lines = content.split(/\r?\n/);
+  const relativeFile = path.relative(ROOT, file).replace(/\\/g, "/");
   lines.forEach((line, index) => {
     for (const rule of RULES) {
+      const allowlist = RULE_FILE_ALLOWLIST[rule.name] ?? [];
+      if (allowlist.some((suffix) => relativeFile.endsWith(suffix))) continue;
       rule.pattern.lastIndex = 0;
       let match: RegExpExecArray | null;
       while ((match = rule.pattern.exec(line)) !== null) {

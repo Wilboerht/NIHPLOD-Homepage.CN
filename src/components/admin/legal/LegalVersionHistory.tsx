@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
 import { apiGet, apiPost, getApiErrorMessage } from "@/lib/api-client";
 import { deferInEffect } from "@/hooks/deferInEffect";
@@ -221,34 +222,30 @@ export function LegalVersionHistory({
             <div className="rounded-xl border border-line bg-surface-subtle p-3">
               <p className="text-xs font-medium text-brand-charcoal/70">对比任意两个版本</p>
               <div className="mt-2 flex flex-wrap items-end gap-2">
-                <label className="text-2xs text-ink-muted">
+                <div className="text-2xs text-ink-muted">
                   基准
-                  <select
-                    value={baseSelection}
-                    onChange={(event) => setBaseSelection(event.target.value)}
-                    className="mt-1 block h-9 min-w-[9rem] rounded-lg border border-line-strong bg-white px-2 text-xs text-brand-charcoal focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary"
-                  >
-                    {selectionOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-                <label className="text-2xs text-ink-muted">
+                  <div className="mt-1 w-36">
+                    <Select
+                      size="sm"
+                      aria-label="基准"
+                      value={baseSelection}
+                      onChange={(event) => setBaseSelection(event.target.value)}
+                      options={selectionOptions}
+                    />
+                  </div>
+                </div>
+                <div className="text-2xs text-ink-muted">
                   对比
-                  <select
-                    value={targetSelection}
-                    onChange={(event) => setTargetSelection(event.target.value)}
-                    className="mt-1 block h-9 min-w-[9rem] rounded-lg border border-line-strong bg-white px-2 text-xs text-brand-charcoal focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary"
-                  >
-                    {selectionOptions.map((option) => (
-                      <option key={option.value} value={option.value}>
-                        {option.label}
-                      </option>
-                    ))}
-                  </select>
-                </label>
+                  <div className="mt-1 w-36">
+                    <Select
+                      size="sm"
+                      aria-label="对比"
+                      value={targetSelection}
+                      onChange={(event) => setTargetSelection(event.target.value)}
+                      options={selectionOptions}
+                    />
+                  </div>
+                </div>
                 <Button size="sm" onClick={() => void handleCompare()} disabled={compareDisabled}>
                   {comparing ? "加载中..." : "对比"}
                 </Button>

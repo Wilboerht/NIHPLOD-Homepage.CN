@@ -9,7 +9,6 @@ import {
   FileSearch,
   Image as ImageIcon,
   RefreshCw,
-  Search,
   Trash2,
   X,
   XCircle,
@@ -22,10 +21,11 @@ import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { useSensitiveReveal } from "@/hooks/useSensitiveReveal";
 import { useToast } from "@/components/ui/Toast";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
+import { InlineError } from "@/components/admin/ErrorState";
 import { PanelCard } from "@/components/admin/PanelCard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -113,7 +113,6 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState("ALL");
-  const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -135,11 +134,6 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
       deferInEffect(() => setSelectedId(deepLinkId));
     }
   }, [deepLinkId, hideSensitiveReveal]);
-
-  useEffect(() => {
-    const timer = setTimeout(() => setDebouncedSearch(search.trim()), 300);
-    return () => clearTimeout(timer);
-  }, [search]);
 
   const loadList = useCallback(async () => {
     const isLatest = takeLatestList();
@@ -310,21 +304,18 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
         }
       />
 
-      <PanelCard className="p-4">
+      <PanelCard padding="sm">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="relative w-full md:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-            <Input
-              aria-label="搜索举报编号、渠道或描述"
-              placeholder="搜索编号 / 渠道 / 描述"
-              value={search}
-              onChange={(event) => {
-                setSearch(event.target.value);
-                setPage(1);
-              }}
-              className="pl-10"
-            />
-          </div>
+          <AdminSearchInput
+            value={debouncedSearch}
+            onCommit={(next) => {
+              setDebouncedSearch(next);
+              setPage(1);
+            }}
+            ariaLabel="搜索举报编号、渠道或描述"
+            placeholder="搜索编号 / 渠道 / 描述"
+            className="md:w-72"
+          />
           <div className="w-full sm:w-40">
             <Select
               options={STATUS_OPTIONS}
@@ -336,12 +327,12 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
               aria-label="按举报状态筛选"
             />
           </div>
-          {(search || status !== "ALL") && (
+          {(debouncedSearch || status !== "ALL") && (
             <Button
               variant="ghost"
               size="sm"
               onClick={() => {
-                setSearch("");
+                setDebouncedSearch("");
                 setStatus("ALL");
                 setPage(1);
               }}
@@ -353,13 +344,9 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
         </div>
       </PanelCard>
 
-      {loadError && (
-        <PanelCard className="border-status-danger-line bg-status-danger-soft p-4 text-sm text-status-danger-strong">
-          {loadError}
-        </PanelCard>
-      )}
+      {loadError && <InlineError message={loadError} onRetry={loadList} />}
 
-      <PanelCard className="overflow-hidden p-0">
+      <PanelCard padding="none">
         {loading ? (
           <div className="space-y-3 p-4">
             {Array.from({ length: 5 }).map((_, index) => (

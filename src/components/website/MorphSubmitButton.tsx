@@ -52,7 +52,7 @@ export function MorphSubmitButton({
     >
       <m.span
         aria-hidden
-        className="absolute left-1/2 top-0 h-full -translate-x-1/2 overflow-hidden rounded-full border border-brand-charcoal/15 bg-brand-ecru shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_1px_2px_rgba(0,38,62,0.08)] transition-colors duration-300 group-hover:bg-[#dcd0b2] group-focus-visible:ring-2 group-focus-visible:ring-brand-primary/25 group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-[#fefcf8]"
+        className="absolute left-1/2 top-0 h-full -translate-x-1/2 overflow-hidden rounded-full border border-brand-charcoal/15 bg-brand-ecru transition-colors duration-300 group-hover:bg-[#dcd0b2] group-focus-visible:ring-2 group-focus-visible:ring-brand-primary/25 group-focus-visible:ring-offset-2 group-focus-visible:ring-offset-[#fefcf8]"
         initial={false}
         animate={{ width: size ? (collapsed ? size.height : size.width) : "100%" }}
         transition={

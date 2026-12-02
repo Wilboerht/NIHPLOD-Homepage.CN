@@ -26,7 +26,9 @@ import {
   DataTable,
   DateRangeFilter,
   PageHeader,
+  PanelCard,
   RequirePermission,
+  SegmentedControl,
   type Column,
 } from "@/components/admin";
 import { ApprovalRequestAction } from "@/components/admin/ApprovalRequestAction";
@@ -414,28 +416,18 @@ function AfterSalesContent() {
 
       <AdminHubTabs section="points" />
 
-      <div className="rounded-card border border-line bg-white p-4">
+      <PanelCard padding="sm">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="flex flex-wrap gap-1 rounded-xl bg-surface-muted p-1">
-            {TABS.map((item) => (
-              <button
-                key={item.key}
-                type="button"
-                aria-pressed={tab === item.key}
-                onClick={() => update({ status: item.key, page: null })}
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 ${
-                  tab === item.key
-                    ? "bg-white font-medium text-brand-charcoal shadow-sm"
-                    : "text-ink-muted hover:bg-white/70 hover:text-brand-charcoal"
-                }`}
-              >
-                {item.label}
-                <span className="min-w-[1.25rem] rounded-full bg-surface-hover px-1.5 py-0.5 text-center text-xs tabular-nums text-ink-muted">
-                  {data?.counts[item.key] ?? 0}
-                </span>
-              </button>
-            ))}
-          </div>
+          <SegmentedControl
+            ariaLabel="按售后状态筛选"
+            value={tab}
+            onChange={(next) => update({ status: next, page: null })}
+            options={TABS.map((item) => ({
+              value: item.key,
+              label: item.label,
+              count: data?.counts[item.key] ?? 0,
+            }))}
+          />
           <div className="flex w-full flex-col gap-2 sm:flex-row lg:ml-auto lg:w-auto">
             <AdminSearchInput
               value={search}
@@ -453,7 +445,7 @@ function AfterSalesContent() {
             />
           </div>
         </div>
-      </div>
+      </PanelCard>
 
       <DataTable
         columns={[

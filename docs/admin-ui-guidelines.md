@@ -26,6 +26,39 @@
 - 分页统一使用 `Pagination`，移动端自动切换紧凑模式。
 - 弹窗内表格使用横向滚动，避免在 Modal 内再嵌套纵向滚动区。
 
+## 共享组件使用约定
+
+### PanelCard
+
+- 页面级/区块级描边卡片统一使用 `PanelCard`，禁止新增 `rounded-card border border-line bg-white` 手写容器。
+- 内边距：`padding="sm"`（工具栏/紧凑区块）、`md`（默认）、`lg`（长表单/设置区块）、`none`（表格或全幅内容）。
+- 消息型卡片使用 `tone="danger|warning|success|info|muted"`，不要再手写状态描边和底色。
+- 标题用 `title`、说明用 `description`、右侧操作用 `action`；表格卡片用 `padding="none"` 并保留自定义表头。
+- 仅以下场景允许保留自定义卡片：登录页、可点击卡片、文件夹 chips、看板列/卡片、弹窗内微卡片、向导步骤卡。
+
+### SegmentedControl
+
+- 列表筛选、视图切换、域内工作区切换统一使用 `SegmentedControl`，禁止手写 `aria-pressed` 胶囊组。
+- 视觉与 `AdminHubTabs` 对齐（灰底容器 + 白色选中胶囊）；计数通过 `count` 传入。
+- 真实 tablist（需要键盘方向键与 tabpanel 语义）仍使用 `role="tablist"` 实现（如用户详情分区）。
+
+### AdminSearchInput
+
+- 所有列表搜索框统一使用 `AdminSearchInput`，禁止页面手写 Search 图标 + Input + 清空按钮。
+- 已生效值以 URL 参数为准；`onCommit` 里写 URL 并使用 `router.replace`，写入时自动回到第 1 页。
+- 仅自动补全（地点、用户选择）可保留自定义输入框。
+
+### ErrorState / InlineError
+
+- 页面或列表加载失败使用 `ErrorState`（卡片 + 重试）。
+- 页面顶部、表单区块、局部的错误提示使用 `InlineError`（`role="alert"` 错误条）。
+- 表格 cell 内状态文字、字段校验错误保持原样，不强制替换。
+
+### Spinner
+
+- 加载指示统一使用 `Spinner`，禁止再手写 `animate-spin rounded-full border-*`。
+- 页面级加载用 `size="lg"` 并传入 `label`；按钮内加载继续使用 `Button loading`。
+
 ## 仪表盘信息层级
 
 - 顺序固定为「系统告警 → 业务待办 → 运营概览 → Owner 治理/安全监控（点击弹窗） → 最近留言/SSO（点击弹窗）」，行动优先于展示。

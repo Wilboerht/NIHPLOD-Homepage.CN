@@ -8,6 +8,7 @@ import { JobForm } from "@/components/admin/JobForm";
 import { IconButton } from "@/components/admin/IconButton";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { RequirePermission } from "@/components/admin/RequirePermission";
+import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
 import { apiGet, ApiError } from "@/lib/api-client";
 import { apiConsole } from "@/lib/logger";
@@ -64,7 +65,7 @@ function EditJobContent() {
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-brand-primary border-t-transparent" />
+        <Spinner size="lg" label="页面加载中" />
       </div>
     );
   }
@@ -89,7 +90,7 @@ function EditJobContent() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-6">
       <div className="flex items-start gap-1 sm:gap-2">
         <IconButton
           href={backHref}

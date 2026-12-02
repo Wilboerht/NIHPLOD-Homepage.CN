@@ -108,7 +108,7 @@ function StatCard({
   icon: React.ReactNode;
 }) {
   return (
-    <PanelCard className="p-4">
+    <PanelCard padding="sm">
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium text-ink-muted">{label}</p>
@@ -276,11 +276,11 @@ function BaDashboardContent() {
       </div>
 
       {error && (
-        <PanelCard className="border-status-danger-line bg-status-danger-soft p-4 text-sm text-status-danger-strong">{error}</PanelCard>
+        <PanelCard tone="danger" padding="sm">{error}</PanelCard>
       )}
 
       {payload?.degraded && (
-        <PanelCard className="border-status-warning-line bg-status-warning-soft p-4">
+        <PanelCard tone="warning" padding="sm">
           <div className="flex items-start gap-2 text-sm text-status-warning-strong">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
@@ -294,7 +294,7 @@ function BaDashboardContent() {
       {loading && !dashboard ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           {Array.from({ length: 8 }).map((_, index) => (
-            <PanelCard key={index} className="h-24 animate-pulse bg-surface-muted">
+            <PanelCard key={index} padding="sm" className="h-24 animate-pulse bg-surface-muted">
               <span className="sr-only">加载中</span>
             </PanelCard>
           ))}
@@ -350,7 +350,7 @@ function BaDashboardContent() {
           </div>
 
           {emergencyAccount && (
-            <PanelCard className="p-4">
+            <PanelCard padding="sm">
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
@@ -420,7 +420,7 @@ function BaDashboardContent() {
           )}
 
           <div className="grid gap-4 lg:grid-cols-2">
-            <PanelCard className="p-4">
+            <PanelCard padding="sm">
               <h2 className="text-sm font-semibold text-brand-charcoal">最近举报</h2>
               {canReadComplaints ? (
                 recentComplaints.length > 0 ? (
@@ -456,7 +456,7 @@ function BaDashboardContent() {
               )}
             </PanelCard>
 
-            <PanelCard className="p-4">
+            <PanelCard padding="sm">
               <h2 className="text-sm font-semibold text-brand-charcoal">最近审计</h2>
               {recentAudit.length > 0 ? (
                 <ul className="mt-3 divide-y divide-line-subtle">

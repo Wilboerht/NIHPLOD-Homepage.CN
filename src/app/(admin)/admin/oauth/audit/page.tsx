@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef, Suspense } from "react";
+import { useEffect, useState, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { Search, Download, RotateCw, ChevronDown, RefreshCw } from "lucide-react";
+import { Download, RotateCw, ChevronDown, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { Select } from "@/components/ui/Select";
 import { DatePicker } from "@/components/ui/DatePicker";
@@ -13,7 +12,13 @@ import { apiGet, ApiError } from "@/lib/api-client";
 import { downloadFromUrl } from "@/lib/client-download";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { formatDateTimeSeconds as formatDate } from "@/lib/format";
-import { RequirePermission, DataTable, type Column } from "@/components/admin";
+import {
+  AdminSearchInput,
+  RequirePermission,
+  DataTable,
+  PanelCard,
+  type Column,
+} from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import { deferInEffect } from "@/hooks/deferInEffect";
@@ -114,8 +119,6 @@ function OAuthAuditPage() {
 
   // Filters
   const [eventType, setEventType] = useState(() => searchParams.get("event") || "");
-  const [searchClientId, setSearchClientId] = useState(() => searchParams.get("clientId") || "");
-  const [searchUserId, setSearchUserId] = useState(() => searchParams.get("userId") || "");
   const [debouncedClientId, setDebouncedClientId] = useState(
     () => searchParams.get("clientId") || ""
   );
@@ -171,36 +174,12 @@ function OAuthAuditPage() {
     deferInEffect(fetchAudit);
   }, [fetchAudit]);
 
-  // 文本筛选防抖：输入停止 400ms 后才更新生效查询值，由 fetchAudit 统一发起请求。
-  // 跳过首次执行，避免 ?page=N 深链在挂载后被重置回第 1 页。
-  const filterDebounceMountedRef = useRef(false);
-  useEffect(() => {
-    if (!filterDebounceMountedRef.current) {
-      filterDebounceMountedRef.current = true;
-      return;
-    }
-    const handler = setTimeout(() => {
-      setPage(1);
-      setDebouncedClientId(searchClientId);
-      setDebouncedUserId(searchUserId);
-    }, 400);
-    return () => clearTimeout(handler);
-  }, [searchClientId, searchUserId]);
-
-  const handleSearch = () => {
-    setPage(1);
-    setDebouncedClientId(searchClientId);
-    setDebouncedUserId(searchUserId);
-  };
-
   const hasFilters = Boolean(
-    eventType || searchClientId || searchUserId || dateFrom || dateTo || successFilter
+    eventType || debouncedClientId || debouncedUserId || dateFrom || dateTo || successFilter
   );
 
   const handleReset = () => {
     setEventType("");
-    setSearchClientId("");
-    setSearchUserId("");
     setDebouncedClientId("");
     setDebouncedUserId("");
     setDateFrom("");
@@ -349,7 +328,7 @@ function OAuthAuditPage() {
       <AdminHubTabs section="sso" />
 
       {/* 筛选栏：条件按类型分组，窄屏自然换行 */}
-      <div className="rounded-card border border-line bg-white p-4">
+      <PanelCard padding="sm">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <div className="flex flex-wrap items-center gap-3">
             <div className="w-full sm:w-40">
@@ -402,28 +381,28 @@ function OAuthAuditPage() {
           </div>
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative w-full sm:w-44">
-              <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-              <Input
-                aria-label="按 Client ID 搜索"
-                placeholder="搜索 Client ID"
-                value={searchClientId}
-                onChange={(e) => setSearchClientId(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                className="pl-10"
-              />
-            </div>
-            <div className="relative w-full sm:w-44">
-              <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-              <Input
-                aria-label="按用户 ID 搜索"
-                placeholder="搜索用户 ID"
-                value={searchUserId}
-                onChange={(e) => setSearchUserId(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                className="pl-10"
-              />
-            </div>
+            <AdminSearchInput
+              value={debouncedClientId}
+              onCommit={(next) => {
+                setDebouncedClientId(next);
+                setPage(1);
+              }}
+              ariaLabel="按 Client ID 搜索"
+              placeholder="搜索 Client ID"
+              debounceMs={400}
+              className="sm:w-44"
+            />
+            <AdminSearchInput
+              value={debouncedUserId}
+              onCommit={(next) => {
+                setDebouncedUserId(next);
+                setPage(1);
+              }}
+              ariaLabel="按用户 ID 搜索"
+              placeholder="搜索用户 ID"
+              debounceMs={400}
+              className="sm:w-44"
+            />
             {hasFilters && (
               <Button
                 variant="ghost"
@@ -436,7 +415,7 @@ function OAuthAuditPage() {
             )}
           </div>
         </div>
-      </div>
+      </PanelCard>
 
       {/* 移动端卡片 */}
       <DataTable

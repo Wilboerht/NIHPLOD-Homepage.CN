@@ -1,5 +1,6 @@
 "use client";
 
+import { PanelCard } from "@/components/admin/PanelCard";
 import { Badge } from "@/components/ui/Badge";
 import { formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -46,9 +47,8 @@ export function LegalPublishStatusCard({
     .join(" · ");
 
   return (
-    <section className="rounded-card border border-line bg-white p-4">
-      <h2 className="text-sm font-semibold text-brand-charcoal">发布状态</h2>
-      <dl className="mt-3 space-y-2 text-xs text-ink-muted">
+    <PanelCard padding="sm" title="发布状态">
+      <dl className="mt-1 space-y-2 text-xs text-ink-muted">
         <div className="flex items-start justify-between gap-3">
           <dt>线上版本</dt>
           <dd className="text-right font-medium text-brand-charcoal">
@@ -95,6 +95,6 @@ export function LegalPublishStatusCard({
       <p className="mt-3 border-t border-line pt-3 text-2xs leading-5 text-ink-muted">
         发布需要 TOTP 二次验证并写入审计日志；历史版本永久保留，可恢复为草稿。
       </p>
-    </section>
+    </PanelCard>
   );
 }

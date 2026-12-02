@@ -8,7 +8,8 @@
  * 仅有 spent:create 的客服需由其他有审核权限的管理员处理（资金操作分离）。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { AlertCircle, Check, ImagePlus, Loader2, Search, Send, X } from "lucide-react";
+import { AlertCircle, Check, ImagePlus, Search, Send, X } from "lucide-react";
+import { Spinner } from "@/components/ui/Spinner";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -376,7 +377,7 @@ export function SpentOnBehalfModal({
               </div>
               {searching && (
                 <p className="flex items-center gap-1.5 text-xs text-ink-muted">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <Spinner size="sm" className="h-3.5 w-3.5 text-ink-muted" />
                   搜索中...
                 </p>
               )}
@@ -526,7 +527,7 @@ export function SpentOnBehalfModal({
                   className="flex h-20 w-40 flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-brand-charcoal/25 text-ink-muted transition-colors hover:border-brand-charcoal/40 hover:text-brand-charcoal disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {uploading ? (
-                    <Loader2 className="h-5 w-5 animate-spin" />
+                    <Spinner className="h-5 w-5 text-ink-muted" />
                   ) : (
                     <>
                       <ImagePlus className="h-5 w-5" />

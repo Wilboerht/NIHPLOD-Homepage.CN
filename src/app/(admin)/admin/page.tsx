@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import {
   StatStrip,
+  ErrorState,
   PageHeader,
   PanelCard,
   DashboardModalCard,
@@ -312,7 +313,7 @@ const statsUpdatedAt = stats?.generatedAt
   : null;
 
 return (
-  <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
     <PageHeader
       title="仪表盘"
       description={
@@ -327,19 +328,19 @@ return (
     />
 
       {statsError || !stats ? (
-        <div className="flex flex-col items-center justify-center rounded-card border border-line bg-white py-12">
-          <div className="rounded-full bg-status-danger-soft p-4">
-            <TrendingUp className="h-8 w-8 text-status-danger-fg" />
-          </div>
-          <h2 className="mt-4 text-base font-medium text-ink">业务统计加载失败</h2>
-          <p className="mt-1 text-sm text-ink-muted">无法获取仪表盘统计数据，请稍后重试</p>
-          <a
-            href="/admin"
-            className="mt-4 inline-flex h-10 items-center justify-center rounded-lg bg-brand-primary px-4 text-sm font-medium text-white transition-colors hover:bg-brand-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
-          >
-            重新加载
-          </a>
-        </div>
+        <ErrorState
+          title="业务统计加载失败"
+          description="无法获取仪表盘统计数据，请稍后重试"
+          icon={<TrendingUp className="h-6 w-6" aria-hidden="true" />}
+          action={
+            <a
+              href="/admin"
+              className="inline-flex h-10 items-center justify-center rounded-lg bg-brand-primary px-4 text-sm font-medium text-white transition-colors hover:bg-brand-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+            >
+              重新加载
+            </a>
+          }
+        />
       ) : (
         <>
           {hasPendingQueues && <PendingQueue items={pendingQueueItems} />}

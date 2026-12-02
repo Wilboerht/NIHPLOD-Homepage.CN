@@ -1,20 +1,25 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef, Suspense } from "react";
+import { useEffect, useState, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { RefreshCw, Search, X, XCircle } from "lucide-react";
+import { RefreshCw, X, XCircle } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
-import { cn } from "@/lib/utils";
 import { formatDateTime as formatDate } from "@/lib/format";
-import { RequirePermission, DataTable, type Column } from "@/components/admin";
+import {
+  AdminSearchInput,
+  RequirePermission,
+  DataTable,
+  PanelCard,
+  type Column,
+} from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { SegmentedControl } from "@/components/admin/SegmentedControl";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import { IconButton } from "@/components/admin/IconButton";
 import { useRowSelection } from "@/hooks/useRowSelection";
@@ -73,47 +78,21 @@ function OAuthConsentsPage() {
   const [batchRevoking, setBatchRevoking] = useState(false);
   const pageSize = 20;
 
-  const [searchPhone, setSearchPhone] = useState(() => searchParams.get("search") || "");
-  const [searchClientId, setSearchClientId] = useState(() => searchParams.get("clientId") || "");
   const [statusFilter, setStatusFilter] = useState(() => searchParams.get("status") || "");
 
-  // 防抖后的查询值：避免每次按键都发请求 + 改写 URL
-  const [debouncedPhone, setDebouncedPhone] = useState(searchPhone.trim());
-  const [debouncedClientId, setDebouncedClientId] = useState(searchClientId.trim());
+  // 已生效的查询值：输入防抖由 AdminSearchInput 统一处理
+  const [debouncedPhone, setDebouncedPhone] = useState(
+    () => (searchParams.get("search") || "").trim()
+  );
+  const [debouncedClientId, setDebouncedClientId] = useState(
+    () => (searchParams.get("clientId") || "").trim()
+  );
 
   // 勾选状态：翻页/筛选/搜索变化时自动清空
   const selection = useRowSelection<Consent>(
     (c) => c.id,
     `${page}|${debouncedPhone}|${debouncedClientId}|${statusFilter}`
   );
-
-  // 跳过首次执行，避免 ?page=N 深链在挂载后被重置回第 1 页
-  const phoneDebounceMountedRef = useRef(false);
-  const clientDebounceMountedRef = useRef(false);
-
-  useEffect(() => {
-    if (!phoneDebounceMountedRef.current) {
-      phoneDebounceMountedRef.current = true;
-      return;
-    }
-    const timer = setTimeout(() => {
-      setDebouncedPhone(searchPhone.trim());
-      setPage(1);
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [searchPhone]);
-
-  useEffect(() => {
-    if (!clientDebounceMountedRef.current) {
-      clientDebounceMountedRef.current = true;
-      return;
-    }
-    const timer = setTimeout(() => {
-      setDebouncedClientId(searchClientId.trim());
-      setPage(1);
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [searchClientId]);
 
   const [revokeTarget, setRevokeTarget] = useState<{
     userId: string;
@@ -165,18 +144,9 @@ function OAuthConsentsPage() {
     deferInEffect(fetchConsents);
   }, [fetchConsents]);
 
-  /** Enter 立即搜索：跳过防抖等待 */
-  const handleSearch = () => {
-    setDebouncedPhone(searchPhone.trim());
-    setDebouncedClientId(searchClientId.trim());
-    setPage(1);
-  };
-
-  const hasFilters = Boolean(searchPhone || searchClientId || statusFilter);
+  const hasFilters = Boolean(debouncedPhone || debouncedClientId || statusFilter);
 
   const handleReset = () => {
-    setSearchPhone("");
-    setSearchClientId("");
     setDebouncedPhone("");
     setDebouncedClientId("");
     setStatusFilter("");
@@ -440,87 +410,41 @@ function OAuthConsentsPage() {
       <AdminHubTabs section="sso" />
 
       {/* 工具栏：状态分段筛选 + 精确搜索 */}
-      <div className="rounded-card border border-line bg-white p-4">
+      <PanelCard padding="sm">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-          <div
-            role="group"
-            aria-label="按授权状态筛选"
-            className="flex flex-wrap items-center gap-1 rounded-xl bg-surface-muted p-1"
-          >
-            {STATUS_TABS.map((tab) => {
-              const active = statusFilter === tab.value;
-              return (
-                <button
-                  key={tab.value}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => {
-                    setStatusFilter(tab.value);
-                    setPage(1);
-                  }}
-                  className={cn(
-                    "rounded-lg px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40",
-                    active
-                      ? "bg-white font-medium text-brand-charcoal shadow-sm"
-                      : "text-ink-muted hover:bg-white/70 hover:text-brand-charcoal"
-                  )}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+          <SegmentedControl
+            ariaLabel="按授权状态筛选"
+            value={statusFilter}
+            onChange={(next) => {
+              setStatusFilter(next);
+              setPage(1);
+            }}
+            options={STATUS_TABS.map((tab) => ({ value: tab.value, label: tab.label }))}
+          />
 
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-            <div className="relative w-full sm:w-56">
-              <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-              <Input
-                aria-label="按用户手机号搜索"
-                placeholder="搜索用户手机号"
-                value={searchPhone}
-                onChange={(e) => setSearchPhone(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                className={searchPhone ? "pl-10 pr-10" : "pl-10"}
-              />
-              {searchPhone && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchPhone("");
-                    setDebouncedPhone("");
-                    setPage(1);
-                  }}
-                  aria-label="清除手机号搜索"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-charcoal"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-            <div className="relative w-full sm:w-56">
-              <Input
-                aria-label="按 Client ID 搜索"
-                placeholder="Client ID"
-                value={searchClientId}
-                onChange={(e) => setSearchClientId(e.target.value)}
-                onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                className={searchClientId ? "pr-10" : undefined}
-              />
-              {searchClientId && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSearchClientId("");
-                    setDebouncedClientId("");
-                    setPage(1);
-                  }}
-                  aria-label="清除 Client ID 搜索"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-charcoal"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
+            <AdminSearchInput
+              value={debouncedPhone}
+              onCommit={(next) => {
+                setDebouncedPhone(next);
+                setPage(1);
+              }}
+              ariaLabel="按用户手机号搜索"
+              placeholder="搜索用户手机号"
+              debounceMs={350}
+              className="sm:w-56"
+            />
+            <AdminSearchInput
+              value={debouncedClientId}
+              onCommit={(next) => {
+                setDebouncedClientId(next);
+                setPage(1);
+              }}
+              ariaLabel="按 Client ID 搜索"
+              placeholder="Client ID"
+              debounceMs={350}
+              className="sm:w-56"
+            />
             {hasFilters && (
               <Button
                 variant="ghost"
@@ -533,7 +457,7 @@ function OAuthConsentsPage() {
             )}
           </div>
         </div>
-      </div>
+      </PanelCard>
 
       {searchTruncated && (
         <p className="rounded-lg border border-status-warning-line bg-status-warning-soft px-4 py-2 text-sm text-status-warning-strong">

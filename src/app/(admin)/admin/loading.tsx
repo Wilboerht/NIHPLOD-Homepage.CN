@@ -1,4 +1,4 @@
-import { Loader2 } from "lucide-react";
+import { Spinner } from "@/components/ui/Spinner";
 
 export default function AdminLoading() {
   return (
@@ -7,7 +7,7 @@ export default function AdminLoading() {
       role="status"
       aria-label="页面加载中"
     >
-      <Loader2 className="h-7 w-7 animate-spin text-brand-primary" aria-hidden="true" />
+      <Spinner size="lg" />
       <p className="text-sm text-ink-muted">页面加载中...</p>
     </div>
   );

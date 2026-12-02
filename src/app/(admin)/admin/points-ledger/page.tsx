@@ -19,6 +19,7 @@ import {
   DataTable,
   DateRangeFilter,
   PageHeader,
+  PanelCard,
   RequirePermission,
   StatStrip,
   type Column,
@@ -248,7 +249,7 @@ function PointsLedgerContent() {
 
       <AdminHubTabs section="points" />
 
-      <div className="rounded-card border border-line bg-white p-4">
+      <PanelCard padding="sm">
         <StatStrip
           items={[
             { label: "可用积分总额", value: (summary?.available ?? 0).toLocaleString("zh-CN") },
@@ -266,9 +267,9 @@ function PointsLedgerContent() {
             },
           ]}
         />
-      </div>
+      </PanelCard>
 
-      <div className="rounded-card border border-line bg-white p-4">
+      <PanelCard padding="sm">
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center">
           <AdminSearchInput
             value={search}
@@ -309,7 +310,7 @@ function PointsLedgerContent() {
             </Button>
           )}
         </div>
-      </div>
+      </PanelCard>
 
       <DataTable
         columns={columns}

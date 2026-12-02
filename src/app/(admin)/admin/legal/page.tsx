@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExternalLink, FileText, Pencil, RefreshCw, ShieldCheck } from "lucide-react";
+import { InlineError } from "@/components/admin/ErrorState";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { Badge } from "@/components/ui/Badge";
@@ -80,11 +81,7 @@ function LegalDocumentsContent() {
         }
       />
 
-      {loadError ? (
-        <div className="rounded-xl border border-status-danger-line bg-status-danger-soft p-4 text-sm text-status-danger-strong">
-          {loadError}
-        </div>
-      ) : null}
+      {loadError ? <InlineError message={loadError} onRetry={fetchDocuments} /> : null}
 
       {!loading && documents.length > 0 ? (
         <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-line bg-surface-subtle px-4 py-3 text-xs text-ink-muted">

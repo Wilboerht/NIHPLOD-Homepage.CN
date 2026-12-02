@@ -3,11 +3,17 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Plus, RefreshCw, Search, X } from "lucide-react";
-import { ProductsTable, RequirePermission, PageHeader } from "@/components/admin";
+import { Plus, RefreshCw } from "lucide-react";
+import {
+  AdminSearchInput,
+  ErrorState,
+  PageHeader,
+  PanelCard,
+  ProductsTable,
+  RequirePermission,
+} from "@/components/admin";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { Input } from "@/components/ui/Input";
 import { Select, SelectOption } from "@/components/ui/Select";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
 import { useToast } from "@/components/ui/Toast";
@@ -84,14 +90,6 @@ function AdminProductsContent() {
   const effectiveSortOrder = sortBy ? (sortOrder as "asc" | "desc") || "asc" : undefined;
   const listQuery = searchParams.toString();
   const returnTo = `/admin/products${listQuery ? `?${listQuery}` : ""}`;
-
-  // 搜索输入框状态；浏览器前进/后退时与 URL 同步
-  const [searchInput, setSearchInput] = useState(search);
-  const [prevSearch, setPrevSearch] = useState(search);
-  if (prevSearch !== search) {
-    setPrevSearch(search);
-    setSearchInput(search);
-  }
 
   // 权限：逐项删除/批量删除/编辑发布分别对应不同权限点（与 API 层一致）
   const { can: canAdmin } = useAdminPermissions();
@@ -185,18 +183,6 @@ function AdminProductsContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, pagination.totalPages]);
 
-  // 处理搜索
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    updateParams({ search: searchInput });
-  };
-
-  // 清除搜索
-  const clearSearch = () => {
-    setSearchInput("");
-    updateParams({ search: null });
-  };
-
   // 状态筛选选项
   const statusOptions: SelectOption[] = [
     { value: "all", label: "全部状态" },
@@ -284,60 +270,51 @@ function AdminProductsContent() {
         />
 
         {/* 筛选栏 */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* 搜索框 */}
-          <form onSubmit={handleSearch} className="relative min-w-[200px] max-w-md flex-1">
-            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-            <Input
-              aria-label="搜索产品"
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
+        <PanelCard padding="sm">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* 搜索框 */}
+            <AdminSearchInput
+              value={search}
+              onCommit={(next) => updateParams({ search: next || null })}
+              ariaLabel="搜索产品"
               placeholder="搜索产品名称..."
-              className="pl-10 pr-10"
+              className="min-w-[200px] max-w-md flex-1"
             />
-            {searchInput && (
-              <button
-                type="button"
-                onClick={clearSearch}
-                aria-label="清除搜索"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-ink-muted transition-colors hover:text-brand-charcoal"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </form>
 
-          {/* 分类筛选 */}
-          {canReadCategories && (
-            <div className="w-40">
+            {/* 分类筛选 */}
+            {canReadCategories && (
+              <div className="w-40">
+                <Select
+                  aria-label="按分类筛选"
+                  options={categoryOptions}
+                  value={categoryId}
+                  onChange={(e) => updateParams({ categoryId: e.target.value })}
+                />
+              </div>
+            )}
+
+            {/* 状态筛选 */}
+            <div className="w-32">
               <Select
-                aria-label="按分类筛选"
-                options={categoryOptions}
-                value={categoryId}
-                onChange={(e) => updateParams({ categoryId: e.target.value })}
+                aria-label="按状态筛选"
+                options={statusOptions}
+                value={status}
+                onChange={(e) => updateParams({ status: e.target.value })}
               />
             </div>
-          )}
-
-          {/* 状态筛选 */}
-          <div className="w-32">
-            <Select
-              aria-label="按状态筛选"
-              options={statusOptions}
-              value={status}
-              onChange={(e) => updateParams({ status: e.target.value })}
-            />
           </div>
-        </div>
+        </PanelCard>
 
         {/* 加载失败错误态（替代表格，避免错误与旧数据同时展示） */}
         {loadError ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-12">
-            <p className="text-sm text-status-danger-fg">{loadError}</p>
-            <Button variant="outline" size="sm" onClick={fetchProducts}>
-              重试
-            </Button>
-          </div>
+          <ErrorState
+            description={loadError}
+            action={
+              <Button variant="outline" size="sm" onClick={fetchProducts}>
+                重试
+              </Button>
+            }
+          />
         ) : (
           <ProductsTable
             products={products}

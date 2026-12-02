@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { cn } from "@/lib/utils";
+import { PanelCard } from "./PanelCard";
 
 interface FormSectionProps {
   title?: ReactNode;
@@ -21,41 +21,17 @@ export function FormSection({
 }: FormSectionProps) {
   const compact = density === "compact";
   return (
-    <section
-      className={cn(
-        "rounded-card border border-line bg-white",
-        compact ? "p-4 sm:p-5" : "p-4 sm:p-6",
-        className
-      )}
+    <PanelCard
+      title={title}
+      description={description}
+      action={action}
+      padding={compact ? "md" : "lg"}
+      titleClassName={compact ? undefined : "text-base font-medium sm:text-lg"}
+      descriptionClassName={compact ? "text-xs" : "text-sm"}
+      headerClassName={compact ? "mb-4" : "mb-4 sm:mb-6"}
+      className={className}
     >
-      {(title || description || action) && (
-        <div
-          className={cn(
-            "flex flex-wrap items-start justify-between gap-2",
-            compact ? "mb-4" : "mb-4 sm:mb-6"
-          )}
-        >
-          <div className="min-w-0">
-            {title && (
-              <h2
-                className={cn(
-                  "text-brand-charcoal",
-                  compact ? "text-sm font-semibold" : "text-base font-medium sm:text-lg"
-                )}
-              >
-                {title}
-              </h2>
-            )}
-            {description && (
-              <p className={cn("mt-1 text-ink-muted", compact ? "text-xs" : "text-sm")}>
-                {description}
-              </p>
-            )}
-          </div>
-          {action}
-        </div>
-      )}
       {children}
-    </section>
+    </PanelCard>
   );
 }

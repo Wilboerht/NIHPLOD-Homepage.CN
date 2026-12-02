@@ -14,6 +14,7 @@ import {
   Send,
 } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { PanelCard } from "@/components/admin/PanelCard";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Textarea } from "@/components/ui/Textarea";
@@ -533,12 +534,14 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="space-y-4">
-          <section className="rounded-card border border-line bg-white p-4 sm:p-6">
-            <h2 className="text-base font-medium text-brand-charcoal">基本信息</h2>
-            <p className="mt-1 text-xs text-ink-muted">
-              标题固定为「{document.title}」，避免与导航、页面标题不一致；“最近更新”由发布自动维护。
-            </p>
-            <div className="mt-4">
+          <PanelCard
+            padding="lg"
+            title="基本信息"
+            titleClassName="text-base font-medium"
+            description={`标题固定为「${document.title}」，避免与导航、页面标题不一致；“最近更新”由发布自动维护。`}
+            headerClassName="mb-4"
+          >
+            <div className="mt-1">
               <Textarea
                 label="页面描述"
                 value={content.description}
@@ -554,7 +557,7 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
                 hint={`${content.description.length}/500`}
               />
             </div>
-          </section>
+          </PanelCard>
 
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">

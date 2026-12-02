@@ -17,10 +17,8 @@ import {
   History,
   Image as ImageIcon,
   RefreshCw,
-  Search,
   Undo2,
   UserPlus,
-  X,
   XCircle,
   type LucideIcon,
 } from "lucide-react";
@@ -38,8 +36,15 @@ import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useListQuery } from "@/hooks/useListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
-import { DataTable, RequirePermission, type Column } from "@/components/admin";
+import {
+  AdminSearchInput,
+  DataTable,
+  PanelCard,
+  RequirePermission,
+  type Column,
+} from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { SegmentedControl } from "@/components/admin/SegmentedControl";
 import { DateRangeFilter } from "@/components/admin/DateRangeFilter";
 import { ApprovalRequestAction } from "@/components/admin/ApprovalRequestAction";
 import { APPROVAL_THRESHOLDS } from "@/lib/admin-approval-policy";
@@ -151,12 +156,6 @@ function AdminSpentAdjustmentsContent() {
   const searchParam = get("search");
   const dateFrom = get("dateFrom");
   const dateTo = get("dateTo");
-  const [search, setSearch] = useState(searchParam);
-  const [prevSearchParam, setPrevSearchParam] = useState(searchParam);
-  if (prevSearchParam !== searchParam) {
-    setPrevSearchParam(searchParam);
-    setSearch(searchParam);
-  }
   const [detail, setDetail] = useState<ApplicationItem | null>(null);
   const [decision, setDecision] = useState<"approve" | "reject">("approve");
   const [reviewAmount, setReviewAmount] = useState("");
@@ -248,17 +247,6 @@ function AdminSpentAdjustmentsContent() {
       update({ page: String(totalPages) }, { replace: true, resetPage: false });
     }
   }, [page, data?.pagination.totalPages, update]);
-
-  // 搜索防抖写入 URL
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const next = search.trim();
-      if (next !== searchParam) {
-        update({ search: next || null }, { replace: true });
-      }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [search, searchParam, update]);
 
   const exportCsv = async () => {
     setExporting(true);
@@ -437,11 +425,11 @@ function AdminSpentAdjustmentsContent() {
             </>
           }
         />
-        <div className="rounded-card border border-line bg-white p-6 text-sm text-ink-muted">
+        <PanelCard padding="lg" className="text-sm text-ink-muted">
           {canCreate && "你可以代客填写消费补录；"}
           {canImport && "你可以导入消费记录；"}
           查看和审核申请需要「消费补录查看」权限。
-        </div>
+        </PanelCard>
         {canImport && (
           <>
             <SpentImportModal open={importOpen} onClose={() => setImportOpen(false)} />
@@ -678,73 +666,30 @@ function AdminSpentAdjustmentsContent() {
       />
 
       {/* 状态筛选 + 搜索 */}
-      <div className="rounded-card border border-line bg-white p-4">
+      <PanelCard padding="sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div
-            role="group"
-            aria-label="按审核状态筛选"
-            className="flex flex-wrap items-center gap-1 rounded-xl bg-surface-muted p-1"
-          >
-            {TABS.map((t) => {
+          <SegmentedControl
+            ariaLabel="按审核状态筛选"
+            value={tab}
+            onChange={(next) => update({ status: next })}
+            options={TABS.map((t) => ({
+              value: t.key,
+              label: t.label,
               // “全部”为各状态计数之和；不能用当前筛选的 total（会随 tab 变化）
-              const count =
+              count:
                 t.key === "ALL"
                   ? Object.values(data?.counts ?? {}).reduce((sum, n) => sum + n, 0)
-                  : (data?.counts[t.key] ?? 0);
-              const active = tab === t.key;
+                  : (data?.counts[t.key] ?? 0),
+            }))}
+          />
 
-  return (
-                <button
-                  key={t.key}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => update({ status: t.key })}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40",
-                    active
-                      ? "bg-white font-medium text-brand-charcoal shadow-sm"
-                      : "text-ink-muted hover:bg-white/70 hover:text-brand-charcoal"
-                  )}
-                >
-                  {t.label}
-                  <span
-                    className={cn(
-                      "min-w-[1.25rem] rounded-full px-1.5 py-0.5 text-center text-xs tabular-nums",
-                      active
-                        ? "bg-brand-primary/10 text-brand-primary"
-                        : "bg-surface-hover text-ink-muted"
-                    )}
-                  >
-                    {count}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-
-          <div className="relative w-full md:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-            <Input
-              aria-label="搜索手机号、订单号或昵称"
-              placeholder="搜索手机号 / 订单号 / 昵称"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className={search ? "pl-10 pr-10" : "pl-10"}
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch("");
-                  update({ search: null }, { replace: true });
-                }}
-                aria-label="清除搜索"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-charcoal"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+          <AdminSearchInput
+            value={searchParam ?? ""}
+            onCommit={(next) => update({ search: next || null }, { replace: true })}
+            ariaLabel="搜索手机号、订单号或昵称"
+            placeholder="搜索手机号 / 订单号 / 昵称"
+            className="md:w-72"
+          />
           <DateRangeFilter
             from={dateFrom}
             to={dateTo}
@@ -753,7 +698,7 @@ function AdminSpentAdjustmentsContent() {
             }
           />
         </div>
-      </div>
+      </PanelCard>
 
       <DataTable
         columns={applicationColumns}

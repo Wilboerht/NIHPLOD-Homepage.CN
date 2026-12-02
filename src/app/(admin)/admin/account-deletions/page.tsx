@@ -10,6 +10,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, RefreshCw, RotateCw } from "lucide-react";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { SegmentedControl } from "@/components/admin/SegmentedControl";
 import { DataTable, type Column } from "@/components/admin";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -398,24 +399,12 @@ function AdminAccountDeletionsContent() {
       />
 
       {/* 状态切换 */}
-      <div className="flex flex-wrap gap-2">
-        {STATUS_TABS.map((tab) => (
-          <button
-            key={tab.key}
-            type="button"
-            aria-pressed={status === tab.key}
-            onClick={() => update({ status: tab.key })}
-            className={cn(
-              "rounded-full border px-4 py-1.5 text-sm transition-colors",
-              status === tab.key
-                ? "border-brand-charcoal bg-brand-charcoal text-white"
-                : "border-line-strong bg-white text-brand-charcoal/70 hover:border-brand-charcoal/30"
-            )}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <SegmentedControl
+        ariaLabel="按状态筛选"
+        value={status}
+        onChange={(next) => update({ status: next })}
+        options={STATUS_TABS.map((tab) => ({ value: tab.key, label: tab.label }))}
+      />
 
       {/* 列表（移动端卡片） */}
       <DataTable

@@ -6,7 +6,8 @@
  * 另含导入历史弹窗（批次列表 + 整批撤销）。
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, Loader2, Undo2, Upload } from "lucide-react";
+import { Download, Undo2, Upload } from "lucide-react";
+import { Spinner } from "@/components/ui/Spinner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -730,7 +731,7 @@ export function ImportHistoryModal({ open, onClose }: { open: boolean; onClose: 
         <div className="overflow-x-auto rounded-lg border">
           {loading ? (
             <div className="flex items-center justify-center py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-ink-muted" />
+              <Spinner className="text-ink-muted" />
             </div>
           ) : loadError ? (
             <div className="flex flex-col items-center justify-center gap-3 py-12">

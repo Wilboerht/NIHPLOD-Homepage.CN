@@ -3,12 +3,21 @@
 import { useState, FormEvent, useEffect, useCallback, useRef } from "react";
 import { useMounted } from "@/hooks/useMounted";
 import { useSearchParams } from "next/navigation";
-import { Eye, EyeOff, AlertCircle, ChevronDown, ExternalLink, Lock } from "lucide-react";
+import {
+  Eye,
+  EyeOff,
+  AlertCircle,
+  Check,
+  ChevronDown,
+  ExternalLink,
+  Lock,
+} from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { OtpInput, type OtpInputHandle, type OtpInputStatus } from "@/components/ui/OtpInput";
 import { apiPost, ApiError, getErrorDataFlag } from "@/lib/api-client";
 
 interface FormErrors {
@@ -39,14 +48,24 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FormErrors>({});
   const [isLoading, setIsLoading] = useState(false);
+  const [loginSuccess, setLoginSuccess] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
+  const [capsLockOn, setCapsLockOn] = useState(false);
+  // 二次验证：默认 6 位 OTP 格子，备用码/恢复码切换为自由输入
+  const [totpMode, setTotpMode] = useState<"otp" | "backup">("otp");
+  const [totpStatus, setTotpStatus] = useState<OtpInputStatus>("idle");
   // 账户锁定/限流冷却倒计时（秒），大于 0 时禁止再次提交
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   // 挂载动画（useMounted 提供 hydration 守卫，避免 effect 内同步 setState）
   const mounted = useMounted();
   const [breadcrumbOpen, setBreadcrumbOpen] = useState(false);
   const breadcrumbRef = useRef<HTMLDivElement>(null);
+  const formRef = useRef<HTMLFormElement>(null);
   const totpInputRef = useRef<HTMLInputElement>(null);
+  const otpInputRef = useRef<OtpInputHandle>(null);
+  const redirectTimerRef = useRef<number | null>(null);
+  const otpResetTimerRef = useRef<number | null>(null);
+  const submittingRef = useRef(false);
 
   // 冷却倒计时
   useEffect(() => {
@@ -57,13 +76,44 @@ export default function LoginPage() {
     return () => clearTimeout(timer);
   }, [cooldownSeconds]);
 
+  // 清理成功跳转/验证码错误重置定时器
+  useEffect(() => {
+    return () => {
+      if (redirectTimerRef.current) window.clearTimeout(redirectTimerRef.current);
+      if (otpResetTimerRef.current) window.clearTimeout(otpResetTimerRef.current);
+    };
+  }, []);
+
   /** 从服务端错误信息中解析"请 N 分钟后再试"，命中则启动冷却 */
-  const startCooldownFromMessage = (message: string) => {
+  const startCooldownFromMessage = useCallback((message: string) => {
     const match = message.match(/(\d+)\s*分钟后再试/);
     if (match) {
       setCooldownSeconds(Number(match[1]) * 60);
     }
-  };
+  }, []);
+
+  /** 登录失败时轻微抖动表单，尊重系统减少动态效果偏好 */
+  const shakeForm = useCallback(() => {
+    const form = formRef.current;
+    if (!form || typeof form.animate !== "function") return;
+    if (
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches
+    ) {
+      return;
+    }
+    form.animate(
+      [
+        { transform: "translateX(0)" },
+        { transform: "translateX(-6px)" },
+        { transform: "translateX(5px)" },
+        { transform: "translateX(-3px)" },
+        { transform: "translateX(2px)" },
+        { transform: "translateX(0)" },
+      ],
+      { duration: 420, easing: "ease-in-out" }
+    );
+  }, []);
 
   // 面包屑下拉：点击外部关闭 + Escape 关闭
   useEffect(() => {
@@ -90,52 +140,75 @@ export default function LoginPage() {
     };
   }, [breadcrumbOpen]);
 
-  const validateForm = useCallback((): boolean => {
-    const errors: FormErrors = {};
+  const validateForm = useCallback(
+    (codeOverride?: string): boolean => {
+      const errors: FormErrors = {};
 
-    if (!email.trim()) {
-      errors.email = "请输入邮箱地址";
-    } else if (!validateEmail(email)) {
-      errors.email = "请输入有效的邮箱地址";
-    }
+      if (!email.trim()) {
+        errors.email = "请输入邮箱地址";
+      } else if (!validateEmail(email)) {
+        errors.email = "请输入有效的邮箱地址";
+      }
 
-    if (!password) {
-      errors.password = "请输入密码";
-    }
+      if (!password) {
+        errors.password = "请输入密码";
+      }
 
-    if (totpRequired && totpCode.trim().length < 6) {
-      errors.totpCode = "请输入 6 位动态验证码或备用码";
-    }
+      if (totpRequired) {
+        const code = (codeOverride ?? totpCode).trim();
+        if (totpMode === "otp") {
+          if (!/^\d{6}$/.test(code)) errors.totpCode = "请输入 6 位动态验证码";
+        } else if (code.length < 6) {
+          errors.totpCode = "请输入备用码或恢复码";
+        }
+      }
 
-    setFieldErrors(errors);
-    return Object.keys(errors).length === 0;
-  }, [email, password, totpRequired, totpCode]);
+      setFieldErrors(errors);
+      return Object.keys(errors).length === 0;
+    },
+    [email, password, totpCode, totpMode, totpRequired]
+  );
 
-  const handleSubmit = useCallback(
-    async (e: FormEvent) => {
-      e.preventDefault();
+  const submitLogin = useCallback(
+    async (codeOverride?: string) => {
+      if (submittingRef.current || loginSuccess || cooldownSeconds > 0) return;
+      if (otpResetTimerRef.current) {
+        window.clearTimeout(otpResetTimerRef.current);
+        otpResetTimerRef.current = null;
+      }
       setError("");
       setFieldErrors({});
 
-      if (!validateForm()) {
+      if (!validateForm(codeOverride)) {
+        shakeForm();
         return;
       }
 
+      const code = (codeOverride ?? totpCode).trim();
+      const isTotpStep = totpRequired;
+
+      submittingRef.current = true;
       setIsLoading(true);
+      if (isTotpStep) setTotpStatus("loading");
 
       try {
         const data = await apiPost<{ totpSetupRequired?: boolean }>("/api/admin/login", {
           email,
           password,
-          ...(totpCode ? { totpCode } : {}),
+          ...(code ? { totpCode: code } : {}),
         });
         if (data.totpSetupRequired) {
           window.location.href = "/admin-login/totp-recovery";
           return;
         }
+        if (isTotpStep) setTotpStatus("success");
+        setLoginSuccess(true);
         // 使用 window.location.href 而不用 router.push，确保是 top-level 导航；
         // 浏览器会带上 SameSite=Strict 的 admin_token Cookie，避免 middleware 拦截。
-        window.location.href = redirectTo;
+        // 先让「登录成功」状态被看到，再做跳转。
+        redirectTimerRef.current = window.setTimeout(() => {
+          window.location.href = redirectTo;
+        }, 650);
       } catch (err) {
         const message = err instanceof Error ? err.message : "网络错误，请检查网络连接";
         // ACCOUNT_LOCKED / 限流时服务端会返回"请 N 分钟后再试"，启动按钮冷却
@@ -152,16 +225,52 @@ export default function LoginPage() {
           setTotpRequired(true);
           setTotpCode("");
           setError(message);
-          requestAnimationFrame(() => totpInputRef.current?.focus());
+          if (isTotpStep && totpMode === "otp") {
+            setTotpStatus("error");
+            if (otpResetTimerRef.current) window.clearTimeout(otpResetTimerRef.current);
+            otpResetTimerRef.current = window.setTimeout(() => {
+              setTotpStatus("idle");
+              otpInputRef.current?.focus();
+            }, 700);
+          } else {
+            setTotpStatus("idle");
+            requestAnimationFrame(() => {
+              if (totpMode === "otp") otpInputRef.current?.focus();
+              else totpInputRef.current?.focus();
+            });
+          }
           return;
         }
         setTotpRequired(false);
+        setTotpStatus("idle");
         setError(message);
+        shakeForm();
       } finally {
+        submittingRef.current = false;
         setIsLoading(false);
       }
     },
-    [email, password, totpCode, redirectTo, validateForm]
+    [
+      cooldownSeconds,
+      email,
+      loginSuccess,
+      password,
+      redirectTo,
+      shakeForm,
+      startCooldownFromMessage,
+      totpCode,
+      totpMode,
+      totpRequired,
+      validateForm,
+    ]
+  );
+
+  const handleSubmit = useCallback(
+    (e: FormEvent) => {
+      e.preventDefault();
+      void submitLogin();
+    },
+    [submitLogin]
   );
 
   const handleEmailChange = useCallback(
@@ -170,8 +279,9 @@ export default function LoginPage() {
       if (fieldErrors.email) {
         setFieldErrors((prev) => ({ ...prev, email: undefined }));
       }
+      if (error) setError("");
     },
-    [fieldErrors.email]
+    [error, fieldErrors.email]
   );
 
   const handlePasswordChange = useCallback(
@@ -180,26 +290,83 @@ export default function LoginPage() {
       if (fieldErrors.password) {
         setFieldErrors((prev) => ({ ...prev, password: undefined }));
       }
+      if (error) setError("");
     },
-    [fieldErrors.password]
+    [error, fieldErrors.password]
   );
+
+  const handlePasswordKey = useCallback((event: React.KeyboardEvent<HTMLInputElement>) => {
+    setCapsLockOn(event.getModifierState?.("CapsLock") ?? false);
+  }, []);
 
   const handleTOTPChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
-      // 允许字母数字：TOTP 为 6 位数字，备用码为 16 位 hex
+      if (otpResetTimerRef.current) {
+        window.clearTimeout(otpResetTimerRef.current);
+        otpResetTimerRef.current = null;
+      }
+      // 允许字母数字：备用码为 16 位 hex，恢复码可能更长
       const value = e.target.value.replace(/[^0-9A-Za-z]/g, "").slice(0, 64);
       setTotpCode(value);
+      setTotpStatus("idle");
       if (fieldErrors.totpCode) {
         setFieldErrors((prev) => ({ ...prev, totpCode: undefined }));
       }
+      if (error) setError("");
     },
-    [fieldErrors.totpCode]
+    [error, fieldErrors.totpCode]
   );
 
+  /** 6 位动态验证码：输入满自动提交 */
+  const handleOtpChange = useCallback(
+    (value: string) => {
+      if (otpResetTimerRef.current) {
+        window.clearTimeout(otpResetTimerRef.current);
+        otpResetTimerRef.current = null;
+      }
+      setTotpCode(value);
+      setTotpStatus("idle");
+      if (fieldErrors.totpCode) {
+        setFieldErrors((prev) => ({ ...prev, totpCode: undefined }));
+      }
+      if (error) setError("");
+    },
+    [error, fieldErrors.totpCode]
+  );
+
+  const handleOtpComplete = useCallback(
+    (code: string) => {
+      void submitLogin(code);
+    },
+    [submitLogin]
+  );
+
+  const switchTOTPMode = useCallback(() => {
+    const next = totpMode === "otp" ? "backup" : "otp";
+    if (otpResetTimerRef.current) {
+      window.clearTimeout(otpResetTimerRef.current);
+      otpResetTimerRef.current = null;
+    }
+    setTotpMode(next);
+    setTotpCode("");
+    setTotpStatus("idle");
+    setError("");
+    setFieldErrors((prev) => ({ ...prev, totpCode: undefined }));
+    requestAnimationFrame(() => {
+      if (next === "backup") totpInputRef.current?.focus();
+      else otpInputRef.current?.focus();
+    });
+  }, [totpMode]);
+
   return (
-    <div className="flex min-h-dvh flex-col bg-white">
+    <div className="relative flex min-h-dvh flex-col bg-white">
+      {/* 顶部轻量品牌渐变，聚焦登录卡片 */}
+      <div
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-surface-muted to-transparent"
+      />
       {/* 主体：居中卡片 */}
-      <main className="flex flex-1 items-center justify-center px-4 py-8">
+      <main className="relative flex flex-1 items-center justify-center px-4 py-8">
         <div
           className={cn(
             "flex w-full max-w-sm flex-col gap-6 transition-all duration-slow",
@@ -228,9 +395,10 @@ export default function LoginPage() {
 
           {/* 表单卡片 */}
           <form
+            ref={formRef}
             onSubmit={handleSubmit}
             noValidate
-            className="flex flex-col gap-4 rounded-card border border-line bg-white p-6"
+            className="flex flex-col gap-4 rounded-card border border-line bg-white p-6 transition-shadow focus-within:border-brand-primary/25 focus-within:shadow-popover"
           >
             <Input
               id="email"
@@ -240,7 +408,7 @@ export default function LoginPage() {
               onChange={handleEmailChange}
               required
               autoComplete="email"
-              disabled={isLoading}
+              disabled={isLoading || loginSuccess}
               placeholder="name@example.com"
               error={fieldErrors.email}
             />
@@ -251,12 +419,16 @@ export default function LoginPage() {
               type={showPassword ? "text" : "password"}
               value={password}
               onChange={handlePasswordChange}
+              onKeyDown={handlePasswordKey}
+              onKeyUp={handlePasswordKey}
+              onBlur={() => setCapsLockOn(false)}
               required
               autoComplete="current-password"
-              disabled={isLoading}
+              disabled={isLoading || loginSuccess}
               minLength={8}
               placeholder="请输入密码"
               error={fieldErrors.password}
+              hint={capsLockOn ? "大写锁定已开启" : undefined}
               rightElement={
                 <button
                   type="button"
@@ -270,22 +442,66 @@ export default function LoginPage() {
             />
 
             {totpRequired && (
-              <Input
-                id="totpCode"
-                ref={totpInputRef}
-                label="二次验证码 / 恢复码"
-                type="text"
-                inputMode="text"
-                value={totpCode}
-                onChange={handleTOTPChange}
-                required
-                autoComplete="one-time-code"
-                disabled={isLoading}
-                maxLength={64}
-                placeholder="6 位动态验证码、备用码或恢复码"
-                error={fieldErrors.totpCode}
-                className="tracking-[0.3em] placeholder:tracking-normal"
-              />
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sm font-medium text-brand-charcoal/80">
+                    二次验证
+                    <span className="ml-1.5 text-xs font-normal text-ink-muted">
+                      第 2 步 / 共 2 步
+                    </span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={switchTOTPMode}
+                    disabled={isLoading || loginSuccess}
+                    className="text-xs font-medium text-brand-primary underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {totpMode === "otp" ? "使用备用码 / 恢复码" : "使用动态验证码"}
+                  </button>
+                </div>
+
+                {totpMode === "otp" ? (
+                  <>
+                    <OtpInput
+                      ref={otpInputRef}
+                      value={totpCode}
+                      onChange={handleOtpChange}
+                      onComplete={handleOtpComplete}
+                      status={totpStatus}
+                      disabled={isLoading || loginSuccess}
+                      autoFocus
+                      ariaLabel="6 位动态验证码"
+                    />
+                    {fieldErrors.totpCode ? (
+                      <p role="alert" className="text-sm text-status-danger-fg">
+                        {fieldErrors.totpCode}
+                      </p>
+                    ) : (
+                      <p className="text-xs text-ink-muted">
+                        打开验证器 App 输入当前 6 位验证码，填满后自动验证。
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <Input
+                    id="totpCode"
+                    ref={totpInputRef}
+                    label="备用码 / 恢复码"
+                    type="text"
+                    inputMode="text"
+                    value={totpCode}
+                    onChange={handleTOTPChange}
+                    required
+                    autoComplete="one-time-code"
+                    disabled={isLoading || loginSuccess}
+                    maxLength={64}
+                    placeholder="请输入备用码或恢复码"
+                    error={fieldErrors.totpCode}
+                    autoFocus
+                    className="tracking-[0.3em] placeholder:tracking-normal"
+                  />
+                )}
+              </div>
             )}
 
             {/* 错误提示 */}
@@ -300,18 +516,32 @@ export default function LoginPage() {
               </div>
             )}
 
-            {/* 登录按钮 */}
+            <span className="sr-only" aria-live="polite">
+              {loginSuccess ? "登录成功，正在进入管理面板" : isLoading ? "正在登录" : ""}
+            </span>
+
+            {/* 登录按钮：加载 → 成功状态，成功后短暂停留再跳转 */}
             <Button
               type="submit"
-              loading={isLoading}
+              loading={isLoading && !loginSuccess}
               disabled={cooldownSeconds > 0}
-              className="w-full"
+              leftIcon={loginSuccess ? <Check className="h-4 w-4" /> : undefined}
+              className={cn(
+                "w-full",
+                loginSuccess && "pointer-events-none bg-status-success-fg hover:bg-status-success-strong"
+              )}
             >
-              {isLoading
-                ? "登录中..."
-                : cooldownSeconds > 0
-                  ? `请 ${Math.ceil(cooldownSeconds / 60)} 分钟后再试（${String(Math.floor(cooldownSeconds / 60)).padStart(2, "0")}:${String(cooldownSeconds % 60).padStart(2, "0")}）`
-                  : "登录"}
+              {loginSuccess
+                ? "登录成功"
+                : isLoading
+                  ? totpRequired
+                    ? "验证中..."
+                    : "登录中..."
+                  : cooldownSeconds > 0
+                    ? `请 ${Math.ceil(cooldownSeconds / 60)} 分钟后再试（${String(Math.floor(cooldownSeconds / 60)).padStart(2, "0")}:${String(cooldownSeconds % 60).padStart(2, "0")}）`
+                    : totpRequired
+                      ? "验证并登录"
+                      : "登录"}
             </Button>
 
             {/* 找回指引 */}

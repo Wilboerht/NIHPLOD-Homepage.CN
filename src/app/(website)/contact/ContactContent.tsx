@@ -15,6 +15,7 @@ import {
   Home,
   Menu,
   X,
+  Check,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiPost, ApiError } from "@/lib/api-client";
@@ -88,6 +89,10 @@ export function ContactContent({ content }: ContactContentProps) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [submitError, setSubmitError] = useState("");
   const [consent, setConsent] = useState(false);
+  const [showSuccess, setShowSuccess] = useState(false);
+  const [successMessage, setSuccessMessage] = useState("");
+  const [contentFocused, setContentFocused] = useState(false);
+  const successHeadingRef = useRef<HTMLHeadingElement>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
   const [desktopMenuOpen, setDesktopMenuOpen] = useState(false);
@@ -186,10 +191,14 @@ export function ContactContent({ content }: ContactContentProps) {
   useEffect(() => {
     if (status !== "success") return;
     const timer = window.setTimeout(() => {
-      setStatus("idle");
-    }, 1800);
+      setShowSuccess(true);
+    }, 1200);
     return () => window.clearTimeout(timer);
   }, [status]);
+
+  useEffect(() => {
+    if (showSuccess) successHeadingRef.current?.focus();
+  }, [showSuccess]);
 
   const validateForm = (): boolean => {
     const newErrors: Record<string, string> = {};
@@ -229,13 +238,14 @@ export function ContactContent({ content }: ContactContentProps) {
     setSubmitError("");
     setStatus("loading");
     try {
-      await apiPost<{ message?: string }>("/api/contact", {
+      const data = await apiPost<{ message?: string }>("/api/contact", {
         ...formData,
         name: formData.name.trim(),
         phone: formData.phone.trim(),
         content: formData.content.trim(),
         consent,
       });
+      setSuccessMessage(data.message || "感谢您的留言，我们会在 1 个工作日内回复。");
       setStatus("success");
       setFormData({ name: "", phone: "", type: "", content: "", website: "" });
       setConsent(false);
@@ -243,6 +253,16 @@ export function ContactContent({ content }: ContactContentProps) {
       setStatus("error");
       setSubmitError(error instanceof ApiError ? error.message : "网络错误，请检查您的网络连接");
     }
+  };
+
+  const handleReset = () => {
+    setShowSuccess(false);
+    setStatus("idle");
+    setErrors({});
+    setSubmitError("");
+    setFormData({ name: "", phone: "", type: "", content: "", website: "" });
+    setConsent(false);
+    window.setTimeout(() => document.getElementById("name")?.focus(), 350);
   };
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -469,201 +489,273 @@ export function ContactContent({ content }: ContactContentProps) {
         </div>
       </div>
 
-      {/* Header */}
-      <div className="pb-8 pt-0 text-center">
-        <h1 className="mb-2 text-[22px] font-normal leading-[1.3] tracking-[0.08em] text-brand-charcoal sm:text-[26px] md:mb-4">
-          {title.zh}
-        </h1>
-        <div className="mx-auto mb-4 w-[70px] border-b border-brand-primary md:hidden" />
-        <p className="mx-auto max-w-xl px-6 text-[14px] font-light leading-[1.9] tracking-[0.04em] text-brand-charcoal/70 md:px-0">
-          {description}
-        </p>
-      </div>
-
       {/* Contact Form */}
       <main className="container mx-auto flex-1 px-6 pb-10 pt-0 md:px-8 md:pb-12 lg:px-12 xl:px-16">
         <div className="mx-auto max-w-lg">
-          <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Honeypot */}
-            <input
-              type="text"
-              name="website"
-              value={formData.website}
-              onChange={handleChange}
-              autoComplete="off"
-              tabIndex={-1}
-              className="absolute left-[-9999px] opacity-0"
-              aria-hidden="true"
-            />
-
-            {/* Name + Phone */}
-            <div className="grid gap-4 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="name"
-                  className="mb-1 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/80 md:mb-1.5 md:text-[15px]"
-                >
-                  称呼 <span className="text-red-400">*</span>
-                </label>
-                <input
-                  type="text"
-                  id="name"
-                  name="name"
-                  value={formData.name}
-                  onChange={handleChange}
-                  onBlur={handleBlur}
-                  placeholder={errors.name || "您的称呼"}
-                  autoComplete="name"
-                  maxLength={50}
-                  aria-invalid={Boolean(errors.name)}
-                  className={cn(
-                    "w-full rounded-none border-0 border-b px-0 py-3 text-base font-light tracking-wide outline-none transition-colors placeholder:text-sm placeholder:uppercase placeholder:tracking-wider md:h-11 md:rounded-lg md:border md:px-4 md:py-0 md:text-[15px] md:tracking-[0.04em] md:placeholder:text-[15px] md:placeholder:font-light md:placeholder:normal-case md:placeholder:tracking-[0.04em]",
-                    errors.name
-                      ? "border-red-300 placeholder:text-red-400 focus:border-red-500 md:focus:ring-2 md:focus:ring-red-100"
-                      : "border-brand-charcoal/25 placeholder:text-brand-charcoal/40 focus:border-brand-primary/60 md:border-brand-charcoal/20 md:focus:border-[#00263E]/40 md:focus:ring-4 md:focus:ring-[#00263E]/10"
-                  )}
-                />
-              </div>
-              <div>
-                <label
-                  htmlFor="phone"
-                  className="mb-1 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/80 md:mb-1.5 md:text-[15px]"
-                >
-                  手机号 <span className="text-red-400">*</span>
-                </label>
-                <input
-                  type="tel"
-                  id="phone"
-                  name="phone"
-                  value={formData.phone}
-                  onChange={handleChange}
-                  onBlur={handleBlur}
-                  placeholder={errors.phone || "您的手机号"}
-                  autoComplete="tel"
-                  inputMode="tel"
-                  maxLength={11}
-                  aria-invalid={Boolean(errors.phone)}
-                  className={cn(
-                    "w-full rounded-none border-0 border-b px-0 py-3 text-base font-light tracking-wide outline-none transition-colors placeholder:text-sm placeholder:uppercase placeholder:tracking-wider md:h-11 md:rounded-lg md:border md:px-4 md:py-0 md:text-[15px] md:tracking-[0.04em] md:placeholder:text-[15px] md:placeholder:font-light md:placeholder:normal-case md:placeholder:tracking-[0.04em]",
-                    errors.phone
-                      ? "border-red-300 placeholder:text-red-400 focus:border-red-500 md:focus:ring-2 md:focus:ring-red-100"
-                      : "border-brand-charcoal/25 placeholder:text-brand-charcoal/40 focus:border-brand-primary/60 md:border-brand-charcoal/20 md:focus:border-[#00263E]/40 md:focus:ring-4 md:focus:ring-[#00263E]/10"
-                  )}
-                />
-              </div>
-            </div>
-
-            {/* Message Type Dropdown */}
-            <div>
-              <label
-                htmlFor="type"
-                className="mb-1 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/80 md:mb-1.5 md:text-[15px]"
+          <header className="pb-8 text-center md:text-left">
+            <h1 className="mb-2 text-[22px] font-normal leading-[1.3] tracking-[0.08em] text-brand-charcoal sm:text-[26px] md:mb-4">
+              {title.zh}
+            </h1>
+            <div className="mx-auto mb-4 w-[70px] border-b border-brand-primary md:hidden" />
+            <p className="text-[14px] font-light leading-[1.9] tracking-[0.04em] text-brand-charcoal/70">
+              {description}
+            </p>
+          </header>
+          <AnimatePresence mode="wait" initial={false}>
+            {showSuccess ? (
+              <m.div
+                key="success"
+                role="status"
+                aria-live="polite"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
+                className="py-10 text-center"
               >
-                留言类型 <span className="text-red-400">*</span>
-              </label>
-              <div className="relative">
-                <select
-                  id="type"
-                  name="type"
-                  value={formData.type}
-                  onChange={(e) => {
-                    setFormData((prev) => ({ ...prev, type: e.target.value }));
-                    if (errors.type) setErrors((prev) => ({ ...prev, type: "" }));
-                  }}
-                  onBlur={handleBlur}
-                  aria-invalid={Boolean(errors.type)}
-                  className={cn(
-                    "w-full appearance-none rounded-none border-0 border-b px-0 py-3 pr-8 text-base font-light tracking-wide outline-none transition-colors md:h-11 md:rounded-lg md:border md:px-4 md:py-0 md:pr-12 md:text-[15px] md:tracking-[0.04em]",
-                    !formData.type &&
-                      (errors.type ? "text-sm text-red-400" : "text-sm text-brand-charcoal/40"),
-                    errors.type
-                      ? "border-red-300 focus:border-red-500 md:focus:ring-2 md:focus:ring-red-100"
-                      : "border-brand-charcoal/25 focus:border-brand-primary/60 md:border-brand-charcoal/20 md:hover:border-[#00263E]/40 md:focus:border-[#00263E]/40 md:focus:ring-4 md:focus:ring-[#00263E]/10"
-                  )}
+                <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-full border border-brand-charcoal/15 bg-brand-ecru">
+                  <Check className="h-6 w-6 text-brand-charcoal" strokeWidth={1.5} />
+                </div>
+                <h2
+                  ref={successHeadingRef}
+                  tabIndex={-1}
+                  className="text-[18px] font-normal tracking-[0.06em] text-brand-charcoal focus:outline-none"
                 >
-                  {messageTypes.map((type) => (
-                    <option key={type.value} value={type.value} disabled={type.value === ""}>
-                      {type.label}
-                    </option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-charcoal/40 md:right-4" />
-              </div>
-            </div>
-
-            {/* Content */}
-            <div>
-              <label
-                htmlFor="content"
-                className="mb-1 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/80 md:mb-1.5 md:text-[15px]"
+                  留言已提交
+                </h2>
+                <p className="mx-auto mt-3 max-w-sm text-[14px] font-light leading-[1.9] tracking-[0.04em] text-brand-charcoal/70">
+                  {successMessage}
+                </p>
+                <button
+                  type="button"
+                  onClick={handleReset}
+                  className="mt-8 inline-flex h-10 items-center justify-center rounded-full border border-brand-charcoal/25 px-6 text-[13px] font-light tracking-[0.12em] text-brand-charcoal transition-colors hover:border-brand-charcoal/40 hover:bg-brand-charcoal/[0.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/25 focus-visible:ring-offset-2"
+                >
+                  再写一条
+                </button>
+              </m.div>
+            ) : (
+              <m.div
+                key="form"
+                initial={{ opacity: 0 }}
+                animate={{ opacity: 1 }}
+                exit={{ opacity: 0 }}
+                transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
               >
-                留言内容 <span className="text-red-400">*</span>
-              </label>
-              <textarea
-                ref={textareaRef}
-                id="content"
-                name="content"
-                value={formData.content}
-                onChange={handleChange}
-                onBlur={handleBlur}
-                placeholder={errors.content || "请输入您的留言内容..."}
-                rows={3}
-                maxLength={2000}
-                aria-invalid={Boolean(errors.content)}
-                className={cn(
-                  "w-full resize-none rounded-none border-0 border-b px-0 py-3 text-base font-light tracking-wide outline-none transition-colors placeholder:text-sm placeholder:uppercase placeholder:tracking-wider md:rounded-lg md:border md:px-4 md:py-3.5 md:text-[15px] md:tracking-[0.04em] md:placeholder:text-[15px] md:placeholder:font-light md:placeholder:normal-case md:placeholder:tracking-[0.04em]",
-                  errors.content
-                    ? "border-red-300 placeholder:text-red-400 focus:border-red-500 md:focus:ring-2 md:focus:ring-red-100"
-                    : "border-brand-charcoal/25 placeholder:text-brand-charcoal/40 focus:border-brand-primary/60 md:border-brand-charcoal/20 md:focus:border-[#00263E]/40 md:focus:ring-4 md:focus:ring-[#00263E]/10"
-                )}
-                style={{ maxHeight: "200px" }}
-              />
-            </div>
+                <form onSubmit={handleSubmit} className="space-y-4">
+                  {/* Honeypot */}
+                  <input
+                    type="text"
+                    name="website"
+                    value={formData.website}
+                    onChange={handleChange}
+                    autoComplete="off"
+                    tabIndex={-1}
+                    className="absolute left-[-9999px] opacity-0"
+                    aria-hidden="true"
+                  />
 
-            {/* 隐私政策同意（与登录/注册页协议勾选保持一致） */}
-            <div>
-              <Checkbox
-                id="contact-consent"
-                checked={consent}
-                onChange={(checked) => {
-                  setConsent(checked);
-                  if (errors.consent) setErrors((prev) => ({ ...prev, consent: "" }));
-                }}
-                aria-invalid={Boolean(errors.consent)}
-                label={
-                  <span className="text-pretty text-[14px] font-light leading-[1.9] text-brand-charcoal/80">
-                    我已阅读并同意
-                    <Link
-                      href="/privacy"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="underline decoration-brand-charcoal/30 underline-offset-2 transition-colors hover:text-brand-charcoal"
+                  {/* Name + Phone */}
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div>
+                      <label
+                        htmlFor="name"
+                        className="mb-1 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/80 md:mb-1.5 md:text-[15px]"
+                      >
+                        称呼 <span className="text-red-400">*</span>
+                      </label>
+                      <input
+                        type="text"
+                        id="name"
+                        name="name"
+                        value={formData.name}
+                        onChange={handleChange}
+                        onBlur={handleBlur}
+                        placeholder={errors.name || "您的称呼"}
+                        autoComplete="name"
+                        maxLength={50}
+                        aria-invalid={Boolean(errors.name)}
+                        aria-required="true"
+                        className={cn(
+                          "w-full rounded-none border-0 border-b px-0 py-3 text-base font-light tracking-wide outline-none transition-colors placeholder:text-base placeholder:uppercase placeholder:tracking-wider md:h-11 md:rounded-lg md:border md:px-4 md:py-0 md:text-[15px] md:tracking-[0.04em] md:placeholder:text-[15px] md:placeholder:font-light md:placeholder:normal-case md:placeholder:tracking-[0.04em]",
+                          errors.name
+                            ? "border-red-300 placeholder:text-red-400 focus:border-red-500 md:focus:ring-2 md:focus:ring-red-100"
+                            : "border-brand-charcoal/25 placeholder:text-brand-charcoal/40 focus:border-brand-primary/60 md:border-brand-charcoal/20 md:focus:border-[#00263E]/40 md:focus:ring-4 md:focus:ring-[#00263E]/10"
+                        )}
+                      />
+                    </div>
+                    <div>
+                      <label
+                        htmlFor="phone"
+                        className="mb-1 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/80 md:mb-1.5 md:text-[15px]"
+                      >
+                        手机号 <span className="text-red-400">*</span>
+                      </label>
+                      <input
+                        type="tel"
+                        id="phone"
+                        name="phone"
+                        value={formData.phone}
+                        onChange={handleChange}
+                        onBlur={handleBlur}
+                        placeholder={errors.phone || "您的手机号"}
+                        autoComplete="tel"
+                        inputMode="tel"
+                        maxLength={11}
+                        aria-invalid={Boolean(errors.phone)}
+                        aria-required="true"
+                        className={cn(
+                          "w-full rounded-none border-0 border-b px-0 py-3 text-base font-light tracking-wide outline-none transition-colors placeholder:text-base placeholder:uppercase placeholder:tracking-wider md:h-11 md:rounded-lg md:border md:px-4 md:py-0 md:text-[15px] md:tracking-[0.04em] md:placeholder:text-[15px] md:placeholder:font-light md:placeholder:normal-case md:placeholder:tracking-[0.04em]",
+                          errors.phone
+                            ? "border-red-300 placeholder:text-red-400 focus:border-red-500 md:focus:ring-2 md:focus:ring-red-100"
+                            : "border-brand-charcoal/25 placeholder:text-brand-charcoal/40 focus:border-brand-primary/60 md:border-brand-charcoal/20 md:focus:border-[#00263E]/40 md:focus:ring-4 md:focus:ring-[#00263E]/10"
+                        )}
+                      />
+                    </div>
+                  </div>
+
+                  {/* Message Type Dropdown */}
+                  <div>
+                    <label
+                      htmlFor="type"
+                      className="mb-1 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/80 md:mb-1.5 md:text-[15px]"
                     >
-                      《隐私政策》
-                    </Link>
-                    ，同意公司为处理留言使用我的姓名和手机号。
-                  </span>
-                }
-              />
-              {errors.consent && (
-                <p className="mt-1 pl-[28px] text-xs text-red-500" role="alert">
-                  {errors.consent}
-                </p>
-              )}
-            </div>
+                      留言类型 <span className="text-red-400">*</span>
+                    </label>
+                    <div className="relative">
+                      <select
+                        id="type"
+                        name="type"
+                        value={formData.type}
+                        onChange={(e) => {
+                          setFormData((prev) => ({ ...prev, type: e.target.value }));
+                          if (errors.type) setErrors((prev) => ({ ...prev, type: "" }));
+                        }}
+                        onBlur={handleBlur}
+                        aria-invalid={Boolean(errors.type)}
+                        aria-required="true"
+                        className={cn(
+                          "w-full appearance-none rounded-none border-0 border-b px-0 py-3 pr-8 text-base font-light tracking-wide outline-none transition-colors md:h-11 md:rounded-lg md:border md:px-4 md:py-0 md:pr-12 md:text-[15px] md:tracking-[0.04em]",
+                          !formData.type &&
+                            (errors.type
+                              ? "text-sm text-red-400"
+                              : "text-sm text-brand-charcoal/40"),
+                          errors.type
+                            ? "border-red-300 focus:border-red-500 md:focus:ring-2 md:focus:ring-red-100"
+                            : "border-brand-charcoal/25 focus:border-brand-primary/60 md:border-brand-charcoal/20 md:hover:border-[#00263E]/40 md:focus:border-[#00263E]/40 md:focus:ring-4 md:focus:ring-[#00263E]/10"
+                        )}
+                      >
+                        {messageTypes.map((type) => (
+                          <option key={type.value} value={type.value} disabled={type.value === ""}>
+                            {type.label}
+                          </option>
+                        ))}
+                      </select>
+                      <ChevronDown className="pointer-events-none absolute right-0 top-1/2 h-4 w-4 -translate-y-1/2 text-brand-charcoal/40 md:right-4" />
+                    </div>
+                  </div>
 
-            {/* Submit */}
-            <div className="pt-1">
-              {submitError && (
-                <p className="mb-3 text-center text-xs text-red-500" role="alert">
-                  {submitError}
-                </p>
-              )}
-              <MorphSubmitButton
-                phase={status === "success" ? "done" : status === "loading" ? "loading" : "idle"}
-              />
-            </div>
-          </form>
+                  {/* Content */}
+                  <div>
+                    <label
+                      htmlFor="content"
+                      className="mb-1 block text-[14px] font-light tracking-[0.04em] text-brand-charcoal/80 md:mb-1.5 md:text-[15px]"
+                    >
+                      留言内容 <span className="text-red-400">*</span>
+                    </label>
+                    <textarea
+                      ref={textareaRef}
+                      id="content"
+                      name="content"
+                      value={formData.content}
+                      onChange={handleChange}
+                      onFocus={() => setContentFocused(true)}
+                      onBlur={(e) => {
+                        setContentFocused(false);
+                        handleBlur(e);
+                      }}
+                      placeholder={errors.content || "请输入您的留言内容..."}
+                      rows={3}
+                      maxLength={2000}
+                      aria-invalid={Boolean(errors.content)}
+                      aria-required="true"
+                      className={cn(
+                        "w-full resize-none rounded-none border-0 border-b px-0 py-3 text-base font-light tracking-wide outline-none transition-colors placeholder:text-base placeholder:uppercase placeholder:tracking-wider md:rounded-lg md:border md:px-4 md:py-3.5 md:text-[15px] md:tracking-[0.04em] md:placeholder:text-[15px] md:placeholder:font-light md:placeholder:normal-case md:placeholder:tracking-[0.04em]",
+                        errors.content
+                          ? "border-red-300 placeholder:text-red-400 focus:border-red-500 md:focus:ring-2 md:focus:ring-red-100"
+                          : "border-brand-charcoal/25 placeholder:text-brand-charcoal/40 focus:border-brand-primary/60 md:border-brand-charcoal/20 md:focus:border-[#00263E]/40 md:focus:ring-4 md:focus:ring-[#00263E]/10"
+                      )}
+                      style={{ maxHeight: "200px" }}
+                    />
+                    <div className="mt-1.5 flex h-4 items-center justify-end">
+                      <span
+                        className={cn(
+                          "text-[11px] font-light tracking-[0.04em] transition-opacity",
+                          errors.content ? "text-red-400" : "text-brand-charcoal/35",
+                          contentFocused || formData.content.length > 0
+                            ? "opacity-100"
+                            : "opacity-0"
+                        )}
+                      >
+                        {formData.content.length} / 2000
+                      </span>
+                    </div>
+                  </div>
+
+                  {/* 隐私政策同意（与登录/注册页协议勾选保持一致） */}
+                  <div>
+                    <Checkbox
+                      id="contact-consent"
+                      checked={consent}
+                      onChange={(checked) => {
+                        setConsent(checked);
+                        if (errors.consent) setErrors((prev) => ({ ...prev, consent: "" }));
+                      }}
+                      aria-invalid={Boolean(errors.consent)}
+                      aria-required="true"
+                      label={
+                        <span className="text-pretty text-[14px] font-light leading-[1.9] text-brand-charcoal/80">
+                          我已阅读并同意
+                          <Link
+                            href="/privacy"
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="underline decoration-brand-charcoal/30 underline-offset-2 transition-colors hover:text-brand-charcoal"
+                          >
+                            《隐私政策》
+                          </Link>
+                          ，同意公司为处理留言使用我的姓名和手机号。
+                        </span>
+                      }
+                    />
+                    {errors.consent && (
+                      <p className="mt-1 pl-[28px] text-xs text-red-500" role="alert">
+                        {errors.consent}
+                      </p>
+                    )}
+                  </div>
+
+                  {/* Submit */}
+                  <div className="pt-1">
+                    {submitError && (
+                      <p
+                        className="mb-3 text-center text-xs text-red-500"
+                        role="alert"
+                        aria-live="assertive"
+                      >
+                        {submitError}
+                      </p>
+                    )}
+                    <MorphSubmitButton
+                      phase={
+                        status === "success" ? "done" : status === "loading" ? "loading" : "idle"
+                      }
+                    />
+                  </div>
+                </form>
+              </m.div>
+            )}
+          </AnimatePresence>
         </div>
       </main>
 

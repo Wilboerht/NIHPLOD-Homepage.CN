@@ -13,7 +13,12 @@ import { apiGet, apiPost } from "@/lib/api-client";
 import { formatDateTimeSeconds as formatDate } from "@/lib/format";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
-import { PageHeader, RequirePermission } from "@/components/admin";
+import {
+  PageHeader,
+  PanelCard,
+  RequirePermission,
+  StatStrip,
+} from "@/components/admin";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 
 interface Bucket {
@@ -299,46 +304,37 @@ function RetentionContent() {
 
       <AdminHubTabs section="audit" />
 
-      <div className="grid gap-3 md:grid-cols-4">
-        <div className="rounded-xl border border-line bg-white p-4">
-          <p className="text-xs text-ink-muted">可删除记录</p>
-          <p className="mt-1 text-2xl font-semibold">{data?.preview.expectedCount ?? 0}</p>
-        </div>
-        <div className="rounded-xl border border-line bg-white p-4">
-          <p className="text-xs text-ink-muted">预计释放空间</p>
-          <p className="mt-1 text-2xl font-semibold">
-            {formatBytes(data?.preview.expectedBytes ?? 0)}
-          </p>
-        </div>
-        <div className="rounded-xl border border-line bg-white p-4">
-          <p className="text-xs text-ink-muted">法律保留排除</p>
-          <p className="mt-1 text-2xl font-semibold">{data?.preview.holdsExcluded ?? 0}</p>
-        </div>
-        <div className="rounded-xl border border-line bg-white p-4">
-          <p className="text-xs text-ink-muted">清理开关</p>
-          <p className="mt-1 flex items-center gap-2 text-sm font-semibold">
-            {data?.enabled ? (
-              <Badge variant="success">已启用</Badge>
-            ) : (
-              <Badge variant="warning">未启用</Badge>
-            )}
-            {data?.allowLocalOnly ? (
-              <Badge variant="danger">本地唯一副本</Badge>
-            ) : (
-              <Badge variant="secondary">未确认本地唯一副本</Badge>
-            )}
-          </p>
-        </div>
-      </div>
+      <PanelCard>
+        <StatStrip
+          items={[
+            { label: "可删除记录", value: data?.preview.expectedCount ?? 0 },
+            { label: "预计释放空间", value: formatBytes(data?.preview.expectedBytes ?? 0) },
+            { label: "法律保留排除", value: data?.preview.holdsExcluded ?? 0 },
+            {
+              label: "清理开关",
+              value: (
+                <span className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                  {data?.enabled ? (
+                    <Badge variant="success">已启用</Badge>
+                  ) : (
+                    <Badge variant="warning">未启用</Badge>
+                  )}
+                  {data?.allowLocalOnly ? (
+                    <Badge variant="danger">本地唯一副本</Badge>
+                  ) : (
+                    <Badge variant="secondary">未确认本地唯一副本</Badge>
+                  )}
+                </span>
+              ),
+            },
+          ]}
+        />
+      </PanelCard>
 
-      <div className="rounded-card border border-line bg-white p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div>
-            <h3 className="text-sm font-semibold text-brand-charcoal">到期预览</h3>
-            <p className="mt-1 text-xs text-ink-muted">
-              AuditLog 保留 1825 天 / SSO 保留 730 天；当前最早数据尚未到期。
-            </p>
-          </div>
+      <PanelCard
+        title="到期预览"
+        description="AuditLog 保留 1825 天 / SSO 保留 730 天；当前最早数据尚未到期。"
+        action={
           <Button
             variant="danger"
             size="sm"
@@ -349,7 +345,8 @@ function RetentionContent() {
           >
             {isOwner ? "执行到期清理" : "仅 owner 可执行"}
           </Button>
-        </div>
+        }
+      >
 
         {data && data.preview.warnings.length > 0 && (
           <div className="mt-3 rounded-lg border border-status-warning-line bg-status-warning-soft p-3 text-xs text-status-warning-strong">
@@ -436,12 +433,12 @@ function RetentionContent() {
             </tbody>
           </table>
         </div>
-      </div>
+      </PanelCard>
 
-      <div className="rounded-card border border-line bg-white p-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="text-sm font-semibold text-brand-charcoal">清理任务</h3>
-          {isOwner && (
+      <PanelCard
+        title="清理任务"
+        action={
+          isOwner && (
             <Button
               variant="outline"
               size="sm"
@@ -450,8 +447,9 @@ function RetentionContent() {
             >
               设置法律保留
             </Button>
-          )}
-        </div>
+          )
+        }
+      >
         <div className="mt-3 overflow-x-auto">
           <table className="w-full min-w-[760px] text-sm">
             <thead className="border-b border-line text-left text-xs text-ink-muted">
@@ -581,11 +579,10 @@ function RetentionContent() {
             ))
           )}
         </div>
-      </div>
+      </PanelCard>
 
       {isOwner && (
-        <div className="rounded-card border border-line bg-white p-4">
-          <h3 className="text-sm font-semibold text-brand-charcoal">法律保留</h3>
+        <PanelCard title="法律保留">
           <div className="mt-3 hidden overflow-x-auto md:block">
             <table className="w-full min-w-[720px] text-sm">
               <thead className="border-b border-line text-left text-xs text-ink-muted">
@@ -704,7 +701,7 @@ function RetentionContent() {
             })
           )}
         </div>
-      </div>
+        </PanelCard>
       )}
 
       <Modal

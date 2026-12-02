@@ -8,7 +8,16 @@ import { useToast } from "@/components/ui/Toast";
 import { apiGet, apiPost } from "@/lib/api-client";
 import { formatDateTimeSeconds as formatDate } from "@/lib/format";
 import { deferInEffect } from "@/hooks/deferInEffect";
-import { DataTable, PageHeader, RequirePermission, type Column } from "@/components/admin";
+import {
+  DataTable,
+  ErrorState,
+  InlineError,
+  PageHeader,
+  PanelCard,
+  RequirePermission,
+  StatStrip,
+  type Column,
+} from "@/components/admin";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 
 interface AnchorItem {
@@ -217,45 +226,53 @@ function IntegrityContent() {
       <AdminHubTabs section="audit" />
 
       {data && !data.chainVerified && (
-        <div className="rounded-xl border border-status-danger-line bg-status-danger-soft p-4 text-sm text-status-danger-strong">
-          <p className="font-medium">锚点链连续性异常</p>
-          <ul className="mt-1 list-inside list-disc space-y-0.5 text-xs">
-            {data.chainErrors.map((error) => (
-              <li key={error}>{error}</li>
-            ))}
-          </ul>
-        </div>
+        <InlineError
+          message={
+            <div>
+              <p className="font-medium">锚点链连续性异常</p>
+              <ul className="mt-1 list-inside list-disc space-y-0.5 text-xs">
+                {data.chainErrors.map((error) => (
+                  <li key={error}>{error}</li>
+                ))}
+              </ul>
+            </div>
+          }
+        />
       )}
 
-      <div className="grid gap-3 md:grid-cols-3">
-        <div className="rounded-xl border border-line bg-white p-4">
-          <p className="text-xs text-ink-muted">最新管理审计锚点</p>
-          <p className="mt-1 font-mono text-lg font-semibold">{data?.latest.audit?.day ?? "-"}</p>
-          <p className="text-xs text-ink-muted">
-            {data?.latest.audit ? `${data.latest.audit.count} 条` : "暂无"}
-          </p>
-        </div>
-        <div className="rounded-xl border border-line bg-white p-4">
-          <p className="text-xs text-ink-muted">最新 SSO 锚点</p>
-          <p className="mt-1 font-mono text-lg font-semibold">{data?.latest.sso?.day ?? "-"}</p>
-          <p className="text-xs text-ink-muted">
-            {data?.latest.sso ? `${data.latest.sso.count} 条` : "暂无"}
-          </p>
-        </div>
-        <div className="rounded-xl border border-line bg-white p-4">
-          <p className="text-xs text-ink-muted">待处理 / 归档目录</p>
-          <p className="mt-1 text-lg font-semibold">{data?.pendingCount ?? 0}</p>
-          <p className="break-all text-xs text-ink-muted">{data?.config.root ?? "-"}</p>
-        </div>
-      </div>
+      <PanelCard>
+        <StatStrip
+          items={[
+            {
+              label: "最新管理审计锚点",
+              value: (
+                <span className="font-mono">{data?.latest.audit?.day ?? "-"}</span>
+              ),
+              description: data?.latest.audit ? `${data.latest.audit.count} 条` : "暂无",
+            },
+            {
+              label: "最新 SSO 锚点",
+              value: <span className="font-mono">{data?.latest.sso?.day ?? "-"}</span>,
+              description: data?.latest.sso ? `${data.latest.sso.count} 条` : "暂无",
+            },
+            {
+              label: "待处理 / 归档目录",
+              value: data?.pendingCount ?? 0,
+              description: <span className="break-all">{data?.config.root ?? "-"}</span>,
+            },
+          ]}
+        />
+      </PanelCard>
 
       {loadError ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-card border border-line bg-white py-12">
-          <p className="text-sm text-status-danger-fg">加载失败，请检查服务状态后重试</p>
-          <Button variant="outline" size="sm" onClick={load}>
-            重新加载
-          </Button>
-        </div>
+        <ErrorState
+          description="加载失败，请检查服务状态后重试"
+          action={
+            <Button variant="outline" size="sm" onClick={load}>
+              重新加载
+            </Button>
+          }
+        />
       ) : data ? (
         <DataTable
           columns={columns}

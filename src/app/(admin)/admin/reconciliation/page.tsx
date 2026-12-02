@@ -19,7 +19,9 @@ import { deferInEffect } from "@/hooks/deferInEffect";
 import {
   CollapsiblePanel,
   DataTable,
+  ErrorState,
   PageHeader,
+  PanelCard,
   RequirePermission,
   StatStrip,
   type Column,
@@ -605,7 +607,7 @@ const conflictColumns: Column<SpentOrderConflictItem>[] = [
 function SummaryCard({ data }: { data: ReconciliationData }) {
   const { summary } = data;
   return (
-    <div className="rounded-card border border-line bg-white p-4 sm:p-5">
+    <PanelCard>
       <StatStrip
         items={[
           {
@@ -636,7 +638,7 @@ function SummaryCard({ data }: { data: ReconciliationData }) {
           },
         ]}
       />
-    </div>
+    </PanelCard>
   );
 }
 
@@ -739,12 +741,14 @@ function ReconciliationContent() {
       )}
 
       {loadError && !data ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-card border border-line bg-white py-12">
-          <p className="text-sm text-status-danger-fg">加载失败，请检查服务状态后重试</p>
-          <Button variant="outline" size="sm" onClick={load}>
-            重新加载
-          </Button>
-        </div>
+        <ErrorState
+          description="加载失败，请检查服务状态后重试"
+          action={
+            <Button variant="outline" size="sm" onClick={load}>
+              重新加载
+            </Button>
+          }
+        />
       ) : !data ? (
         <div className="flex items-center gap-2 text-sm text-ink-muted">
           <Scale className="h-4 w-4" />

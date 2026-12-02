@@ -5,6 +5,7 @@ import { ArrowLeft } from "lucide-react";
 import { ProductForm } from "@/components/admin/ProductForm";
 import { IconButton } from "@/components/admin/IconButton";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { Spinner } from "@/components/ui/Spinner";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { apiGet } from "@/lib/api-client";
 import { useToast } from "@/components/ui/Toast";
@@ -31,13 +32,13 @@ function NewProductContent() {
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-2 border-brand-primary border-t-transparent" />
+        <Spinner size="lg" label="页面加载中" />
       </div>
     );
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-6">
       <div className="flex items-start gap-1 sm:gap-2">
         <IconButton
           href="/admin/products"

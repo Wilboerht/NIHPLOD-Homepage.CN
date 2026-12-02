@@ -3,9 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
-import { AlertCircle, Check, Copy, Loader2, ShieldCheck } from "lucide-react";
+import { AlertCircle, Check, Copy, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Spinner } from "@/components/ui/Spinner";
 import { apiPost, ApiError } from "@/lib/api-client";
 
 interface TOTPSetupData {
@@ -92,7 +93,7 @@ export default function TOTPRecoveryPage() {
 
         {loading && (
           <div className="flex items-center justify-center py-10">
-            <Loader2 className="h-6 w-6 animate-spin text-brand-primary" />
+            <Spinner label="加载中" />
           </div>
         )}
 

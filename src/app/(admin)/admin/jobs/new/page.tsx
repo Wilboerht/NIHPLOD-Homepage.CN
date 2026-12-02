@@ -8,7 +8,7 @@ import { RequirePermission } from "@/components/admin/RequirePermission";
 
 function NewJobContent() {
   return (
-    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-6">
       <div className="flex items-start gap-1 sm:gap-2">
         <IconButton
           href="/admin/jobs"

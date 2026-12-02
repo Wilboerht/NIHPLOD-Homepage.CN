@@ -13,6 +13,7 @@ import { apiConsole } from "@/lib/logger";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
+import { ErrorState } from "@/components/admin/ErrorState";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 
 function AdminCategoriesContent() {
@@ -193,12 +194,15 @@ function AdminCategoriesContent() {
 
       {/* 分类列表 */}
       {loadError ? (
-        <div className="flex flex-col items-center justify-center gap-3 rounded-card border border-line bg-white py-12">
-          <p className="text-sm text-status-danger-fg">分类加载失败，请检查网络后重试</p>
-          <Button variant="outline" size="sm" onClick={fetchCategories}>
-            重新加载
-          </Button>
-        </div>
+        <ErrorState
+          title="分类加载失败"
+          description="请检查网络后重试"
+          action={
+            <Button variant="outline" size="sm" onClick={fetchCategories}>
+              重新加载
+            </Button>
+          }
+        />
       ) : (
         <CategoriesTable
           categories={categories}

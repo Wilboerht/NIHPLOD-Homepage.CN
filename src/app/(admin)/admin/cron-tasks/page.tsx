@@ -9,10 +9,11 @@ import { useCallback, useEffect, useState } from "react";
 import { RefreshCw, Play, AlertTriangle } from "lucide-react";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { PageHeader } from "@/components/admin/PageHeader";
-import { DataTable, type Column } from "@/components/admin";
+import { DataTable, PanelCard, type Column } from "@/components/admin";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
 import { deferInEffect } from "@/hooks/deferInEffect";
@@ -391,23 +392,26 @@ function AdminCronTasksContent() {
         />
       </div>
 
-      <div className="overflow-hidden rounded-card border border-line bg-white">
+      <PanelCard padding="none">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
           <h2 className="text-sm font-medium text-brand-charcoal">最近运行记录</h2>
           <div className="flex items-center gap-2">
-            <select
-              aria-label="按运行状态筛选"
-              className="rounded-lg border border-line-strong bg-white px-2 py-1 text-xs text-brand-charcoal"
-              value={runFilter}
-              onChange={(event) => setRunFilter(event.target.value as "" | CronRunStatus)}
-            >
-              <option value="">全部状态</option>
-              <option value="RUNNING">运行中</option>
-              <option value="SUCCESS">成功</option>
-              <option value="FAILED">失败</option>
-              <option value="TIMEOUT">超时</option>
-              <option value="SKIPPED">已跳过</option>
-            </select>
+            <div className="w-32">
+              <Select
+                size="sm"
+                aria-label="按运行状态筛选"
+                value={runFilter}
+                onChange={(event) => setRunFilter(event.target.value as "" | CronRunStatus)}
+                options={[
+                  { value: "", label: "全部状态" },
+                  { value: "RUNNING", label: "运行中" },
+                  { value: "SUCCESS", label: "成功" },
+                  { value: "FAILED", label: "失败" },
+                  { value: "TIMEOUT", label: "超时" },
+                  { value: "SKIPPED", label: "已跳过" },
+                ]}
+              />
+            </div>
             <span className="text-xs text-ink-muted">最近 {recentRuns.length} 条</span>
           </div>
         </div>
@@ -460,7 +464,7 @@ function AdminCronTasksContent() {
             })}
           </div>
         )}
-      </div>
+      </PanelCard>
 
       <ConfirmDialog
         open={!!triggerTarget}

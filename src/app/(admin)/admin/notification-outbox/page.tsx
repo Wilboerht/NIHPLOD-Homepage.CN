@@ -10,6 +10,7 @@ import { RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
 import { apiPost, ApiError } from "@/lib/api-client";
 import { formatDateTimeSeconds } from "@/lib/format";
@@ -21,6 +22,7 @@ import {
   AdminHubTabs,
   DataTable,
   PageHeader,
+  PanelCard,
   RequirePermission,
   StatStrip,
   type Column,
@@ -254,7 +256,7 @@ function NotificationOutboxContent() {
 
       <AdminHubTabs section="notifications" />
 
-      <div className="rounded-card border border-line bg-white p-4 sm:p-5">
+      <PanelCard>
         <StatStrip
           items={[
             { label: "待发送", value: counts.PENDING ?? 0, muted: !counts.PENDING },
@@ -263,40 +265,46 @@ function NotificationOutboxContent() {
             { label: "已跳过", value: counts.SKIPPED ?? 0, muted: !counts.SKIPPED },
           ]}
         />
-      </div>
+      </PanelCard>
 
       <div className="flex flex-wrap items-center gap-2">
-        <select
-          aria-label="按状态筛选"
-          className="rounded-lg border border-line-strong bg-white px-3 py-2 text-sm"
-          value={statusFilter}
-          onChange={(event) => {
-            setPage(1);
-            setStatusFilter(event.target.value as "" | NotificationStatus);
-          }}
-        >
-          <option value="">全部状态</option>
-          <option value="PENDING">待发送</option>
-          <option value="SENDING">发送中</option>
-          <option value="SENT">已发送</option>
-          <option value="DEAD">死信</option>
-          <option value="SKIPPED">已跳过</option>
-        </select>
-        <select
-          aria-label="按渠道筛选"
-          className="rounded-lg border border-line-strong bg-white px-3 py-2 text-sm"
-          value={channelFilter}
-          onChange={(event) => {
-            setPage(1);
-            setChannelFilter(event.target.value as "" | NotificationChannel);
-          }}
-        >
-          <option value="">全部渠道</option>
-          <option value="SMS">短信</option>
-          <option value="WECHAT_TEMPLATE">微信模板</option>
-          <option value="MINIPROGRAM">小程序</option>
-          <option value="WECOM">WeCom</option>
-        </select>
+        <div className="w-full sm:w-40">
+          <Select
+            size="sm"
+            aria-label="按状态筛选"
+            value={statusFilter}
+            onChange={(event) => {
+              setPage(1);
+              setStatusFilter(event.target.value as "" | NotificationStatus);
+            }}
+            options={[
+              { value: "", label: "全部状态" },
+              { value: "PENDING", label: "待发送" },
+              { value: "SENDING", label: "发送中" },
+              { value: "SENT", label: "已发送" },
+              { value: "DEAD", label: "死信" },
+              { value: "SKIPPED", label: "已跳过" },
+            ]}
+          />
+        </div>
+        <div className="w-full sm:w-40">
+          <Select
+            size="sm"
+            aria-label="按渠道筛选"
+            value={channelFilter}
+            onChange={(event) => {
+              setPage(1);
+              setChannelFilter(event.target.value as "" | NotificationChannel);
+            }}
+            options={[
+              { value: "", label: "全部渠道" },
+              { value: "SMS", label: "短信" },
+              { value: "WECHAT_TEMPLATE", label: "微信模板" },
+              { value: "MINIPROGRAM", label: "小程序" },
+              { value: "WECOM", label: "WeCom" },
+            ]}
+          />
+        </div>
       </div>
 
       <DataTable

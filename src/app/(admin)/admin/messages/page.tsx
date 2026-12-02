@@ -2,9 +2,8 @@
 
 import { useEffect, useState, useCallback, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { Search, Mail, MailOpen, Trash2, Clock, Copy, X, Eye, RefreshCw } from "lucide-react";
+import { Mail, MailOpen, Trash2, Clock, Copy, X, Eye, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
@@ -22,9 +21,10 @@ import { useListQuery } from "@/hooks/useListQuery";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { formatRelativeTime } from "@/lib/format";
-import { DataTable, type Column } from "@/components/admin";
+import { AdminSearchInput, DataTable, PanelCard, type Column } from "@/components/admin";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { SegmentedControl } from "@/components/admin/SegmentedControl";
 import { IconButton } from "@/components/admin/IconButton";
 import { RecordAccountLinkControl } from "@/components/admin/RecordAccountLinkControl";
 import { BaComplaintsContent } from "@/components/admin/BaComplaintsContent";
@@ -103,12 +103,6 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
   const [loadError, setLoadError] = useState(false);
   const [total, setTotal] = useState(0);
   const [tabCounts, setTabCounts] = useState({ all: 0, unread: 0, read: 0 });
-  const [search, setSearch] = useState(searchParam);
-  const [prevSearchParam, setPrevSearchParam] = useState(searchParam);
-  if (prevSearchParam !== searchParam) {
-    setPrevSearchParam(searchParam);
-    setSearch(searchParam);
-  }
   // 勾选状态：翻页/搜索/筛选变化时自动清空
   const selection = useRowSelection<Message>(
     (m) => m.id,
@@ -172,17 +166,6 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
   useEffect(() => {
     deferInEffect(fetchMessages);
   }, [fetchMessages]);
-
-  // 搜索防抖写入 URL
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const next = search.trim();
-      if (next !== searchParam) {
-        update({ search: next || null }, { replace: true });
-      }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [search, searchParam, update]);
 
   // URL 中 page 越界时收敛到最后一页
   useEffect(() => {
@@ -656,67 +639,27 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
       />
 
       {/* 工具栏：搜索 + 筛选，与用户管理保持一致的单行布局 */}
-      <div className="rounded-card border border-line bg-white p-4">
+      <PanelCard padding="sm">
         <div className="flex flex-wrap items-center gap-3">
-          <div className="relative w-full md:w-64 lg:w-72">
-            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-            <Input
-              aria-label="搜索姓名、完整手机号或留言内容"
-              placeholder="搜索姓名 / 完整手机号 / 内容"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className={search ? "pl-10 pr-10" : "pl-10"}
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch("");
-                  update({ search: null }, { replace: true });
-                }}
-                aria-label="清除搜索"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-charcoal"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+          <AdminSearchInput
+            value={searchParam}
+            onCommit={(next) => update({ search: next || null }, { replace: true })}
+            ariaLabel="搜索姓名、完整手机号或留言内容"
+            placeholder="搜索姓名 / 完整手机号 / 内容"
+            className="md:w-64 lg:w-72"
+          />
 
-          <div
-            role="group"
-            aria-label="按阅读状态筛选"
-            className="flex shrink-0 items-center gap-1 rounded-xl bg-surface-muted p-1"
-          >
-            {STATUS_TABS.map((t) => {
-              const active = statusFilter === t.key;
-              return (
-                <button
-                  key={t.key}
-                  type="button"
-                  aria-pressed={active}
-                  onClick={() => update({ status: t.key })}
-                  className={cn(
-                    "flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40",
-                    active
-                      ? "bg-white font-medium text-brand-charcoal shadow-sm"
-                      : "text-ink-muted hover:bg-white/70 hover:text-brand-charcoal"
-                  )}
-                >
-                  {t.label}
-                  <span
-                    className={cn(
-                      "min-w-[1.25rem] rounded-full px-1.5 py-0.5 text-center text-xs tabular-nums",
-                      active
-                        ? "bg-brand-primary/10 text-brand-primary"
-                        : "bg-surface-hover text-ink-muted"
-                    )}
-                  >
-                    {tabCounts[t.key]}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          <SegmentedControl
+            ariaLabel="按阅读状态筛选"
+            className="shrink-0"
+            value={statusFilter}
+            onChange={(next) => update({ status: next })}
+            options={STATUS_TABS.map((t) => ({
+              value: t.key,
+              label: t.label,
+              count: tabCounts[t.key],
+            }))}
+          />
 
           <div className="w-full sm:w-36">
             <Select
@@ -739,13 +682,12 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
             />
           </div>
 
-          {(search || statusFilter !== "all" || notedFilter !== "all" || typeFilter) && (
+          {(searchParam || statusFilter !== "all" || notedFilter !== "all" || typeFilter) && (
             <Button
               variant="ghost"
               size="sm"
               leftIcon={<X className="h-4 w-4" />}
               onClick={() => {
-                setSearch("");
                 update({ search: null, status: null, noted: null, type: null }, { replace: true });
               }}
             >
@@ -753,7 +695,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
             </Button>
           )}
         </div>
-      </div>
+      </PanelCard>
 
       {/* 批量操作 */}
       {selection.selectedCount > 0 && (

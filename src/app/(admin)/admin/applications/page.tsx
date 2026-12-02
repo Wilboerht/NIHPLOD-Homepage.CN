@@ -3,7 +3,6 @@
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Search,
   Download,
   Eye,
   Trash2,
@@ -17,9 +16,9 @@ import {
   X,
   Tag,
   RefreshCw,
-  Loader2,
 } from "lucide-react";
 import { Input } from "@/components/ui/Input";
+import { Spinner } from "@/components/ui/Spinner";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
@@ -42,11 +41,15 @@ import { useSensitiveReveal } from "@/hooks/useSensitiveReveal";
 import { useUrlDetail } from "@/hooks/useUrlDetail";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import {
+  AdminSearchInput,
   DataTable,
   DateRangeFilter,
+  ErrorState,
   IconButton,
   PageHeader,
+  PanelCard,
   RequirePermission,
+  SegmentedControl,
   type Column,
 } from "@/components/admin";
 import { RecordAccountLinkControl } from "@/components/admin/RecordAccountLinkControl";
@@ -197,13 +200,6 @@ function AdminApplicationsContent() {
   const [loadError, setLoadError] = useState(false);
   const [total, setTotal] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
-  const [search, setSearch] = useState(searchParam);
-  // URL 变化（如浏览器前进/后退）时同步输入框
-  const [prevSearchParam, setPrevSearchParam] = useState(searchParam);
-  if (prevSearchParam !== searchParam) {
-    setPrevSearchParam(searchParam);
-    setSearch(searchParam);
-  }
   const [jobs, setJobs] = useState<Job[]>([]);
 
   // 分类夹相关状态
@@ -367,17 +363,6 @@ function AdminApplicationsContent() {
       update({ page: String(totalPages) }, { replace: true, resetPage: false });
     }
   }, [page, total, update]);
-
-  // 搜索防抖写入 URL（replace，避免每次击键产生历史记录）
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const next = search.trim();
-      if (next !== searchParam) {
-        update({ search: next || null }, { replace: true });
-      }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [search, searchParam, update]);
 
   // 更新状态（详情弹窗用函数式更新，避免闭包里的旧状态覆盖）
   const exportCandidates = async () => {
@@ -979,36 +964,22 @@ function AdminApplicationsContent() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <div
-              role="group"
-              aria-label="简历视图"
-              className="flex items-center gap-1 rounded-xl bg-surface-muted p-1"
-            >
-              <button
-                type="button"
-                aria-pressed={viewMode !== "board"}
-                onClick={() => update({ view: null }, { replace: true })}
-                className={`rounded-lg px-3 py-1.5 text-sm transition-colors ${
-                  viewMode !== "board"
-                    ? "bg-white font-medium text-brand-charcoal shadow-sm"
-                    : "text-ink-muted hover:bg-white/70"
-                }`}
-              >
-                列表
-              </button>
-              <button
-                type="button"
-                aria-pressed={viewMode === "board"}
-                onClick={() => update({ view: "board", status: null }, { replace: true })}
-                className={`rounded-lg px-3 py-1.5 text-sm transition-colors ${
-                  viewMode === "board"
-                    ? "bg-white font-medium text-brand-charcoal shadow-sm"
-                    : "text-ink-muted hover:bg-white/70"
-                }`}
-              >
-                看板
-              </button>
-            </div>
+            <SegmentedControl
+              ariaLabel="简历视图"
+              value={viewMode}
+              onChange={(next) =>
+                update(
+                  next === "board"
+                    ? { view: "board", status: null }
+                    : { view: null },
+                  { replace: true }
+                )
+              }
+              options={[
+                { value: "list", label: "列表" },
+                { value: "board", label: "看板" },
+              ]}
+            />
             {canExport && (
               <Button
                 variant="outline"
@@ -1044,7 +1015,7 @@ function AdminApplicationsContent() {
       />
 
       {/* 筛选栏 */}
-      <div className="rounded-card border border-line bg-white">
+      <PanelCard padding="none">
         {folders.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
             <span className="mr-1 text-sm text-ink-muted">分类</span>
@@ -1132,26 +1103,13 @@ function AdminApplicationsContent() {
 
         <div className="p-4">
           <div className="flex flex-col gap-3 md:flex-row md:items-center">
-            <div className="relative w-full md:max-w-sm md:flex-1">
-              <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-              <Input
-                aria-label="搜索姓名、完整手机号"
-                placeholder="搜索姓名、完整手机号..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className={search ? "pl-10 pr-10" : "pl-10"}
-              />
-              {search && (
-                <button
-                  type="button"
-                  onClick={() => setSearch("")}
-                  aria-label="清除搜索"
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-charcoal"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
+            <AdminSearchInput
+              value={searchParam ?? ""}
+              onCommit={(next) => update({ search: next || null }, { replace: true })}
+              ariaLabel="搜索姓名、完整手机号"
+              placeholder="搜索姓名、完整手机号..."
+              className="md:max-w-sm md:flex-1"
+            />
 
             <div className="flex flex-col gap-2 sm:flex-row md:ml-auto">
               {viewMode !== "board" && (
@@ -1197,7 +1155,7 @@ function AdminApplicationsContent() {
             </div>
           </div>
         </div>
-      </div>
+      </PanelCard>
 
       {/* 申请列表 */}
       {viewMode === "board" && (
@@ -1216,12 +1174,13 @@ function AdminApplicationsContent() {
       )}
       {viewMode !== "board" &&
         (loadError ? (
-        <div className="flex flex-col items-center justify-center gap-3 py-12">
-          <p className="text-sm text-status-danger-fg">加载失败，请重试</p>
-          <Button variant="outline" size="sm" onClick={fetchApplications}>
-            重试
-          </Button>
-        </div>
+        <ErrorState
+          action={
+            <Button variant="outline" size="sm" onClick={fetchApplications}>
+              重试
+            </Button>
+          }
+        />
       ) : (
         <DataTable
           columns={columns}
@@ -1336,7 +1295,7 @@ function AdminApplicationsContent() {
       >
         {detailApplication && detailLoading ? (
           <div className="flex items-center justify-center gap-2 py-12 text-sm text-ink-muted">
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Spinner size="sm" />
             正在加载详情...
           </div>
         ) : detailApplication ? (

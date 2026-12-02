@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { PanelCard } from "@/components/admin/PanelCard";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -88,14 +89,11 @@ export function UserDiaryAdminPanel({
     }
   };
   return (
-    <section className="rounded-xl border border-line bg-white">
-      <div className="flex items-center justify-between border-b border-line px-4 py-3">
-        <div>
-          <h3 className="text-sm font-semibold">测肤日记代办</h3>
-          <p className="mt-0.5 text-xs text-ink-muted">
-            按日期补录、纠错或删除；当日首次手动打卡仍按原规则发分。
-          </p>
-        </div>
+    <PanelCard
+      padding="none"
+      title="测肤日记代办"
+      description="按日期补录、纠错或删除；当日首次手动打卡仍按原规则发分。"
+      action={
         <div className="flex gap-2">
           <Button size="sm" variant="ghost" loading={loading} onClick={() => void load()}>
             {entries ? "刷新" : "查看日记"}
@@ -106,9 +104,10 @@ export function UserDiaryAdminPanel({
             </Button>
           )}
         </div>
-      </div>
+      }
+    >
       {entries && (
-        <div className="divide-y divide-line">
+        <div className="divide-y divide-line border-t border-line">
           {entries.length === 0 && (
             <p className="px-4 py-6 text-center text-xs text-ink-muted">暂无日记</p>
           )}
@@ -188,7 +187,7 @@ export function UserDiaryAdminPanel({
         </Modal>
       )}
       {totpModal}
-    </section>
+    </PanelCard>
   );
 }
 

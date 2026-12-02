@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef, Suspense } from "react";
+import { useEffect, useState, useCallback, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -12,14 +12,12 @@ import {
   Code,
   Users,
   Clock,
-  Search,
   Eye,
   EyeOff,
   Shield,
   Smartphone,
   Trash2,
   RefreshCw,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -39,7 +37,13 @@ import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { apiGet, apiPost, apiPatch, apiDelete, ApiError } from "@/lib/api-client";
 import { formatDate, formatDateTimeSeconds as formatDateTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { RequirePermission, DataTable, type Column } from "@/components/admin";
+import {
+  AdminSearchInput,
+  RequirePermission,
+  DataTable,
+  PanelCard,
+  type Column,
+} from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 
@@ -393,13 +397,11 @@ function OAuthClientsPage() {
   });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
-  const [search, setSearch] = useState(() => searchParams.get("search") || "");
   const [debouncedSearch, setDebouncedSearch] = useState(() => searchParams.get("search") || "");
   const urlSearch = searchParams.get("search") || "";
   const [prevUrlSearch, setPrevUrlSearch] = useState(urlSearch);
   if (prevUrlSearch !== urlSearch) {
     setPrevUrlSearch(urlSearch);
-    setSearch(urlSearch);
     setDebouncedSearch(urlSearch);
   }
   const pageSize = 20;
@@ -538,21 +540,6 @@ function OAuthClientsPage() {
     const newUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
     window.history.replaceState(null, "", newUrl);
   }, [debouncedSearch, page]);
-
-  // 搜索防抖：输入停止 400ms 后才更新生效查询值，由 fetchClients 统一发起请求。
-  // 跳过首次执行，避免 ?page=N 深链在挂载 400ms 后被重置回第 1 页。
-  const searchDebounceMountedRef = useRef(false);
-  useEffect(() => {
-    if (!searchDebounceMountedRef.current) {
-      searchDebounceMountedRef.current = true;
-      return;
-    }
-    const handler = setTimeout(() => {
-      setPage(1);
-      setDebouncedSearch(search);
-    }, 400);
-    return () => clearTimeout(handler);
-  }, [search]);
 
   const resetForm = () => {
     setFormName("");
@@ -1104,35 +1091,22 @@ if (!payload) {
       <AdminHubTabs section="sso" />
 
       {/* 工具栏：搜索与结果统计同一行，避免筛选控件堆叠 */}
-      <div className="rounded-card border border-line bg-white p-4">
+      <PanelCard padding="sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          <div className="relative w-full md:max-w-sm">
-            <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-            <Input
-              aria-label="搜索应用名称或 Client ID"
-              placeholder="搜索名称 / Client ID"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              className={search ? "pl-10 pr-10" : "pl-10"}
-            />
-            {search && (
-              <button
-                type="button"
-                onClick={() => {
-                  setSearch("");
-                  setDebouncedSearch("");
-                  setPage(1);
-                }}
-                aria-label="清除搜索"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-charcoal"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
+          <AdminSearchInput
+            value={debouncedSearch}
+            onCommit={(next) => {
+              setDebouncedSearch(next);
+              setPage(1);
+            }}
+            ariaLabel="搜索应用名称或 Client ID"
+            placeholder="搜索名称 / Client ID"
+            debounceMs={400}
+            className="md:max-w-sm"
+          />
           <span className="text-sm text-ink-muted md:ml-auto">共 {total} 个 Client</span>
         </div>
-      </div>
+      </PanelCard>
 
       {/* 移动端卡片列表 */}
       <DataTable
@@ -1148,7 +1122,6 @@ if (!payload) {
         emptyAction={canWrite ? { label: "新建 Client", onClick: openCreate } : undefined}
         isFiltered={Boolean(debouncedSearch)}
         onClearFilters={() => {
-          setSearch("");
           setDebouncedSearch("");
           setPage(1);
         }}

@@ -46,7 +46,7 @@ export function CookieConsent() {
           <button
             type="button"
             onClick={() => save(analytics)}
-            className="inline-flex h-10 items-center justify-center rounded-full border border-brand-charcoal/15 bg-brand-ecru px-5 text-[13px] font-normal tracking-[0.08em] text-brand-charcoal shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_1px_2px_rgba(0,38,62,0.08)] transition-colors hover:bg-[#dcd0b2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/25 focus-visible:ring-offset-2"
+            className="inline-flex h-10 items-center justify-center rounded-full border border-brand-charcoal/15 bg-brand-ecru px-5 text-[13px] font-normal tracking-[0.08em] text-brand-charcoal transition-colors hover:bg-[#dcd0b2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/25 focus-visible:ring-offset-2"
           >
             保存选择
           </button>

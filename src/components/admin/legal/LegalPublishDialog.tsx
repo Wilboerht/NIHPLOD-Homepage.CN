@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Textarea } from "@/components/ui/Textarea";
+import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
 import type { LegalDocumentContent, LegalDocumentSlug, LegalMateriality } from "@/types/legal";
 
@@ -123,21 +124,21 @@ export function LegalPublishDialog({
           hint={noteValid ? `${note.length}/200` : "必填，用于审计记录与版本历史"}
         />
 
-        <label className="block text-sm text-brand-charcoal">
-          本次变更性质
-          <select
+        <div>
+          <Select
+            label="本次变更性质"
             value={materiality}
             onChange={(event) => setMateriality(event.target.value as LegalMateriality)}
-            className="mt-1 block h-10 w-full rounded-lg border border-line-strong bg-white px-3 text-sm text-brand-charcoal focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary"
-          >
-            <option value="MATERIAL">重大变更：要求重新同意</option>
-            <option value="NON_MATERIAL">普通修订：不重新同意</option>
-            <option value="CORRECTION">文字更正：不重新同意</option>
-          </select>
+            options={[
+              { value: "MATERIAL", label: "重大变更：要求重新同意" },
+              { value: "NON_MATERIAL", label: "普通修订：不重新同意" },
+              { value: "CORRECTION", label: "文字更正：不重新同意" },
+            ]}
+          />
           <span className="mt-1 block text-xs text-ink-muted">
             重大变更会要求所有未同意本版本的用户重新同意；普通修订和文字更正不会触发。
           </span>
-        </label>
+        </div>
 
         <p className="text-xs text-ink-muted">
           发布属于高风险操作，确认后需要输入动态验证码，并写入审计日志与版本历史。

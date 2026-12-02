@@ -6,7 +6,7 @@
  * - 兑换记录：查看与履约标记
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, RefreshCw, Search, X } from "lucide-react";
+import { Download, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -23,11 +23,18 @@ import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { formatDateTimeNumeric as formatDateTime } from "@/lib/format";
 import Link from "next/link";
-import { RequirePermission, DataTable, type Column } from "@/components/admin";
+import {
+  AdminSearchInput,
+  RequirePermission,
+  DataTable,
+  PanelCard,
+  type Column,
+} from "@/components/admin";
 import { ApprovalRequestAction } from "@/components/admin/ApprovalRequestAction";
 import { RedemptionTimelineModal } from "@/components/admin/RedemptionTimelineModal";
 import { APPROVAL_THRESHOLDS } from "@/lib/admin-approval-policy";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { SegmentedControl } from "@/components/admin/SegmentedControl";
 import { DateRangeFilter } from "@/components/admin/DateRangeFilter";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
@@ -143,12 +150,6 @@ function AdminPointGiftsContent() {
 
   const [products, setProducts] = useState<RedeemableProductItem[]>([]);
   const [productTotal, setProductTotal] = useState(0);
-  const [searchInput, setSearchInput] = useState(searchParam);
-  const [prevProductSearch, setPrevProductSearch] = useState(searchParam);
-  if (prevProductSearch !== searchParam) {
-    setPrevProductSearch(searchParam);
-    setSearchInput(searchParam);
-  }
   const [productsLoading, setProductsLoading] = useState(true);
   const [productsError, setProductsError] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -177,12 +178,6 @@ function AdminPointGiftsContent() {
   const [revealingPii, setRevealingPii] = useState(false);
   const [redemptionsTotal, setRedemptionsTotal] = useState(0);
   const [exporting, setExporting] = useState(false);
-  const [redemptionSearch, setRedemptionSearch] = useState(redemptionSearchParam);
-  const [prevRedemptionSearch, setPrevRedemptionSearch] = useState(redemptionSearchParam);
-  if (prevRedemptionSearch !== redemptionSearchParam) {
-    setPrevRedemptionSearch(redemptionSearchParam);
-    setRedemptionSearch(redemptionSearchParam);
-  }
   const [fulfillTarget, setFulfillTarget] = useState<{
     redemption: RedemptionItem;
     mode: "fulfill" | "waybill";
@@ -390,17 +385,6 @@ function AdminPointGiftsContent() {
     }, 5 * 60 * 1000);
     return () => window.clearTimeout(timer);
   }, [fetchRedemptions, piiRevealed, updatePiiRevealed]);
-
-  // 兑换记录搜索防抖写入 URL
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      const next = redemptionSearch.trim();
-      if (next !== redemptionSearchParam) {
-        update({ search: next || null }, { replace: true });
-      }
-    }, 300);
-    return () => clearTimeout(timer);
-  }, [redemptionSearch, redemptionSearchParam, update]);
 
   useEffect(() => {
     const totalPages = Math.ceil(redemptionsTotal / 10);
@@ -653,7 +637,7 @@ function AdminPointGiftsContent() {
       <div className="flex flex-col gap-6">
         <PageHeader title="积分兑换" description="当前账号没有兑换履约或礼品设置权限。" />
         <AdminHubTabs section="points" />
-        <div className="rounded-card border border-line bg-white p-6 text-sm text-brand-charcoal/70">
+        <PanelCard padding="lg" className="text-sm text-brand-charcoal/70">
           <p>请通过上方页签进入有权限的积分功能；若无可用页签，请联系超级管理员授权。</p>
           <div className="mt-3 flex flex-wrap gap-3">
             {canAdmin("redemptions:after-sales") && (
@@ -667,7 +651,7 @@ function AdminPointGiftsContent() {
               </Link>
             )}
           </div>
-        </div>
+        </PanelCard>
       </div>
     );
   }
@@ -1070,50 +1054,25 @@ function AdminPointGiftsContent() {
       <AdminHubTabs section="points" />
 
       {/* 与消费记录审核一致的筛选栏：工作区切换 + 当前工作区筛选 */}
-      <div className="rounded-card border border-line bg-white p-4">
+      <PanelCard padding="sm">
         <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           {showViewTabs ? (
-            <div
-              role="group"
-              aria-label="积分兑换工作区"
-              className="flex flex-wrap items-center gap-1 rounded-xl bg-surface-muted p-1"
-            >
-              <button
-                type="button"
-                aria-pressed={view === "redemptions"}
-                onClick={() =>
-                  update({ view: "redemptions", page: null }, { replace: true, resetPage: false })
-                }
-                className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 ${
-                  view === "redemptions"
-                    ? "bg-white font-medium text-brand-charcoal shadow-sm"
-                    : "text-ink-muted hover:bg-white/70 hover:text-brand-charcoal"
-                }`}
-              >
-                兑换履约
-                <span
-                  className={`min-w-[1.25rem] rounded-full px-1.5 py-0.5 text-center text-xs tabular-nums ${
-                    view === "redemptions"
-                      ? "bg-brand-primary/10 text-brand-primary"
-                      : "bg-surface-hover text-ink-muted"
-                  }`}
-                >
-                  {counts.PENDING ?? 0}
-                </span>
-              </button>
-              <button
-                type="button"
-                aria-pressed={view === "gifts"}
-                onClick={() => update({ view: "gifts" }, { replace: true, resetPage: false })}
-                className={`rounded-lg px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 ${
-                  view === "gifts"
-                    ? "bg-white font-medium text-brand-charcoal shadow-sm"
-                    : "text-ink-muted hover:bg-white/70 hover:text-brand-charcoal"
-                }`}
-              >
-                礼品设置
-              </button>
-            </div>
+            <SegmentedControl
+              ariaLabel="积分兑换工作区"
+              value={view}
+              onChange={(next) =>
+                update(
+                  next === "redemptions"
+                    ? { view: "redemptions", page: null }
+                    : { view: "gifts" },
+                  { replace: true, resetPage: false }
+                )
+              }
+              options={[
+                { value: "redemptions", label: "兑换履约", count: counts.PENDING ?? 0 },
+                { value: "gifts", label: "礼品设置" },
+              ]}
+            />
           ) : (
             <h2 className="px-1 text-sm font-medium text-brand-charcoal">
               {view === "redemptions" ? "兑换履约" : "礼品设置"}
@@ -1123,29 +1082,13 @@ function AdminPointGiftsContent() {
           <div className="flex w-full flex-col gap-2 sm:flex-row md:w-auto md:items-center">
             {view === "redemptions" ? (
               <>
-                <div className="relative w-full md:w-72">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 z-10 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-                  <Input
-                    aria-label="搜索手机号、昵称或产品名"
-                    placeholder="搜索手机号 / 昵称 / 产品名"
-                    value={redemptionSearch}
-                    onChange={(e) => setRedemptionSearch(e.target.value)}
-                    className={redemptionSearch ? "pl-10 pr-10" : "pl-10"}
-                  />
-                  {redemptionSearch && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setRedemptionSearch("");
-                        update({ search: null }, { replace: true });
-                      }}
-                      aria-label="清除搜索"
-                      className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-1 text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-charcoal"
-                    >
-                      <X className="h-4 w-4" />
-                    </button>
-                  )}
-                </div>
+                <AdminSearchInput
+                  value={redemptionSearchParam ?? ""}
+                  onCommit={(next) => update({ search: next || null }, { replace: true })}
+                  ariaLabel="搜索手机号、昵称或产品名"
+                  placeholder="搜索手机号 / 昵称 / 产品名"
+                  className="md:w-72"
+                />
                 <DateRangeFilter
                   from={redemptionDateFrom}
                   to={redemptionDateTo}
@@ -1172,21 +1115,13 @@ function AdminPointGiftsContent() {
               </>
             ) : (
               <>
-                <div className="relative w-full md:w-64">
-                  <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
-                  <Input
-                    aria-label="搜索产品名"
-                    placeholder="搜索产品名..."
-                    value={searchInput}
-                    onChange={(e) => setSearchInput(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === "Enter") {
-                        updateProductQuery({ productSearch: searchInput.trim() || null });
-                      }
-                    }}
-                    className="w-full pl-9"
-                  />
-                </div>
+                <AdminSearchInput
+                  value={searchParam ?? ""}
+                  onCommit={(next) => updateProductQuery({ productSearch: next || null })}
+                  ariaLabel="搜索产品名"
+                  placeholder="搜索产品名..."
+                  className="md:w-64"
+                />
                 <div className="w-full sm:w-40">
                   <Select
                     aria-label="按兑换状态筛选"
@@ -1203,7 +1138,7 @@ function AdminPointGiftsContent() {
             )}
           </div>
         </div>
-      </div>
+      </PanelCard>
 
       {/* 礼品设置（无 gifts:read 权限时不展示，避免必然 403） */}
       {view === "gifts" && canGiftRead && (

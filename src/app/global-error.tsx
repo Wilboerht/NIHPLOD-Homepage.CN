@@ -77,7 +77,7 @@ export default function GlobalError({ error, reset }: GlobalErrorProps) {
               <button
                 type="button"
                 onClick={() => reset()}
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-brand-charcoal/15 bg-brand-ecru px-8 text-[13px] font-normal tracking-[0.12em] text-brand-charcoal shadow-[inset_0_1px_0_rgba(255,255,255,0.6),0_1px_2px_rgba(0,38,62,0.08)] transition-colors hover:bg-[#dcd0b2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/25 focus-visible:ring-offset-2 focus-visible:ring-offset-[#fefcf8]"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-brand-charcoal/15 bg-brand-ecru px-8 text-[13px] font-normal tracking-[0.12em] text-brand-charcoal transition-colors hover:bg-[#dcd0b2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/25 focus-visible:ring-offset-2 focus-visible:ring-offset-[#fefcf8]"
               >
                 <RefreshCw className="h-4 w-4" strokeWidth={1.5} />
                 重启应用

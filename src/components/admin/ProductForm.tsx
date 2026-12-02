@@ -14,6 +14,7 @@ import { ImageUploader } from "@/components/admin/ImageUploader";
 import { FormActions } from "@/components/admin/FormActions";
 import { GeoFaqEditor } from "@/components/admin/GeoFaqEditor";
 import { FormSection } from "@/components/admin/FormSection";
+import { PanelCard } from "@/components/admin/PanelCard";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
@@ -862,19 +863,21 @@ export function ProductForm({ mode, initialData, categories }: ProductFormProps)
         </div>
 
         <aside className="hidden xl:sticky xl:top-6 xl:flex xl:flex-col xl:gap-5">
-          <section className="rounded-card border border-line bg-white p-4">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-brand-charcoal">发布</h2>
+          <PanelCard
+            padding="sm"
+            title="发布"
+            action={
               <Badge variant={formData.published ? "success" : "secondary"}>
                 {formData.published ? "已发布" : "草稿"}
               </Badge>
-            </div>
-            <p className="mt-2 text-xs leading-relaxed text-ink-muted">
-              {formData.published
+            }
+            description={
+              formData.published
                 ? "保存后继续对外展示；保存草稿会将产品从前台下架。"
-                : "保存草稿仅后台可见；保存并发布后用户可以从前台访问。"}
-            </p>
-            {isDirty && <p className="mt-2 text-xs font-medium text-status-warning-fg">有未保存的更改</p>}
+                : "保存草稿仅后台可见；保存并发布后用户可以从前台访问。"
+            }
+          >
+            {isDirty && <p className="text-xs font-medium text-status-warning-fg">有未保存的更改</p>}
             <div className="mt-3 flex flex-col gap-2">
               <Button
                 type="button"
@@ -907,7 +910,7 @@ export function ProductForm({ mode, initialData, categories }: ProductFormProps)
                 取消
               </Button>
             </div>
-          </section>
+          </PanelCard>
         </aside>
       </div>
 

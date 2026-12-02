@@ -1,7 +1,7 @@
 "use client";
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { cn } from "@/lib/utils";
+import { SegmentedControl } from "./SegmentedControl";
 
 export function MessagesSourceTabs({
   showMain,
@@ -23,33 +23,14 @@ export function MessagesSourceTabs({
   };
 
   return (
-    <div className="flex items-center gap-1 rounded-xl bg-surface-muted p-1">
-      <button
-        type="button"
-        aria-pressed={source === "main"}
-        onClick={() => switchTo("main")}
-        className={cn(
-          "rounded-lg px-3 py-1.5 text-sm transition-colors",
-          source === "main"
-            ? "bg-white font-medium text-brand-charcoal shadow-sm"
-            : "text-ink-muted hover:bg-white/70 hover:text-brand-charcoal"
-        )}
-      >
-        主站留言
-      </button>
-      <button
-        type="button"
-        aria-pressed={source === "ba"}
-        onClick={() => switchTo("ba")}
-        className={cn(
-          "rounded-lg px-3 py-1.5 text-sm transition-colors",
-          source === "ba"
-            ? "bg-white font-medium text-brand-charcoal shadow-sm"
-            : "text-ink-muted hover:bg-white/70 hover:text-brand-charcoal"
-        )}
-      >
-        BA 举报
-      </button>
-    </div>
+    <SegmentedControl
+      ariaLabel="留言来源"
+      value={source}
+      onChange={(next) => switchTo(next)}
+      options={[
+        { value: "main", label: "主站留言" },
+        { value: "ba", label: "BA 举报" },
+      ]}
+    />
   );
 }

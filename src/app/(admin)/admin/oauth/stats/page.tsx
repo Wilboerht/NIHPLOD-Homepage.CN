@@ -25,6 +25,7 @@ import { cn } from "@/lib/utils";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import {
   AdminHubTabs,
+  ErrorState,
   PageHeader,
   PanelCard,
   RequirePermission,
@@ -189,16 +190,16 @@ function OAuthStatsContent() {
         <AdminHubTabs section="sso" />
 
         {error ? (
-          <div className="flex flex-col items-center justify-center rounded-card border border-line bg-white py-12">
-            <div className="rounded-full bg-status-danger-soft p-4">
-              <ShieldAlert className="h-8 w-8 text-status-danger-fg" />
-            </div>
-            <h2 className="mt-4 text-base font-medium text-brand-charcoal">统计加载失败</h2>
-            <p className="mt-1 text-sm text-ink-muted">{error}</p>
-            <Button variant="outline" size="sm" className="mt-4" onClick={fetchStats}>
-              重试
-            </Button>
-          </div>
+          <ErrorState
+            title="统计加载失败"
+            description={error}
+            icon={<ShieldAlert className="h-6 w-6" aria-hidden="true" />}
+            action={
+              <Button variant="outline" size="sm" onClick={fetchStats}>
+                重试
+              </Button>
+            }
+          />
         ) : (
           <>
             {/* 核心指标 */}

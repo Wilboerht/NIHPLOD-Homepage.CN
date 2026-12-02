@@ -84,7 +84,7 @@ function healthBadge(health: AdvisorAIHealth | null | undefined) {
 function PageSkeleton() {
   return (
     <div className="space-y-3">
-      <PanelCard className="p-3 sm:p-4">
+      <PanelCard padding="sm">
         <div className="grid gap-4 xl:grid-cols-12">
           <div className="xl:col-span-7">
             <div className="mb-2 h-3 w-16 animate-pulse rounded bg-surface-hover" />
@@ -110,7 +110,7 @@ function PageSkeleton() {
           <div className="h-5 w-full animate-pulse rounded bg-surface-muted" />
         </div>
       </PanelCard>
-      <PanelCard className="p-3 sm:p-4">
+      <PanelCard padding="sm">
         <div className="grid gap-4 lg:grid-cols-2">
           {Array.from({ length: 2 }).map((_, index) => (
             <div key={index} className="space-y-3">
@@ -372,7 +372,7 @@ function DashboardContent({
 
   return (
     <div className="space-y-3">
-      <PanelCard className="p-3 sm:p-4">
+      <PanelCard padding="sm">
         <div className="grid gap-4 xl:grid-cols-12">
           <div className="xl:col-span-7">
             <div className="mb-2 flex items-center justify-between gap-2">
@@ -420,7 +420,7 @@ function DashboardContent({
         </div>
       </PanelCard>
 
-      <PanelCard className="p-3 sm:p-4">
+      <PanelCard padding="sm">
         <div className="grid gap-4 lg:grid-cols-2">
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
@@ -456,7 +456,7 @@ function NoticePanel({
   canOpenAdvisor: boolean;
 }) {
   return (
-    <PanelCard className="p-3 sm:p-4">
+    <PanelCard padding="sm">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-start gap-2.5">
           <span className="mt-0.5 shrink-0">{icon}</span>

@@ -10,19 +10,24 @@ export interface SelectOption {
   disabled?: boolean;
 }
 
-interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "children"> {
+interface SelectProps extends Omit<SelectHTMLAttributes<HTMLSelectElement>, "children" | "size"> {
   label?: string;
   error?: string;
   hint?: string;
   options: SelectOption[];
   placeholder?: string;
+  /** 控件尺寸：sm 用于列表工具栏/紧凑表格筛选 */
+  size?: "sm" | "md";
 }
 
 /**
  * 下拉选择组件
  */
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(
-  ({ className, label, error, hint, options, placeholder, id, required, ...props }, ref) => {
+  (
+    { className, label, error, hint, options, placeholder, size = "md", id, required, ...props },
+    ref
+  ) => {
     // 未显式传 id 时自动生成，保证 label 与错误提示可正确关联
     const generatedId = useId();
     const selectId = id ?? generatedId;
@@ -52,9 +57,10 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             aria-invalid={error ? true : undefined}
             aria-describedby={describedBy}
             className={cn(
-              "w-full appearance-none rounded-lg border border-line-strong bg-white px-4 py-2.5 pr-10 text-brand-charcoal transition-colors",
+              "w-full appearance-none rounded-lg border border-line-strong bg-white text-brand-charcoal transition-colors",
               "focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20",
               "disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-muted",
+              size === "sm" ? "px-3 py-1.5 pr-9 text-xs" : "px-4 py-2.5 pr-10",
               error &&
                 "border-status-danger-fg focus:border-status-danger-fg focus:ring-status-danger-fg/25",
               className
