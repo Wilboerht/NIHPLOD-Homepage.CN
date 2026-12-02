@@ -17,7 +17,6 @@ import {
   X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { useToast } from "@/hooks";
 import { apiPost, ApiError } from "@/lib/api-client";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { MorphSubmitButton } from "@/components/website/MorphSubmitButton";
@@ -87,8 +86,8 @@ export function ContactContent({ content }: ContactContentProps) {
   });
   const [status, setStatus] = useState<FormStatus>("idle");
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [submitError, setSubmitError] = useState("");
   const [consent, setConsent] = useState(false);
-  const { success: toastSuccess, error: toastError } = useToast();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const mobileMenuRef = useRef<HTMLDivElement>(null);
   const [desktopMenuOpen, setDesktopMenuOpen] = useState(false);
@@ -205,13 +204,21 @@ export function ContactContent({ content }: ContactContentProps) {
     else if (formData.content.length > 2000) newErrors.content = "留言内容最多2000个字符";
     if (!consent) newErrors.consent = "请阅读并同意隐私政策";
     setErrors(newErrors);
-    const firstError = Object.values(newErrors)[0];
-    if (firstError) {
-      toastError(firstError);
-      const firstKey = Object.keys(newErrors)[0];
-      document.getElementById(firstKey === "consent" ? "contact-consent" : firstKey)?.focus();
+    const firstKey = Object.keys(newErrors)[0];
+    if (firstKey) {
+      const focusId = firstKey === "consent" ? "contact-consent" : firstKey;
+      document.getElementById(focusId)?.focus();
+      const fieldValues: Record<string, string> = {
+        name: formData.name,
+        phone: formData.phone,
+        type: formData.type,
+        content: formData.content,
+        consent: consent ? "checked" : "",
+      };
+      setSubmitError(fieldValues[firstKey]?.trim() ? newErrors[firstKey] : "");
       return false;
     }
+    setSubmitError("");
     return true;
   };
 
@@ -219,9 +226,10 @@ export function ContactContent({ content }: ContactContentProps) {
     e.preventDefault();
     if (status === "loading" || status === "success") return;
     if (!validateForm()) return;
+    setSubmitError("");
     setStatus("loading");
     try {
-      const data = await apiPost<{ message?: string }>("/api/contact", {
+      await apiPost<{ message?: string }>("/api/contact", {
         ...formData,
         name: formData.name.trim(),
         phone: formData.phone.trim(),
@@ -229,12 +237,11 @@ export function ContactContent({ content }: ContactContentProps) {
         consent,
       });
       setStatus("success");
-      toastSuccess(data.message || "留言已提交");
       setFormData({ name: "", phone: "", type: "", content: "", website: "" });
       setConsent(false);
     } catch (error) {
       setStatus("error");
-      toastError(error instanceof ApiError ? error.message : "网络错误，请检查您的网络连接");
+      setSubmitError(error instanceof ApiError ? error.message : "网络错误，请检查您的网络连接");
     }
   };
 
@@ -242,6 +249,7 @@ export function ContactContent({ content }: ContactContentProps) {
     const { name, value } = e.target;
     setFormData((prev) => ({ ...prev, [name]: value }));
     if (errors[name]) setErrors((prev) => ({ ...prev, [name]: "" }));
+    if (submitError) setSubmitError("");
     // Auto-grow textarea (capped at 200px)
     if (e.target instanceof HTMLTextAreaElement) {
       e.target.style.height = "auto";
@@ -646,6 +654,11 @@ export function ContactContent({ content }: ContactContentProps) {
 
             {/* Submit */}
             <div className="pt-1">
+              {submitError && (
+                <p className="mb-3 text-center text-xs text-red-500" role="alert">
+                  {submitError}
+                </p>
+              )}
               <MorphSubmitButton
                 phase={status === "success" ? "done" : status === "loading" ? "loading" : "idle"}
               />
