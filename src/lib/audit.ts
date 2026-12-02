@@ -161,6 +161,7 @@ export type AuditAction =
   | "ba_admin_sso_denied"
   | "ba_complaint_status_update"
   | "ba_complaint_delete"
+  | "ba_complaint_alert_manual_retry"
   | "ba_emergency_password_reset"
   | "ba_certificate_submit"
   | "ba_certificate_issue"
@@ -389,6 +390,7 @@ export const AUDIT_ACTIONS = [
   "ba_admin_sso_denied",
   "ba_complaint_status_update",
   "ba_complaint_delete",
+  "ba_complaint_alert_manual_retry",
   "ba_emergency_password_reset",
   "ba_certificate_submit",
   "ba_certificate_issue",

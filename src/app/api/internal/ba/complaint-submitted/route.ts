@@ -102,11 +102,8 @@ export async function POST(request: NextRequest) {
     process.env.WECOM_BOT_WEBHOOK?.trim() || process.env.WECOM_OPS_WEBHOOK?.trim()
   );
   if (!hasWebhook) {
-    apiConsole.warn("[BaComplaintNotify] 未配置企业微信 Webhook，跳过通知");
-    return NextResponse.json(
-      { success: true, data: { skipped: true } },
-      { headers: { "Cache-Control": "no-store" } }
-    );
+    apiConsole.error("[BaComplaintNotify] 未配置企业微信 Webhook，无法发送通知");
+    return jsonError("NOTIFICATION_NOT_CONFIGURED", "企业微信通知渠道未配置", 503);
   }
 
   const link = `https://nihplod.cn/admin/messages?source=ba&id=${encodeURIComponent(
