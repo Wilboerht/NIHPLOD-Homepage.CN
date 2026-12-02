@@ -37,6 +37,7 @@ interface Message {
   phone: string;
   type: string | null;
   content: string;
+  location: string | null;
   read: boolean;
   internalNote: string | null;
   notedAt: string | null;
@@ -72,7 +73,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
   const canWriteMessages = canAdmin("messages:write");
   const canReadSensitivePhone = canAdmin("messages:sensitive:read");
   const { requireTotp, totpModal } = useTotpConfirm();
-    const [revealedPhone, setRevealedPhone] = useState<string | null>(null);
+  const [revealedPhone, setRevealedPhone] = useState<string | null>(null);
   const {
     revealed: phoneRevealed,
     remainingSeconds: phoneRevealRemaining,
@@ -506,7 +507,10 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
       title: "提交时间",
       width: "120px",
       render: (_, message) => (
-        <span className="text-ink-muted" title={new Date(message.createdAt).toLocaleString("zh-CN")}>
+        <span
+          className="text-ink-muted"
+          title={new Date(message.createdAt).toLocaleString("zh-CN")}
+        >
           {formatRelativeTime(message.createdAt)}
         </span>
       ),
@@ -845,9 +849,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
         footer={
           detailMessage && canWriteMessages ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs text-ink-muted">
-                {internalNoteDraft.length}/5000
-              </span>
+              <span className="text-xs text-ink-muted">{internalNoteDraft.length}/5000</span>
               <div className="flex flex-wrap justify-end gap-3">
                 <RecordAccountLinkControl
                   kind="message"
@@ -936,6 +938,12 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
                       : "—"}
                   </p>
                 </div>
+                {detailMessage.location && (
+                  <div>
+                    <p className="text-xs text-ink-muted">所在地</p>
+                    <p className="mt-0.5 text-brand-charcoal/70">{detailMessage.location}</p>
+                  </div>
+                )}
                 <div>
                   <p className="text-xs text-ink-muted">提交时间</p>
                   <p className="mt-0.5 text-brand-charcoal/70">

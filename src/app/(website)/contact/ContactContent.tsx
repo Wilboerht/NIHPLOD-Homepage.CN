@@ -32,6 +32,7 @@ const iconMap: Record<string, typeof HelpCircle> = {
   cooperation: Briefcase,
   feedback: MessageCircle,
   complaint: AlertTriangle,
+  application: Briefcase,
   other: HelpCircle,
 };
 
@@ -40,6 +41,7 @@ const defaultMessageTypes = [
   { value: "cooperation", label: "商务合作" },
   { value: "feedback", label: "使用反馈" },
   { value: "complaint", label: "投诉建议" },
+  { value: "application", label: "入驻申请" },
   { value: "other", label: "其他问题" },
 ];
 

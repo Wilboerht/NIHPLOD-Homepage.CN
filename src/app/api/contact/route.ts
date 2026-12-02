@@ -1,7 +1,8 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, after } from "next/server";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
-import { sendWecomNotification, formatContactToWecom } from "@/lib/wecom";
+import { formatContactToWecom } from "@/lib/wecom";
+import { sendWecomWithOutboxFallback } from "@/lib/wecom-notify";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import { isBodyTooLargeError, payloadTooLargeResponse, readJsonBody } from "@/lib/request-body";
@@ -9,20 +10,25 @@ import { apiConsole } from "@/lib/logger";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { resolveAuthenticatedUserIdForPhone } from "@/lib/record-account-links";
 
-// 表单验证 schema
+// 表单验证 schema（type 与前端保持一致：必选）
 const ContactFormSchema = z.object({
   name: z.string().trim().min(2, "姓名至少2个字符").max(50, "姓名最多50个字符"),
   phone: z.string().regex(/^1[3456789]\d{9}$/, "请输入有效的手机号"),
   content: z.string().trim().min(10, "留言内容至少10个字符").max(2000, "留言内容最多2000个字符"),
-  type: z
-    .enum(["consultation", "cooperation", "feedback", "complaint", "application", "other"])
-    .optional(),
+  type: z.enum(["consultation", "cooperation", "feedback", "complaint", "application", "other"], {
+    message: "请选择留言类型",
+  }),
   location: z.string().max(100, "所在地最多100个字符").optional(),
   // 隐私政策同意
   consent: z.literal(true, { message: "请阅读并同意隐私政策" }),
   // 蜜罐字段 - 如果有值说明是机器人
   website: z.string().max(200).optional(),
 });
+
+const SUCCESS_MESSAGE = "感谢您的留言，我们会尽快回复！";
+
+/** 同手机号 + 同内容在该窗口内视为重复提交（网络重试/双击），直接返回成功但不重复入库 */
+const DUPLICATE_WINDOW_MS = 5 * 60 * 1000;
 
 // POST /api/contact - 提交联系表单
 // 强制动态渲染，禁止静态预渲染
@@ -61,11 +67,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { name, phone, content, website, type: _type, location } = result.data;
+    const { name, phone, content, website, type, location } = result.data;
 
     // 蜜罐检测
     if (website) {
       return NextResponse.json({ success: true, data: { message: "留言已提交" } });
+    }
+
+    // 重复提交去重：直接返回成功，避免重复入库与重复通知
+    const duplicate = await prisma.contactMessage.findFirst({
+      where: {
+        phone,
+        content,
+        createdAt: { gte: new Date(Date.now() - DUPLICATE_WINDOW_MS) },
+      },
+      select: { id: true },
+    });
+    if (duplicate) {
+      return NextResponse.json({ success: true, data: { message: SUCCESS_MESSAGE } });
     }
 
     // 映射咨询类型为中文
@@ -77,49 +96,54 @@ export async function POST(request: NextRequest) {
       application: "入驻申请",
       other: "其他问题",
     };
-    const readableType = typeMap[_type || ""] || _type || "其他";
+    const readableType = typeMap[type] || type;
 
     const userId = await resolveAuthenticatedUserIdForPhone(request, phone);
-    await prisma.contactMessage.create({
+    const record = await prisma.contactMessage.create({
       data: {
         name,
         phone,
         userId,
-        type: _type, // 保存原始英文枚举值到 DB
+        type, // 保存原始英文枚举值到 DB
         content,
+        location: location ?? null,
       },
     });
     if (process.env.NODE_ENV === "development")
       apiConsole.debug("✅ [Contact API] DB record created");
 
-    // 发送通知
-    if (process.env.NODE_ENV === "development")
-      apiConsole.debug("📧 [Contact API] Sending notifications");
-    try {
-      // 1. 发送企业微信机器人通知
-      const wecomContent = formatContactToWecom({
-        name,
-        phone,
-        content,
-        type: readableType,
-        location,
+    // 通知不阻塞用户响应：响应发出后由 after 执行；失败转入 Outbox 由 worker 重试
+    const wecomContent = formatContactToWecom({
+      name,
+      phone,
+      content,
+      type: readableType,
+      location,
+    });
+    after(async () => {
+      await sendWecomWithOutboxFallback({
+        content: wecomContent,
+        type: "contact",
+        idempotencyKey: `contact:${record.id}`,
+        eventType: "contact_message",
+        aggregateType: "message",
+        aggregateId: record.id,
       });
-      await sendWecomNotification(wecomContent, "contact");
-      if (process.env.NODE_ENV === "development")
-        apiConsole.debug("✅ [Contact API] WeCom bot notification sent");
-
-      // 暂不支持向手机发送短信自动回复
-    } catch (notifError) {
-      // 通知类错误不影响主流程，仅记录
-      apiConsole.error("❌ [Contact API] Notification failed:", notifError);
-    }
+    });
 
     return NextResponse.json({
       success: true,
-      data: { message: "感谢您的留言，我们会尽快回复！" },
+      data: { message: SUCCESS_MESSAGE },
     });
   } catch (error) {
     if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);
+    // 客户端发送了非法 JSON：属于 400 而非服务端故障
+    if (error instanceof SyntaxError) {
+      return NextResponse.json(
+        { success: false, error: { code: "INVALID_JSON", message: "请求体不是合法的 JSON" } },
+        { status: 400 }
+      );
+    }
     apiConsole.error("Contact form error:", error);
     return NextResponse.json(
       { success: false, error: { code: "INTERNAL_ERROR", message: "提交失败，请稍后重试" } },

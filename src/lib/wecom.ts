@@ -162,6 +162,8 @@ export function formatContactToWecom(data: {
 
   lines.push(`> **时间**: ${new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}`);
 
+  lines.push("", `[前往留言处理](${SITE_URL}/admin/messages?status=unread)`);
+
   return `### 留言通知
 ${lines.join("\n")}
 
@@ -205,7 +207,9 @@ export function formatJobApplicationToWecom(data: {
 > **申请人**: ${escapeWecomMarkdown(data.name)}
 > **应聘职位**: ${escapeWecomMarkdown(data.position)}
 > **手机号**: ${escapeWecomMarkdown(data.phone)}
-> **提交时间**: ${new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}`;
+> **提交时间**: ${new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}
+
+[前往招聘管理查看简历](${SITE_URL}/admin/applications)`;
 }
 
 /**

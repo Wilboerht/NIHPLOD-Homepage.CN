@@ -2,7 +2,8 @@ import { NextRequest, NextResponse, after } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { deleteResumeFile, sanitizeResumeFileName, uploadResumeFile } from "@/lib/resume-files";
-import { sendWecomNotification, formatJobApplicationToWecom } from "@/lib/wecom";
+import { formatJobApplicationToWecom } from "@/lib/wecom";
+import { sendWecomWithOutboxFallback } from "@/lib/wecom-notify";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
 import { isBodyTooLargeError, payloadTooLargeResponse, readFormDataBody } from "@/lib/request-body";
 import { fileTypeFromBuffer } from "file-type";
@@ -27,6 +28,10 @@ const ApplyFormSchema = z.object({
 // 最大文件大小 10MB；multipart 请求体再预留 2MB 给表单字段
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
 const MAX_RESUME_MULTIPART_BYTES = MAX_FILE_SIZE + 2 * 1024 * 1024;
+/** 同一职位 + 同一手机号在该窗口内重复投递直接拒绝，避免重复记录与简历存储放大 */
+const DUPLICATE_APPLICATION_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+const SUCCESS_MESSAGE = "简历投递成功！我们会尽快与您联系。";
 
 function isUploadedFile(value: FormDataEntryValue | null): value is File {
   return (
@@ -77,7 +82,20 @@ export async function POST(request: NextRequest) {
     }
 
     if (process.env.NODE_ENV === "development") apiConsole.debug("🚀 [Apply API] Received request");
-    const formData = await readFormDataBody(request, MAX_RESUME_MULTIPART_BYTES);
+    let formData: FormData;
+    try {
+      formData = await readFormDataBody(request, MAX_RESUME_MULTIPART_BYTES);
+    } catch (parseError) {
+      // 超限仍走外层 413 映射；其余（缺 Content-Type、multipart 损坏等）属于客户端错误
+      if (isBodyTooLargeError(parseError)) throw parseError;
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "INVALID_FORM_DATA", message: "请求体不是合法的表单数据" },
+        },
+        { status: 400 }
+      );
+    }
     if (process.env.NODE_ENV === "development") apiConsole.debug("📄 [Apply API] FormData parsed");
 
     // 获取表单字段
@@ -124,7 +142,7 @@ export async function POST(request: NextRequest) {
     if (honeypot) {
       return NextResponse.json({
         success: true,
-        message: "简历投递成功！我们会尽快与您联系。",
+        data: { message: SUCCESS_MESSAGE },
       });
     }
 
@@ -188,6 +206,28 @@ export async function POST(request: NextRequest) {
     if (process.env.NODE_ENV === "development")
       apiConsole.debug("✅ [Apply API] Job found:", job.title);
 
+    // 重复投递检测放在文件上传之前，避免重复占用私有存储
+    const recentApplication = await prisma.jobApplication.findFirst({
+      where: {
+        jobId: validatedJobId,
+        phone: validatedPhone,
+        createdAt: { gte: new Date(Date.now() - DUPLICATE_APPLICATION_WINDOW_MS) },
+      },
+      select: { id: true },
+    });
+    if (recentApplication) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "DUPLICATE_APPLICATION",
+            message: "您已投递过该职位，我们会尽快评估并与您联系，无需重复投递",
+          },
+        },
+        { status: 409 }
+      );
+    }
+
     // 简历含 PII：只允许私有存储（OSS 私有 bucket 或服务器 private 目录）
     let resumeKey: string;
     try {
@@ -232,9 +272,10 @@ export async function POST(request: NextRequest) {
     // 保存申请记录到数据库
     if (process.env.NODE_ENV === "development")
       apiConsole.debug("💾 [Apply API] Creating DB record");
+    let applicationId = "";
     try {
       const userId = await resolveAuthenticatedUserIdForPhone(request, validatedPhone);
-      await prisma.jobApplication.create({
+      const application = await prisma.jobApplication.create({
         data: {
           jobId: validatedJobId,
           name: validatedName,
@@ -247,6 +288,7 @@ export async function POST(request: NextRequest) {
           consentAt: new Date(),
         },
       });
+      applicationId = application.id;
       if (process.env.NODE_ENV === "development")
         apiConsole.debug("✅ [Apply API] DB record created");
     } catch (dbError) {
@@ -268,10 +310,15 @@ export async function POST(request: NextRequest) {
     });
     after(async () => {
       try {
-        const result = await sendWecomNotification(wecomMsg, "job");
-        if (!result.success) {
-          apiConsole.error("❌ [Apply API] WeCom notification failed:", result.error);
-        }
+        // 失败时由 helper 写入通知 Outbox，cron worker 指数退避重试，死信进管理端
+        await sendWecomWithOutboxFallback({
+          content: wecomMsg,
+          type: "job",
+          idempotencyKey: `job-application:${applicationId}`,
+          eventType: "job_application",
+          aggregateType: "application",
+          aggregateId: applicationId,
+        });
       } catch (notifError) {
         apiConsole.error("❌ [Apply API] Notification system error:", notifError);
       }
@@ -279,7 +326,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       success: true,
-      message: "简历投递成功！我们会尽快与您联系。",
+      data: { message: SUCCESS_MESSAGE },
     });
   } catch (error) {
     if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);

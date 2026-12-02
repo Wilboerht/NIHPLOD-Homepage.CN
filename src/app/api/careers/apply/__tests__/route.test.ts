@@ -8,7 +8,9 @@ const mocks = vi.hoisted(() => {
     rateLimit: vi.fn(),
     getClientIP: vi.fn(),
     findJob: vi.fn(),
+    findRecentApplication: vi.fn(),
     createApplication: vi.fn(),
+    enqueueNotification: vi.fn(),
     uploadResumeFile: vi.fn(),
     deleteResumeFile: vi.fn(),
     sendWecomNotification: vi.fn(),
@@ -31,8 +33,11 @@ vi.mock("next/server", async (importOriginal) => {
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     job: { findFirst: mocks.findJob },
-    jobApplication: { create: mocks.createApplication },
+    jobApplication: { findFirst: mocks.findRecentApplication, create: mocks.createApplication },
   },
+}));
+vi.mock("@/lib/notification-outbox", () => ({
+  enqueueNotification: mocks.enqueueNotification,
 }));
 vi.mock("@/lib/resume-files", () => ({
   uploadResumeFile: mocks.uploadResumeFile,
@@ -84,7 +89,9 @@ describe("POST /api/careers/apply", () => {
     mocks.fileTypeFromBuffer.mockResolvedValue({ mime: "application/pdf" });
     mocks.uploadResumeFile.mockResolvedValue({ key: "private-oss:resumes/x.pdf" });
     mocks.findJob.mockResolvedValue({ id: "job-1", title: "前端工程师" });
+    mocks.findRecentApplication.mockResolvedValue(null);
     mocks.createApplication.mockResolvedValue({ id: "app-1" });
+    mocks.enqueueNotification.mockResolvedValue("notif-1");
     mocks.sendWecomNotification.mockResolvedValue({ success: true });
     mocks.formatJobApplicationToWecom.mockReturnValue("msg");
     mocks.deleteResumeFile.mockResolvedValue(undefined);
@@ -183,5 +190,68 @@ describe("POST /api/careers/apply", () => {
 
     expect(response.status).toBe(500);
     expect(mocks.deleteResumeFile).toHaveBeenCalledWith("private-oss:resumes/x.pdf");
+  });
+
+  it("24 小时内同职位同手机号重复投递返回 409，不上传也不写库", async () => {
+    mocks.findRecentApplication.mockResolvedValue({ id: "app-existing" });
+
+    const response = await POST(
+      formRequest({
+        jobId: "job-1",
+        name: "张三",
+        phone: "13800138000",
+        consent: "true",
+        website: "",
+        resume: pdfFile(),
+      })
+    );
+
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(body.error.code).toBe("DUPLICATE_APPLICATION");
+    expect(mocks.uploadResumeFile).not.toHaveBeenCalled();
+    expect(mocks.createApplication).not.toHaveBeenCalled();
+  });
+
+  it("请求体不是合法 multipart 表单时返回 400 而非 500", async () => {
+    const request = new NextRequest("http://localhost/api/careers/apply", {
+      method: "POST",
+      headers: { "content-type": "text/plain" },
+      body: "not-multipart",
+    });
+
+    const response = await POST(request);
+    expect(response.status).toBe(400);
+    const body = await response.json();
+    expect(body.error.code).toBe("INVALID_FORM_DATA");
+  });
+
+  it("即时通知失败时写入 Outbox 兜底重试", async () => {
+    mocks.sendWecomNotification.mockResolvedValue({ success: false, error: "请求超时 (10s)" });
+
+    const response = await POST(
+      formRequest({
+        jobId: "job-1",
+        name: "张三",
+        phone: "13800138000",
+        consent: "true",
+        website: "",
+        resume: pdfFile(),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.enqueueNotification).not.toHaveBeenCalled();
+
+    await mocks.afterCallbacks[0]();
+    expect(mocks.enqueueNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idempotencyKey: "job-application:app-1",
+        channel: "WECOM",
+        eventType: "job_application",
+        aggregateId: "app-1",
+        payload: { content: "msg", wecomType: "job" },
+      })
+    );
   });
 });
