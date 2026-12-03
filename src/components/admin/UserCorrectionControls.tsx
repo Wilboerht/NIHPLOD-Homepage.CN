@@ -196,19 +196,19 @@ export function AddressCorrectionPanel({
   };
   return (
     <>
-      <div className="flex justify-end border-b border-line px-4 py-3">
+      <div className="flex justify-end pb-3">
         <Button size="sm" disabled={!canReadSensitive} onClick={() => setEditing(null)}>
           新增地址
         </Button>
       </div>
       {!canReadSensitive && (
-        <p className="px-4 py-3 text-xs text-status-warning-strong">
+        <p className="py-3 text-xs text-status-warning-strong">
           地址纠错需要完整手机号与地址查看权限，请先完成敏感信息访问验证。
         </p>
       )}
       <div className="divide-y divide-line">
         {addresses.map((address) => (
-          <div key={address.id} className="px-4 py-3">
+          <div key={address.id} className="py-3">
             <div className="flex flex-wrap items-center gap-2">
               <p className="text-sm font-medium text-brand-charcoal">{address.recipient}</p>
               <span className="text-xs text-ink-muted">{address.phone}</span>

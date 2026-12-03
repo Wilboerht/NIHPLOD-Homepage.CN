@@ -46,7 +46,29 @@ export function OwnerGovernanceCard({ data }: { data: OwnerGovernanceData | null
     <DashboardModalCard
       title="Owner 治理"
       icon={<ShieldCheck className="h-4 w-4 text-ink-muted" />}
-      summary={`待审批 ${data.approvals.pending} · 待执行 ${data.approvals.approvedAwaiting} · 非 owner 操作 ${data.ownerOnly.nonOwner}`}
+      summary={
+        <>
+          <span
+            className={
+              data.approvals.pending > 0
+                ? "font-medium text-status-warning-strong"
+                : undefined
+            }
+          >
+            待审批 {data.approvals.pending}
+          </span>{" "}
+          · 待执行 {data.approvals.approvedAwaiting} ·{" "}
+          <span
+            className={
+              data.ownerOnly.nonOwner > 0
+                ? "font-medium text-status-danger-fg"
+                : undefined
+            }
+          >
+            非 owner 操作 {data.ownerOnly.nonOwner}
+          </span>
+        </>
+      }
       modalSize="xl"
     >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-2">

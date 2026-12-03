@@ -80,6 +80,8 @@ interface ModalProps {
   showCloseButton?: boolean;
   /** 弹窗形态：center 居中弹窗（默认）/ drawer 右侧抽屉 */
   variant?: "center" | "drawer";
+  /** 抽屉外观：flush 贴边（默认）/ floating 桌面端悬浮卡片、移动端仍全屏 */
+  drawerStyle?: "flush" | "floating";
   /** 无 title 时提供给读屏的对话框名称 */
   ariaLabel?: string;
   /** 固定底部操作区（不随内容滚动） */
@@ -115,6 +117,7 @@ export function Modal({
   closeOnEscape = true,
   showCloseButton = true,
   variant = "center",
+  drawerStyle = "flush",
   ariaLabel,
   footer,
   closeGuard,
@@ -131,6 +134,7 @@ export function Modal({
   const initialFocusRefLatest = useRef(initialFocusRef);
   const mounted = useMounted();
   const isAdminTheme = useAdminTheme();
+  const floatingDrawer = variant === "drawer" && drawerStyle === "floating";
   useScrollLock(open);
   const wasOpenRef = useRef(false);
   const baseId = useId();
@@ -403,15 +407,38 @@ export function Modal({
                 ease: [0.4, 0, 0.2, 1],
               }}
               className={cn(
-                "absolute right-0 top-0 z-10 flex h-dvh w-full flex-col bg-white",
-                isAdminTheme ? "border-l border-line shadow-lg" : "shadow-modal",
+                "absolute right-0 top-0 z-10 flex h-dvh w-full flex-col",
+                floatingDrawer
+                  ? "bg-transparent p-0 sm:p-3"
+                  : cn(
+                      "bg-white",
+                      isAdminTheme ? "border-l border-line shadow-lg" : "shadow-modal"
+                    ),
                 sizeStyles[size]
               )}
             >
-              {header}
-              {isAdminTheme && closeButton}
-              <div className={bodyClassName}>{children}</div>
-              {footerNode}
+              {floatingDrawer ? (
+                <div
+                  className={cn(
+                    "relative flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-white",
+                    "max-sm:rounded-none max-sm:border-0 max-sm:shadow-none",
+                    "sm:rounded-card sm:border sm:border-line",
+                    isAdminTheme ? "sm:shadow-lg" : "sm:shadow-modal"
+                  )}
+                >
+                  {header}
+                  {isAdminTheme && closeButton}
+                  <div className={bodyClassName}>{children}</div>
+                  {footerNode}
+                </div>
+              ) : (
+                <>
+                  {header}
+                  {isAdminTheme && closeButton}
+                  <div className={bodyClassName}>{children}</div>
+                  {footerNode}
+                </>
+              )}
             </m.div>
           ) : (
             <m.div

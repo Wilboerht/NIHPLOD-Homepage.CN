@@ -10,6 +10,7 @@
 - 一次性密钥/密码：禁止遮罩、Esc、X 关闭，必须显式确认已保存。
 - 嵌套弹窗由 Modal 统一处理：下层 `inert + aria-hidden`，仅顶层 `aria-modal`。
 - 管理端视觉（`.admin-theme`）对齐 shadcn：`ring-1` 描边、无边框头部、full-bleed 底部操作区（`bg-surface-subtle`）、右上角 ghost 关闭按钮；C 端保持原样。
+- 长内容详情抽屉（如用户详情）使用 `drawerStyle="floating"`：桌面端 12px 内嵌悬浮卡片，移动端仍全屏；卡片内部 section 使用分隔线/扁平结构，避免卡片套卡片。
 
 ## 表单
 

@@ -182,7 +182,38 @@ export function SecurityMonitor({
     <DashboardModalCard
       title="安全与资金监控"
       icon={<ShieldCheck className="h-4 w-4 text-ink-muted" />}
-      summary={`敏感操作 ${data.sensitive.total} · 高危 ${data.sensitive.highRisk} · 认证失败 ${data.sensitive.authFailures} · 资金失败 ${data.funds.failures}`}
+      summary={
+        <>
+          敏感操作 {data.sensitive.total} ·{" "}
+          <span
+            className={
+              data.sensitive.highRisk > 0
+                ? "font-medium text-status-danger-fg"
+                : undefined
+            }
+          >
+            高危 {data.sensitive.highRisk}
+          </span>{" "}
+          ·{" "}
+          <span
+            className={
+              data.sensitive.authFailures > 0
+                ? "font-medium text-status-warning-strong"
+                : undefined
+            }
+          >
+            认证失败 {data.sensitive.authFailures}
+          </span>{" "}
+          ·{" "}
+          <span
+            className={
+              data.funds.failures > 0 ? "font-medium text-status-danger-fg" : undefined
+            }
+          >
+            资金失败 {data.funds.failures}
+          </span>
+        </>
+      }
       modalSize="xl"
     >
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

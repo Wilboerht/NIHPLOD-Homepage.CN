@@ -50,6 +50,21 @@ export function PendingQueue({ items, className }: PendingQueueProps) {
   const visibleItems = items.filter((item) => item.count > 0);
   const total = visibleItems.reduce((sum, item) => sum + item.count, 0);
 
+  if (visibleItems.length === 0) {
+    return (
+      <div
+        className={cn(
+          "flex flex-wrap items-center gap-2 rounded-card border border-line bg-white px-4 py-3 text-sm text-status-success-fg",
+          className
+        )}
+      >
+        <CheckCircle2 className="h-4 w-4 shrink-0" />
+        <span>所有队列已清零，暂无待处理事项</span>
+        <span className="ml-auto text-xs text-ink-muted">共 0 项</span>
+      </div>
+    );
+  }
+
   return (
     <PanelCard
       title={
@@ -58,37 +73,15 @@ export function PendingQueue({ items, className }: PendingQueueProps) {
           待处理
         </span>
       }
-      action={
-        <span
-          className={cn(
-            "inline-flex items-center gap-1 text-xs",
-            total > 0 ? "text-ink-muted" : "text-status-success-fg"
-          )}
-        >
-          {total > 0 ? (
-            `共 ${total} 项`
-          ) : (
-            <>
-              <CheckCircle2 className="h-3.5 w-3.5" />
-              已全部处理
-            </>
-          )}
-        </span>
-      }
+      action={<span className="text-xs text-ink-muted">共 {total} 项</span>}
       className={className}
     >
-      {visibleItems.length === 0 ? (
-        <div className="flex items-center gap-2 rounded-lg bg-status-success-soft px-3 py-3 text-sm text-status-success-fg">
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
-          所有队列已清零，暂无待处理事项
-        </div>
-      ) : (
-        <div
-          className={cn(
-            "grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]",
-            visibleItems.length === 1 && "grid-cols-1"
-          )}
-        >
+      <div
+        className={cn(
+          "grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]",
+          visibleItems.length === 1 && "grid-cols-1"
+        )}
+      >
           {visibleItems.map((item) => {
             const Icon = item.icon;
             const age = item.oldestAt ? formatAge(item.oldestAt) : null;
@@ -145,8 +138,7 @@ export function PendingQueue({ items, className }: PendingQueueProps) {
               </Link>
             );
           })}
-        </div>
-      )}
+      </div>
     </PanelCard>
   );
 }

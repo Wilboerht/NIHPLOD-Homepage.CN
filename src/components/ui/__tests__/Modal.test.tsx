@@ -56,6 +56,25 @@ describe("Modal", () => {
     expect(screen.getByText("底部操作")).toBeInTheDocument();
   });
 
+  it("floating drawer 在桌面端使用内嵌卡片外壳", () => {
+    createAppRoot();
+    render(
+      <Modal
+        open
+        onClose={vi.fn()}
+        title="悬浮抽屉"
+        variant="drawer"
+        drawerStyle="floating"
+      >
+        <p>内容</p>
+      </Modal>
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "悬浮抽屉" });
+    expect(dialog.className).toContain("sm:p-3");
+    expect(dialog.className).toContain("bg-transparent");
+  });
+
   it("closeGuard 为 false 时阻止关闭按钮和 Esc", () => {
     createAppRoot();
     const onClose = vi.fn();

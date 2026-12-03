@@ -170,17 +170,12 @@ function DetailSection({
   className?: string;
 }) {
   return (
-    <section
-      className={cn(
-        "overflow-hidden rounded-xl border border-line bg-white",
-        className
-      )}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-subtle px-4 py-2.5">
-        <h3 className="text-sm font-medium text-brand-charcoal">{title}</h3>
+    <section className={cn("min-w-0", className)}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+        <h3 className="text-sm font-medium text-ink">{title}</h3>
         {action}
       </div>
-      <div className={cn("p-4", bodyClassName)}>{children}</div>
+      <div className={cn("pt-3", bodyClassName)}>{children}</div>
     </section>
   );
 }
@@ -228,7 +223,7 @@ function DetailRow({
 function UserDetailSkeleton() {
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3 rounded-card border border-line bg-white p-4">
+      <div className="-mx-4 -mt-2 flex items-center gap-3 border-b border-line bg-surface-subtle px-4 py-3 sm:-mx-5 sm:px-5 sm:py-4">
         <div className="h-12 w-12 shrink-0 animate-pulse rounded-full bg-surface-hover" />
         <div className="flex-1 space-y-2">
           <div className="flex gap-2">
@@ -239,7 +234,7 @@ function UserDetailSkeleton() {
         </div>
       </div>
       <div className="flex flex-col gap-4 lg:flex-row">
-        <div className="flex shrink-0 gap-1 overflow-hidden rounded-card border border-line bg-white p-1 lg:w-44 lg:flex-col">
+        <div className="flex shrink-0 gap-1 overflow-hidden border-b border-line pb-2 lg:w-44 lg:flex-col lg:border-b-0 lg:border-r lg:pb-0 lg:pr-3">
           {Array.from({ length: DETAIL_TABS.length }).map((_, index) => (
             <div
               key={index}
@@ -248,11 +243,11 @@ function UserDetailSkeleton() {
           ))}
         </div>
         <div className="min-w-0 flex-1">
-          <div className="overflow-hidden rounded-xl border border-line bg-white">
-            <div className="border-b border-line bg-surface-subtle px-4 py-2.5">
+          <div className="min-w-0">
+            <div className="border-b border-line pb-2">
               <div className="h-4 w-20 animate-pulse rounded bg-surface-hover" />
             </div>
-            <div className="grid gap-4 p-4 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-4 pt-3 sm:grid-cols-2 lg:grid-cols-4">
               {Array.from({ length: 8 }).map((_, index) => (
                 <div key={index} className="space-y-2">
                   <div className="h-3 w-16 animate-pulse rounded bg-surface-hover" />
@@ -1629,6 +1624,7 @@ function AdminUsersContent() {
         title={detailUser?.nickname || detailUser?.phone || "用户详情"}
         size="full"
         variant="drawer"
+        drawerStyle="floating"
         mobileFullScreen
       >
         {detailLoading ? (
@@ -1655,7 +1651,7 @@ function AdminUsersContent() {
         ) : (
           <div className="space-y-4">
             {/* 用户摘要：身份/状态 + 全局操作，切换分区时保持可见 */}
-            <div className="rounded-card border border-line bg-surface-subtle p-3 sm:p-4">
+            <div className="-mx-4 -mt-2 border-b border-line bg-surface-subtle px-4 py-3 sm:-mx-5 sm:px-5 sm:py-4">
               <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap sm:gap-4">
                 <UserAvatar src={detailUser.avatar} name={detailUser.nickname} size="md" />
                 <div className="min-w-0 flex-1 space-y-2">
@@ -1765,7 +1761,7 @@ function AdminUsersContent() {
                 <div
                   role="tablist"
                   aria-label="用户详情分区"
-                  className="scrollbar-hide flex gap-1 overflow-x-auto rounded-card border border-line bg-white p-1 lg:flex-col"
+                  className="scrollbar-hide flex gap-1 overflow-x-auto border-b border-line pb-2 lg:flex-col lg:border-b-0 lg:border-r lg:pb-0 lg:pr-3"
                 >
                   {visibleDetailTabs.map((tab) => {
                     const Icon = tab.icon;
@@ -2058,7 +2054,7 @@ function AdminUsersContent() {
 
                 {activeDetailTab === "points" && (
                   <div className="space-y-4">
-                    <div className="flex flex-col gap-3 rounded-xl border border-line bg-white p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <p className="text-xs text-ink-muted">可用积分</p>
                         <p className="mt-1 font-mono text-3xl font-semibold tabular-nums text-brand-charcoal">
@@ -2087,7 +2083,7 @@ function AdminUsersContent() {
 
                     <DetailSection title="积分流水" bodyClassName="p-0">
                       {ledgerLoading ? (
-                        <div className="space-y-2 p-4">
+                        <div className="space-y-2 py-3">
                           {Array.from({ length: 3 }).map((_, index) => (
                             <div
                               key={index}
@@ -2102,7 +2098,7 @@ function AdminUsersContent() {
                           {ledgerItems.map((item) => (
                             <div
                               key={item.id}
-                              className="flex items-center justify-between gap-3 px-4 py-3"
+                              className="flex items-center justify-between gap-3 py-3"
                             >
                               <div className="flex min-w-0 items-center gap-2">
                                 <span className="shrink-0 text-xs text-brand-charcoal/70">
@@ -2132,7 +2128,7 @@ function AdminUsersContent() {
                         </div>
                       )}
                       {ledgerTotalPages > 1 && (
-                        <div className="flex items-center justify-end gap-2 border-t border-line px-4 py-2">
+                        <div className="flex items-center justify-end gap-2 border-t border-line py-2">
                           <Button
                             size="sm"
                             variant="ghost"
@@ -2175,7 +2171,7 @@ function AdminUsersContent() {
                       ) : (
                         <div className="divide-y divide-line">
                           {detailPoints.redemptions.map((r) => (
-                            <div key={r.id} className="px-4 py-3">
+                            <div key={r.id} className="py-3">
                               <div className="flex items-center justify-between gap-3">
                                 <div className="flex min-w-0 items-center gap-2">
                                   <p className="truncate text-sm font-medium text-brand-charcoal">
@@ -2243,7 +2239,7 @@ function AdminUsersContent() {
                     ) : (
                       <div className="divide-y divide-line">
                         {detailAddresses.map((a) => (
-                          <div key={a.id} className="px-4 py-3">
+                          <div key={a.id} className="py-3">
                             <p className="text-sm font-medium text-brand-charcoal">
                               {a.recipient}{" "}
                               <span className="text-xs text-ink-muted">{a.phone}</span>
@@ -2278,7 +2274,7 @@ function AdminUsersContent() {
                     ) : (
                       <div className="divide-y divide-line">
                         {detailAdjustments.map((a) => (
-                          <div key={a.id} className="px-4 py-3">
+                          <div key={a.id} className="py-3">
                             <div className="flex items-center justify-between gap-3">
                               <div className="flex min-w-0 items-center gap-2">
                                 <p className="truncate font-mono text-sm text-brand-charcoal">
@@ -2380,7 +2376,7 @@ function AdminUsersContent() {
                           {detailLevelChanges.map((c) => (
                             <div
                               key={c.id}
-                              className="flex flex-wrap items-center justify-between gap-2 px-4 py-3"
+                              className="flex flex-wrap items-center justify-between gap-2 py-3"
                             >
                               <div className="flex flex-wrap items-center gap-2 text-sm">
                                 <Badge
@@ -2450,7 +2446,7 @@ function AdminUsersContent() {
                         ) : (
                           <div className="divide-y divide-line">
                             {visibleAttempts.map((a) => (
-                              <div key={a.id} className="px-4 py-3">
+                              <div key={a.id} className="py-3">
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div className="flex min-w-0 items-center gap-2">
                                     <span

@@ -9,6 +9,8 @@ interface StatsCardProps {
   value: number | string;
   icon: ReactNode;
   description?: string;
+  /** 描述色调：有新增时用 positive，其余保持 muted */
+  descriptionTone?: "muted" | "positive";
   trend?: {
     value: number;
     isPositive: boolean;
@@ -30,6 +32,7 @@ export function StatsCard({
   value,
   icon,
   description,
+  descriptionTone = "muted",
   trend,
   href,
   className,
@@ -47,13 +50,22 @@ export function StatsCard({
         <div className="min-w-0 flex-1">
           <p className="text-sm text-ink-muted">{title}</p>
           {loading ? (
-            <div className="mt-2 h-9 w-24 animate-pulse rounded bg-brand-charcoal/10" />
+            <div className="mt-2 h-8 w-20 animate-pulse rounded bg-brand-charcoal/10" />
           ) : (
-            <p className="mt-1.5 font-num text-3xl font-semibold tabular-nums tracking-tight text-ink">
+            <p className="mt-1.5 font-num text-2xl font-semibold tabular-nums tracking-tight text-ink">
               {value}
             </p>
           )}
-          {description && <p className="mt-1 text-xs text-ink-muted">{description}</p>}
+          {description && (
+            <p
+              className={cn(
+                "mt-1 text-xs",
+                descriptionTone === "positive" ? "text-status-success-fg" : "text-ink-muted"
+              )}
+            >
+              {description}
+            </p>
+          )}
           {trend && !loading && (
             <p
               className={cn(

@@ -214,7 +214,9 @@ export default async function AdminDashboard() {
       description:
         stats.newUsersToday && stats.newUsersToday > 0
           ? `今日 +${stats.newUsersToday.toLocaleString("zh-CN")}`
-          : "今日暂无新增",
+          : "今日 0",
+      descriptionTone:
+        stats.newUsersToday && stats.newUsersToday > 0 ? "positive" : "muted",
       href: "/admin/users",
     });
   }
@@ -226,7 +228,9 @@ export default async function AdminDashboard() {
       description:
         stats.messagesToday && stats.messagesToday > 0
           ? `今日 +${stats.messagesToday.toLocaleString("zh-CN")}`
-          : "今日暂无新增",
+          : "今日 0",
+      descriptionTone:
+        stats.messagesToday && stats.messagesToday > 0 ? "positive" : "muted",
       href: "/admin/messages",
     });
   }
@@ -250,9 +254,13 @@ export default async function AdminDashboard() {
       description:
         stats.newApplicationsThisWeek !== undefined
           ? stats.newApplicationsThisWeek > 0
-            ? `本周新简历 ${stats.newApplicationsThisWeek}`
-            : "本周暂无新简历"
+            ? `本周 +${stats.newApplicationsThisWeek}`
+            : "本周 0"
           : "已发布职位",
+      descriptionTone:
+        stats.newApplicationsThisWeek && stats.newApplicationsThisWeek > 0
+          ? "positive"
+          : "muted",
       href: "/admin/jobs",
     });
   }
