@@ -43,9 +43,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     };
 
     const sizeStyles = {
-      sm: "h-9 max-sm:min-h-11 px-3 text-sm",
-      md: "h-11 px-4 text-sm",
-      lg: "h-12 px-6 text-base",
+      sm: "h-[var(--btn-h-sm,2.25rem)] max-sm:min-h-11 px-3 text-sm",
+      md: "h-[var(--btn-h-md,2.75rem)] max-sm:min-h-11 px-4 text-sm",
+      lg: "h-[var(--btn-h-lg,3rem)] max-sm:min-h-11 px-6 text-base",
     };
 
     return (

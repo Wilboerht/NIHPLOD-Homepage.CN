@@ -29,8 +29,8 @@ interface PanelCardProps {
 const paddingCls: Record<PanelCardPadding, string> = {
   none: "",
   sm: "p-4",
-  md: "p-4 sm:p-5",
-  lg: "p-4 sm:p-6",
+  md: "p-4",
+  lg: "p-4 sm:p-5",
 };
 
 const toneCls: Record<PanelCardTone, string> = {
@@ -81,7 +81,7 @@ export function PanelCard({
       {hasHeader && (
         <div
           className={cn(
-            "mb-3 flex flex-wrap items-start justify-between gap-3",
+            "mb-4 flex flex-wrap items-start justify-between gap-3",
             flush && "px-4 pt-4 sm:px-5 sm:pt-5",
             headerClassName
           )}
@@ -92,7 +92,7 @@ export function PanelCard({
                 ref={titleRef}
                 {...titleProps}
                 className={cn(
-                  "text-sm font-semibold text-ink",
+                  "text-base font-medium text-ink",
                   titleClassName,
                   titleProps?.className
                 )}
@@ -101,7 +101,7 @@ export function PanelCard({
               </Heading>
             )}
             {description && (
-              <p className={cn("mt-1 text-xs text-ink-muted", descriptionClassName)}>
+              <p className={cn("mt-1 text-sm text-ink-muted", descriptionClassName)}>
                 {description}
               </p>
             )}

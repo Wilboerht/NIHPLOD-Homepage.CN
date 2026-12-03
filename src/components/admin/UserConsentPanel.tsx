@@ -111,7 +111,7 @@ function DocumentItem({
   status: ConsentDocumentStatus;
 }) {
   return (
-    <div className="rounded-lg border border-line bg-surface-muted/50 px-3 py-2.5">
+        <div className="rounded-lg border border-line bg-surface-muted px-3 py-2.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-ink-muted">{DOCUMENT_LABELS[document]}</span>
         <Badge variant={DOCUMENT_STATE_VARIANTS[status.state]} size="sm">
@@ -172,7 +172,7 @@ function ProjectCard({ project }: { project: ConsentProjectStatus }) {
       </div>
 
       {project.events.length > 0 ? (
-        <details className="mt-3 rounded-lg border border-line bg-surface-muted/30">
+        <details className="mt-3 rounded-lg border border-line bg-surface-subtle">
           <summary className="cursor-pointer list-none px-3 py-2 text-xs text-ink-muted">
             查看最近授权记录（{project.events.length}）
           </summary>

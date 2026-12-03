@@ -160,7 +160,7 @@ function LegalDocumentsContent() {
                   </div>
                 </div>
 
-                <dl className="mx-4 mb-4 grid grid-cols-2 rounded-xl border border-line/70 bg-surface-subtle/60 px-3 py-2.5 text-xs sm:mx-5 sm:mb-5">
+                <dl className="mx-4 mb-4 grid grid-cols-2 rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-xs sm:mx-5 sm:mb-5">
                   <div className="min-w-0 pr-3">
                     <dt className="text-2xs uppercase tracking-wide text-ink-faint">
                       最近发布
@@ -183,7 +183,7 @@ function LegalDocumentsContent() {
                       </p>
                     </dd>
                   </div>
-                  <div className="min-w-0 border-l border-line/70 pl-3">
+                  <div className="min-w-0 border-l border-line pl-3">
                     <dt className="text-2xs uppercase tracking-wide text-ink-faint">
                       草稿最后编辑
                     </dt>

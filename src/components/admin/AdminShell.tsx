@@ -192,7 +192,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   if (redirecting) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-3 bg-white">
+      <div className="admin-theme flex min-h-dvh flex-col items-center justify-center gap-3 bg-white">
         <Loader2 className="h-8 w-8 animate-spin text-brand-primary" />
         <p className="text-sm text-ink-muted">登录已过期，正在跳转...</p>
       </div>
@@ -202,7 +202,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   // 会话加载失败时保留明确的重试入口，避免侧边栏权限为空导致导航全部消失。
   if (!loading && error) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center gap-4 bg-white px-6 text-center">
+      <div className="admin-theme flex min-h-dvh flex-col items-center justify-center gap-4 bg-white px-6 text-center">
         <p className="text-base font-medium text-brand-charcoal">后台会话加载失败</p>
         <p className="max-w-md text-sm text-ink-muted">
           可能是网络异常或服务暂时不可用。请重试；若持续失败，请重新登录。
@@ -250,15 +250,15 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const pageTitle = breadcrumbs[breadcrumbs.length - 1]?.title ?? "管理面板";
 
   return (
-    <div className="min-h-dvh bg-white font-sans">
+    <div className="admin-theme min-h-dvh bg-white font-sans">
       <a href="#admin-main" className="skip-link">
         跳到主内容
       </a>
       {/* 桌面端侧边栏 */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-40 hidden flex-col border-r border-line bg-white transition-all duration-slow lg:flex",
-          collapsed ? "w-16" : "w-60"
+          "fixed inset-y-0 left-0 z-nav hidden flex-col border-r border-line bg-surface-subtle transition-[width] duration-slow lg:flex",
+          collapsed ? "w-12" : "w-64"
         )}
       >
         <SidebarContent
@@ -280,7 +280,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       <header
         inert={drawerOpen || undefined}
         aria-hidden={drawerOpen || undefined}
-        className="sticky top-0 z-40 flex min-h-[calc(3.5rem_+_env(safe-area-inset-top,0px))] items-center gap-3 border-b border-line bg-white/80 px-4 pt-[env(safe-area-inset-top,0px)] backdrop-blur lg:hidden"
+        className="sticky top-0 z-nav flex min-h-[calc(3.5rem_+_env(safe-area-inset-top,0px))] items-center gap-3 border-b border-line bg-white/80 px-4 pt-[env(safe-area-inset-top,0px)] backdrop-blur lg:hidden"
       >
         <IconButton label="打开导航菜单" onClick={() => setDrawerOpen(true)} className="-ml-2">
           <Menu className="h-5 w-5" />
@@ -291,7 +291,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       {/* 移动端抽屉 */}
       <div
         className={cn(
-          "fixed inset-0 z-[90] bg-black/50 transition-opacity duration-slow lg:hidden",
+          "fixed inset-0 z-drawer-backdrop bg-black/40 transition-opacity duration-slow lg:hidden",
           drawerOpen ? "opacity-100" : "pointer-events-none opacity-0"
         )}
         onClick={() => setDrawerOpen(false)}
@@ -299,7 +299,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       />
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-[95] flex w-72 flex-col border-r border-line bg-white transition-[transform,visibility] duration-slow ease-in-out lg:hidden",
+          "fixed inset-y-0 left-0 z-drawer flex w-72 flex-col border-r border-line bg-surface-subtle transition-[transform,visibility] duration-slow ease-in-out lg:hidden",
           drawerOpen ? "translate-x-0" : "invisible -translate-x-full"
         )}
       >
@@ -336,7 +336,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         className={cn(
           "outline-none",
           "flex min-h-dvh flex-col px-4 pb-[calc(1.5rem_+_env(safe-area-inset-bottom,0px))] pt-6 transition-[padding] duration-slow sm:px-6 lg:pb-8 lg:pr-8 lg:pt-[calc(1.5rem_+_env(safe-area-inset-top,0px))]",
-          collapsed ? "lg:pl-24" : "lg:pl-[17rem]"
+          collapsed ? "lg:pl-20" : "lg:pl-[18rem]"
         )}
       >
         <div className={cn("mx-auto w-full flex-1", CONTENT_MAX_WIDTH_CLASS)}>
@@ -417,28 +417,40 @@ function SidebarContent({
   onLogout,
   loggingOut,
 }: SidebarContentProps) {
-  const itemCls = "flex min-h-11 items-center gap-2 rounded-lg px-3 py-2 text-sm transition-colors lg:min-h-9";
-  const activeCls = cn(
-    itemCls,
-    "relative bg-brand-primary/10 font-medium text-brand-primary before:absolute before:inset-y-1.5 before:left-0 before:w-0.5 before:rounded-full before:bg-brand-primary"
-  );
+  const displayName = userName || "管理员";
+  const roleLabel = userRole ? getAdminRoleLabel(userRole, userCustomized) : "管理员";
+  const userLabel = `${displayName} · ${roleLabel}`;
+  const initials = displayName.trim().slice(0, 1).toUpperCase() || "管";
+
+  const itemCls =
+    "flex min-h-11 items-center gap-2 rounded-md px-2.5 py-2 text-sm transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 lg:min-h-9";
+  const activeCls = cn(itemCls, "bg-surface-muted font-medium text-brand-charcoal");
   const inactiveCls = cn(
     itemCls,
-    "text-brand-charcoal/70 hover:text-brand-charcoal hover:bg-surface-muted"
+    "text-brand-charcoal/80 hover:bg-surface-muted hover:text-brand-charcoal"
   );
   const visibleGroups = permissions ? getVisibleNavGroups(permissions) : [];
 
   return (
     <div className="flex h-full flex-col">
       {/* 品牌区 */}
-      <div className="flex items-center justify-between px-4 pb-4 pt-[calc(1.5rem_+_env(safe-area-inset-top,0px))]">
+      <div
+        className={cn(
+          "flex items-center border-b border-line pb-4 pt-[calc(1.5rem_+_env(safe-area-inset-top,0px))]",
+          collapsed ? "justify-center px-1" : "justify-between px-4"
+        )}
+      >
         <Link
           href="/admin"
           onClick={onNavigate}
-          className="flex items-center gap-2 text-base tracking-tight text-brand-charcoal"
+          aria-label={collapsed ? "NIHPLOD 控制中台，返回仪表盘" : undefined}
+          title={collapsed ? "NIHPLOD 控制中台" : undefined}
+          className="flex items-center gap-2.5 rounded-control text-sm tracking-tight text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40"
         >
           {collapsed ? (
-            <span className="font-sans text-xl font-bold text-brand-primary">N</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-brand-primary text-sm font-semibold text-white">
+              N
+            </span>
           ) : (
             <>
               <Image
@@ -449,8 +461,8 @@ function SidebarContent({
                 className="h-6 w-auto object-contain"
                 priority
               />
-              <span aria-hidden="true" className="h-4 w-px bg-brand-charcoal/15" />
-              <span className="whitespace-nowrap">控制中台</span>
+              <span aria-hidden="true" className="h-4 w-px bg-line-strong" />
+              <span className="whitespace-nowrap font-medium text-ink-secondary">控制中台</span>
             </>
           )}
         </Link>
@@ -462,7 +474,7 @@ function SidebarContent({
       </div>
 
       {/* 导航（配置驱动 + 分组 + 权限过滤） */}
-      <nav aria-label="管理后台导航" className="scrollbar-hide flex-1 overflow-y-auto px-3 py-2">
+      <nav aria-label="管理后台导航" className="scrollbar-hide flex-1 overflow-y-auto px-2 py-2">
         {!permissions ? (
           // 权限加载中：显示骨架屏，避免权限菜单闪烁
           <div className="flex flex-col gap-0.5">
@@ -485,7 +497,7 @@ function SidebarContent({
               )}
             >
               {group.label && !collapsed && (
-                <p className="px-3 pb-1 pt-3 text-xs font-medium uppercase tracking-wider text-ink-muted">
+                <p className="flex h-8 items-center px-2.5 text-xs font-medium text-ink-muted">
                   {group.label}
                 </p>
               )}
@@ -517,7 +529,9 @@ function SidebarContent({
                     )}
                   >
                     <Icon className="h-4 w-4 flex-shrink-0" />
-                    {!collapsed && <span className="truncate">{item.title}</span>}
+                    {!collapsed && (
+                      <span className="min-w-0 flex-1 truncate">{item.title}</span>
+                    )}
                     {!collapsed && hasPending && (
                       <span
                         className="ml-1.5 h-2 w-2 flex-shrink-0 rounded-full bg-status-danger-fg"
@@ -542,15 +556,28 @@ function SidebarContent({
       </nav>
 
       {/* 底部：用户信息 + 查看站点 + 退出登录 + 折叠 */}
-      <div className="flex flex-col gap-0.5 border-t border-line px-3 pb-4 pt-3">
-        {!collapsed && (userName || userRole) && (
-          <div className="px-3 pb-2">
-            <p className="truncate text-sm font-medium text-brand-charcoal">
-              {userName || "管理员"}
-            </p>
-            <p className="text-xs text-ink-muted">
-              {userRole ? getAdminRoleLabel(userRole, userCustomized) : "管理员"}
-            </p>
+      <div
+        className={cn(
+          "flex flex-col gap-0.5 border-t border-line pb-4 pt-3",
+          collapsed ? "px-1" : "px-2"
+        )}
+      >
+        {(userName || userRole) && (
+          <div className={cn("mb-2", collapsed ? "flex justify-center" : "px-2.5")}>
+            {collapsed ? (
+              <span
+                className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-primary/10 text-xs font-semibold text-brand-primary"
+                title={userLabel}
+                aria-label={userLabel}
+              >
+                {initials}
+              </span>
+            ) : (
+              <div className="min-w-0">
+                <p className="truncate text-sm font-medium text-brand-charcoal">{displayName}</p>
+                <p className="truncate text-xs text-ink-muted">{roleLabel}</p>
+              </div>
+            )}
           </div>
         )}
         {systemAlerts.length > 0 && (
@@ -577,6 +604,7 @@ function SidebarContent({
           target="_blank"
           rel="noopener noreferrer"
           onClick={onNavigate}
+          aria-label={collapsed ? "查看站点（新窗口）" : undefined}
           className={cn(inactiveCls, collapsed && "justify-center px-2")}
           title={collapsed ? "查看站点（新窗口）" : undefined}
         >
@@ -591,6 +619,8 @@ function SidebarContent({
         <button
           onClick={onLogout}
           disabled={loggingOut}
+          aria-label={collapsed ? "退出登录" : undefined}
+          aria-busy={loggingOut || undefined}
           title={collapsed ? "退出登录" : undefined}
           className={cn(
             inactiveCls,
@@ -608,6 +638,8 @@ function SidebarContent({
         {onToggleCollapse && (
           <button
             onClick={onToggleCollapse}
+            aria-label={collapsed ? "展开侧边栏" : "折叠菜单"}
+            aria-expanded={!collapsed}
             title={collapsed ? "展开侧边栏" : "折叠侧边栏"}
             className={cn(inactiveCls, "w-full text-left", collapsed && "justify-center px-2")}
           >

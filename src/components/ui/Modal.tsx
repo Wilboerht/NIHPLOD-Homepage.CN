@@ -2,6 +2,7 @@
 
 import { ReactNode, RefObject, useEffect, useCallback, useId, useRef } from "react";
 import { useMounted } from "@/hooks/useMounted";
+import { useAdminTheme } from "@/hooks/useAdminTheme";
 import { useScrollLock } from "@/hooks/useScrollLock";
 import { createPortal } from "react-dom";
 import { AnimatePresence, m } from "framer-motion";
@@ -129,6 +130,7 @@ export function Modal({
   const closeGuardRef = useRef(closeGuard);
   const initialFocusRefLatest = useRef(initialFocusRef);
   const mounted = useMounted();
+  const isAdminTheme = useAdminTheme();
   useScrollLock(open);
   const wasOpenRef = useRef(false);
   const baseId = useId();
@@ -271,17 +273,50 @@ export function Modal({
     "aria-label": !title ? (ariaLabel ?? "对话框") : undefined,
   };
 
+  const closeButton = showCloseButton ? (
+    <button
+      type="button"
+      onClick={requestClose}
+      className={cn(
+        isAdminTheme
+          ? cn(
+              "absolute right-2 z-10 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-brand-charcoal sm:h-8 sm:w-8",
+              variant === "drawer" || mobileFullScreen
+                ? "top-[calc(0.5rem+env(safe-area-inset-top,0px))]"
+                : "top-2"
+            )
+          : "-mr-2 -mt-2 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-charcoal sm:h-9 sm:w-9"
+      )}
+      aria-label="关闭"
+    >
+      <X className={isAdminTheme ? "h-4 w-4" : "h-5 w-5"} />
+    </button>
+  ) : null;
+
   const header = (title || showCloseButton || description) && (
     <div
       className={cn(
-        "flex shrink-0 items-start justify-between border-b border-line px-4 py-3 sm:px-6 sm:py-4",
-        (variant === "drawer" || mobileFullScreen) &&
+        isAdminTheme
+          ? "shrink-0 px-4 pb-2 pr-12 pt-4 sm:px-5 sm:pt-5"
+          : "flex shrink-0 items-start justify-between border-b border-line px-4 py-3 sm:px-6 sm:py-4",
+        isAdminTheme &&
+          (variant === "drawer" || mobileFullScreen) &&
+          "pt-[calc(1rem+env(safe-area-inset-top,0px))]",
+        !isAdminTheme &&
+          (variant === "drawer" || mobileFullScreen) &&
           "pt-[calc(0.75rem+env(safe-area-inset-top,0px))] sm:pt-4"
       )}
     >
       <div>
         {title && (
-          <h2 id={titleId} className="text-base font-semibold text-brand-charcoal sm:text-lg">
+          <h2
+            id={titleId}
+            className={cn(
+              isAdminTheme
+                ? "text-base font-medium text-brand-charcoal"
+                : "text-base font-semibold text-brand-charcoal sm:text-lg"
+            )}
+          >
             {title}
           </h2>
         )}
@@ -291,28 +326,32 @@ export function Modal({
           </p>
         )}
       </div>
-      {showCloseButton && (
-        <button
-          type="button"
-          onClick={requestClose}
-          className="-mr-2 -mt-2 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-charcoal sm:h-9 sm:w-9"
-          aria-label="关闭"
-        >
-          <X className="h-5 w-5" />
-        </button>
-      )}
+      {!isAdminTheme && closeButton}
     </div>
   );
 
   const footerNode = footer ? (
-    <div className="shrink-0 border-t border-line px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:px-6">
+    <div
+      className={cn(
+        "shrink-0 border-t border-line",
+        isAdminTheme
+          ? "bg-surface-subtle px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:px-5"
+          : "px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:px-6",
+        isAdminTheme &&
+          variant === "center" &&
+          !mobileFullScreen &&
+          "rounded-b-xl"
+      )}
+    >
       {footer}
     </div>
   ) : null;
 
   const bodyClassName = cn(
-    "flex-1 overflow-y-auto overscroll-contain px-4 pt-4 sm:px-6",
-    footer ? "pb-4" : "pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
+    "flex-1 overflow-y-auto overscroll-contain",
+    isAdminTheme ? "px-4 pt-2 pb-4 sm:px-5" : "px-4 pt-4 sm:px-6",
+    !isAdminTheme && (footer ? "pb-4" : "pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"),
+    isAdminTheme && !footer && "pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
   );
 
   if (!mounted) return null;
@@ -332,9 +371,11 @@ export function Modal({
           <m.div
             data-modal-backdrop
             className={cn(
-              "absolute inset-0 bg-black/50",
+              "absolute inset-0",
+              isAdminTheme ? "bg-black/10" : "bg-black/50",
               // 抽屉通常覆盖大面积表格，backdrop blur 在滑动/退场时容易掉帧
-              variant === "center" && "backdrop-blur-sm"
+              variant === "center" &&
+                (isAdminTheme ? "backdrop-blur-[2px]" : "backdrop-blur-sm")
             )}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -357,13 +398,18 @@ export function Modal({
               initial={{ x: "100%" }}
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
-              transition={{ duration: 0.22, ease: [0.4, 0, 0.2, 1] }}
+              transition={{
+                duration: isAdminTheme ? 0.2 : 0.22,
+                ease: [0.4, 0, 0.2, 1],
+              }}
               className={cn(
-                "absolute right-0 top-0 z-10 flex h-dvh w-full flex-col bg-white shadow-modal",
+                "absolute right-0 top-0 z-10 flex h-dvh w-full flex-col bg-white",
+                isAdminTheme ? "border-l border-line shadow-lg" : "shadow-modal",
                 sizeStyles[size]
               )}
             >
               {header}
+              {isAdminTheme && closeButton}
               <div className={bodyClassName}>{children}</div>
               {footerNode}
             </m.div>
@@ -371,18 +417,23 @@ export function Modal({
             <m.div
               ref={dialogRef}
               {...dialogAria}
-              initial={{ opacity: 0, scale: 0.95, y: 8 }}
+              initial={{ opacity: 0, scale: 0.95, y: isAdminTheme ? 0 : 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.97, y: 4 }}
-              transition={{ duration: 0.18, ease: [0.4, 0, 0.2, 1] }}
+              exit={{ opacity: 0, scale: 0.97, y: isAdminTheme ? 0 : 4 }}
+              transition={{
+                duration: isAdminTheme ? 0.12 : 0.18,
+                ease: [0.4, 0, 0.2, 1],
+              }}
               className={cn(
-                "relative z-10 w-full rounded-xl bg-white shadow-modal",
+                "relative z-10 w-full rounded-xl bg-white",
+                isAdminTheme ? "shadow-hairline ring-1 ring-line" : "shadow-modal",
                 "flex max-h-[calc(100dvh-2rem-env(safe-area-inset-top,0px))] flex-col sm:max-h-[calc(100dvh-3rem-env(safe-area-inset-top,0px))] md:max-h-[calc(100dvh-4rem-env(safe-area-inset-top,0px))]",
                 mobileFullScreen && "max-sm:h-dvh max-sm:max-h-dvh max-sm:rounded-none",
                 sizeStyles[size]
               )}
             >
               {header}
+              {isAdminTheme && closeButton}
               <div className={bodyClassName}>{children}</div>
               {footerNode}
             </m.div>

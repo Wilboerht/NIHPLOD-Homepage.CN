@@ -9,6 +9,7 @@
  * - 手写搜索框（应使用 AdminSearchInput）
  * - 手写分段控件（应使用 SegmentedControl）
  * - 手写 border spinner（应使用 Spinner）
+ * - 对带固定 alpha 的 token 使用透明度修饰符（如 border-line/70）
  *
  * 默认只报告；`--strict` 时存在违规即以非 0 退出，可用于 CI 防回归。
  */
@@ -72,6 +73,11 @@ const RULES: { name: string; pattern: RegExp }[] = [
   {
     name: "hand-rolled-spinner",
     pattern: /animate-spin rounded-full border/g,
+  },
+  {
+    name: "fixed-alpha-token-opacity",
+    pattern:
+      /\b(?:border|bg|ring|divide|outline)-(?:line(?:-subtle|-strong)?|surface-(?:subtle|muted|hover|active))\/\d+\b|\btext-ink-(?:muted|faint)\/\d+\b/g,
   },
 ];
 

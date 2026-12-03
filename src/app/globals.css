@@ -35,6 +35,61 @@
 :root {
   --background: #ffffff;
   --foreground: #00263e;
+
+  /* 语义色 RGB：默认保持品牌深海蓝，C 端不受影响 */
+  --brand-charcoal-rgb: 0 38 62;
+  --brand-charcoal-light-rgb: 74 98 114;
+  --surface-rgb: 255 255 255;
+  --surface-subtle-rgb: 0 38 62;
+  --surface-muted-rgb: 0 38 62;
+  --surface-hover-rgb: 0 38 62;
+  --surface-active-rgb: 0 38 62;
+  --line-rgb: 0 38 62;
+  --ink-rgb: 0 38 62;
+  --ink-secondary-rgb: 74 98 114;
+  --ink-muted-rgb: 0 38 62;
+  --ink-faint-rgb: 0 38 62;
+
+  /* 控件尺寸：C 端保持现有尺寸 */
+  --btn-h-sm: 2.25rem;
+  --btn-h-md: 2.75rem;
+  --btn-h-lg: 3rem;
+  --control-px: 1rem;
+  --control-py: 0.625rem;
+}
+
+/* 管理端 shadcn 风格作用域：中性灰阶 + 更紧凑的控件，主色仍保留品牌海军蓝 */
+.admin-theme {
+  --background: #ffffff;
+  --foreground: #0a0a0a;
+
+  --brand-charcoal-rgb: 10 10 10;
+  --brand-charcoal-light-rgb: 82 82 91;
+  --surface-rgb: 255 255 255;
+  --surface-subtle-rgb: 0 0 0;
+  --surface-muted-rgb: 0 0 0;
+  --surface-hover-rgb: 0 0 0;
+  --surface-active-rgb: 0 0 0;
+  --line-rgb: 0 0 0;
+  --ink-rgb: 10 10 10;
+  --ink-secondary-rgb: 82 82 91;
+  --ink-muted-rgb: 0 0 0;
+  --ink-faint-rgb: 0 0 0;
+
+  --btn-h-sm: 2rem;
+  --btn-h-md: 2.25rem;
+  --btn-h-lg: 2.5rem;
+  --control-px: 0.75rem;
+  --control-py: 0.4375rem;
+}
+
+/* 管理端移动端保持 44px 触控高度 */
+@media (max-width: 639px) {
+  .admin-theme input:not([type="checkbox"]):not([type="radio"]),
+  .admin-theme select,
+  .admin-theme textarea {
+    min-height: 2.75rem;
+  }
 }
 
 @layer base {

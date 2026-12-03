@@ -15,6 +15,7 @@ import { CheckCircle, XCircle, AlertTriangle, Info, X, Loader2 } from "lucide-re
 import { cn } from "@/lib/utils";
 import { AnimatePresence, m, useReducedMotion } from "framer-motion";
 import { useIsDesktop } from "@/hooks/useMediaQuery";
+import { useAdminTheme } from "@/hooks/useAdminTheme";
 import { getApiErrorMessage } from "@/lib/api-client";
 
 type ToastType = "success" | "error" | "warning" | "info" | "loading";
@@ -123,6 +124,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     () => null
   );
   const isDesktop = useIsDesktop();
+  const isAdminTheme = useAdminTheme();
   const isAdminPath = pathname === "/admin" || Boolean(pathname?.startsWith("/admin/"));
   const slideFromSide = isAdminPath && isDesktop;
 
@@ -365,7 +367,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 transition={{ duration: 0.2 }}
                 className={cn(
                   "pointer-events-auto flex w-full items-start gap-3 rounded-surface border px-4 py-3 shadow-popover",
-                  typeStyles[toast.type]
+                  isAdminTheme
+                    ? "border-line bg-white text-brand-charcoal"
+                    : typeStyles[toast.type]
                 )}
                 role={toast.type === "error" ? "alert" : "status"}
                 aria-live={toast.type === "error" ? "assertive" : "polite"}
@@ -379,7 +383,13 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                   }
                 }}
               >
-                <Icon className={cn("mt-0.5 h-5 w-5 flex-shrink-0", iconStyles[toast.type])} />
+                <Icon
+                  className={cn(
+                    "mt-0.5 flex-shrink-0",
+                    isAdminTheme ? "h-4 w-4" : "h-5 w-5",
+                    iconStyles[toast.type]
+                  )}
+                />
                 <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm font-medium leading-relaxed">
                   {toast.message}
                 </span>

@@ -1,6 +1,6 @@
 "use client";
 
-import { ReactNode, Suspense } from "react";
+import { ReactNode, Suspense, useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { AdminShell } from "@/components/admin";
 import { AdminSessionProvider } from "@/contexts/AdminSessionContext";
@@ -16,6 +16,13 @@ interface AdminLayoutProps {
  */
 export default function AdminLayout({ children }: AdminLayoutProps) {
   const pathname = usePathname();
+
+  // 仅管理端路由挂载中性 shadcn 主题；Portal（Modal/Toast/Tooltip）也继承，离开后移除
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.add("admin-theme");
+    return () => root.classList.remove("admin-theme");
+  }, []);
 
   // 登录页面使用独立的简洁布局
   // 搜索引擎屏蔽由 robots.txt 的 Disallow: /admin 统一负责；

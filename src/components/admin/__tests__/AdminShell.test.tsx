@@ -2,7 +2,7 @@
 
 import React from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 import { AdminShell } from "@/components/admin/AdminShell";
 import { ToastProvider } from "@/components/ui/Toast";
 import { ADMIN_PERMISSIONS } from "@/lib/admin-permissions";
@@ -197,5 +197,27 @@ describe("AdminShell 导航反馈", () => {
     for (const link of securityLinks) {
       expect(link).toHaveAttribute("href", "/admin/settings/totp");
     }
+  });
+
+  it("折叠后仍保留身份与图标入口的可访问名称", () => {
+    render(
+      <ToastProvider>
+        <AdminShell>
+          <div>仪表盘内容</div>
+        </AdminShell>
+      </ToastProvider>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "折叠菜单" }));
+
+    expect(screen.getByRole("button", { name: "展开侧边栏" })).toHaveAttribute(
+      "aria-expanded",
+      "false"
+    );
+    expect(
+      screen.getByRole("link", { name: "NIHPLOD 控制中台，返回仪表盘" })
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "查看站点（新窗口）" })).toBeInTheDocument();
+    expect(screen.getByLabelText("测试管理员 · 主管理员")).toBeInTheDocument();
   });
 });

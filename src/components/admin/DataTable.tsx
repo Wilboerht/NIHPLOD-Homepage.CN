@@ -274,7 +274,7 @@ export function DataTable<T extends object>({
         >
           <thead
             className={cn(
-              "z-10 bg-surface-subtle text-xs font-medium tracking-wide text-brand-charcoal/70",
+              "z-10 bg-surface-muted text-xs font-medium text-brand-charcoal/70",
               stickyHeader && "sticky top-0 backdrop-blur"
             )}
           >

@@ -43,7 +43,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             aria-invalid={error ? true : undefined}
             aria-describedby={describedBy}
             className={cn(
-              "w-full rounded-lg border bg-white px-4 py-2.5 text-brand-charcoal transition-colors",
+              "w-full rounded-lg border bg-white px-[var(--control-px,1rem)] py-[var(--control-py,0.625rem)] text-brand-charcoal transition-colors",
               "placeholder:text-ink-muted",
               "focus:outline-none focus:ring-2",
               error

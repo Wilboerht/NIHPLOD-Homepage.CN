@@ -9,6 +9,7 @@
 - 需要确认关闭的表单传 `closeGuard`，保存中禁止关闭。
 - 一次性密钥/密码：禁止遮罩、Esc、X 关闭，必须显式确认已保存。
 - 嵌套弹窗由 Modal 统一处理：下层 `inert + aria-hidden`，仅顶层 `aria-modal`。
+- 管理端视觉（`.admin-theme`）对齐 shadcn：`ring-1` 描边、无边框头部、full-bleed 底部操作区（`bg-surface-subtle`）、右上角 ghost 关闭按钮；C 端保持原样。
 
 ## 表单
 
@@ -193,6 +194,15 @@
 - 角色筛选中的“自定义管理”是特殊选项，走 `customized=1`，不新增第二个下拉。
 - 安全说明、帮助文案继续使用“超级管理员”全称；角色标签使用“主管理员”。
 
+## 管理端 shadcn 风格基线
+
+- 管理端通过 `(admin)/layout.tsx` 在 `<html>` 挂载 `.admin-theme`；`AdminShell` / 登录页根节点也带同类名，保证首屏与 Portal（Modal / Toast / Tooltip）一致。
+- `.admin-theme` 只把语义表面、线条、文字切换为中性灰阶；`brand-primary` 仍是品牌海军蓝。C 端继续使用 `:root` 默认品牌 token，不受影响。
+- 控件高度由变量控制：管理端 `--btn-h-sm/md/lg = 32/36/40px`，输入框约 36px；移动端仍保证 44px。C 端保持原尺寸。
+- 禁止对带固定 alpha 的 token 使用透明度修饰符：`line`、`surface-subtle/muted/hover/active`、`ink-muted/faint`（例如不要写 `border-line/70`、`bg-surface-muted/50`）。需要更浅效果时改用 `surface-subtle` 等语义 token。
+- 圆角：控件 8px、卡片 12px；管理端不再使用 16px 卡片圆角。
+- 侧边栏：16rem / 折叠 3rem；菜单项 36px 桌面、44px 移动；选中态为中性灰底 + 近黑文字，不使用竖线、阴影或彩色胶囊。
+
 ## 视觉 token
 
 - 表面：`bg-surface` / `bg-surface-subtle` / `bg-surface-muted` / `bg-surface-hover`。
@@ -213,6 +223,7 @@
 - 官网保持顶部居中；`ToastProvider` 用 pathname 区分，排除 `/admin-login`。
 - 默认时长：success 3s、info 4s、warning 6s、error 8s 或常驻；hover/focus 暂停。
 - 相同 `type + message` 2 秒去重；最多同时 3 条；错误必须可手动关闭。
+- 管理端视觉（`.admin-theme`）对齐 shadcn：白底 + 细边 + 彩色类型图标；C 端保留类型色背景，位置与交互不变。
 - 反馈优先级：页面加载/筛选失败用内联错误；表单字段校验用字段错误；Toast 只报异步操作结果。
 - 长任务使用 `loading` → `update`，不要只靠按钮 spinner。
 

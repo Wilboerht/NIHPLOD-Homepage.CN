@@ -359,7 +359,7 @@ export default function LoginPage() {
   }, [totpMode]);
 
   return (
-    <div className="relative flex min-h-dvh flex-col bg-white">
+    <div className="admin-theme relative flex min-h-dvh flex-col bg-white">
       {/* 顶部轻量品牌渐变，聚焦登录卡片 */}
       <div
         aria-hidden="true"

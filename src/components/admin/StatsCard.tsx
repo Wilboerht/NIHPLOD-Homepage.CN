@@ -33,7 +33,7 @@ export function StatsCard({
   return (
     <div
       className={cn(
-        "rounded-card border border-line bg-white p-5 transition-colors",
+        "rounded-card border border-line bg-white p-4 transition-colors",
         className
       )}
     >

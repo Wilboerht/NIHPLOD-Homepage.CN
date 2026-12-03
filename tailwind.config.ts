@@ -15,8 +15,8 @@ const config: Config = {
           primary: "#00263E",
           "primary-dark": "#001525",
           cream: "#FBF8F0",
-          charcoal: "#00263E",
-          "charcoal-light": "#4A6272",
+          charcoal: "rgb(var(--brand-charcoal-rgb) / <alpha-value>)",
+          "charcoal-light": "rgb(var(--brand-charcoal-light-rgb) / <alpha-value>)",
           beige: "#E4DFD9",
           /* 护肤档案（子站同源）暖色系：打卡/重试等实心按钮与选中态 */
           cocoa: "#5c4937",
@@ -29,24 +29,24 @@ const config: Config = {
           ecru: "#E6DCC3",
           sage: "#C3BC9F",
         },
-        /* 管理端语义表面/线条/文字：替代页面内散落的透明度类 */
+        /* 管理端语义表面/线条/文字：.admin-theme 下切换为 shadcn 中性灰阶 */
         surface: {
-          DEFAULT: "#FFFFFF",
-          subtle: "rgb(0 38 62 / 0.02)",
-          muted: "rgb(0 38 62 / 0.04)",
-          hover: "rgb(0 38 62 / 0.06)",
-          active: "rgb(0 38 62 / 0.10)",
+          DEFAULT: "rgb(var(--surface-rgb) / <alpha-value>)",
+          subtle: "rgb(var(--surface-subtle-rgb) / 0.02)",
+          muted: "rgb(var(--surface-muted-rgb) / 0.04)",
+          hover: "rgb(var(--surface-hover-rgb) / 0.06)",
+          active: "rgb(var(--surface-active-rgb) / 0.10)",
         },
         line: {
-          DEFAULT: "rgb(0 38 62 / 0.10)",
-          subtle: "rgb(0 38 62 / 0.06)",
-          strong: "rgb(0 38 62 / 0.18)",
+          DEFAULT: "rgb(var(--line-rgb) / 0.10)",
+          subtle: "rgb(var(--line-rgb) / 0.06)",
+          strong: "rgb(var(--line-rgb) / 0.18)",
         },
         ink: {
-          DEFAULT: "#00263E",
-          secondary: "#4A6272",
-          muted: "rgb(0 38 62 / 0.65)",
-          faint: "rgb(0 38 62 / 0.45)",
+          DEFAULT: "rgb(var(--ink-rgb) / <alpha-value>)",
+          secondary: "rgb(var(--ink-secondary-rgb) / <alpha-value>)",
+          muted: "rgb(var(--ink-muted-rgb) / 0.65)",
+          faint: "rgb(var(--ink-faint-rgb) / 0.45)",
         },
         /* 状态色统一放在 status 命名空间，避免覆盖 Tailwind 默认 neutral 色板 */
         status: {
@@ -103,7 +103,7 @@ const config: Config = {
       borderRadius: {
         control: "8px",
         surface: "12px",
-        card: "16px",
+        card: "12px",
       },
       boxShadow: {
         hairline: "0 1px 2px 0 rgb(0 38 62 / 0.04)",
