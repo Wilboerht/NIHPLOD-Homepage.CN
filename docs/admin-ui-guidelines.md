@@ -213,7 +213,7 @@
 - 控件高度由变量控制：管理端 `--btn-h-sm/md/lg = 32/32/36px`，输入框 32px；移动端仍保证 44px。C 端保持原尺寸。
 - 禁止对带固定 alpha 的 token 使用透明度修饰符：`line`、`surface-subtle/muted/hover/active`、`ink-muted/faint`（例如不要写 `border-line/70`、`bg-surface-muted/50`）。需要更浅效果时改用 `surface-subtle` 等语义 token。
 - 圆角：控件/浮层 10px、卡片/弹窗 14px、菜单 8px；C 端保持原圆角。
-- 侧边栏：桌面 inset 圆角卡；16rem / 折叠 3rem；菜单项 32px 桌面、44px 移动；选中态为中性灰底 + 近黑文字，不使用竖线、阴影或彩色胶囊。
+- 侧边栏：桌面三面贴边（top/left/bottom），内容区为 8px inset 圆角卡；16rem / 折叠 3rem；菜单项 32px 桌面、44px 移动；选中态为中性灰底 + 近黑文字，不使用竖线、阴影或彩色胶囊。
 
 ## 视觉 token
 
