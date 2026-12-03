@@ -77,7 +77,7 @@ export default function TOTPRecoveryPage() {
   };
 
   return (
-    <div className="admin-theme flex min-h-dvh items-center justify-center bg-white px-4 py-8">
+    <div className="admin-theme admin-auth flex min-h-dvh items-center justify-center bg-white px-4 py-8">
       <div className="w-full max-w-lg rounded-card border border-line bg-white p-6">
         <div className="mb-5 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface-muted">

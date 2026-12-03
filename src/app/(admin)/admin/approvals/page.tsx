@@ -530,7 +530,7 @@ function ApprovalsContent() {
                 className="w-full rounded-card border border-line bg-white p-4 text-left transition-colors hover:border-brand-primary/30 hover:bg-brand-primary/5"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-semibold text-brand-charcoal">
+                  <span className="text-sm font-medium text-brand-charcoal">
                     {policyLabel(item)}
                   </span>
                   <Badge variant={meta.variant}>{meta.label}</Badge>
@@ -582,7 +582,7 @@ function ApprovalsContent() {
         {selected ? (
           <div className="space-y-5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-base font-semibold text-brand-charcoal">
+              <span className="text-base font-medium text-brand-charcoal">
                 {policyLabel(selected)}
               </span>
               <Badge variant={statusMeta(selected.status).variant}>

@@ -21,8 +21,8 @@ interface SegmentedControlProps<T extends string> {
 }
 
 const sizeCls = {
-  sm: "min-h-8 px-2.5 py-1 text-xs",
-  md: "min-h-9 px-3 py-1.5 text-sm",
+  sm: "min-h-9 px-2.5 text-xs sm:h-full sm:min-h-0",
+  md: "min-h-9 px-2.5 text-sm sm:h-full sm:min-h-0",
 };
 
 /**
@@ -42,8 +42,10 @@ export function SegmentedControl<T extends string>({
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        "flex flex-wrap items-center gap-1 bg-surface-muted",
-        size === "sm" ? "rounded-lg p-0.5" : "rounded-xl p-1",
+        "flex min-h-11 flex-wrap items-center gap-1 bg-surface-muted p-1",
+        size === "sm"
+          ? "rounded-lg sm:h-7 sm:min-h-0 sm:p-[3px]"
+          : "rounded-xl sm:h-8 sm:min-h-0 sm:rounded-lg sm:p-[3px]",
         className
       )}
     >

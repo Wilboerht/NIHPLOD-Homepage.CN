@@ -43,7 +43,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
     return (
       <div className="w-full">
         {label && (
-          <label htmlFor={dateId} className="mb-1 block text-sm font-medium text-brand-charcoal/80">
+          <label htmlFor={dateId} className="mb-1.5 block text-sm font-medium text-brand-charcoal/80">
             {label}
             {required && (
               <span className="ml-0.5 text-status-danger-fg" aria-hidden="true">
@@ -66,7 +66,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
             aria-invalid={error ? true : undefined}
             aria-describedby={describedBy}
             className={cn(
-              "w-full rounded-lg border bg-white px-4 py-2.5 pr-10 text-brand-charcoal transition-colors",
+              "h-[var(--control-h,auto)] w-full rounded-lg border bg-white px-[var(--control-px,1rem)] py-[var(--control-py,0.625rem)] pr-10 text-[length:var(--control-font-size,inherit)] leading-[var(--control-leading,1.6)] text-brand-charcoal transition-colors",
               "focus:outline-none focus:ring-1",
               error
                 ? "border-status-danger-fg focus:border-status-danger-fg focus:ring-status-danger-fg"
@@ -82,7 +82,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
           {!value && !disabled && (
             <span
               aria-hidden="true"
-              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-muted"
+              className="pointer-events-none absolute left-[var(--control-px,1rem)] top-1/2 -translate-y-1/2 text-ink-muted"
             >
               {props.placeholder || "选择日期"}
             </span>
@@ -93,11 +93,11 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
           />
         </div>
         {error ? (
-          <p id={errorId} className="mt-1 text-sm text-status-danger-fg">
+          <p id={errorId} className="mt-1.5 text-sm text-status-danger-fg">
             {error}
           </p>
         ) : hint ? (
-          <p id={hintId} className="mt-1 text-xs text-ink-muted">
+          <p id={hintId} className="mt-1.5 text-xs text-ink-muted">
             {hint}
           </p>
         ) : null}

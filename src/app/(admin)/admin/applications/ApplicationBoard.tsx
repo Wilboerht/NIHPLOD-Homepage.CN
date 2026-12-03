@@ -151,7 +151,7 @@ export function ApplicationBoard({
           }}
         >
           <header className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5">
-            <h3 className="text-sm font-semibold text-brand-charcoal">
+            <h3 className="text-sm font-medium text-brand-charcoal">
               {STAGE_LABELS[column.status] ?? column.status}
             </h3>
             <span className="rounded-full bg-surface-hover px-2 py-0.5 text-xs tabular-nums text-ink-muted">

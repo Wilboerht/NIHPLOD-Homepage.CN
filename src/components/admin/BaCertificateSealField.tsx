@@ -130,7 +130,7 @@ export function BaCertificateSealField({
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-semibold text-brand-charcoal">证书签章</h3>
+          <h3 className="text-sm font-medium text-brand-charcoal">证书签章</h3>
           <p className="mt-0.5 text-xs text-ink-muted">
             {hasCustomSeal
               ? "当前证书将使用你上传的自定义签章。"
@@ -223,7 +223,7 @@ export function BaCertificateSealField({
                 href={previewUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-brand-charcoal/70 transition-colors hover:bg-surface-hover hover:text-brand-charcoal"
+                className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-brand-charcoal/70 transition-colors hover:bg-surface-hover hover:text-brand-charcoal"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 查看大图
@@ -258,7 +258,7 @@ export function BaCertificateSealField({
                 href={DEFAULT_SEAL_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-9 items-center gap-1 rounded-lg px-2 text-xs font-medium text-brand-charcoal/70 transition-colors hover:bg-surface-hover hover:text-brand-charcoal"
+                className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-brand-charcoal/70 transition-colors hover:bg-surface-hover hover:text-brand-charcoal"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 查看大图

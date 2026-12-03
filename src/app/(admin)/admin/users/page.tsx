@@ -1778,7 +1778,7 @@ function AdminUsersContent() {
                         onClick={() => setActiveDetailTab(tab.key)}
                         onKeyDown={(event) => handleDetailTabKeyDown(event, visibleDetailTabs)}
                         className={cn(
-                          "flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/40",
+                          "flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/40 lg:h-8 lg:min-h-0 lg:py-0",
                           active
                             ? "bg-surface-muted font-medium text-brand-charcoal"
                             : "text-ink-muted hover:bg-surface-subtle hover:text-brand-charcoal"

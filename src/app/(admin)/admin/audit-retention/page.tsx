@@ -313,7 +313,7 @@ function RetentionContent() {
             {
               label: "清理开关",
               value: (
-                <span className="flex flex-wrap items-center gap-2 text-sm font-semibold">
+                <span className="flex flex-wrap items-center gap-2 text-sm font-medium">
                   {data?.enabled ? (
                     <Badge variant="success">已启用</Badge>
                   ) : (

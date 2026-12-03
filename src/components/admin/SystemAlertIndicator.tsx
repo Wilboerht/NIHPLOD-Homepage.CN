@@ -61,8 +61,8 @@ export function SystemAlertIndicator({ alerts, showLabel = false }: SystemAlertI
         className={cn(
           "flex cursor-pointer list-none items-center gap-2 text-status-warning-fg transition-colors hover:bg-status-warning-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 group-open:text-status-warning-fg [&::-webkit-details-marker]:hidden",
           showLabel
-            ? "min-h-11 rounded-lg px-3 py-2 text-sm"
-            : "h-11 w-11 justify-center rounded-lg sm:h-9 sm:w-9"
+            ? "min-h-11 rounded-lg px-2.5 py-2 text-sm lg:h-8 lg:min-h-0 lg:py-0"
+            : "h-11 w-11 justify-center rounded-lg sm:h-8 sm:w-8"
         )}
         aria-label={`系统告警，共 ${total} 项`}
         title={`系统告警，共 ${total} 项`}

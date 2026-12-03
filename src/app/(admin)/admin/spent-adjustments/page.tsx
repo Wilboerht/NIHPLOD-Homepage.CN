@@ -670,7 +670,6 @@ function AdminSpentAdjustmentsContent() {
         <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <SegmentedControl
             ariaLabel="按审核状态筛选"
-            size="sm"
             className="w-full xl:w-auto"
             value={tab}
             onChange={(next) => update({ status: next })}

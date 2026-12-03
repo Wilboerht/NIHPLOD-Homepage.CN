@@ -96,7 +96,7 @@ function SummaryCard({
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-primary/10 text-brand-primary">
             {icon}
           </span>
-          <h3 className="truncate text-sm font-semibold text-brand-charcoal">
+          <h3 className="truncate text-sm font-medium text-brand-charcoal">
             {title}
           </h3>
         </div>

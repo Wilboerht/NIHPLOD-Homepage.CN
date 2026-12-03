@@ -132,7 +132,7 @@ function Section({
   return (
     <section className="border-t border-line pt-4 first:border-t-0 first:pt-0">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-brand-charcoal">{title}</h3>
+        <h3 className="text-sm font-medium text-brand-charcoal">{title}</h3>
         {extra}
       </div>
       {children}
@@ -228,7 +228,7 @@ export function AdvisorReportDetailView({
         </Button>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-semibold text-brand-charcoal">完整测肤报告</h2>
+            <h2 className="text-sm font-medium text-brand-charcoal">完整测肤报告</h2>
             <Badge variant={isV1 ? "secondary" : "success"} size="sm">
               {versionLabel(result.reportVersion)}
             </Badge>
@@ -669,7 +669,7 @@ export function AdvisorReports({ userId }: { userId: string }) {
       <div className="rounded-xl border border-line bg-white">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4">
         <div>
-          <h3 className="text-sm font-semibold text-brand-charcoal">测肤报告</h3>
+          <h3 className="text-sm font-medium text-brand-charcoal">测肤报告</h3>
           <p className="mt-0.5 text-2xs text-ink-muted">
             {payload ? `共 ${payload.pagination.total} 份可查看报告` : "已完成报告"}
           </p>

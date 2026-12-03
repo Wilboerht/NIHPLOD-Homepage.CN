@@ -76,7 +76,7 @@ function EditJobContent() {
         <div className="rounded-full bg-status-warning-soft p-4">
           <AlertTriangle className="h-8 w-8 text-status-warning-fg" />
         </div>
-        <h2 className="mt-4 text-lg font-medium text-brand-charcoal">职位未找到</h2>
+        <h2 className="mt-4 text-base font-medium text-brand-charcoal">职位未找到</h2>
         <p className="mt-1 text-sm text-ink-muted">该职位可能已被删除或不存在</p>
         <Link
           href="/admin/jobs"

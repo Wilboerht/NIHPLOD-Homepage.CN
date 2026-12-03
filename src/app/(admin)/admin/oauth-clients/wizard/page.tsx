@@ -391,8 +391,8 @@ const user = await userRes.json();`;
 
       {/* Step 1: App Info */}
       {step === 1 && (
-        <div className="rounded-card border border-line bg-white p-4 sm:p-6">
-          <h2 ref={stepHeadingRef} tabIndex={-1} className="mb-4 text-lg font-semibold outline-none">
+        <div className="rounded-card border border-line bg-white p-4 sm:p-5">
+          <h2 ref={stepHeadingRef} tabIndex={-1} className="mb-4 text-base font-medium outline-none">
             ① 填写应用信息
           </h2>
           <div className="max-w-md space-y-4">
@@ -479,8 +479,8 @@ const user = await userRes.json();`;
 
       {/* Step 2: Select Scopes */}
       {step === 2 && (
-        <div className="rounded-card border border-line bg-white p-4 sm:p-6">
-          <h2 ref={stepHeadingRef} tabIndex={-1} className="mb-4 text-lg font-semibold outline-none">
+        <div className="rounded-card border border-line bg-white p-4 sm:p-5">
+          <h2 ref={stepHeadingRef} tabIndex={-1} className="mb-4 text-base font-medium outline-none">
             ② 选择数据权限
           </h2>
           <p className="mb-4 text-sm text-ink-muted">
@@ -537,8 +537,8 @@ const user = await userRes.json();`;
 
       {/* Step 3: Confirm */}
       {step === 3 && (
-        <div className="rounded-card border border-line bg-white p-4 sm:p-6">
-          <h2 ref={stepHeadingRef} tabIndex={-1} className="mb-4 text-lg font-semibold outline-none">
+        <div className="rounded-card border border-line bg-white p-4 sm:p-5">
+          <h2 ref={stepHeadingRef} tabIndex={-1} className="mb-4 text-base font-medium outline-none">
             ③ 确认并创建
           </h2>
           <div className="mb-6 max-w-md rounded-lg bg-surface-muted p-4">
@@ -591,8 +591,8 @@ const user = await userRes.json();`;
 
       {/* Step 4: Show Credentials + Code */}
       {step === 4 && (
-        <div className="rounded-card border border-line bg-white p-4 sm:p-6">
-          <h2 ref={stepHeadingRef} tabIndex={-1} className="mb-4 text-lg font-semibold outline-none">
+        <div className="rounded-card border border-line bg-white p-4 sm:p-5">
+          <h2 ref={stepHeadingRef} tabIndex={-1} className="mb-4 text-base font-medium outline-none">
             ④ 接入凭据与代码
           </h2>
 
@@ -646,7 +646,7 @@ const user = await userRes.json();`;
           </div>
 
           {/* Code Snippets */}
-          <h3 className="text-md mb-3 font-semibold">接入代码片段</h3>
+          <h3 className="text-sm mb-3 font-medium">接入代码片段</h3>
 
           <div className="mb-4">
             <div className="mb-2 flex items-center justify-between">
@@ -713,8 +713,8 @@ const user = await userRes.json();`;
 
       {/* Step 5: Connection Test */}
       {step === 5 && (
-        <div className="rounded-card border border-line bg-white p-4 sm:p-6">
-          <h2 ref={stepHeadingRef} tabIndex={-1} className="mb-4 text-lg font-semibold outline-none">
+        <div className="rounded-card border border-line bg-white p-4 sm:p-5">
+          <h2 ref={stepHeadingRef} tabIndex={-1} className="mb-4 text-base font-medium outline-none">
             ⑤ 在线连接测试
           </h2>
           <p className="mb-4 text-sm text-ink-muted">

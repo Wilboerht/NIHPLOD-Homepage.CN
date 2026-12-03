@@ -73,7 +73,7 @@ function BaActionLink({
   external?: boolean;
 }) {
   const className = cn(
-    "inline-flex h-9 items-center gap-1.5 rounded-lg border px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2",
+    "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2",
     primary
       ? "border-brand-primary/30 font-medium text-brand-primary hover:bg-brand-primary/10"
       : "border-line-strong text-brand-charcoal/80 hover:bg-surface-muted"
@@ -357,7 +357,7 @@ function BaDashboardContent() {
                     <span className="rounded-lg bg-brand-primary/10 p-2 text-brand-primary">
                       <KeyRound className="h-5 w-5" />
                     </span>
-                    <h2 className="text-sm font-semibold text-brand-charcoal">应急账号</h2>
+                    <h2 className="text-sm font-medium text-brand-charcoal">应急账号</h2>
                     <Badge variant={emergencyAccount.enabled ? "success" : "secondary"}>
                       {emergencyAccount.enabled ? "已启用" : "未启用"}
                     </Badge>
@@ -421,7 +421,7 @@ function BaDashboardContent() {
 
           <div className="grid gap-4 lg:grid-cols-2">
             <PanelCard padding="sm">
-              <h2 className="text-sm font-semibold text-brand-charcoal">最近举报</h2>
+              <h2 className="text-sm font-medium text-brand-charcoal">最近举报</h2>
               {canReadComplaints ? (
                 recentComplaints.length > 0 ? (
                   <ul className="mt-3 divide-y divide-line-subtle">
@@ -457,7 +457,7 @@ function BaDashboardContent() {
             </PanelCard>
 
             <PanelCard padding="sm">
-              <h2 className="text-sm font-semibold text-brand-charcoal">最近审计</h2>
+              <h2 className="text-sm font-medium text-brand-charcoal">最近审计</h2>
               {recentAudit.length > 0 ? (
                 <ul className="mt-3 divide-y divide-line-subtle">
                   {recentAudit.map((item) => (

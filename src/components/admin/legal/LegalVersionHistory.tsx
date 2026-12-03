@@ -276,7 +276,7 @@ export function LegalVersionHistory({
               {versions.map((version) => (
                 <div key={version.id} className="rounded-xl border border-line bg-white p-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-sm font-semibold text-brand-charcoal">
+                    <span className="font-mono text-sm font-medium text-brand-charcoal">
                       v{version.version}
                     </span>
                     {version.isCurrentPublished ? (

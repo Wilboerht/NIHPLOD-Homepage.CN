@@ -42,7 +42,7 @@ export function Pagination({
             <select
               value={pageSize}
               onChange={(e) => onPageSizeChange(Number(e.target.value))}
-              className="rounded-lg border border-line-strong bg-white px-2 py-1 text-sm text-brand-charcoal focus:border-brand-primary focus:outline-none"
+              className="h-8 rounded-lg border border-line-strong bg-white px-2 text-sm text-brand-charcoal focus:border-brand-primary focus:outline-none"
             >
               {PAGE_SIZE_OPTIONS.map((size) => (
                 <option key={size} value={size}>
@@ -98,9 +98,9 @@ export function Pagination({
   const pageNumbers = getPageNumbers();
 
   const pageButtonStyles =
-    "flex h-9 min-w-[36px] items-center justify-center rounded-lg text-sm font-medium transition-colors";
+    "flex h-8 min-w-8 items-center justify-center rounded-lg text-sm font-medium transition-colors";
   const compactButtonStyles =
-    "flex h-11 min-w-[44px] items-center justify-center rounded-lg border border-line-strong bg-white text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:h-9 sm:min-w-[36px]";
+    "flex h-11 min-w-11 items-center justify-center rounded-lg border border-line-strong bg-white text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:min-w-8";
 
   const pageSizeSelector = onPageSizeChange ? (
     <label className="flex items-center gap-1 text-sm text-ink-muted">
@@ -108,7 +108,7 @@ export function Pagination({
       <select
         value={pageSize}
         onChange={(e) => onPageSizeChange(Number(e.target.value))}
-        className="rounded-lg border border-line-strong bg-white px-2 py-1 text-sm text-brand-charcoal focus:border-brand-primary focus:outline-none"
+        className="h-8 rounded-lg border border-line-strong bg-white px-2 text-sm text-brand-charcoal focus:border-brand-primary focus:outline-none"
       >
         {PAGE_SIZE_OPTIONS.map((size) => (
           <option key={size} value={size}>
@@ -176,7 +176,7 @@ export function Pagination({
                   <span
                     key={`ellipsis-${index}`}
                     aria-hidden="true"
-                    className="flex h-9 w-9 items-center justify-center text-ink-muted"
+                    className="flex h-8 w-8 items-center justify-center text-ink-muted"
                   >
                     <MoreHorizontal className="h-4 w-4" />
                   </span>

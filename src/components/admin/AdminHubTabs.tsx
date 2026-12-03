@@ -51,14 +51,14 @@ export function AdminHubTabs({
       <div
         aria-hidden="true"
         className={cn(
-          "flex items-center gap-1 rounded-xl bg-surface-muted p-1",
+          "flex min-h-11 items-center gap-1 rounded-xl bg-surface-muted p-1 sm:h-8 sm:min-h-0 sm:rounded-lg sm:p-[3px]",
           className
         )}
       >
         {Array.from({ length: 3 }).map((_, index) => (
           <div
             key={index}
-            className="h-9 flex-1 animate-pulse rounded-lg bg-brand-charcoal/10 sm:flex-none sm:w-24"
+            className="h-9 flex-1 animate-pulse rounded-lg bg-brand-charcoal/10 sm:h-full sm:flex-none sm:w-24"
           />
         ))}
       </div>
@@ -71,7 +71,7 @@ export function AdminHubTabs({
     <div className={cn("relative", className)}>
       <nav
         aria-label={`${ADMIN_SECTIONS[section].title}分区`}
-        className="scrollbar-hide flex items-center gap-1 overflow-x-auto rounded-xl bg-surface-muted p-1"
+        className="scrollbar-hide flex min-h-11 items-center gap-1 overflow-x-auto rounded-xl bg-surface-muted p-1 sm:h-8 sm:min-h-0 sm:rounded-lg sm:p-[3px]"
       >
         {tabs.map((tab) => {
           const active = tab.href === activeHref;
@@ -81,7 +81,7 @@ export function AdminHubTabs({
               href={tab.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex min-h-11 items-center whitespace-nowrap rounded-lg px-3 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 sm:min-h-9",
+                "flex min-h-9 items-center whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 sm:h-full sm:min-h-0 sm:py-0",
                 active
                   ? "bg-white font-medium text-brand-charcoal shadow-sm"
                   : "text-ink-muted hover:bg-white/70 hover:text-brand-charcoal"
@@ -94,7 +94,7 @@ export function AdminHubTabs({
       </nav>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-1 right-1 w-8 rounded-r-xl bg-gradient-to-l from-surface-muted to-transparent"
+        className="pointer-events-none absolute inset-y-1 right-1 w-8 rounded-r-lg bg-gradient-to-l from-surface-muted to-transparent"
       />
     </div>
   );

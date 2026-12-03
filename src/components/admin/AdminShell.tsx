@@ -280,12 +280,12 @@ export function AdminShell({ children }: { children: ReactNode }) {
       <header
         inert={drawerOpen || undefined}
         aria-hidden={drawerOpen || undefined}
-        className="sticky top-0 z-nav flex min-h-[calc(3.5rem_+_env(safe-area-inset-top,0px))] items-center gap-3 border-b border-line bg-white/80 px-4 pt-[env(safe-area-inset-top,0px)] backdrop-blur lg:hidden"
+        className="sticky top-0 z-nav flex min-h-[calc(4rem_+_env(safe-area-inset-top,0px))] items-center gap-3 border-b border-line bg-white/80 px-4 pt-[env(safe-area-inset-top,0px)] backdrop-blur lg:hidden"
       >
         <IconButton label="打开导航菜单" onClick={() => setDrawerOpen(true)} className="-ml-2">
           <Menu className="h-5 w-5" />
         </IconButton>
-        <span className="text-sm font-semibold text-brand-charcoal">{pageTitle}</span>
+        <span className="text-sm font-medium text-brand-charcoal">{pageTitle}</span>
       </header>
 
       {/* 移动端抽屉 */}
@@ -356,7 +356,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </div>
         <footer
           className={cn(
-            "mx-auto mt-auto w-full pt-8 text-center text-2xs font-light tracking-widest text-ink-muted",
+            "mx-auto mt-auto w-full pt-8 text-center text-xs font-light tracking-widest text-ink-muted",
             CONTENT_MAX_WIDTH_CLASS
           )}
         >
@@ -423,7 +423,7 @@ function SidebarContent({
   const initials = displayName.trim().slice(0, 1).toUpperCase() || "管";
 
   const itemCls =
-    "flex min-h-11 items-center gap-2 rounded-md px-2.5 py-2 text-sm transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 lg:min-h-9";
+    "flex min-h-11 items-center gap-2 rounded-md p-2 text-sm transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 lg:h-8 lg:min-h-0 lg:py-0";
   const activeCls = cn(itemCls, "bg-surface-muted font-medium text-brand-charcoal");
   const inactiveCls = cn(
     itemCls,
@@ -436,7 +436,7 @@ function SidebarContent({
       {/* 品牌区 */}
       <div
         className={cn(
-          "flex items-center border-b border-line pb-4 pt-[calc(1.5rem_+_env(safe-area-inset-top,0px))]",
+          "flex h-[calc(4rem_+_env(safe-area-inset-top,0px))] items-center border-b border-line pt-[env(safe-area-inset-top,0px)]",
           collapsed ? "justify-center px-1" : "justify-between px-4"
         )}
       >
@@ -497,7 +497,7 @@ function SidebarContent({
               )}
             >
               {group.label && !collapsed && (
-                <p className="flex h-8 items-center px-2.5 text-xs font-medium text-ink-muted">
+                <p className="flex h-8 items-center px-2 text-xs font-medium text-ink-muted">
                   {group.label}
                 </p>
               )}
@@ -563,7 +563,7 @@ function SidebarContent({
         )}
       >
         {(userName || userRole) && (
-          <div className={cn("mb-2", collapsed ? "flex justify-center" : "px-2.5")}>
+          <div className={cn("mb-2", collapsed ? "flex justify-center" : "px-2")}>
             {collapsed ? (
               <span
                 className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-primary/10 text-xs font-semibold text-brand-primary"

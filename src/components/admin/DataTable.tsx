@@ -105,6 +105,7 @@ export function DataTable<T extends object>({
   expandedRow,
   rowProps,
 }: DataTableProps<T>) {
+  const headDensityCls = density === "compact" ? "h-9 px-3" : "h-10 px-4";
   const cellDensityCls = density === "compact" ? "px-3 py-2.5" : "px-4 py-3";
   const [sortConfig, setSortConfig] = useState<SortConfig | null>(
     sortBy && sortOrder ? { key: sortBy, order: sortOrder } : null
@@ -274,7 +275,7 @@ export function DataTable<T extends object>({
         >
           <thead
             className={cn(
-              "z-10 bg-surface-muted text-xs font-medium text-brand-charcoal/70",
+              "z-10 bg-surface-muted text-sm font-medium text-brand-charcoal",
               stickyHeader && "sticky top-0 backdrop-blur"
             )}
           >
@@ -293,7 +294,7 @@ export function DataTable<T extends object>({
                     scope="col"
                     style={{ width: column.width }}
                     className={cn(
-                      cellDensityCls,
+                      headDensityCls,
                       alignStyles[columnAlign],
                       column.sortable && "cursor-pointer select-none hover:bg-surface-hover"
                     )}

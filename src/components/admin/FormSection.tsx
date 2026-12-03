@@ -26,7 +26,7 @@ export function FormSection({
       description={description}
       action={action}
       padding={compact ? "md" : "lg"}
-      titleClassName={compact ? "text-sm font-semibold" : "text-base font-medium"}
+      titleClassName={compact ? "text-sm font-medium" : "text-base font-medium"}
       descriptionClassName={compact ? "text-xs" : "text-sm"}
       headerClassName={compact ? "mb-4" : "mb-4 sm:mb-6"}
       className={className}

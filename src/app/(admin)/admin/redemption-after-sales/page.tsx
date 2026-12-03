@@ -364,7 +364,7 @@ function AfterSalesContent() {
         {items.length > 0 && (
           <Dropdown
             trigger={
-              <span className="inline-flex h-11 min-w-11 items-center justify-center rounded-lg px-2 text-sm text-brand-charcoal/65 transition-colors hover:bg-surface-hover hover:text-brand-charcoal sm:h-9 sm:min-w-9">
+              <span className="inline-flex h-11 min-w-11 items-center justify-center rounded-lg px-2 text-sm text-brand-charcoal/65 transition-colors hover:bg-surface-hover hover:text-brand-charcoal sm:h-8 sm:min-w-8">
                 <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                 <span className="sr-only">更多操作</span>
               </span>

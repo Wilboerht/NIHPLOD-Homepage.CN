@@ -62,14 +62,14 @@ export function TagInput({
   return (
     <div className={className}>
       {label && (
-        <label htmlFor={inputId} className="mb-1 block text-sm font-medium text-brand-charcoal/80">
+        <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-brand-charcoal/80">
           {label}
         </label>
       )}
 
       <div
         className={cn(
-          "flex flex-wrap items-center gap-2 rounded-lg border bg-white px-3 py-2",
+            "flex min-h-[var(--control-h,auto)] flex-wrap items-center gap-2 rounded-lg border bg-white px-[var(--control-px,1rem)] py-[var(--control-py,0.625rem)]",
           "focus-within:border-brand-primary focus-within:ring-1 focus-within:ring-brand-primary",
           error ? "border-status-danger-fg" : "border-line-strong"
         )}
@@ -122,7 +122,7 @@ export function TagInput({
       </div>
 
       {/* 提示信息 */}
-      <div className="mt-1 flex items-center justify-between text-xs">
+      <div className="mt-1.5 flex items-center justify-between text-xs">
         {error ? (
           <span id={errorId} className="text-status-danger-fg">
             {error}

@@ -771,7 +771,7 @@ function ReconciliationContent() {
           )}
 
           <section className="flex flex-col gap-3">
-            <h2 className="text-sm font-semibold text-brand-charcoal">积分账本</h2>
+            <h2 className="text-sm font-medium text-brand-charcoal">积分账本</h2>
 
             <CollapsiblePanel
               title="余额与流水不变量"
@@ -814,7 +814,7 @@ function ReconciliationContent() {
           </section>
 
           <section className="flex flex-col gap-3">
-            <h2 className="text-sm font-semibold text-brand-charcoal">消费账本</h2>
+            <h2 className="text-sm font-medium text-brand-charcoal">消费账本</h2>
 
             <CollapsiblePanel
               title="累计消费与同步流水"

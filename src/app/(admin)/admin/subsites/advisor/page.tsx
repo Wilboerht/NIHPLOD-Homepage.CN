@@ -188,7 +188,7 @@ function AIHealthSummary({ health }: { health: AdvisorAIHealth | null }) {
     return (
       <div>
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xs font-semibold text-brand-charcoal">AI 健康</h2>
+          <h2 className="text-xs font-medium text-brand-charcoal">AI 健康</h2>
           <Badge variant="secondary" size="sm">
             未知
           </Badge>
@@ -206,7 +206,7 @@ function AIHealthSummary({ health }: { health: AdvisorAIHealth | null }) {
   return (
     <div>
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xs font-semibold text-brand-charcoal">AI 健康</h2>
+        <h2 className="text-xs font-medium text-brand-charcoal">AI 健康</h2>
         <Badge variant={badge.variant} size="sm">
           {badge.label}
         </Badge>
@@ -376,7 +376,7 @@ function DashboardContent({
         <div className="grid gap-4 xl:grid-cols-12">
           <div className="xl:col-span-7">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h2 className="text-xs font-semibold text-brand-charcoal">运行概览</h2>
+              <h2 className="text-xs font-medium text-brand-charcoal">运行概览</h2>
               <span className="text-2xs text-ink-faint">子站实时数据</span>
             </div>
             <StatStrip
@@ -411,7 +411,7 @@ function DashboardContent({
 
         <div className="mt-3 border-t border-line pt-3">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="text-xs font-semibold text-brand-charcoal">子站后台</h2>
+            <h2 className="text-xs font-medium text-brand-charcoal">子站后台</h2>
             {canOpenAdvisor && (
               <span className="text-2xs text-ink-faint">新标签页打开</span>
             )}
@@ -424,14 +424,14 @@ function DashboardContent({
         <div className="grid gap-4 lg:grid-cols-2">
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h2 className="text-xs font-semibold text-brand-charcoal">肤质分布</h2>
+              <h2 className="text-xs font-medium text-brand-charcoal">肤质分布</h2>
               <span className="text-2xs text-ink-faint">共 {skinTotal} 条</span>
             </div>
             <SkinDistribution items={dashboard.skinTypeDistribution} />
           </section>
           <section className="border-t border-line pt-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h2 className="text-xs font-semibold text-brand-charcoal">近 7 日趋势</h2>
+              <h2 className="text-xs font-medium text-brand-charcoal">近 7 日趋势</h2>
               <span className="text-2xs text-ink-faint">开始 / 完成</span>
             </div>
             <WeeklyTrend items={dashboard.weeklyGrowth} />
@@ -468,7 +468,7 @@ function NoticePanel({
         {action && <div className="shrink-0">{action}</div>}
       </div>
       <div className="mt-3 border-t border-line pt-3">
-        <h2 className="mb-2 text-xs font-semibold text-brand-charcoal">子站后台</h2>
+        <h2 className="mb-2 text-xs font-medium text-brand-charcoal">子站后台</h2>
         <QuickLinks canOpenAdvisor={canOpenAdvisor} />
       </div>
     </PanelCard>

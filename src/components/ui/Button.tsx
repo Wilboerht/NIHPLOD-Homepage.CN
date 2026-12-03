@@ -31,7 +31,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     ref
   ) => {
     const baseStyles =
-      "inline-flex items-center justify-center gap-2 rounded-lg font-medium tracking-wider transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100";
+      "inline-flex items-center justify-center gap-[var(--btn-gap,0.5rem)] rounded-lg font-medium tracking-[var(--btn-tracking,0.025em)] transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100";
 
     const variantStyles = {
       primary: "bg-brand-primary text-white hover:bg-brand-primary/90",
@@ -43,9 +43,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     };
 
     const sizeStyles = {
-      sm: "h-[var(--btn-h-sm,2.25rem)] max-sm:min-h-11 px-3 text-sm",
-      md: "h-[var(--btn-h-md,2.75rem)] max-sm:min-h-11 px-4 text-sm",
-      lg: "h-[var(--btn-h-lg,3rem)] max-sm:min-h-11 px-6 text-base",
+      sm: "h-[var(--btn-h-sm,2.25rem)] max-sm:min-h-11 px-[var(--btn-px-sm,0.75rem)] text-sm",
+      md: "h-[var(--btn-h-md,2.75rem)] max-sm:min-h-11 px-[var(--btn-px-md,1rem)] text-sm",
+      lg: "h-[var(--btn-h-lg,3rem)] max-sm:min-h-11 px-[var(--btn-px-lg,1.5rem)] text-[length:var(--btn-font-lg,1rem)]",
     };
 
     return (

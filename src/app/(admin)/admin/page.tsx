@@ -57,7 +57,7 @@ export default async function AdminDashboard() {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center gap-2">
         <Shield className="h-10 w-10 text-ink-muted" />
-        <p className="text-lg font-medium text-brand-charcoal/70">无权访问仪表盘</p>
+        <p className="text-base font-medium text-brand-charcoal/70">无权访问仪表盘</p>
         <p className="text-sm text-ink-muted">请联系超级管理员开通 dashboard:read 权限</p>
       </div>
     );
@@ -357,7 +357,7 @@ export default async function AdminDashboard() {
           action={
             <a
               href="/admin"
-              className="inline-flex h-9 max-sm:min-h-11 items-center justify-center rounded-lg bg-brand-primary px-4 text-sm font-medium text-white transition-colors hover:bg-brand-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+              className="inline-flex h-8 max-sm:min-h-11 items-center justify-center rounded-lg bg-brand-primary px-4 text-sm font-medium text-white transition-colors hover:bg-brand-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
             >
               重新加载
             </a>

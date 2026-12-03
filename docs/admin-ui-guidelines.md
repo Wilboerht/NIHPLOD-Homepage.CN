@@ -12,6 +12,16 @@
 - 管理端视觉（`.admin-theme`）对齐 shadcn：`ring-1` 描边、无边框头部、full-bleed 底部操作区（`bg-surface-subtle`）、右上角 ghost 关闭按钮；C 端保持原样。
 - 长内容详情抽屉（如用户详情）使用 `drawerStyle="floating"`：桌面端 12px 内嵌悬浮卡片，移动端仍全屏；卡片内部 section 使用分隔线/扁平结构，避免卡片套卡片。
 
+## 字号与控件高度
+
+- 桌面端基线对齐 Co-data / shadcn：正文与控件 14px，页面标题 24px，卡片标题 16px，卡片描述与正文说明 14px，辅助信息 12px（图表轴/极细辅助可用 11px）。
+- 标准控件高度统一为 32px：`Input` / `Select` / `DatePicker` / 工具栏 `Button` / `SegmentedControl` / `AdminHubTabs` / `Pagination` / `IconButton`。`Button lg` 为 36px，`Button sm` 在管理端保持 32px。
+- `Textarea` 最小高度 64px；表格表头 40px、单元格 44px；紧凑表格表头 36px、行高 40px。
+- 侧栏桌面菜单 32px，移动端保持 44px 触控高度；移动端输入框字号保持 16px 防止 iOS 缩放。
+- 认证页（`admin-login` / TOTP 恢复）使用 `.admin-auth` 例外：输入框与主按钮保持 40px。
+- 仪表盘 KPI 数值保持 24px，不跟随 Co-data 的 30px，避免 4 列布局中数字过大。
+- 上述尺寸通过 `.admin-theme` 的 CSS 变量控制，C 端继续使用组件 fallback，不受影响。
+
 ## 表单
 
 - 使用共享 `Input` / `Select` / `Textarea` / `DatePicker`，通过 `label`、`hint`、`error` 渲染辅助信息。

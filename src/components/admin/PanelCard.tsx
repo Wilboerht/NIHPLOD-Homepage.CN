@@ -92,7 +92,7 @@ export function PanelCard({
                 ref={titleRef}
                 {...titleProps}
                 className={cn(
-                  "text-base font-medium text-ink",
+                  "text-base font-medium leading-snug text-ink",
                   titleClassName,
                   titleProps?.className
                 )}

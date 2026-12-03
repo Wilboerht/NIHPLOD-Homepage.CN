@@ -183,7 +183,7 @@ export function Dropdown({ trigger, items, align = "end", className }: DropdownP
                 onClick={() => handleItemClick(item)}
                 onMouseEnter={() => setActiveIndex(index)}
                 className={cn(
-                  "flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors sm:min-h-9",
+                  "flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors sm:h-8 sm:min-h-0 sm:py-0",
                   activeIndex === index && "bg-surface-hover",
                   item.danger
                     ? "text-status-danger-fg hover:bg-status-danger-soft"

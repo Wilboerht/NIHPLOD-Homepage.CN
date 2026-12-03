@@ -122,7 +122,7 @@ function LegalDocumentsContent() {
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-3">
-                      <h2 className="text-base font-semibold text-brand-charcoal">
+                      <h2 className="text-base font-medium text-brand-charcoal">
                         <Link
                           href={`/admin/legal/${document.slug}`}
                           className="transition-colors hover:text-brand-primary"

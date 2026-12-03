@@ -11,7 +11,7 @@ const variantCls: Record<IconButtonVariant, string> = {
 };
 
 const sizeCls: Record<IconButtonSize, string> = {
-  md: "p-2 min-h-[44px] min-w-[44px] sm:min-h-[36px] sm:min-w-[36px]",
+  md: "p-2 min-h-[44px] min-w-[44px] sm:min-h-[32px] sm:min-w-[32px]",
   lg: "p-2 min-h-[44px] min-w-[44px]",
 };
 

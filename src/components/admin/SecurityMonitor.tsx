@@ -133,7 +133,7 @@ function MonitorCard({
   return (
     <section className="rounded-xl bg-surface-subtle p-3">
       <div className="mb-2 flex items-center justify-between gap-3">
-        <h3 className="flex items-center gap-2 text-sm font-semibold text-brand-charcoal">
+        <h3 className="flex items-center gap-2 text-sm font-medium text-brand-charcoal">
           {icon}
           {title}
         </h3>

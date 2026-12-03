@@ -29,7 +29,7 @@ export function CollapsiblePanel({
     >
       <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-sm font-semibold text-brand-charcoal">
+          <h2 className="flex items-center gap-2 text-sm font-medium text-brand-charcoal">
             {title}
           </h2>
           {summary && (

@@ -72,7 +72,7 @@ export function DateRangeFilter({
     <details ref={detailsRef} className={cn("relative", className)}>
       <summary
         className={cn(
-          "flex h-9 cursor-pointer list-none items-center gap-1.5 rounded-lg border px-3 text-sm transition-colors [&::-webkit-details-marker]:hidden",
+          "flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg border px-2.5 text-sm transition-colors [&::-webkit-details-marker]:hidden",
           active
             ? "border-brand-primary/40 bg-brand-primary/5 text-brand-primary"
             : "border-line-strong bg-white text-brand-charcoal/75 hover:border-brand-charcoal/35"

@@ -284,7 +284,7 @@ export function Modal({
       className={cn(
         isAdminTheme
           ? cn(
-              "absolute right-2 z-10 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-brand-charcoal sm:h-8 sm:w-8",
+              "absolute right-2 z-10 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-brand-charcoal sm:h-7 sm:w-7",
               variant === "drawer" || mobileFullScreen
                 ? "top-[calc(0.5rem+env(safe-area-inset-top,0px))]"
                 : "top-2"
