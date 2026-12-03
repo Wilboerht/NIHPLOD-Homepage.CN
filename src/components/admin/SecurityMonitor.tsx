@@ -162,7 +162,7 @@ export function SecurityMonitor({
     return (
       <DashboardModalCard
         title="安全与资金监控"
-        icon={<ShieldCheck className="h-4 w-4 text-brand-primary" />}
+        icon={<ShieldCheck className="h-4 w-4 text-ink-muted" />}
         summary="监控数据加载失败"
         modalSize="lg"
       >
@@ -181,14 +181,14 @@ export function SecurityMonitor({
   return (
     <DashboardModalCard
       title="安全与资金监控"
-      icon={<ShieldCheck className="h-4 w-4 text-brand-primary" />}
+      icon={<ShieldCheck className="h-4 w-4 text-ink-muted" />}
       summary={`敏感操作 ${data.sensitive.total} · 高危 ${data.sensitive.highRisk} · 认证失败 ${data.sensitive.authFailures} · 资金失败 ${data.funds.failures}`}
       modalSize="xl"
     >
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <MonitorCard
           title="敏感操作"
-          icon={<ShieldCheck className="h-4 w-4 text-brand-primary" />}
+          icon={<ShieldCheck className="h-4 w-4 text-ink-muted" />}
           group={data.sensitive}
           stats={[
             { label: "高危/严重", value: data.sensitive.highRisk, tone: "danger" },
@@ -201,7 +201,7 @@ export function SecurityMonitor({
         />
         <MonitorCard
           title="资金操作"
-          icon={<Wallet className="h-4 w-4 text-brand-primary" />}
+          icon={<Wallet className="h-4 w-4 text-ink-muted" />}
           group={data.funds}
           stats={[
             { label: "人工操作", value: data.funds.manual },

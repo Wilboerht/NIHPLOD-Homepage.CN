@@ -41,16 +41,22 @@ export function TrendPanel({ days, series }: TrendPanelProps) {
 
   return (
     <PanelCard title="近 7 日趋势">
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div
+        className={cn(
+          "grid gap-4 sm:grid-cols-2",
+          series.length >= 4 && "xl:grid-cols-4"
+        )}
+      >
         {series.map((item) => {
           const total = item.values.reduce((sum, value) => sum + value, 0);
+          const today = item.values[item.values.length - 1] ?? 0;
           const max = Math.max(1, ...item.values);
           return (
-            <section key={item.key} className="min-w-0 rounded-xl bg-surface-subtle p-3">
+            <section key={item.key} className="min-w-0 rounded-surface bg-surface-subtle p-3">
               <div className="mb-2 flex items-baseline justify-between gap-2">
                 <h3 className="text-xs font-medium text-brand-charcoal">{item.label}</h3>
-                <span className="text-xs tabular-nums text-ink-muted">
-                  7 日 {total.toLocaleString("zh-CN")}
+                <span className="text-right text-2xs tabular-nums text-ink-muted">
+                  今日 {today} · 7 日 {total.toLocaleString("zh-CN")}
                   {item.description ? ` · ${item.description}` : ""}
                 </span>
               </div>
@@ -69,8 +75,8 @@ export function TrendPanel({ days, series }: TrendPanelProps) {
                   >
                     <div
                       className={cn(
-                        "w-full rounded-t bg-brand-primary/70 transition-colors group-hover:bg-brand-primary",
-                        value === 0 && "bg-brand-charcoal/10"
+                        "w-full rounded-t bg-brand-primary/75 transition-colors group-hover:bg-brand-primary",
+                        value === 0 && "bg-line"
                       )}
                       style={{ height: `${Math.max(value === 0 ? 4 : 8, (value / max) * 100)}%` }}
                     />

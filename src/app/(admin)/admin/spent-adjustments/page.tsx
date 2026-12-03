@@ -648,15 +648,15 @@ function AdminSpentAdjustmentsContent() {
                 </Button>
               </>
             )}
-          <Button
-            variant="outline"
-            size="sm"
-            loading={exporting}
-            onClick={() => void exportCsv()}
-          >
-            <Download className="mr-1.5 h-4 w-4" />
-            导出 CSV
-          </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              loading={exporting}
+              onClick={() => void exportCsv()}
+            >
+              <Download className="mr-1.5 h-4 w-4" />
+              导出 CSV
+            </Button>
             <Button variant="outline" size="sm" onClick={fetchData}>
               <RefreshCw className="mr-1.5 h-4 w-4" />
               刷新
@@ -667,9 +667,11 @@ function AdminSpentAdjustmentsContent() {
 
       {/* 状态筛选 + 搜索 */}
       <PanelCard padding="sm">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
           <SegmentedControl
             ariaLabel="按审核状态筛选"
+            size="sm"
+            className="w-full xl:w-auto"
             value={tab}
             onChange={(next) => update({ status: next })}
             options={TABS.map((t) => ({
@@ -683,20 +685,23 @@ function AdminSpentAdjustmentsContent() {
             }))}
           />
 
-          <AdminSearchInput
-            value={searchParam ?? ""}
-            onCommit={(next) => update({ search: next || null }, { replace: true })}
-            ariaLabel="搜索手机号、订单号或昵称"
-            placeholder="搜索手机号 / 订单号 / 昵称"
-            className="md:w-72"
-          />
-          <DateRangeFilter
-            from={dateFrom}
-            to={dateTo}
-            onChange={({ from, to }) =>
-              update({ dateFrom: from || null, dateTo: to || null, page: null })
-            }
-          />
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center xl:justify-end">
+            <AdminSearchInput
+              value={searchParam ?? ""}
+              onCommit={(next) => update({ search: next || null }, { replace: true })}
+              ariaLabel="搜索手机号、订单号或昵称"
+              placeholder="搜索手机号 / 订单号 / 昵称"
+              className="w-full sm:w-64 lg:w-72"
+            />
+            <DateRangeFilter
+              from={dateFrom}
+              to={dateTo}
+              onChange={({ from, to }) =>
+                update({ dateFrom: from || null, dateTo: to || null, page: null })
+              }
+              className="sm:shrink-0"
+            />
+          </div>
         </div>
       </PanelCard>
 

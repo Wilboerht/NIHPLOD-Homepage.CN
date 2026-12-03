@@ -1050,6 +1050,11 @@ const selection = useRowSelection<AdminItem>(
           open={showModal}
           onClose={() => setShowModal(false)}
           title={editing ? "编辑管理员" : "新增管理员"}
+          description={
+            editing
+              ? `修改 ${editing.name} 的账号信息、角色与权限`
+              : "创建管理员账号并分配角色与权限"
+          }
           size="lg"
           mobileFullScreen
           closeOnBackdrop={false}
@@ -1067,49 +1072,39 @@ const selection = useRowSelection<AdminItem>(
                 取消
               </Button>
               <Button type="submit" form="admin-form" loading={submitting} disabled={submitting}>
-                保存
+                {editing ? "保存修改" : "创建管理员"}
               </Button>
             </div>
           }
         >
-          <form id="admin-form" noValidate onSubmit={handleSubmit} className="space-y-4">
-            <div className="grid gap-4 sm:grid-cols-2">
-              <Input
-                label="姓名"
-                required
-                data-autofocus
-                value={form.name}
-                onChange={(e) => setForm({ ...form, name: e.target.value })}
-              />
-              <Input
-                label="邮箱"
-                type="email"
-                required={isOwnerActor || !editing}
-                value={form.email}
-                disabled={!!editing && !isEditingSelf && !isOwnerActor}
-                onChange={(e) => setForm({ ...form, email: e.target.value })}
-              />
+          <form id="admin-form" noValidate onSubmit={handleSubmit} className="space-y-5">
+            <section className="space-y-3">
               <div>
+                <h3 className="text-sm font-medium text-ink">基本信息</h3>
+                <p className="mt-0.5 text-xs text-ink-muted">管理员登录邮箱与后台显示姓名</p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
                 <Input
-                  ref={passwordInputRef}
-                  label={`密码${editing ? "（留空则不修改）" : ""}`}
-                  type="password"
-                  required={!editing}
-                  minLength={8}
-                  disabled={isEditingSelf || (!!editing && !isOwnerActor)}
-                  value={form.password}
-                  error={passwordError}
-                  onChange={(e) => {
-                    setForm({ ...form, password: e.target.value });
-                    if (passwordError) setPasswordError("");
-                  }}
+                  label="姓名"
+                  required
+                  autoComplete="name"
+                  data-autofocus
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
                 />
-                {(form.password.length > 0 || !editing) && (
-                  <PasswordRulesChecklist password={form.password} className="mt-1.5" />
-                )}
+                <Input
+                  label="邮箱"
+                  type="email"
+                  autoComplete="email"
+                  spellCheck={false}
+                  required={isOwnerActor || !editing}
+                  value={form.email}
+                  disabled={!!editing && !isEditingSelf && !isOwnerActor}
+                  onChange={(e) => setForm({ ...form, email: e.target.value })}
+                />
               </div>
               {editing && (historyLoading || emailHistory.length > 0) && (
-                <div className="rounded-lg bg-surface-muted p-3 text-xs sm:col-span-2">
+                <div className="rounded-lg bg-surface-muted p-3 text-xs">
                   <p className="font-medium text-brand-charcoal/80">历史邮箱</p>
                   {historyLoading ? (
                     <p className="mt-1 text-ink-muted">加载中…</p>
@@ -1132,44 +1127,81 @@ const selection = useRowSelection<AdminItem>(
                   )}
                 </div>
               )}
-              <Select
-                label="角色"
-                options={(() => {
-                  const roles: AdminRoleValue[] = isOwnerActor
-                    ? [...ADMIN_ROLES]
-                    : [...assignableRoles];
-                  // 被编辑账号的既有角色若超出可委派范围，仍显示当前值（只能保留，不能新选）
-                  if (!roles.includes(form.role)) roles.push(form.role);
-                  return roles.map((role) => ({ value: role, label: ROLE_LABELS[role] }));
-                })()}
-                value={form.role}
-                disabled={isEditingSelf}
-                onChange={(e) => handleRoleChange(e.target.value as AdminRoleValue)}
-              />
-            </div>
+            </section>
 
-            {isEditingSelf && (
-              <p className="rounded-lg bg-status-warning-soft px-3 py-2 text-xs text-status-warning-strong">
-                不能修改自己的角色、权限或密码（防自锁），请由其他超级管理员操作。
-              </p>
-            )}
-            {!isEditingSelf && !!editing && !isOwnerActor && (
-              <p className="rounded-lg bg-status-warning-soft px-3 py-2 text-xs text-status-warning-strong">
-                仅超级管理员可修改其他管理员的邮箱或密码。
-              </p>
-            )}
-            {!!editing &&
-              isCustomizedAdmin(editing.role, editing.permissions) &&
-              form.role !== editing.role && (
-                <p className="rounded-lg bg-status-warning-soft px-3 py-2 text-xs text-status-warning-fg">
-                  已切换角色，保存后原有自定义权限将按新角色模板重置。
+            <section className="space-y-3">
+              <div>
+                <h3 className="text-sm font-medium text-ink">角色与密码</h3>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  角色决定默认权限；密码仅在新增或重置时需要填写
+                </p>
+              </div>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Select
+                  label="角色"
+                  hint={
+                    form.role === "owner" ? "拥有全部权限" : "默认继承角色模板，可在下方调整"
+                  }
+                  options={(() => {
+                    const roles: AdminRoleValue[] = isOwnerActor
+                      ? [...ADMIN_ROLES]
+                      : [...assignableRoles];
+                    // 被编辑账号的既有角色若超出可委派范围，仍显示当前值（只能保留，不能新选）
+                    if (!roles.includes(form.role)) roles.push(form.role);
+                    return roles.map((role) => ({ value: role, label: ROLE_LABELS[role] }));
+                  })()}
+                  value={form.role}
+                  disabled={isEditingSelf}
+                  onChange={(e) => handleRoleChange(e.target.value as AdminRoleValue)}
+                />
+                <div>
+                  <Input
+                    ref={passwordInputRef}
+                    label="密码"
+                    type="password"
+                    autoComplete="new-password"
+                    required={!editing}
+                    minLength={8}
+                    disabled={isEditingSelf || (!!editing && !isOwnerActor)}
+                    hint={
+                      editing && isOwnerActor && !isEditingSelf ? "留空则不修改" : undefined
+                    }
+                    value={form.password}
+                    error={passwordError}
+                    onChange={(e) => {
+                      setForm({ ...form, password: e.target.value });
+                      if (passwordError) setPasswordError("");
+                    }}
+                  />
+                  {(form.password.length > 0 || !editing) && (
+                    <PasswordRulesChecklist password={form.password} className="mt-1.5" />
+                  )}
+                </div>
+              </div>
+
+              {isEditingSelf && (
+                <p className="rounded-lg border border-status-warning-line bg-status-warning-soft px-3 py-2 text-xs text-status-warning-strong">
+                  不能修改自己的角色、权限或密码（防自锁），请由其他超级管理员操作。
                 </p>
               )}
+              {!isEditingSelf && !!editing && !isOwnerActor && (
+                <p className="rounded-lg border border-status-warning-line bg-status-warning-soft px-3 py-2 text-xs text-status-warning-strong">
+                  仅超级管理员可修改其他管理员的邮箱或密码。
+                </p>
+              )}
+              {!!editing &&
+                isCustomizedAdmin(editing.role, editing.permissions) &&
+                form.role !== editing.role && (
+                  <p className="rounded-lg border border-status-warning-line bg-status-warning-soft px-3 py-2 text-xs text-status-warning-strong">
+                    已切换角色，保存后原有自定义权限将按新角色模板重置。
+                  </p>
+                )}
+            </section>
 
             {/* 权限覆盖编辑器：勾选相对角色模板调整，保存为个人权限覆盖 */}
             {form.role !== "owner" && (
-              <div className="rounded-lg border border-line-strong p-4">
-                <div className="mb-3 flex items-center justify-between">
+              <div className="rounded-card border border-line p-4">
+                <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
                     <p className="text-sm font-medium text-brand-charcoal">权限（个人覆盖）</p>
                     <p className="mt-0.5 text-xs text-ink-muted">
@@ -1204,6 +1236,7 @@ const selection = useRowSelection<AdminItem>(
                     type="button"
                     variant="outline"
                     size="sm"
+                    className="self-start sm:shrink-0"
                     disabled={
                       isEditingSelf ||
                       (permissionDiff.addedCount === 0 && permissionDiff.removedCount === 0)
@@ -1218,7 +1251,7 @@ const selection = useRowSelection<AdminItem>(
                 <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
                   {PERMISSION_GROUPS.map((group) => (
                     <div key={group.group}>
-                      <p className="mb-1.5 text-xs font-medium uppercase tracking-wide text-ink-muted">
+                      <p className="mb-1.5 text-xs font-medium text-ink-muted">
                         {group.group}
                       </p>
                       <div className="grid gap-1.5 sm:grid-cols-2">

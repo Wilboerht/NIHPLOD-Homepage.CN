@@ -41,7 +41,11 @@ export function SegmentedControl<T extends string>({
     <div
       role="group"
       aria-label={ariaLabel}
-      className={cn("flex flex-wrap items-center gap-1 rounded-xl bg-surface-muted p-1", className)}
+      className={cn(
+        "flex flex-wrap items-center gap-1 bg-surface-muted",
+        size === "sm" ? "rounded-lg p-0.5" : "rounded-xl p-1",
+        className
+      )}
     >
       {options.map((option) => {
         const active = option.value === value;

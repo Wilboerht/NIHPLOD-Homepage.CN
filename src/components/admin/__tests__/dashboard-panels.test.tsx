@@ -9,7 +9,10 @@ import { OwnerGovernanceCard } from "@/components/admin/OwnerGovernanceCard";
 import { PendingQueue, type PendingQueueItem } from "@/components/admin/PendingQueue";
 import { SecurityMonitor } from "@/components/admin/SecurityMonitor";
 import { StatStrip } from "@/components/admin/StatStrip";
+import { StatsCard } from "@/components/admin/StatsCard";
 import { SystemAlertIndicator } from "@/components/admin/SystemAlertIndicator";
+import { SystemAlertsPanel } from "@/components/admin/SystemAlertsPanel";
+import { TrendPanel } from "@/components/admin/TrendPanel";
 import type { OwnerGovernanceData, SecurityMonitorData } from "@/lib/admin-dashboard-governance";
 
 const EMPTY_OWNER_DATA: OwnerGovernanceData = {
@@ -76,6 +79,49 @@ describe("管理端仪表盘组件", () => {
     expect(screen.getByText("用户总数")).toBeInTheDocument();
     expect(screen.getByText("1,234")).toBeInTheDocument();
     expect(screen.getByText("含已注销账号")).toBeInTheDocument();
+  });
+
+  it("StatsCard 支持整卡链接下钻", () => {
+    render(
+      <StatsCard
+        title="用户总数"
+        value="1,234"
+        description="今日 +3"
+        icon={<MessageSquare />}
+        href="/admin/users"
+      />
+    );
+
+    const link = screen.getByRole("link", { name: /用户总数/ });
+    expect(link).toHaveAttribute("href", "/admin/users");
+    expect(within(link).getByText("1,234")).toBeInTheDocument();
+  });
+
+  it("TrendPanel 展示今日与 7 日汇总", () => {
+    render(
+      <TrendPanel
+        days={["2026-11-29", "2026-11-30", "2026-12-01"]}
+        series={[{ key: "users", label: "新增用户", values: [1, 2, 3] }]}
+      />
+    );
+
+    expect(screen.getByText(/今日 3 · 7 日 6/)).toBeInTheDocument();
+  });
+
+  it("SystemAlertsPanel 在首屏展示告警入口", () => {
+    render(
+      <SystemAlertsPanel
+        alerts={[
+          { key: "cron", label: "定时任务失败", count: 2, href: "/admin/cron-tasks" },
+          { key: "webhook", label: "通知投递失败", count: 1, href: "/admin/webhook-failures" },
+        ]}
+      />
+    );
+
+    const link = screen.getByRole("link", { name: /定时任务失败/ });
+    expect(link).toHaveAttribute("href", "/admin/cron-tasks");
+    expect(within(link).getByText("2")).toBeInTheDocument();
+    expect(screen.getByText("共 3 项")).toBeInTheDocument();
   });
 
   it("SystemAlertIndicator 无告警时不渲染", () => {

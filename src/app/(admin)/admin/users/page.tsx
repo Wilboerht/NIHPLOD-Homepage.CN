@@ -177,7 +177,7 @@ function DetailSection({
       )}
     >
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-surface-subtle px-4 py-2.5">
-        <h3 className="text-sm font-semibold text-brand-charcoal">{title}</h3>
+        <h3 className="text-sm font-medium text-brand-charcoal">{title}</h3>
         {action}
       </div>
       <div className={cn("p-4", bodyClassName)}>{children}</div>
@@ -228,7 +228,7 @@ function DetailRow({
 function UserDetailSkeleton() {
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-4">
+      <div className="flex items-center gap-3 rounded-card border border-line bg-white p-4">
         <div className="h-12 w-12 shrink-0 animate-pulse rounded-full bg-surface-hover" />
         <div className="flex-1 space-y-2">
           <div className="flex gap-2">
@@ -239,7 +239,7 @@ function UserDetailSkeleton() {
         </div>
       </div>
       <div className="flex flex-col gap-4 lg:flex-row">
-        <div className="flex shrink-0 gap-1 overflow-hidden rounded-xl border border-line bg-white p-1 lg:w-44 lg:flex-col">
+        <div className="flex shrink-0 gap-1 overflow-hidden rounded-card border border-line bg-white p-1 lg:w-44 lg:flex-col">
           {Array.from({ length: DETAIL_TABS.length }).map((_, index) => (
             <div
               key={index}
@@ -1655,7 +1655,7 @@ function AdminUsersContent() {
         ) : (
           <div className="space-y-4">
             {/* 用户摘要：身份/状态 + 全局操作，切换分区时保持可见 */}
-            <div className="rounded-xl border border-line bg-surface-subtle p-3 sm:p-4">
+            <div className="rounded-card border border-line bg-surface-subtle p-3 sm:p-4">
               <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap sm:gap-4">
                 <UserAvatar src={detailUser.avatar} name={detailUser.nickname} size="md" />
                 <div className="min-w-0 flex-1 space-y-2">
@@ -1671,46 +1671,46 @@ function AdminUsersContent() {
                       )}
                   </div>
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-muted">
-                    <span className="inline-flex items-center gap-1">
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                       <Smartphone className="h-3.5 w-3.5" />
                       <span className="font-mono">
                         {revealedPhone || detailUser.phone || "未绑定手机号"}
                       </span>
                       {detailUser.phoneVerified && (
-                        <Badge variant="success" className="ml-1 px-1.5 py-0 text-2xs">
+                        <Badge variant="success" className="px-1.5 py-0 text-2xs">
                           已验证
                         </Badge>
                       )}
-              {canRevealPhone &&
-                !phoneRevealed &&
-                detailUser.phone &&
-                detailUser.phone.includes("*") && (
-                  <button
-                    type="button"
-                    onClick={revealPhone}
-                    disabled={revealingPhone}
-                    className="ml-1 text-brand-primary hover:underline disabled:opacity-50"
-                  >
-                    {revealingPhone ? "加载中..." : "显示完整号码"}
-                  </button>
-                )}
-              {phoneRevealed && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      hidePhone();
-                    }}
-                    className="ml-1 text-brand-primary hover:underline"
-                  >
-                    隐藏
-                  </button>
-                  <span className="text-ink-muted">
-                    {Math.floor(phoneRevealRemaining / 60)}:
-                    {String(phoneRevealRemaining % 60).padStart(2, "0")} 后自动隐藏
-                  </span>
-                </>
-              )}
+                      {canRevealPhone &&
+                        !phoneRevealed &&
+                        detailUser.phone &&
+                        detailUser.phone.includes("*") && (
+                          <button
+                            type="button"
+                            onClick={revealPhone}
+                            disabled={revealingPhone}
+                            className="text-brand-primary hover:underline disabled:opacity-50"
+                          >
+                            {revealingPhone ? "加载中..." : "显示完整号码"}
+                          </button>
+                        )}
+                      {phoneRevealed && (
+                        <>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              hidePhone();
+                            }}
+                            className="text-brand-primary hover:underline"
+                          >
+                            隐藏
+                          </button>
+                          <span className="text-ink-muted">
+                            {Math.floor(phoneRevealRemaining / 60)}:
+                            {String(phoneRevealRemaining % 60).padStart(2, "0")} 后自动隐藏
+                          </span>
+                        </>
+                      )}
                     </span>
                     <span className="inline-flex min-w-0 items-center gap-1">
                       <span className="shrink-0 text-ink-muted">ID</span>
@@ -1747,7 +1747,7 @@ function AdminUsersContent() {
                   {detailMoreItems.length > 0 && (
                     <Dropdown
                       trigger={
-                        <span className="inline-flex h-9 items-center gap-2 rounded-lg border border-line-strong bg-white px-3 text-sm font-medium text-brand-charcoal/80 transition-colors hover:bg-surface-muted">
+                        <span className="inline-flex h-8 max-sm:min-h-11 items-center gap-2 rounded-lg border border-line-strong bg-white px-3 text-sm font-medium text-brand-charcoal/80 transition-colors hover:bg-surface-muted">
                           更多操作
                           <MoreHorizontal className="h-4 w-4" />
                         </span>
@@ -1765,7 +1765,7 @@ function AdminUsersContent() {
                 <div
                   role="tablist"
                   aria-label="用户详情分区"
-                  className="scrollbar-hide flex gap-1 overflow-x-auto rounded-xl border border-line bg-white p-1 lg:flex-col"
+                  className="scrollbar-hide flex gap-1 overflow-x-auto rounded-card border border-line bg-white p-1 lg:flex-col"
                 >
                   {visibleDetailTabs.map((tab) => {
                     const Icon = tab.icon;
@@ -1784,8 +1784,8 @@ function AdminUsersContent() {
                         className={cn(
                           "flex shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-3 py-2 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/40",
                           active
-                            ? "bg-brand-primary/10 font-medium text-brand-primary"
-                            : "text-ink-muted hover:bg-surface-muted hover:text-brand-charcoal"
+                            ? "bg-surface-muted font-medium text-brand-charcoal"
+                            : "text-ink-muted hover:bg-surface-subtle hover:text-brand-charcoal"
                         )}
                       >
                         <Icon className="h-4 w-4" />
@@ -1805,23 +1805,8 @@ function AdminUsersContent() {
                 {/* 概览 */}
                 {activeDetailTab === "overview" && (
                   <div className="space-y-4">
-                    <DetailSection title="账号概览">
+                    <DetailSection title="关键指标">
                       <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
-                        <DetailField label="账号状态">
-                          <Badge variant={userStatusMap[detailUser.status].variant}>
-                            {userStatusMap[detailUser.status].label}
-                          </Badge>
-                        </DetailField>
-                        <DetailField label="会员等级">
-                          {detailUser.membershipLevel &&
-                          membershipLevelMap[detailUser.membershipLevel] ? (
-                            <Badge variant={membershipLevelMap[detailUser.membershipLevel].variant}>
-                              {membershipLevelMap[detailUser.membershipLevel].label}
-                            </Badge>
-                          ) : (
-                            <span className="text-ink-muted">未设置</span>
-                          )}
-                        </DetailField>
                         <DetailField label="累计消费">
                           <span className="font-mono font-medium tabular-nums">
                             ¥{(detailUser.totalSpent ?? 0).toLocaleString()}
@@ -1847,6 +1832,14 @@ function AdminUsersContent() {
                             )}
                           </span>
                         </DetailField>
+                        <DetailField label="累计兑换">
+                          {detailPoints
+                            ? `${detailPoints.redemptionTotal.toLocaleString()} 次`
+                            : "—"}
+                        </DetailField>
+                        <DetailField label="收货地址">
+                          {detailAddresses.length > 0 ? `${detailAddresses.length} 个` : "暂无"}
+                        </DetailField>
                       </dl>
                     </DetailSection>
 
@@ -1868,9 +1861,6 @@ function AdminUsersContent() {
                                 detailUser.accountDeletion.requestedAt
                               )}`
                             : "无"}
-                        </DetailField>
-                        <DetailField label="收货地址">
-                          {detailAddresses.length > 0 ? `${detailAddresses.length} 个` : "暂无"}
                         </DetailField>
                         <DetailField label="最近等级变更">
                           {detailLevelChanges[0]

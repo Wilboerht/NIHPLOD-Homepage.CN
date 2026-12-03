@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -14,12 +15,15 @@ interface StatsCardProps {
     /** 对比周期文案，默认「较上月」 */
     label?: string;
   };
+  href?: string;
   className?: string;
   loading?: boolean;
 }
 
 /**
  * 统计卡片组件
+ * 视觉对齐 shadcn KPI 卡：标签在上、数值最大、图标弱化到右上角。
+ * 传入 href 时整张卡片可点击，用于仪表盘指标下钻。
  */
 export function StatsCard({
   title,
@@ -27,23 +31,25 @@ export function StatsCard({
   icon,
   description,
   trend,
+  href,
   className,
   loading = false,
 }: StatsCardProps) {
-  return (
+  const card = (
     <div
       className={cn(
         "rounded-card border border-line bg-white p-4 transition-colors",
+        href && "group hover:bg-surface-subtle",
         className
       )}
     >
       <div className="flex items-start justify-between gap-3">
-        <div className="flex-1">
+        <div className="min-w-0 flex-1">
           <p className="text-sm text-ink-muted">{title}</p>
           {loading ? (
-            <div className="mt-1 h-8 w-20 animate-pulse rounded bg-brand-charcoal/10" />
+            <div className="mt-2 h-9 w-24 animate-pulse rounded bg-brand-charcoal/10" />
           ) : (
-            <p className="mt-1 font-num text-2xl font-semibold tabular-nums tracking-tight text-ink">
+            <p className="mt-1.5 font-num text-3xl font-semibold tabular-nums tracking-tight text-ink">
               {value}
             </p>
           )}
@@ -60,15 +66,21 @@ export function StatsCard({
             </p>
           )}
         </div>
-        <div
-          className={cn(
-            "flex h-10 w-10 items-center justify-center rounded-lg",
-            "bg-brand-primary/10 text-brand-primary"
-          )}
-        >
+        <span className="shrink-0 text-ink-muted [&_svg]:h-4 [&_svg]:w-4" aria-hidden="true">
           {icon}
-        </div>
+        </span>
       </div>
     </div>
+  );
+
+  if (!href) return card;
+
+  return (
+    <Link
+      href={href}
+      className="block rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+    >
+      {card}
+    </Link>
   );
 }

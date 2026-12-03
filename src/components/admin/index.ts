@@ -8,6 +8,7 @@ export { ErrorState, InlineError } from "./ErrorState";
 export { AdminSearchInput } from "./AdminSearchInput";
 export { PendingQueue, type PendingQueueItem } from "./PendingQueue";
 export { SystemAlertIndicator, type SystemAlert } from "./SystemAlertIndicator";
+export { SystemAlertsPanel } from "./SystemAlertsPanel";
 export { MobileList, MobileListCard } from "./MobileList";
 export { FormSection } from "./FormSection";
 export { FormActions } from "./FormActions";

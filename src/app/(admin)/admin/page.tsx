@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import type { ComponentProps } from "react";
 import {
   MessageSquare,
   Briefcase,
@@ -20,10 +21,11 @@ import {
   StatStrip,
   ErrorState,
   PageHeader,
-  PanelCard,
   DashboardModalCard,
   PendingQueue,
   SystemAlertIndicator,
+  SystemAlertsPanel,
+  StatsCard,
   TrendPanel,
   type StatStripItem,
   type PendingQueueItem,
@@ -182,82 +184,86 @@ export default async function AdminDashboard() {
       href: "/admin/webhook-failures",
     });
   }
-if (stats?.cronFailures24h !== undefined && stats.cronFailures24h > 0) {
-  systemAlerts.push({
-    key: "cron",
-    label: "定时任务失败",
-    count: stats.cronFailures24h,
-    href: "/admin/cron-tasks",
-  });
-}
-if (
-  stats?.pendingApprovalsExpiringSoon !== undefined &&
-  stats.pendingApprovalsExpiringSoon > 0
-) {
-  systemAlerts.push({
-    key: "approvals-expiring",
-    label: "审批即将过期",
-    count: stats.pendingApprovalsExpiringSoon,
-    href: "/admin/approvals?status=PENDING&expiring=1",
-  });
-}
+  if (stats?.cronFailures24h !== undefined && stats.cronFailures24h > 0) {
+    systemAlerts.push({
+      key: "cron",
+      label: "定时任务失败",
+      count: stats.cronFailures24h,
+      href: "/admin/cron-tasks",
+    });
+  }
+  if (
+    stats?.pendingApprovalsExpiringSoon !== undefined &&
+    stats.pendingApprovalsExpiringSoon > 0
+  ) {
+    systemAlerts.push({
+      key: "approvals-expiring",
+      label: "审批即将过期",
+      count: stats.pendingApprovalsExpiringSoon,
+      href: "/admin/approvals?status=PENDING&expiring=1",
+    });
+  }
 
-  // 概览指标：按权限裁剪，无权限的域不渲染
-  const overviewItems: StatStripItem[] = [];
+  // 概览指标：按权限裁剪；每张卡片直达对应管理页
+  const overviewCards: ComponentProps<typeof StatsCard>[] = [];
   if (stats?.totalUsers !== undefined) {
-    overviewItems.push({
-      label: "用户总数",
+    overviewCards.push({
+      title: "用户总数",
       value: stats.totalUsers.toLocaleString("zh-CN"),
-      icon: <Users className="h-3.5 w-3.5" />,
+      icon: <Users className="h-4 w-4" />,
       description:
         stats.newUsersToday && stats.newUsersToday > 0
           ? `今日 +${stats.newUsersToday.toLocaleString("zh-CN")}`
           : "今日暂无新增",
+      href: "/admin/users",
     });
   }
   if (stats?.totalMessages !== undefined) {
-    overviewItems.push({
-      label: "留言总数",
+    overviewCards.push({
+      title: "留言总数",
       value: stats.totalMessages.toLocaleString("zh-CN"),
-      icon: <MessageSquare className="h-3.5 w-3.5" />,
+      icon: <MessageSquare className="h-4 w-4" />,
       description:
         stats.messagesToday && stats.messagesToday > 0
           ? `今日 +${stats.messagesToday.toLocaleString("zh-CN")}`
           : "今日暂无新增",
+      href: "/admin/messages",
     });
   }
   if (stats?.products !== undefined) {
     const draftText =
       stats.draftProducts !== undefined ? `草稿 ${stats.draftProducts}` : "全部产品";
     const categoryText = stats.categories !== undefined ? ` · ${stats.categories} 个分类` : "";
-    overviewItems.push({
-      label: "产品总数",
+    overviewCards.push({
+      title: "产品总数",
       value: stats.products.toLocaleString("zh-CN"),
-      icon: <Package className="h-3.5 w-3.5" />,
+      icon: <Package className="h-4 w-4" />,
       description: `${draftText}${categoryText}`,
+      href: "/admin/products",
     });
   }
   if (stats?.jobs !== undefined) {
-    overviewItems.push({
-      label: "在招职位",
+    overviewCards.push({
+      title: "在招职位",
       value: stats.jobs.toLocaleString("zh-CN"),
-      icon: <Briefcase className="h-3.5 w-3.5" />,
+      icon: <Briefcase className="h-4 w-4" />,
       description:
         stats.newApplicationsThisWeek !== undefined
           ? stats.newApplicationsThisWeek > 0
             ? `本周新简历 ${stats.newApplicationsThisWeek}`
             : "本周暂无新简历"
           : "已发布职位",
+      href: "/admin/jobs",
     });
   }
 
   const ssoItems: StatStripItem[] = ssoStats
     ? [
         {
-          label: "活跃 Client",
+          label: "活跃客户端",
           value: ssoStats.activeClients.toLocaleString("zh-CN"),
           icon: <Key className="h-3.5 w-3.5" />,
-          description: "已启用的 OAuth Client",
+          description: "已启用的 OAuth 客户端",
         },
         {
           label: "活跃会话",
@@ -280,52 +286,60 @@ if (
       ]
     : [];
 
-const recentMessages = stats?.recentMessages;
-const showRecentMessages = recentMessages !== undefined;
-const twoColumnBottom = showRecentMessages && !!ssoStats;
-const hasPendingQueues = pendingQueueItems.length > 0;
-const trendDays =
-  stats?.userTrend?.days ??
-  stats?.messageTrend?.days ??
-  stats?.spentTrend?.days ??
-  stats?.redemptionTrend?.days ??
-  [];
-const trendSeries: TrendSeries[] = [];
-if (stats?.userTrend) {
-  trendSeries.push({ key: "users", label: "新增用户", values: stats.userTrend.values });
-}
-if (stats?.messageTrend) {
-  trendSeries.push({ key: "messages", label: "新增留言", values: stats.messageTrend.values });
-}
-if (stats?.spentTrend) {
-  trendSeries.push({ key: "spent", label: "消费申报", values: stats.spentTrend.values });
-}
-if (stats?.redemptionTrend) {
-  trendSeries.push({ key: "redemptions", label: "积分兑换", values: stats.redemptionTrend.values });
-}
-const statsUpdatedAt = stats?.generatedAt
-  ? new Intl.DateTimeFormat("zh-CN", {
-      timeZone: "Asia/Shanghai",
-      hour: "2-digit",
-      minute: "2-digit",
-      hour12: false,
-    }).format(new Date(stats.generatedAt))
-  : null;
+  const recentMessages = stats?.recentMessages;
+  const showRecentMessages = recentMessages !== undefined;
+  const twoColumnBottom = showRecentMessages && !!ssoStats;
+  const hasPendingQueues = pendingQueueItems.length > 0;
+  const hasGovernanceCard = Boolean(governanceData);
+  const hasSecurityCard = canMonitor && (Boolean(monitorData) || monitorError);
+  const trendDays =
+    stats?.userTrend?.days ??
+    stats?.messageTrend?.days ??
+    stats?.spentTrend?.days ??
+    stats?.redemptionTrend?.days ??
+    [];
+  const trendSeries: TrendSeries[] = [];
+  if (stats?.userTrend) {
+    trendSeries.push({ key: "users", label: "新增用户", values: stats.userTrend.values });
+  }
+  if (stats?.messageTrend) {
+    trendSeries.push({ key: "messages", label: "新增留言", values: stats.messageTrend.values });
+  }
+  if (stats?.spentTrend) {
+    trendSeries.push({ key: "spent", label: "消费申报", values: stats.spentTrend.values });
+  }
+  if (stats?.redemptionTrend) {
+    trendSeries.push({
+      key: "redemptions",
+      label: "积分兑换",
+      values: stats.redemptionTrend.values,
+    });
+  }
+  const statsUpdatedAt = stats?.generatedAt
+    ? new Intl.DateTimeFormat("zh-CN", {
+        timeZone: "Asia/Shanghai",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(new Date(stats.generatedAt))
+    : null;
 
-return (
+  return (
     <div className="flex flex-col gap-6">
-    <PageHeader
-      title="仪表盘"
-      description={
-        statsUpdatedAt
-          ? `待办优先；统计更新于 ${statsUpdatedAt}`
-          : "待办优先；治理、监控与历史记录点击查看"
-      }
-      accessory={
-        systemAlerts.length > 0 ? <SystemAlertIndicator alerts={systemAlerts} /> : undefined
-      }
-      actions={<DashboardStatsRefresh />}
-    />
+      <PageHeader
+        title="仪表盘"
+        description={
+          statsUpdatedAt
+            ? `待办优先；统计更新于 ${statsUpdatedAt}`
+            : "待办优先；治理、监控与历史记录点击查看"
+        }
+        accessory={
+          systemAlerts.length > 0 ? <SystemAlertIndicator alerts={systemAlerts} /> : undefined
+        }
+        actions={<DashboardStatsRefresh />}
+      />
+
+      {systemAlerts.length > 0 && <SystemAlertsPanel alerts={systemAlerts} />}
 
       {statsError || !stats ? (
         <ErrorState
@@ -335,7 +349,7 @@ return (
           action={
             <a
               href="/admin"
-              className="inline-flex h-10 items-center justify-center rounded-lg bg-brand-primary px-4 text-sm font-medium text-white transition-colors hover:bg-brand-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+              className="inline-flex h-9 max-sm:min-h-11 items-center justify-center rounded-lg bg-brand-primary px-4 text-sm font-medium text-white transition-colors hover:bg-brand-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
             >
               重新加载
             </a>
@@ -345,20 +359,30 @@ return (
         <>
           {hasPendingQueues && <PendingQueue items={pendingQueueItems} />}
 
-        {overviewItems.length > 0 && (
-          <PanelCard title="运营概览">
-            <StatStrip items={overviewItems} />
-          </PanelCard>
-        )}
+          {overviewCards.length > 0 && (
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              {overviewCards.map((card) => (
+                <StatsCard key={card.title} {...card} />
+              ))}
+            </div>
+          )}
 
-        {trendSeries.length > 0 && <TrendPanel days={trendDays} series={trendSeries} />}
-      </>
-    )}
+          {trendSeries.length > 0 && <TrendPanel days={trendDays} series={trendSeries} />}
+        </>
+      )}
 
       {/* 治理与监控：卡片仅展示摘要，点击打开弹窗查看完整内容 */}
-      {governanceData && <OwnerGovernanceCard data={governanceData} />}
-
-      {canMonitor && <SecurityMonitor data={monitorData} error={monitorError} />}
+      {(hasGovernanceCard || hasSecurityCard) && (
+        <div
+          className={cn(
+            "grid grid-cols-1 gap-4",
+            hasGovernanceCard && hasSecurityCard && "lg:grid-cols-2"
+          )}
+        >
+          {hasGovernanceCard && <OwnerGovernanceCard data={governanceData} />}
+          {hasSecurityCard && <SecurityMonitor data={monitorData} error={monitorError} />}
+        </div>
+      )}
 
       {/* 最近留言 + SSO 概览：点击打开弹窗，不抢占首屏 */}
       {(showRecentMessages || ssoStats) && (
@@ -366,6 +390,7 @@ return (
           {showRecentMessages && (
             <DashboardModalCard
               title="最近留言"
+              icon={<MessageSquare className="h-4 w-4 text-ink-muted" />}
               summary={`未读 ${stats?.unreadMessages ?? 0} · 最近 ${recentMessages?.length ?? 0} 条`}
               className={cn(twoColumnBottom && "lg:col-span-2")}
               modalSize="lg"
@@ -386,8 +411,8 @@ return (
           {ssoStats && (
             <DashboardModalCard
               title="SSO 概览"
-              icon={<Shield className="h-4 w-4 text-brand-primary" />}
-              summary={`${ssoStats.activeClients} Client · ${ssoStats.activeSessions} 会话 · 今日 ${ssoStats.todayEvents} 事件`}
+              icon={<Shield className="h-4 w-4 text-ink-muted" />}
+              summary={`${ssoStats.activeClients} 个客户端 · ${ssoStats.activeSessions} 个会话 · 今日 ${ssoStats.todayEvents} 个事件`}
               className={cn(twoColumnBottom && "self-start")}
               modalSize="lg"
             >
@@ -408,7 +433,7 @@ return (
       {stats &&
         !statsError &&
         !hasPendingQueues &&
-        overviewItems.length === 0 &&
+        overviewCards.length === 0 &&
         !showRecentMessages &&
         !ssoStats &&
         systemAlerts.length === 0 && (

@@ -61,7 +61,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
               "focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20",
               "disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-muted",
               size === "sm"
-                ? "px-3 py-1.5 pr-9 text-xs"
+                ? "h-8 px-3 py-1.5 pr-9 text-xs"
                 : "px-[var(--control-px,1rem)] py-[var(--control-py,0.625rem)] pr-10",
               error &&
                 "border-status-danger-fg focus:border-status-danger-fg focus:ring-status-danger-fg/25",

@@ -38,12 +38,12 @@ export function DashboardModalCard({
         onClick={() => setOpen(true)}
         aria-haspopup="dialog"
         className={cn(
-          "group flex min-h-[52px] w-full items-center justify-between gap-3 rounded-card border border-line bg-white px-4 py-3 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 sm:px-5",
+          "group flex min-h-[52px] w-full items-center justify-between gap-3 rounded-card border border-line bg-white px-4 py-3 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 sm:px-5",
           className
         )}
       >
         <span className="min-w-0">
-          <span className="flex items-center gap-2 text-sm font-semibold text-ink">
+          <span className="flex items-center gap-2 text-sm font-medium text-ink">
             {icon}
             {title}
           </span>

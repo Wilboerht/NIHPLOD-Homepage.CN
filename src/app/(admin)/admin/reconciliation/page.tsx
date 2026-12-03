@@ -680,33 +680,40 @@ function ReconciliationContent() {
             </Badge>
           ) : null
         }
-        actions={
-          <>
+      />
+
+      <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+        <span className="mr-auto inline-flex items-center gap-1.5 text-xs text-ink-muted">
+          <Scale className="h-4 w-4" aria-hidden="true" />
+          跨来源冲突检查范围
+        </span>
+        <div className="flex items-center gap-2">
+          <div className="w-44 shrink-0">
             <Select
               aria-label="跨来源冲突检查范围"
+              size="sm"
               value={sinceDays}
               onChange={(event) => setSinceDays(event.target.value)}
               options={[
-                { value: "30", label: "冲突检查 30 天" },
-                { value: "90", label: "冲突检查 90 天" },
-                { value: "180", label: "冲突检查 180 天" },
-                { value: "365", label: "冲突检查 365 天" },
+                { value: "30", label: "近 30 天" },
+                { value: "90", label: "近 90 天" },
+                { value: "180", label: "近 180 天" },
+                { value: "365", label: "近 365 天" },
               ]}
-              className="w-40 py-1.5 text-sm"
               disabled={loading}
             />
-            <Button
-              variant="outline"
-              size="sm"
-              leftIcon={<RefreshCw className="h-4 w-4" />}
-              loading={loading}
-              onClick={load}
-            >
-              刷新
-            </Button>
-          </>
-        }
-      />
+          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            leftIcon={<RefreshCw className="h-4 w-4" />}
+            loading={loading}
+            onClick={load}
+          >
+            刷新
+          </Button>
+        </div>
+      </div>
 
       {data && <SummaryCard data={data} />}
 
