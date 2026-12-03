@@ -107,7 +107,7 @@ describe("用户管理列表", () => {
     render(<AdminUsersPage />);
 
     const table = await screen.findByRole("table", { name: "用户列表" });
-    expect(within(table).getByText("测试用户")).toBeInTheDocument();
+    expect(await within(table).findByText("测试用户")).toBeInTheDocument();
     expect(within(table).getByText("138****8000")).toBeInTheDocument();
     expect(within(table).getByText("金卡会员")).toBeInTheDocument();
     expect(within(table).getByText("正常")).toBeInTheDocument();
@@ -116,7 +116,8 @@ describe("用户管理列表", () => {
   it("勾选用户后显示批量操作栏", async () => {
     render(<AdminUsersPage />);
 
-    await screen.findByRole("table", { name: "用户列表" });
+    const table = await screen.findByRole("table", { name: "用户列表" });
+    await within(table).findByText("测试用户");
     fireEvent.click(screen.getAllByLabelText("选择 测试用户")[0]);
 
     expect(await screen.findByRole("button", { name: "冻结" })).toBeInTheDocument();

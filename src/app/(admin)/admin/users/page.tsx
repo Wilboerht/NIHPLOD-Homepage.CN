@@ -171,7 +171,7 @@ function DetailSection({
 }) {
   return (
     <section className={cn("min-w-0", className)}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
+      <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
         <h3 className="text-sm font-medium text-ink">{title}</h3>
         {action}
       </div>
@@ -1666,7 +1666,7 @@ function AdminUsersContent() {
                         </Badge>
                       )}
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs text-ink-muted">
+                  <div className="grid gap-x-6 gap-y-1.5 text-xs text-ink-muted sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
                     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                       <Smartphone className="h-3.5 w-3.5" />
                       <span className="font-mono">
@@ -1804,13 +1804,13 @@ function AdminUsersContent() {
                     <DetailSection title="关键指标">
                       <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
                         <DetailField label="累计消费">
-                          <span className="font-mono font-medium tabular-nums">
+                          <span className="font-medium tabular-nums">
                             ¥{(detailUser.totalSpent ?? 0).toLocaleString()}
                           </span>
                         </DetailField>
                         <DetailField label="可用积分">
                           <span className="inline-flex flex-wrap items-center gap-2">
-                            <span className="font-mono font-medium tabular-nums">
+                            <span className="font-medium tabular-nums">
                               {detailPoints ? detailPoints.available.toLocaleString() : "—"}
                             </span>
                             {canAdjustPoints && (
@@ -1954,7 +1954,7 @@ function AdminUsersContent() {
                         <DetailRow label="第三方平台绑定" className="sm:col-span-2">
                           {detailUser.externalIdentities &&
                           detailUser.externalIdentities.length > 0 ? (
-                            <div className="divide-y divide-line-subtle overflow-hidden rounded-lg border border-line">
+                            <div className="divide-y divide-line-subtle">
                               {detailUser.externalIdentities.map((identity) => {
                                 // 小程序渠道无昵称快照：优先显示来源小程序名称（新数据），
                                 // 其次平台昵称快照（网页扫码绑定）
@@ -1963,7 +1963,7 @@ function AdminUsersContent() {
                                 return (
                                   <div
                                     key={identity.id}
-                                    className="flex flex-wrap items-center gap-2 px-3 py-2"
+                                    className="flex flex-wrap items-center gap-2 py-2"
                                   >
                                     <Badge variant="outline" className="px-1.5 py-0 text-xs">
                                       {providerLabelMap[identity.provider] || identity.provider}
@@ -2040,7 +2040,6 @@ function AdminUsersContent() {
                   />
                 )}
 
-                {/* 积分与兑换 */}
                 {/* 授权状态 */}
                 {activeDetailTab === "consent" &&
                   (detailUser.status === "DELETED" ? (
@@ -2057,7 +2056,7 @@ function AdminUsersContent() {
                     <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <p className="text-xs text-ink-muted">可用积分</p>
-                        <p className="mt-1 font-mono text-3xl font-semibold tabular-nums text-brand-charcoal">
+                        <p className="mt-1 text-3xl font-semibold tabular-nums text-brand-charcoal">
                           {detailPoints ? detailPoints.available.toLocaleString() : "—"}
                         </p>
                         {detailPoints && detailPoints.redemptionTotal > 0 && (
@@ -2100,20 +2099,20 @@ function AdminUsersContent() {
                               key={item.id}
                               className="flex items-center justify-between gap-3 py-3"
                             >
-                              <div className="flex min-w-0 items-center gap-2">
-                                <span className="shrink-0 text-xs text-brand-charcoal/70">
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-sm font-medium text-ink">
                                   {POINT_TYPE_LABELS[item.type] || item.type}
-                                </span>
+                                </p>
                                 {item.note && (
-                                  <span className="truncate text-xs text-ink-muted">
+                                  <p className="mt-0.5 truncate text-xs text-ink-muted">
                                     {item.note}
-                                  </span>
+                                  </p>
                                 )}
                               </div>
                               <div className="flex shrink-0 items-center gap-3">
                                 <span
                                   className={cn(
-                                    "font-mono text-sm font-medium tabular-nums",
+                                    "text-sm font-medium tabular-nums",
                                     item.amount > 0 ? "text-status-success-fg" : "text-status-danger-fg"
                                   )}
                                 >
@@ -2337,7 +2336,7 @@ function AdminUsersContent() {
                           )}
                         </DetailField>
                         <DetailField label="累计消费">
-                          <span className="font-mono font-medium tabular-nums">
+                          <span className="font-medium tabular-nums">
                             {detailUser.totalSpent != null
                               ? `¥${detailUser.totalSpent.toLocaleString()}`
                               : "¥0"}
