@@ -1556,7 +1556,7 @@ function AdminUsersContent() {
 
       {/* 批量操作独立一行，避免勾选后把筛选器挤到第二行 */}
       {canWriteUsers && isOwnerActor && selectedIds.size > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand-primary/15 bg-brand-primary/5 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-subtle px-3 py-2.5">
           <span className="mr-1 text-sm font-medium text-brand-charcoal">
             已选 {selectedCount} 项
           </span>
@@ -1673,7 +1673,7 @@ function AdminUsersContent() {
                         {revealedPhone || detailUser.phone || "未绑定手机号"}
                       </span>
                       {detailUser.phoneVerified && (
-                        <Badge variant="success" className="px-1.5 py-0 text-2xs">
+                        <Badge variant="success" className="px-1.5 py-0 text-xs">
                           已验证
                         </Badge>
                       )}
@@ -1901,7 +1901,7 @@ function AdminUsersContent() {
                                 : "未设置"}
                             </span>
                             {detailUser.birthdayLocked && (
-                              <Badge variant="secondary" className="px-1.5 py-0 text-2xs">
+                              <Badge variant="secondary" className="px-1.5 py-0 text-xs">
                                 已锁定
                               </Badge>
                             )}
@@ -1965,7 +1965,7 @@ function AdminUsersContent() {
                                     key={identity.id}
                                     className="flex flex-wrap items-center gap-2 px-3 py-2"
                                   >
-                                    <Badge variant="outline" className="px-1.5 py-0 text-2xs">
+                                    <Badge variant="outline" className="px-1.5 py-0 text-xs">
                                       {providerLabelMap[identity.provider] || identity.provider}
                                     </Badge>
                                     {identityLabel && (
@@ -1975,7 +1975,7 @@ function AdminUsersContent() {
                                     )}
                                     {/* OpenID：无 users:sensitive:read 时由服务端脱敏，明文仅见于敏感权限 */}
                                     <code
-                                      className="max-w-[12rem] truncate font-mono text-2xs text-ink-muted"
+                                      className="max-w-[12rem] truncate font-mono text-xs text-ink-muted"
                                       title={`OpenID: ${identity.subjectId}`}
                                     >
                                       {identity.subjectId}
@@ -2005,7 +2005,7 @@ function AdminUsersContent() {
                             </div>
                           ) : detailUser.wechatOpenId ? (
                             // 双写过渡期兜底：迁移前历史数据可能仅有旧列
-                            <Badge variant="success" className="px-1.5 py-0 text-2xs">
+                            <Badge variant="success" className="px-1.5 py-0 text-xs">
                               微信已绑定（历史数据）
                             </Badge>
                           ) : (
@@ -2286,7 +2286,7 @@ function AdminUsersContent() {
                                   ] ?? a.channel}
                                 </span>
                                 {a.source === "ADMIN" && (
-                                  <span className="shrink-0 rounded-full bg-status-warning-soft px-1.5 py-0.5 text-2xs text-status-warning-strong">
+                                  <span className="shrink-0 rounded-full bg-status-warning-soft px-1.5 py-0.5 text-xs text-status-warning-strong">
                                     {SPENT_SOURCE_LABELS.ADMIN}
                                     {a.createdByAdminName ? ` · ${a.createdByAdminName}` : ""}
                                   </span>
@@ -2458,7 +2458,7 @@ function AdminUsersContent() {
                                       {LOGIN_TYPE_LABELS[a.type] || a.type}
                                     </span>
                                     {!a.success && (
-                                      <Badge variant="danger" className="px-1.5 py-0 text-2xs">
+                                      <Badge variant="danger" className="px-1.5 py-0 text-xs">
                                         {a.reason || "失败"}
                                       </Badge>
                                     )}

@@ -19,7 +19,6 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Empty } from "@/components/ui/Empty";
 import { useToast } from "@/components/ui/Toast";
-import { PanelCard } from "@/components/admin/PanelCard";
 import { StatStrip } from "@/components/admin/StatStrip";
 import { AdvisorReports } from "@/components/admin/users/AdvisorReports";
 import { UserDiaryAdminPanel } from "@/components/admin/UserDiaryAdminPanel";
@@ -132,7 +131,7 @@ function OverviewContent({
 
   return (
     <div className="space-y-4">
-      <PanelCard>
+      <section className="border-b border-line pb-4">
         <StatStrip
           items={[
             {
@@ -161,9 +160,10 @@ function OverviewContent({
             },
           ]}
         />
-      </PanelCard>
+      </section>
 
-      <PanelCard title="账号与配额">
+      <section className="space-y-3 border-b border-line pb-4">
+        <h3 className="text-sm font-medium text-brand-charcoal">账号与配额</h3>
         <dl className="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-xs text-ink-muted">子站首次登录</dt>
@@ -200,23 +200,23 @@ function OverviewContent({
             : `每日上限与会员等级默认配额一致（${dailyLimitText}），未做单独自定义`}
         </div>
         {actions && <div className="mt-4 border-t border-line pt-4">{actions}</div>}
-      </PanelCard>
+      </section>
 
       {canReadReport ? (
         <AdvisorReports userId={userId} />
       ) : (
-        <div className="rounded-xl border border-line bg-white px-3 py-2.5 text-xs text-ink-muted">
+        <div className="rounded-lg bg-surface-subtle px-3 py-2.5 text-xs text-ink-muted">
           需要完整报告权限（advisor:report:read）才能查看报告正文；当前仅展示账号、配额和摘要。
         </div>
       )}
 
-      <details className="rounded-xl border border-line bg-white">
+      <details className="rounded-lg bg-surface-subtle">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-sm text-brand-charcoal">
           <span className="inline-flex items-center gap-2">
             <CalendarDays className="h-4 w-4 text-ink-faint" />
             最近护肤日记
           </span>
-          <span className="text-2xs text-ink-faint">
+          <span className="text-xs text-ink-faint">
             {overview.recentDiary.length > 0 ? `${overview.recentDiary.length} 条` : "暂无"}
           </span>
         </summary>
@@ -240,7 +240,7 @@ function OverviewContent({
                     {entry.tags.map((tag) => (
                       <span
                         key={tag}
-                        className="rounded-full bg-surface-muted px-2 py-0.5 text-2xs text-brand-charcoal/70"
+                        className="rounded-full bg-surface-muted px-2 py-0.5 text-xs text-brand-charcoal/70"
                       >
                         {tag}
                       </span>

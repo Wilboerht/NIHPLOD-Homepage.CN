@@ -92,7 +92,7 @@ export function LegalPublishStatusCard({
           </div>
         ) : null}
       </dl>
-      <p className="mt-3 border-t border-line pt-3 text-2xs leading-5 text-ink-muted">
+      <p className="mt-3 border-t border-line pt-3 text-xs leading-5 text-ink-muted">
         发布需要 TOTP 二次验证并写入审计日志；历史版本永久保留，可恢复为草稿。
       </p>
     </PanelCard>

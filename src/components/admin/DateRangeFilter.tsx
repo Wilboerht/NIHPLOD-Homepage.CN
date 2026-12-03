@@ -99,7 +99,7 @@ export function DateRangeFilter({
           </button>
         )}
       </summary>
-      <div className="absolute left-0 top-full z-50 mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-xl border border-line bg-white p-3 shadow-popover">
+      <div className="absolute left-0 top-full z-50 mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-surface border border-line bg-white p-3 shadow-popover">
         <div className="mb-3 flex flex-wrap gap-1.5">
           {DATE_PRESETS.map((preset) => (
             <button
@@ -132,7 +132,7 @@ export function DateRangeFilter({
             disabled={disabled}
           />
         </div>
-        <p className="mt-2 text-2xs text-ink-muted">按北京时间（UTC+8）统计</p>
+        <p className="mt-2 text-xs text-ink-muted">按北京时间（UTC+8）统计</p>
       </div>
     </details>
   );

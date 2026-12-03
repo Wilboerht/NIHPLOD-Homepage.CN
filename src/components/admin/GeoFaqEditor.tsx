@@ -98,7 +98,7 @@ export function GeoFaqEditor({ value, onChange, errors }: GeoFaqEditorProps) {
                       error={questionError}
                       onChange={(e) => updateFaq(index, { question: e.target.value })}
                     />
-                    <p className="mt-0.5 text-right text-2xs text-ink-faint">
+                    <p className="mt-0.5 text-right text-xs text-ink-faint">
                       {faq.question.length}/{MAX_GEO_FAQ_QUESTION_LENGTH}
                     </p>
                   </div>
@@ -129,7 +129,7 @@ export function GeoFaqEditor({ value, onChange, errors }: GeoFaqEditorProps) {
                       error={answerError}
                       onChange={(e) => updateFaq(index, { answer: e.target.value })}
                     />
-                    <p className="mt-0.5 text-right text-2xs text-ink-faint">
+                    <p className="mt-0.5 text-right text-xs text-ink-faint">
                       {faq.answer.length}/{MAX_GEO_FAQ_ANSWER_LENGTH}
                     </p>
                   </div>

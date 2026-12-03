@@ -18,7 +18,7 @@ function CountBox({
 }) {
   return (
     <div className="min-w-0 rounded-xl bg-surface-muted px-3 py-2.5">
-      <p className="truncate text-2xs text-ink-muted">{label}</p>
+      <p className="truncate text-xs text-ink-muted">{label}</p>
       <p
         className={
           value > 0 && tone === "danger"
@@ -101,7 +101,7 @@ export function OwnerGovernanceCard({ data }: { data: OwnerGovernanceData | null
             </h3>
             <Link
               href="/admin/approvals?status=PENDING"
-              className="text-2xs text-brand-primary hover:underline"
+              className="text-xs text-brand-primary hover:underline"
             >
               查看全部
             </Link>
@@ -147,7 +147,7 @@ export function OwnerGovernanceCard({ data }: { data: OwnerGovernanceData | null
               <Users className="h-3.5 w-3.5 text-brand-primary" />
               Owner 级权限持有人
             </h3>
-            <span className="text-2xs text-ink-muted">{data.holders.length} 人</span>
+            <span className="text-xs text-ink-muted">{data.holders.length} 人</span>
           </div>
           {data.holders.length === 0 ? (
             <p className="rounded-xl bg-status-success-soft/70 px-3 py-3 text-sm text-status-success-strong">
@@ -158,7 +158,7 @@ export function OwnerGovernanceCard({ data }: { data: OwnerGovernanceData | null
               {data.holders.map((holder) => (
                 <li
                   key={holder.id}
-                  className="rounded-xl border border-line px-3 py-2"
+                  className="rounded-lg bg-surface-subtle px-3 py-2"
                 >
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="truncate text-sm font-medium text-brand-charcoal">
@@ -169,7 +169,7 @@ export function OwnerGovernanceCard({ data }: { data: OwnerGovernanceData | null
                       TOTP {holder.totpEnabled ? "已启用" : "未启用"}
                     </Badge>
                   </div>
-                  <p className="mt-1 line-clamp-2 text-2xs text-ink-muted">
+                  <p className="mt-1 line-clamp-2 text-xs text-ink-muted">
                     {holder.permissions
                       .map((permission) => PERMISSION_LABELS[permission] ?? permission)
                       .join("、")}
@@ -186,7 +186,7 @@ export function OwnerGovernanceCard({ data }: { data: OwnerGovernanceData | null
           <h3 className="text-xs font-medium text-brand-charcoal">Owner 专属操作（近 24 小时）</h3>
           <Link
             href="/admin/audit-logs?actorType=ADMIN"
-            className="text-2xs text-brand-primary hover:underline"
+            className="text-xs text-brand-primary hover:underline"
           >
             查看审计
           </Link>
@@ -233,13 +233,13 @@ export function OwnerGovernanceCard({ data }: { data: OwnerGovernanceData | null
             className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
           />
         </summary>
-        <ul className="mt-1.5 space-y-1 text-2xs text-ink-muted">
+        <ul className="mt-1.5 space-y-1 text-xs text-ink-muted">
           {data.protectionRules.map((rule) => (
             <li key={rule}>· {rule}</li>
           ))}
         </ul>
         {data.unenforcedActions.length > 0 && (
-          <p className="mt-2 flex items-start gap-1.5 text-2xs text-status-warning-strong">
+          <p className="mt-2 flex items-start gap-1.5 text-xs text-status-warning-strong">
             <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             仍待补 step-up：{data.unenforcedActions.join("、")}
           </p>

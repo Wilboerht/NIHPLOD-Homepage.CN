@@ -699,7 +699,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
 
       {/* 批量操作 */}
       {selection.selectedCount > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl bg-brand-primary/5 px-4 py-3">
+        <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-subtle px-3 py-2.5">
           <span className="text-sm text-brand-charcoal/80">
             已选 <strong>{selection.selectedCount}</strong> 项
           </span>

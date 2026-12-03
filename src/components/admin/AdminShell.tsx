@@ -250,30 +250,32 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const pageTitle = breadcrumbs[breadcrumbs.length - 1]?.title ?? "管理面板";
 
   return (
-    <div className="admin-theme min-h-dvh bg-white font-sans">
+    <div className="admin-theme min-h-dvh bg-white">
       <a href="#admin-main" className="skip-link">
         跳到主内容
       </a>
       {/* 桌面端侧边栏 */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-nav hidden flex-col border-r border-line bg-surface-subtle transition-[width] duration-slow lg:flex",
-          collapsed ? "w-12" : "w-64"
+          "fixed inset-y-0 left-0 z-nav hidden bg-surface-subtle transition-[width] duration-slow lg:flex",
+          collapsed ? "w-12 p-1" : "w-64 p-2"
         )}
       >
-        <SidebarContent
-          pathname={pathname}
-          permissions={permissionList}
-          navCounts={navCounts}
-          systemAlerts={systemAlerts}
-          collapsed={collapsed}
-          onToggleCollapse={toggleCollapsed}
-          userName={name}
-          userRole={role}
-          userCustomized={customized}
-          onLogout={handleLogout}
-          loggingOut={loggingOut}
-        />
+        <div className="flex h-full min-h-0 w-full flex-col overflow-hidden rounded-lg border border-line bg-white shadow-hairline">
+          <SidebarContent
+            pathname={pathname}
+            permissions={permissionList}
+            navCounts={navCounts}
+            systemAlerts={systemAlerts}
+            collapsed={collapsed}
+            onToggleCollapse={toggleCollapsed}
+            userName={name}
+            userRole={role}
+            userCustomized={customized}
+            onLogout={handleLogout}
+            loggingOut={loggingOut}
+          />
+        </div>
       </aside>
 
       {/* 移动端顶栏（sticky：汉堡 + 当前页标题） */}
@@ -356,7 +358,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </div>
         <footer
           className={cn(
-            "mx-auto mt-auto w-full pt-8 text-center text-xs font-light tracking-widest text-ink-muted",
+            "mx-auto mt-auto w-full pt-8 text-center text-xs text-ink-muted",
             CONTENT_MAX_WIDTH_CLASS
           )}
         >

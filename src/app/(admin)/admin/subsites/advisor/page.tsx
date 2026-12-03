@@ -169,7 +169,7 @@ function BudgetBar({
 
   return (
     <div>
-      <div className="flex items-baseline justify-between gap-2 text-2xs">
+      <div className="flex items-baseline justify-between gap-2 text-xs">
         <span className="text-ink-muted">{label}</span>
         <span className="font-mono tabular-nums text-brand-charcoal/80">
           ¥{usage.toFixed(2)}
@@ -224,7 +224,7 @@ function AIHealthSummary({ health }: { health: AdvisorAIHealth | null }) {
           budget={health.budget.monthlyCost}
           percent={health.monthlyUsagePercent}
         />
-        <div className="flex items-center justify-between gap-2 text-2xs">
+        <div className="flex items-center justify-between gap-2 text-xs">
           <span className="text-ink-muted">熔断器</span>
           {activeCircuits.length === 0 ? (
             <span className="text-status-success-strong">全部正常</span>
@@ -239,7 +239,7 @@ function AIHealthSummary({ health }: { health: AdvisorAIHealth | null }) {
               return (
                 <span
                   key={circuit.service}
-                  className={`rounded-md px-1.5 py-0.5 text-2xs ${
+                  className={`rounded-md px-1.5 py-0.5 text-xs ${
                     blocked ? "bg-status-danger-soft text-status-danger-strong" : "bg-status-warning-soft text-status-warning-strong"
                   }`}
                 >
@@ -255,7 +255,7 @@ function AIHealthSummary({ health }: { health: AdvisorAIHealth | null }) {
           </div>
         )}
         {health.exhausted && (
-          <p className="text-2xs text-status-danger-fg">
+          <p className="text-xs text-status-danger-fg">
             预算已耗尽{health.exhaustedReason ? `：${health.exhaustedReason}` : ""}
           </p>
         )}
@@ -290,7 +290,7 @@ function SkinDistribution({ items }: { items: AdvisorSubsiteDashboard["skinTypeD
         {items.map((item) => {
           const percent = Math.round((item.value / total) * 100);
           return (
-            <div key={item.key} className="flex items-center justify-between gap-2 text-2xs">
+            <div key={item.key} className="flex items-center justify-between gap-2 text-xs">
               <span className="flex min-w-0 items-center gap-1.5">
                 <span
                   className="h-2 w-2 shrink-0 rounded-full"
@@ -322,7 +322,7 @@ function WeeklyTrend({ items }: { items: AdvisorSubsiteDashboard["weeklyGrowth"]
     <div>
       <div className="space-y-1.5">
         {items.map((item) => (
-          <div key={item.day} className="flex items-center gap-2 text-2xs">
+          <div key={item.day} className="flex items-center gap-2 text-xs">
             <span className="w-8 shrink-0 text-ink-muted">
               {WEEKDAY_LABELS[item.day] || item.day}
             </span>
@@ -346,7 +346,7 @@ function WeeklyTrend({ items }: { items: AdvisorSubsiteDashboard["weeklyGrowth"]
           </div>
         ))}
       </div>
-      <div className="mt-2 flex items-center gap-3 text-2xs text-ink-muted">
+      <div className="mt-2 flex items-center gap-3 text-xs text-ink-muted">
         <span className="inline-flex items-center gap-1">
           <span className="h-1.5 w-2.5 rounded-full bg-brand-charcoal/40" />
           开始
@@ -377,7 +377,7 @@ function DashboardContent({
           <div className="xl:col-span-7">
             <div className="mb-2 flex items-center justify-between gap-2">
               <h2 className="text-xs font-medium text-brand-charcoal">运行概览</h2>
-              <span className="text-2xs text-ink-faint">子站实时数据</span>
+              <span className="text-xs text-ink-faint">子站实时数据</span>
             </div>
             <StatStrip
               items={[
@@ -413,7 +413,7 @@ function DashboardContent({
           <div className="mb-2 flex items-center justify-between gap-2">
             <h2 className="text-xs font-medium text-brand-charcoal">子站后台</h2>
             {canOpenAdvisor && (
-              <span className="text-2xs text-ink-faint">新标签页打开</span>
+              <span className="text-xs text-ink-faint">新标签页打开</span>
             )}
           </div>
           <QuickLinks canOpenAdvisor={canOpenAdvisor} />
@@ -425,14 +425,14 @@ function DashboardContent({
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
               <h2 className="text-xs font-medium text-brand-charcoal">肤质分布</h2>
-              <span className="text-2xs text-ink-faint">共 {skinTotal} 条</span>
+              <span className="text-xs text-ink-faint">共 {skinTotal} 条</span>
             </div>
             <SkinDistribution items={dashboard.skinTypeDistribution} />
           </section>
           <section className="border-t border-line pt-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
             <div className="mb-2 flex items-center justify-between gap-2">
               <h2 className="text-xs font-medium text-brand-charcoal">近 7 日趋势</h2>
-              <span className="text-2xs text-ink-faint">开始 / 完成</span>
+              <span className="text-xs text-ink-faint">开始 / 完成</span>
             </div>
             <WeeklyTrend items={dashboard.weeklyGrowth} />
           </section>
@@ -497,7 +497,7 @@ function PageFrame({
           canReadStats && onRefresh ? (
             <div className="flex items-center gap-2">
               {updatedAt && (
-                <span className="hidden text-2xs text-ink-faint md:inline">
+                <span className="hidden text-xs text-ink-faint md:inline">
                   更新 {formatDateTime(updatedAt)}
                 </span>
               )}

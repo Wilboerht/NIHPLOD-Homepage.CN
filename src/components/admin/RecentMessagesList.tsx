@@ -90,7 +90,7 @@ export function RecentMessagesList({ messages }: RecentMessagesListProps) {
                       className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-primary"
                     />
                   )}
-                  <span className="ml-auto flex shrink-0 items-center gap-1 text-2xs text-ink-muted">
+                  <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-ink-muted">
                     <Clock className="h-3 w-3" />
                     {formatRelativeTime(message.createdAt)}
                   </span>

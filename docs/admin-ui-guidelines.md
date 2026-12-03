@@ -14,7 +14,7 @@
 
 ## 字号与控件高度
 
-- 桌面端基线对齐 Co-data / shadcn：正文与控件 14px，页面标题 24px，卡片标题 16px，卡片描述与正文说明 14px，辅助信息 12px（图表轴/极细辅助可用 11px）。
+- 桌面端基线对齐 Co-data / shadcn：管理端统一 Geist + Tailwind 标准字号；正文与控件 14px，页面标题 24px，卡片标题 16px，卡片描述与正文说明 14px，辅助信息 12px。管理端禁止 `text-2xs` 与任意字号。
 - 标准控件高度统一为 32px：`Input` / `Select` / `DatePicker` / 工具栏 `Button` / `SegmentedControl` / `AdminHubTabs` / `Pagination` / `IconButton`。`Button lg` 为 36px，`Button sm` 在管理端保持 32px。
 - `Textarea` 最小高度 64px；表格表头 40px、单元格 44px；紧凑表格表头 36px、行高 40px。
 - 侧栏桌面菜单 32px，移动端保持 44px 触控高度；移动端输入框字号保持 16px 防止 iOS 缩放。
@@ -208,11 +208,12 @@
 ## 管理端 shadcn 风格基线
 
 - 管理端通过 `(admin)/layout.tsx` 在 `<html>` 挂载 `.admin-theme`；`AdminShell` / 登录页根节点也带同类名，保证首屏与 Portal（Modal / Toast / Tooltip）一致。
-- `.admin-theme` 只把语义表面、线条、文字切换为中性灰阶；`brand-primary` 仍是品牌海军蓝。C 端继续使用 `:root` 默认品牌 token，不受影响。
-- 控件高度由变量控制：管理端 `--btn-h-sm/md/lg = 32/36/40px`，输入框约 36px；移动端仍保证 44px。C 端保持原尺寸。
+- `.admin-theme` 将语义表面、线条、文字切换为中性灰阶，并把主色切换为 Co-data 风格近黑 `#1a1a1a`；认证页通过 `.admin-auth` 保留品牌海军蓝。C 端继续使用 `:root` 默认品牌 token，不受影响。
+- 字体：管理端使用 Geist Variable（`--font-geist`），中文回退苹方/思源/雅黑，数字也使用 Geist；C 端继续使用 Futura。
+- 控件高度由变量控制：管理端 `--btn-h-sm/md/lg = 32/32/36px`，输入框 32px；移动端仍保证 44px。C 端保持原尺寸。
 - 禁止对带固定 alpha 的 token 使用透明度修饰符：`line`、`surface-subtle/muted/hover/active`、`ink-muted/faint`（例如不要写 `border-line/70`、`bg-surface-muted/50`）。需要更浅效果时改用 `surface-subtle` 等语义 token。
-- 圆角：控件 8px、卡片 12px；管理端不再使用 16px 卡片圆角。
-- 侧边栏：16rem / 折叠 3rem；菜单项 36px 桌面、44px 移动；选中态为中性灰底 + 近黑文字，不使用竖线、阴影或彩色胶囊。
+- 圆角：控件/浮层 10px、卡片/弹窗 14px、菜单 8px；C 端保持原圆角。
+- 侧边栏：桌面 inset 圆角卡；16rem / 折叠 3rem；菜单项 32px 桌面、44px 移动；选中态为中性灰底 + 近黑文字，不使用竖线、阴影或彩色胶囊。
 
 ## 视觉 token
 
@@ -220,7 +221,7 @@
 - 线条：`border-line` / `border-line-subtle` / `border-line-strong`。
 - 文字：`text-ink-secondary` / `text-ink-muted` / `text-ink-faint`（`faint` 仅装饰）。
 - 状态：`bg-status-*-soft` / `text-status-*-fg` / `border-status-*-line`。
-- 字号：正文最小 `text-xs`；元信息用 `text-2xs`（11/16）；10px 仅图表轴。
+- 字号：只使用 Tailwind 标准阶梯（`text-xs/sm/base/lg/xl/2xl/3xl`）；管理端禁止 `text-2xs` 与任意 `text-[...]`。
 - 圆角：控件 `rounded-control`、浮层 `rounded-surface`、卡片 `rounded-card`。
 - 浮层阴影：`shadow-popover` / `shadow-modal`；卡片保持描边，不加阴影。
 - 行高：默认 44px，紧凑 40px；不再使用 36px 数据行。

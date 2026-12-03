@@ -33,13 +33,13 @@ export function LegalSectionOutline({
         </span>
       }
       action={
-        <span className="text-2xs tabular-nums text-ink-faint">
+        <span className="text-xs tabular-nums text-ink-faint">
           {sections.length} 章
         </span>
       }
     >
       {invalidCount > 0 ? (
-        <p className="mb-2 text-2xs text-status-warning-strong">{invalidCount} 个章节待完善</p>
+        <p className="mb-2 text-xs text-status-warning-strong">{invalidCount} 个章节待完善</p>
       ) : null}
       <ol className="max-h-64 space-y-0.5 overflow-y-auto pr-1">
         {sections.map((section, index) => {

@@ -137,7 +137,7 @@ export function LegalSectionEditor({
               >
                 正文（空行分段，支持 **粗体** 与 [文字](链接)）
               </label>
-              <span className="text-2xs tabular-nums text-ink-faint">
+              <span className="text-xs tabular-nums text-ink-faint">
                 {section.body.length.toLocaleString("zh-CN")} 字
               </span>
             </div>
@@ -150,7 +150,7 @@ export function LegalSectionEditor({
               spellCheck={false}
               aria-invalid={bodyInvalid || undefined}
               className={cn(
-                "w-full resize-y rounded-lg border bg-white px-3 py-2.5 font-sans text-sm leading-7 text-brand-charcoal focus:outline-none focus:ring-1 disabled:cursor-not-allowed disabled:bg-surface-muted",
+                "w-full resize-y rounded-lg border bg-white px-3 py-2.5 text-sm leading-7 text-brand-charcoal focus:outline-none focus:ring-1 disabled:cursor-not-allowed disabled:bg-surface-muted",
                 bodyInvalid
                   ? "border-status-warning-fg focus:border-status-warning-fg focus:ring-status-warning-fg"
                   : "border-line-strong focus:border-brand-primary focus:ring-brand-primary"

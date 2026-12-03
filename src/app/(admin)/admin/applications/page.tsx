@@ -1499,7 +1499,7 @@ function AdminApplicationsContent() {
             </div>
 
             {/* 评价与标签 */}
-            <div className="space-y-3 rounded-xl border border-line p-3">
+            <div className="space-y-3 border-t border-line pt-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-medium text-brand-charcoal">候选人评价</h3>
                 <Button
@@ -1547,7 +1547,7 @@ function AdminApplicationsContent() {
             </div>
 
             {/* 面试安排 */}
-            <div className="space-y-3 rounded-xl border border-line p-3">
+            <div className="space-y-3 border-t border-line pt-3">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-medium text-brand-charcoal">面试安排</h3>
                 <Button size="sm" variant="outline" disabled={!canWrite} onClick={() => { setInterviewTimeError(""); setInterviewOpen(true); }}>
@@ -1584,7 +1584,7 @@ function AdminApplicationsContent() {
             </div>
 
             {/* 时间线 */}
-            <div className="space-y-2 rounded-xl border border-line p-3">
+            <div className="space-y-2 border-t border-line pt-3">
               <h3 className="text-sm font-medium text-brand-charcoal">操作时间线</h3>
               {(detailApplication.events ?? []).length === 0 ? (
                 <p className="text-xs text-ink-muted">暂无记录</p>

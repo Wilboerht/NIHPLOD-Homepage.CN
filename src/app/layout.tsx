@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import { Geist } from "next/font/google";
 import { ViewTransitionsGate } from "@/components/providers/ViewTransitionsGate";
 import "./globals.css";
 import { MotionProvider } from "@/components/providers/MotionProvider";
@@ -9,6 +10,14 @@ import { CookieConsent } from "@/components/website/CookieConsent";
 import { ToastProvider } from "@/components/ui/Toast";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { SITE_URL as baseUrl } from "@/lib/site-url";
+
+// 仅用于管理端；C 端继续使用 Futura。preload:false 避免 C 端多拉一份字体。
+const geist = Geist({
+  subsets: ["latin"],
+  variable: "--font-geist",
+  display: "swap",
+  preload: false,
+});
 
 export const metadata: Metadata = {
   // 基本信息
@@ -157,7 +166,7 @@ export default function RootLayout({
 }>) {
   return (
     <ViewTransitionsGate>
-      <html lang="zh-CN">
+      <html lang="zh-CN" className={geist.variable}>
         <head>
           {/* iOS 状态栏样式 - 透明背景 */}
           <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />

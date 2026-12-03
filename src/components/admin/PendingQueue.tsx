@@ -110,18 +110,18 @@ export function PendingQueue({ items, className }: PendingQueueProps) {
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-xs text-ink-muted">{item.label}</span>
                   <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <span className="font-num text-2xl font-semibold tabular-nums tracking-tight text-ink">
+                    <span className="text-2xl font-semibold tabular-nums tracking-tight text-ink">
                       {item.count}
                     </span>
                     {item.amountYuan !== undefined && item.amountYuan > 0 && (
-                      <span className="text-2xs text-ink-muted">
+                      <span className="text-xs text-ink-muted">
                         申报 ¥{item.amountYuan.toLocaleString("zh-CN")}
                       </span>
                     )}
                     {age && (
                       <span
                         className={cn(
-                          "text-2xs",
+                          "text-xs",
                           critical
                             ? "text-status-danger-fg"
                             : warning

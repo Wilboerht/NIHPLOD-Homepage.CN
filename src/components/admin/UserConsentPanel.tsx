@@ -7,7 +7,6 @@ import { apiGet, ApiError } from "@/lib/api-client";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Empty } from "@/components/ui/Empty";
-import { PanelCard } from "@/components/admin/PanelCard";
 import { cn } from "@/lib/utils";
 import type {
   ConsentDocumentKey,
@@ -139,15 +138,14 @@ function ProjectCard({ project }: { project: ConsentProjectStatus }) {
   });
 
   return (
-    <PanelCard
-      title={
-        <span className="inline-flex items-center gap-2">
+    <section className="space-y-3 border-t border-line pt-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="flex items-center gap-2 text-sm font-medium text-brand-charcoal">
           <ShieldCheck className="h-4 w-4 text-ink-faint" />
           {project.label}
-        </span>
-      }
-      action={<CoverageBadge state={project.overall} />}
-    >
+        </h3>
+        <CoverageBadge state={project.overall} />
+      </div>
       {documents.length > 0 ? (
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {documents.map(({ key, status }) => (
@@ -195,7 +193,7 @@ function ProjectCard({ project }: { project: ConsentProjectStatus }) {
           </ul>
         </details>
       ) : null}
-    </PanelCard>
+    </section>
   );
 }
 
@@ -267,15 +265,14 @@ export function UserConsentPanel({ userId }: { userId: string }) {
 
   return (
     <div className="space-y-4">
-      <PanelCard
-        title="授权总览"
-        action={
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-medium text-brand-charcoal">授权总览</h3>
           <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
             <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", loading && "animate-spin")} />
             刷新
           </Button>
-        }
-      >
+        </div>
         <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-brand-charcoal">
           <span>
             当前版本：隐私 <strong>v{overview.currentVersions.main.privacy}</strong>
@@ -308,7 +305,7 @@ export function UserConsentPanel({ userId }: { userId: string }) {
         ) : (
           <p className="mt-3 text-xs text-ink-muted">未发现当前版本授权缺口。</p>
         )}
-      </PanelCard>
+      </section>
 
       {overview.projects.map((project) => (
         <ProjectCard key={project.key} project={project} />

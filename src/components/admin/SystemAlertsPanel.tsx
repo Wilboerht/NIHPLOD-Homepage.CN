@@ -36,7 +36,7 @@ export function SystemAlertsPanel({ alerts, className }: SystemAlertsPanelProps)
             className="group flex items-center gap-3 rounded-lg border border-line bg-surface-subtle px-3 py-2.5 transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40"
           >
             <span className="min-w-0 flex-1 truncate text-sm text-ink">{alert.label}</span>
-            <span className="shrink-0 rounded-full bg-status-warning-soft px-2 py-0.5 text-2xs font-medium tabular-nums text-status-warning-fg">
+            <span className="shrink-0 rounded-full bg-status-warning-soft px-2 py-0.5 text-xs font-medium tabular-nums text-status-warning-fg">
               {alert.count}
             </span>
             <ChevronRight className="h-3.5 w-3.5 shrink-0 text-ink-faint transition-transform group-hover:translate-x-0.5" />

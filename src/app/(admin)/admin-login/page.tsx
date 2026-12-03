@@ -606,10 +606,10 @@ export default function LoginPage() {
 
       {/* 页脚 */}
       <footer className="flex flex-col items-center gap-1 px-6 pb-6">
-        <p className="text-xs font-light tracking-widest text-ink-muted">
+        <p className="text-xs text-ink-muted">
           &copy; {new Date().getFullYear()} NIHPLOD. All Rights Reserved.
         </p>
-        <div className="flex items-center justify-center gap-2 whitespace-nowrap text-xs font-light tracking-normal text-ink-muted">
+        <div className="flex items-center justify-center gap-2 whitespace-nowrap text-xs tracking-normal text-ink-muted">
           <Link
             href="https://beian.miit.gov.cn/"
             target="_blank"

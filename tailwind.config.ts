@@ -12,8 +12,8 @@ const config: Config = {
         background: "var(--background)",
         foreground: "var(--foreground)",
         brand: {
-          primary: "#00263E",
-          "primary-dark": "#001525",
+          primary: "rgb(var(--brand-primary-rgb) / <alpha-value>)",
+          "primary-dark": "rgb(var(--brand-primary-dark-rgb) / <alpha-value>)",
           cream: "#FBF8F0",
           charcoal: "rgb(var(--brand-charcoal-rgb) / <alpha-value>)",
           "charcoal-light": "rgb(var(--brand-charcoal-light-rgb) / <alpha-value>)",
@@ -96,19 +96,22 @@ const config: Config = {
         ],
         sans: ["Futura LT", "Futura", "PingFang SC", "Source Han Sans", "Microsoft YaHei", "sans-serif"],
       },
-      fontSize: {
-        /* 管理端元信息字号；正文最小使用 text-xs，10px 仅图表轴保留 */
-        "2xs": ["11px", { lineHeight: "16px", letterSpacing: "0.02em" }],
-      },
       borderRadius: {
-        control: "8px",
-        surface: "12px",
-        card: "12px",
+        DEFAULT: "var(--radius-default, 0.25rem)",
+        sm: "var(--radius-sm, 0.125rem)",
+        md: "var(--radius-md, 0.375rem)",
+        lg: "var(--radius-lg, 0.5rem)",
+        xl: "var(--radius-xl, 0.75rem)",
+        "2xl": "var(--radius-2xl, 1rem)",
+        "3xl": "var(--radius-3xl, 1.5rem)",
+        control: "var(--radius-control, 8px)",
+        surface: "var(--radius-surface, 12px)",
+        card: "var(--radius-card, 12px)",
       },
       boxShadow: {
-        hairline: "0 1px 2px 0 rgb(0 38 62 / 0.04)",
-        popover: "0 8px 24px -8px rgb(0 38 62 / 0.16)",
-        modal: "0 24px 48px -12px rgb(0 38 62 / 0.22)",
+        hairline: "0 1px 2px 0 rgb(var(--shadow-rgb, 0 38 62) / 0.04)",
+        popover: "0 8px 24px -8px rgb(var(--shadow-rgb, 0 38 62) / 0.16)",
+        modal: "0 24px 48px -12px rgb(var(--shadow-rgb, 0 38 62) / 0.22)",
       },
       zIndex: {
         nav: "40",

@@ -368,7 +368,7 @@ const user = await userRes.json();`;
                 </div>
                 <span
                   className={cn(
-                    "text-2xs",
+                    "text-xs",
                     active ? "font-medium text-brand-primary" : "text-ink-muted"
                   )}
                 >

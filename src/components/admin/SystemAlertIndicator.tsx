@@ -71,7 +71,7 @@ export function SystemAlertIndicator({ alerts, showLabel = false }: SystemAlertI
         {showLabel && (
           <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
             <span className="truncate">系统告警</span>
-            <span className="shrink-0 rounded-full bg-status-warning-soft px-1.5 py-0.5 text-2xs font-medium tabular-nums text-status-warning-fg">
+            <span className="shrink-0 rounded-full bg-status-warning-soft px-1.5 py-0.5 text-xs font-medium tabular-nums text-status-warning-fg">
               {total}
             </span>
           </span>
@@ -85,8 +85,8 @@ export function SystemAlertIndicator({ alerts, showLabel = false }: SystemAlertI
         )}
       >
         <div className="flex items-center justify-between px-2.5 py-1.5">
-          <span className="text-2xs font-medium text-status-warning-fg">系统告警</span>
-          <span className="text-2xs tabular-nums text-ink-muted">共 {total} 项</span>
+          <span className="text-xs font-medium text-status-warning-fg">系统告警</span>
+          <span className="text-xs tabular-nums text-ink-muted">共 {total} 项</span>
         </div>
         <div className="flex flex-col gap-1">
           {alerts.map((alert) => (

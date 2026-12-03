@@ -467,7 +467,7 @@ function OAuthConsentsPage() {
 
       {/* 批量操作栏 */}
       {canWrite && selection.selectedCount > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-xl border border-brand-primary/15 bg-brand-primary/5 px-4 py-3">
+              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface-subtle px-3 py-2.5">
           <span className="text-sm font-medium text-brand-charcoal">
             已选择 {selection.selectedCount} 条授权
           </span>

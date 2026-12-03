@@ -222,7 +222,7 @@ export function LegalVersionHistory({
             <div className="rounded-xl border border-line bg-surface-subtle p-3">
               <p className="text-xs font-medium text-brand-charcoal/70">对比任意两个版本</p>
               <div className="mt-2 flex flex-wrap items-end gap-2">
-                <div className="text-2xs text-ink-muted">
+                <div className="text-xs text-ink-muted">
                   基准
                   <div className="mt-1 w-36">
                     <Select
@@ -234,7 +234,7 @@ export function LegalVersionHistory({
                     />
                   </div>
                 </div>
-                <div className="text-2xs text-ink-muted">
+                <div className="text-xs text-ink-muted">
                   对比
                   <div className="mt-1 w-36">
                     <Select

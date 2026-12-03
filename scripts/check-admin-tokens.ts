@@ -31,6 +31,7 @@ const SKIP_FILES = new Set([
   "PolicyContentRenderer.tsx",
   "PolicyDocument.tsx",
   "PolicyDocumentHeader.tsx",
+  "PrivacyArticle.tsx",
   "StandaloneNav.tsx",
   "TermsArticle.tsx",
 ]);
@@ -53,6 +54,22 @@ const RULES: { name: string; pattern: RegExp }[] = [
   {
     name: "arbitrary-font-size",
     pattern: /\btext-\[\d+px\]/g,
+  },
+  {
+    name: "custom-font-size-token",
+    pattern: /\btext-2xs\b/g,
+  },
+  {
+    name: "admin-font-override",
+    pattern: /\b(?:font-num|font-sans|font-serif)\b/g,
+  },
+  {
+    name: "decorative-tracking",
+    pattern: /\b(?:tracking-widest|tracking-wide)\b/g,
+  },
+  {
+    name: "uppercase-label",
+    pattern: /\buppercase\b/g,
   },
   {
     name: "low-contrast-text",
@@ -91,6 +108,8 @@ const RULE_FILE_ALLOWLIST: Record<string, string[]> = {
     "legal/LegalVersionDiff.tsx",
   ],
   "hand-rolled-spinner": [],
+  // 密码/TOTP 掩码使用等宽间距是功能性表达
+  "decorative-tracking": ["BreakGlassButton.tsx"],
 };
 
 function walk(dir: string): string[] {

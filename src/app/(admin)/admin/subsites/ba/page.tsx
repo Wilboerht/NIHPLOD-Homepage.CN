@@ -112,10 +112,10 @@ function StatCard({
       <div className="flex items-start justify-between gap-3">
         <div>
           <p className="text-xs font-medium text-ink-muted">{label}</p>
-          <p className="mt-1 font-num text-2xl font-semibold tabular-nums text-brand-charcoal">
+          <p className="mt-1 text-2xl font-semibold tabular-nums text-brand-charcoal">
             {value}
           </p>
-          {hint && <p className="mt-1 text-2xs text-ink-muted">{hint}</p>}
+          {hint && <p className="mt-1 text-xs text-ink-muted">{hint}</p>}
         </div>
         <span className="rounded-lg bg-brand-primary/10 p-2 text-brand-primary">{icon}</span>
       </div>

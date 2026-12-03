@@ -198,7 +198,7 @@ export function AuditExportDialog({
                 </span>
               </div>
               {job.sha256 && (
-                <p className="break-all font-mono text-2xs text-ink-muted">
+                <p className="break-all font-mono text-xs text-ink-muted">
                   sha256: {job.sha256}
                 </p>
               )}

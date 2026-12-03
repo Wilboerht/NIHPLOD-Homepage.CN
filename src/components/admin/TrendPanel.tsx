@@ -55,7 +55,7 @@ export function TrendPanel({ days, series }: TrendPanelProps) {
             <section key={item.key} className="min-w-0 rounded-surface bg-surface-subtle p-3">
               <div className="mb-2 flex items-baseline justify-between gap-2">
                 <h3 className="text-xs font-medium text-brand-charcoal">{item.label}</h3>
-                <span className="text-right text-2xs tabular-nums text-ink-muted">
+                <span className="text-right text-xs tabular-nums text-ink-muted">
                   今日 {today} · 7 日 {total.toLocaleString("zh-CN")}
                   {item.description ? ` · ${item.description}` : ""}
                 </span>
@@ -83,7 +83,7 @@ export function TrendPanel({ days, series }: TrendPanelProps) {
                   </div>
                 ))}
               </div>
-              <div className="mt-1 flex justify-between text-2xs tabular-nums text-ink-muted">
+              <div className="mt-1 flex justify-between text-xs tabular-nums text-ink-muted">
                 <span>{shortDay(days[0] ?? "")}</span>
                 <span>{shortDay(days[days.length - 1] ?? "")}</span>
               </div>

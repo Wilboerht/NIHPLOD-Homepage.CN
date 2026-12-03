@@ -454,7 +454,7 @@ function AdminJobsContent() {
 
         {/* 批量操作 */}
         {selection.selectedCount > 0 && (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-brand-primary/15 bg-brand-primary/5 px-4 py-3">
+            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-subtle px-3 py-2.5">
             <span className="mr-1 text-sm text-brand-charcoal/80">
               已选 {selection.selectedCount} 项
             </span>

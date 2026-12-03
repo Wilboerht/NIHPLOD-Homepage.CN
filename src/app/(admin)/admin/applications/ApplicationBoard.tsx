@@ -207,18 +207,18 @@ export function ApplicationBoard({
                       {card.tags.length > 0 && (
                         <div className="mt-1.5 flex flex-wrap gap-1">
                           {card.tags.slice(0, 3).map((tag) => (
-                            <Badge key={tag} variant="secondary" className="text-2xs">
+                            <Badge key={tag} variant="secondary" className="text-xs">
                               {tag}
                             </Badge>
                           ))}
                         </div>
                       )}
                       {card.nextInterviewAt && (
-                        <p className="mt-1.5 text-2xs text-brand-primary">
+                        <p className="mt-1.5 text-xs text-brand-primary">
                           面试 {formatDateTime(card.nextInterviewAt)}
                         </p>
                       )}
-                      <p className="mt-1 text-2xs text-ink-muted">
+                      <p className="mt-1 text-xs text-ink-muted">
                         更新 {formatDateTime(card.updatedAt)}
                       </p>
                     </button>
@@ -227,7 +227,7 @@ export function ApplicationBoard({
               ))
             )}
             {column.count > column.items.length && (
-              <p className="pb-1 text-center text-2xs text-ink-muted">
+              <p className="pb-1 text-center text-xs text-ink-muted">
                 仅显示前 {column.items.length} 条，请在列表中查看全部
               </p>
             )}

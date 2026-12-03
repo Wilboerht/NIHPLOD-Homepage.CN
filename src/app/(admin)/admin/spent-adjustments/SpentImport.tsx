@@ -657,7 +657,7 @@ export function ImportHistoryModal({ open, onClose }: { open: boolean; onClose: 
         <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-subtle px-3 py-2.5">
           <div>
             <p className="text-xs font-medium text-brand-charcoal">跨来源订单对账</p>
-            <p className="mt-0.5 text-2xs text-ink-muted">
+            <p className="mt-0.5 text-xs text-ink-muted">
               检查最近 90 天导入成功与已通过补录的重复订单号
             </p>
           </div>
@@ -698,7 +698,7 @@ export function ImportHistoryModal({ open, onClose }: { open: boolean; onClose: 
                       >
                         <div className="min-w-0">
                           <p className="font-mono text-brand-charcoal/75">{item.orderNo}</p>
-                          <p className="mt-0.5 text-2xs text-ink-muted">
+                          <p className="mt-0.5 text-xs text-ink-muted">
                             来源：
                             {(item.sources ?? [])
                               .map((source) => sourceLabels[source] ?? source)
@@ -763,22 +763,22 @@ export function ImportHistoryModal({ open, onClose }: { open: boolean; onClose: 
                       </p>
                       {b.reason && (
                         <p
-                          className="mt-0.5 truncate text-2xs text-ink-muted"
+                          className="mt-0.5 truncate text-xs text-ink-muted"
                           title={b.reason}
                         >
                           原因：{b.reason}
                         </p>
                       )}
                       {b.undoneAt ? (
-                        <span className="mt-0.5 inline-block rounded-full bg-brand-charcoal/10 px-2 py-0.5 text-2xs text-brand-charcoal/70">
+                        <span className="mt-0.5 inline-block rounded-full bg-brand-charcoal/10 px-2 py-0.5 text-xs text-brand-charcoal/70">
                           已撤销
                         </span>
                       ) : b.status === "FAILED" ? (
-                        <span className="mt-0.5 inline-block rounded-full bg-status-danger-soft px-2 py-0.5 text-2xs text-status-danger-fg">
+                        <span className="mt-0.5 inline-block rounded-full bg-status-danger-soft px-2 py-0.5 text-xs text-status-danger-fg">
                           未入账
                         </span>
                       ) : b.status === "PROCESSING" ? (
-                        <span className="mt-0.5 inline-block rounded-full bg-status-warning-soft px-2 py-0.5 text-2xs text-status-warning-strong">
+                        <span className="mt-0.5 inline-block rounded-full bg-status-warning-soft px-2 py-0.5 text-xs text-status-warning-strong">
                           处理中
                         </span>
                       ) : null}

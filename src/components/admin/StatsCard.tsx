@@ -52,7 +52,7 @@ export function StatsCard({
           {loading ? (
             <div className="mt-2 h-8 w-20 animate-pulse rounded bg-brand-charcoal/10" />
           ) : (
-            <p className="mt-1.5 font-num text-2xl font-semibold tabular-nums tracking-tight text-ink">
+            <p className="mt-1.5 text-2xl font-semibold tabular-nums tracking-tight text-ink">
               {value}
             </p>
           )}

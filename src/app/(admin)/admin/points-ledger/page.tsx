@@ -70,7 +70,7 @@ const columns: Column<LedgerItem>[] = [
           {row.user.nickname || "未设置昵称"}
         </p>
         <p className="truncate font-mono text-xs text-ink-muted">{row.user.phone}</p>
-        <p className="truncate font-mono text-2xs text-ink-muted">{row.user.id}</p>
+        <p className="truncate font-mono text-xs text-ink-muted">{row.user.id}</p>
       </div>
     ),
   },

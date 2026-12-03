@@ -172,7 +172,7 @@ export function BreakGlassButton() {
             <div className="space-y-4 rounded-xl border border-line bg-white p-4">
               <div className="grid gap-4 md:grid-cols-2">
                 <div>
-                  <p className="text-2xs font-medium uppercase tracking-wide text-ink-muted">
+                  <p className="text-xs font-medium text-ink-muted">
                     用户名
                   </p>
                   <div className="mt-1 flex items-center gap-2">
@@ -182,7 +182,7 @@ export function BreakGlassButton() {
                 </div>
 
                 <div>
-                  <p className="text-2xs font-medium uppercase tracking-wide text-ink-muted">
+                  <p className="text-xs font-medium text-ink-muted">
                     密码
                   </p>
                   <div className="mt-1 flex items-center gap-2">
@@ -211,7 +211,7 @@ export function BreakGlassButton() {
                 </div>
 
                 <div>
-                  <p className="text-2xs font-medium uppercase tracking-wide text-ink-muted">
+                  <p className="text-xs font-medium text-ink-muted">
                     TOTP Secret
                   </p>
                   <div className="mt-1 flex items-center gap-2">
@@ -240,7 +240,7 @@ export function BreakGlassButton() {
                 </div>
 
                 <div>
-                  <p className="text-2xs font-medium uppercase tracking-wide text-ink-muted">
+                  <p className="text-xs font-medium text-ink-muted">
                     otpauth 链接
                   </p>
                   <div className="mt-1 flex items-center gap-2">
@@ -255,7 +255,7 @@ export function BreakGlassButton() {
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
                 <div>
                   <p className="text-sm font-medium text-brand-charcoal">应急账号二维码</p>
-                  <p className="mt-0.5 text-2xs text-ink-muted">
+                  <p className="mt-0.5 text-xs text-ink-muted">
                     包含 otpauth 链接（TOTP Secret），仅 owner 可见，请勿截图外传。
                   </p>
                 </div>
@@ -291,7 +291,7 @@ export function BreakGlassButton() {
                 </p>
               )}
 
-              <p className="border-t border-line pt-3 text-2xs leading-relaxed text-ink-muted">
+              <p className="border-t border-line pt-3 text-xs leading-relaxed text-ink-muted">
                 请勿截图或外传。使用完应急账号后应尽快恢复子站 <code>ADVISOR_BREAK_GLASS_*</code>{" "}
                 配置并关闭应急入口。
               </p>

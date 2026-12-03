@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, ChevronLeft, RefreshCw } from "lucide-react";
@@ -260,7 +260,7 @@ export function AdvisorReportDetailView({
           { label: "派系", value: detail.personaLabel || "—", tone: "" },
         ].map((item) => (
           <div key={item.label} className="rounded-lg border border-line px-3 py-2">
-            <p className="text-2xs text-ink-muted">{item.label}</p>
+            <p className="text-xs text-ink-muted">{item.label}</p>
             <p className={`mt-0.5 text-base font-semibold tabular-nums ${item.tone}`}>
               {item.value}
             </p>
@@ -305,7 +305,7 @@ export function AdvisorReportDetailView({
       {consultant?.issues && consultant.issues.length > 0 && (
         <Section
           title="顾问诊断"
-          extra={<span className="text-2xs text-ink-faint">展开查看完整推理</span>}
+          extra={<span className="text-xs text-ink-faint">展开查看完整推理</span>}
         >
           <div className="space-y-2">
             {consultant.issues.map((issue, index) => (
@@ -314,7 +314,7 @@ export function AdvisorReportDetailView({
                 className="rounded-lg border border-line bg-white"
               >
                 <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs">
-                  <span className="font-mono text-2xs text-ink-faint">
+                  <span className="font-mono text-xs text-ink-faint">
                     {String(index + 1).padStart(2, "0")}
                   </span>
                   <span className="font-medium text-brand-charcoal">{issue.title}</span>
@@ -549,7 +549,7 @@ export function AdvisorReportDetailView({
         <Questionnaire data={summary.questionnaire} />
       </Section>
 
-      <p className="border-t border-line pt-3 text-2xs text-ink-faint">
+      <p className="border-t border-line pt-3 text-xs text-ink-faint">
         报告完成于 {formatDate(detail.completedAt)}
         {detail.expiresAt ? ` · 有效期至 ${formatDay(detail.expiresAt)}` : ""}
       </p>
@@ -670,7 +670,7 @@ export function AdvisorReports({ userId }: { userId: string }) {
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4">
         <div>
           <h3 className="text-sm font-medium text-brand-charcoal">测肤报告</h3>
-          <p className="mt-0.5 text-2xs text-ink-muted">
+          <p className="mt-0.5 text-xs text-ink-muted">
             {payload ? `共 ${payload.pagination.total} 份可查看报告` : "已完成报告"}
           </p>
         </div>

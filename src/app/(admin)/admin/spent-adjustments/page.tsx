@@ -469,7 +469,7 @@ function AdminSpentAdjustmentsContent() {
             </p>
             <p className="truncate text-xs text-ink-muted">{a.user.phone}</p>
             {a.source === "ADMIN" && (
-              <span className="mt-1 inline-flex rounded-full bg-status-warning-soft px-1.5 py-0.5 text-2xs text-status-warning-strong">
+              <span className="mt-1 inline-flex rounded-full bg-status-warning-soft px-1.5 py-0.5 text-xs text-status-warning-strong">
                 客服代填{a.createdByAdmin ? ` · ${a.createdByAdmin.name}` : ""}
               </span>
             )}
@@ -582,7 +582,7 @@ function AdminSpentAdjustmentsContent() {
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-brand-charcoal/70">
         {a.source === "ADMIN" && (
-          <span className="col-span-2 inline-flex w-fit items-center rounded-full bg-status-warning-soft px-2 py-0.5 text-2xs text-status-warning-strong">
+          <span className="col-span-2 inline-flex w-fit items-center rounded-full bg-status-warning-soft px-2 py-0.5 text-xs text-status-warning-strong">
             客服代填{a.createdByAdmin ? ` · ${a.createdByAdmin.name}` : ""}
           </span>
         )}

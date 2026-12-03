@@ -119,12 +119,12 @@ function SummaryCard({
         <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3">
           {metrics.map((metric) => (
             <div key={metric.label} className="min-w-0">
-              <dt className="truncate text-2xs text-ink-muted">{metric.label}</dt>
-              <dd className="mt-0.5 font-num text-lg font-semibold tabular-nums tracking-tight text-brand-charcoal">
+              <dt className="truncate text-xs text-ink-muted">{metric.label}</dt>
+              <dd className="mt-0.5 text-lg font-semibold tabular-nums tracking-tight text-brand-charcoal">
                 {metric.value}
               </dd>
               {metric.description && (
-                <dd className="truncate text-2xs text-ink-faint">
+                <dd className="truncate text-xs text-ink-faint">
                   {metric.description}
                 </dd>
               )}
@@ -145,7 +145,7 @@ function SummaryCard({
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
         ) : (
-          <span className="text-2xs text-ink-faint">
+          <span className="text-xs text-ink-faint">
             需要测肤子站访问权限查看详情
           </span>
         )}
@@ -316,7 +316,7 @@ export function AdvisorAnalyticsSummary({
       title="数据分析摘要"
       action={
         analytics?.generatedAt ? (
-          <span className="text-2xs text-ink-faint">
+          <span className="text-xs text-ink-faint">
             更新 {formatDateTime(analytics.generatedAt)}
           </span>
         ) : undefined

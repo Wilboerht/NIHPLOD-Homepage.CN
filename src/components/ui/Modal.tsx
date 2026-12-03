@@ -422,7 +422,7 @@ export function Modal({
                   className={cn(
                     "relative flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-white",
                     "max-sm:rounded-none max-sm:border-0 max-sm:shadow-none",
-                    "sm:rounded-card sm:border sm:border-line",
+                    "sm:rounded-surface sm:border sm:border-line",
                     isAdminTheme ? "sm:shadow-lg" : "sm:shadow-modal"
                   )}
                 >

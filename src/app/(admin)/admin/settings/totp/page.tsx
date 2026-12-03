@@ -506,7 +506,7 @@ export default function TOTPSettingsPage() {
                         </button>
                       </Tooltip>
                     </div>
-                    <p className="text-2xs text-ink-muted">
+                    <p className="text-xs text-ink-muted">
                       密钥属于敏感信息，请勿通过聊天工具发送。
                     </p>
                   </div>

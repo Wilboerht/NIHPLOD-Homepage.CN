@@ -95,7 +95,7 @@ function StatRow({
     <dl className="mb-3 grid grid-cols-3 gap-2 rounded-xl bg-surface-muted px-3 py-2.5">
       {items.map((item) => (
         <div key={item.label} className="min-w-0">
-          <dt className="truncate text-2xs text-ink-muted">{item.label}</dt>
+          <dt className="truncate text-xs text-ink-muted">{item.label}</dt>
           <dd
             className={
               item.value > 0 && item.tone === "danger"
@@ -142,7 +142,7 @@ function MonitorCard({
         </Link>
       </div>
       <StatRow items={stats} />
-      <div className="mb-2 flex items-center justify-between text-2xs text-ink-muted">
+      <div className="mb-2 flex items-center justify-between text-xs text-ink-muted">
         <span>近 24 小时</span>
         <span>{group.total} 条</span>
       </div>

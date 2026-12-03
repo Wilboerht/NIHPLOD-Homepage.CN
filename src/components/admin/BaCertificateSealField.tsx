@@ -155,13 +155,13 @@ export function BaCertificateSealField({
             ) : (
               <div className="flex flex-col items-center gap-1 text-ink-faint">
                 <ImageIcon className="h-7 w-7" />
-                <span className="text-2xs">已上传</span>
+                <span className="text-xs">已上传</span>
               </div>
             )
           ) : defaultSealFailed ? (
             <div className="flex flex-col items-center gap-1 text-ink-faint">
               <ShieldCheck className="h-7 w-7" />
-              <span className="text-2xs">默认公章</span>
+              <span className="text-xs">默认公章</span>
             </div>
           ) : (
             // eslint-disable-next-line @next/next/no-img-element

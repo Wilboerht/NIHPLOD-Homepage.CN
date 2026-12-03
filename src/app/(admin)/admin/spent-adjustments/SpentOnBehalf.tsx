@@ -493,7 +493,7 @@ export function SpentOnBehalfModal({
               <p className="text-xs font-medium text-brand-charcoal/70">
                 凭证截图 <span className="font-normal text-ink-muted">（选填）</span>
               </p>
-              <span className="text-2xs text-ink-muted">
+              <span className="text-xs text-ink-muted">
                 {images.length}/{MAX_IMAGES}
               </span>
             </div>
@@ -531,7 +531,7 @@ export function SpentOnBehalfModal({
                   ) : (
                     <>
                       <ImagePlus className="h-5 w-5" />
-                      <span className="text-2xs">上传凭证截图</span>
+                      <span className="text-xs">上传凭证截图</span>
                     </>
                   )}
                 </button>

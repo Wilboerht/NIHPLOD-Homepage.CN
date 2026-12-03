@@ -162,7 +162,7 @@ function LegalDocumentsContent() {
 
                 <dl className="mx-4 mb-4 grid grid-cols-2 rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-xs sm:mx-5 sm:mb-5">
                   <div className="min-w-0 pr-3">
-                    <dt className="text-2xs uppercase tracking-wide text-ink-faint">
+                    <dt className="text-xs text-ink-faint">
                       最近发布
                     </dt>
                     <dd className="mt-1">
@@ -178,13 +178,13 @@ function LegalDocumentsContent() {
                           "—"
                         )}
                       </p>
-                      <p className="mt-0.5 min-h-4 truncate text-2xs text-ink-faint">
+                      <p className="mt-0.5 min-h-4 truncate text-xs text-ink-faint">
                         {document.publishedBy || "\u00A0"}
                       </p>
                     </dd>
                   </div>
                   <div className="min-w-0 border-l border-line pl-3">
-                    <dt className="text-2xs uppercase tracking-wide text-ink-faint">
+                    <dt className="text-xs text-ink-faint">
                       草稿最后编辑
                     </dt>
                     <dd className="mt-1">
@@ -200,7 +200,7 @@ function LegalDocumentsContent() {
                           "—"
                         )}
                       </p>
-                      <p className="mt-0.5 min-h-4 truncate text-2xs text-ink-faint">
+                      <p className="mt-0.5 min-h-4 truncate text-xs text-ink-faint">
                         {document.draftUpdatedBy || "\u00A0"}
                       </p>
                     </dd>

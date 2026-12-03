@@ -118,7 +118,7 @@ const columns: Column<OutboxItem>[] = [
     render: (_, row) => (
       <div className="min-w-0">
         <p className="truncate font-mono text-xs">{row.userId ?? "-"}</p>
-        <p className="truncate font-mono text-2xs text-ink-muted">
+        <p className="truncate font-mono text-xs text-ink-muted">
           {row.idempotencyKey}
         </p>
       </div>

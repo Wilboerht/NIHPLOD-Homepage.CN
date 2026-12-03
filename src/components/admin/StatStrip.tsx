@@ -45,14 +45,14 @@ export function StatStrip({ items, className, layout = "strip" }: StatStripProps
           </dt>
           <dd
             className={cn(
-              "mt-1 font-num text-xl font-semibold tabular-nums tracking-tight",
+              "mt-1 text-xl font-semibold tabular-nums tracking-tight",
               item.muted ? "text-ink-muted" : "text-brand-charcoal"
             )}
           >
             {item.value}
           </dd>
           {item.description && (
-            <dd className="mt-0.5 truncate text-2xs text-ink-muted">{item.description}</dd>
+            <dd className="mt-0.5 truncate text-xs text-ink-muted">{item.description}</dd>
           )}
         </div>
       ))}
