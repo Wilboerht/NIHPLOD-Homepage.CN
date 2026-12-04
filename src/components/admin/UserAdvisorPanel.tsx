@@ -69,7 +69,7 @@ function requestOverview(userId: string): Promise<AdvisorOverviewPayload> {
 function PanelSkeleton() {
   return (
     <div className="space-y-4">
-      <div className="rounded-card border border-line bg-surface p-4">
+      <section className="border-b border-line pb-4">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
             <div key={index} className="space-y-2">
@@ -78,14 +78,12 @@ function PanelSkeleton() {
             </div>
           ))}
         </div>
-      </div>
-      <div className="rounded-card border border-line bg-surface p-4">
-        <div className="space-y-3">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <Skeleton key={index} className="h-10 rounded-control bg-surface-muted" />
-          ))}
-        </div>
-      </div>
+      </section>
+      <section className="space-y-3">
+        {Array.from({ length: 4 }).map((_, index) => (
+          <Skeleton key={index} className="h-10 rounded-control bg-surface-muted" />
+        ))}
+      </section>
     </div>
   );
 }

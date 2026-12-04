@@ -80,11 +80,19 @@ export function CardListSkeleton({ count = 4, className }: BaseSkeletonProps & {
 export function DetailSkeleton({
   tabs = 6,
   fields = 8,
+  flush = false,
   className,
-}: BaseSkeletonProps & { tabs?: number; fields?: number }) {
+}: BaseSkeletonProps & { tabs?: number; fields?: number; flush?: boolean }) {
   return (
     <div className={cn("space-y-4", className)} aria-busy="true">
-      <div className="flex items-start gap-3 rounded-control bg-surface-subtle p-4">
+      <div
+        className={cn(
+          "flex items-start gap-3",
+          flush
+            ? "-mx-4 -mt-2 border-b border-line bg-surface-subtle px-4 py-3 sm:-mx-5 sm:px-5 sm:py-4"
+            : "rounded-control bg-surface-subtle p-4"
+        )}
+      >
         <Skeleton variant="circular" className="h-12 w-12 shrink-0" />
         <div className="flex-1 space-y-2">
           <Skeleton className="h-4 w-32" />

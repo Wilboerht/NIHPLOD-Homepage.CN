@@ -3,7 +3,10 @@ import {
   TableCheckbox,
   AdminSearchInput,
   DataTable,
+  DescriptionItem,
+  DescriptionList,
   DetailSkeleton,
+  IconButton,
   PageStack,
   PanelCard,
   RequirePermission,
@@ -24,11 +27,15 @@ import {
   type ReactNode,
   type KeyboardEvent as ReactKeyboardEvent,
 } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import {
   RefreshCw,
   Download,
   Eye,
+  EyeOff,
+  Clock,
+  ChevronRight,
   User,
   Smartphone,
   Ban,
@@ -52,14 +59,17 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
+import { Spinner } from "@/components/ui/Spinner";
 import { Switch } from "@/components/ui/Switch";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
+import { Pagination } from "@/components/ui/Pagination";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dropdown, type DropdownItem } from "@/components/ui/Dropdown";
 import { Empty } from "@/components/ui/Empty";
 import { apiGet, apiPatch, apiPost, apiDelete, ApiError } from "@/lib/api-client";
+import { formatDateTime } from "@/lib/format";
 import { downloadFromUrl } from "@/lib/client-download";
 import { cn } from "@/lib/utils";
 import { useToast } from "@/components/ui/Toast";
@@ -138,14 +148,25 @@ const DETAIL_TABS: { key: DetailTab; label: string; icon: LucideIcon }[] = [
   { key: "login", label: "登录历史", icon: History },
 ];
 
+const DETAIL_TAB_KEYS = new Set<DetailTab>(DETAIL_TABS.map((tab) => tab.key));
+
+function isDetailTab(value: string | null): value is DetailTab {
+  return Boolean(value && DETAIL_TAB_KEYS.has(value as DetailTab));
+}
+
+const formatDate = formatDateTime;
+
 function DetailSection({
   title,
+  meta,
   action,
   children,
   bodyClassName,
   className,
 }: {
   title: ReactNode;
+  /** 标题右侧的补充说明（总数、最近条数等） */
+  meta?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
   bodyClassName?: string;
@@ -154,7 +175,10 @@ function DetailSection({
   return (
     <section className={cn("min-w-0", className)}>
       <div className="flex min-h-8 flex-wrap items-center justify-between gap-2 border-b border-line pb-2">
-        <h3 className="text-sm font-medium text-ink">{title}</h3>
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+          <h3 className="text-sm font-medium text-ink">{title}</h3>
+          {meta && <span className="text-xs text-ink-muted">{meta}</span>}
+        </div>
         {action}
       </div>
       <div className={cn("pt-3", bodyClassName)}>{children}</div>
@@ -162,20 +186,66 @@ function DetailSection({
   );
 }
 
-function DetailField({
+/** 概览指标跳转：值本身可点击，视觉上保持普通文本，仅 hover/focus 时提示可跳转 */
+function DetailJump({
   label,
+  onJump,
   children,
-  className,
 }: {
   label: string;
+  onJump: () => void;
   children: ReactNode;
-  className?: string;
 }) {
   return (
-    <div className={cn("min-w-0", className)}>
-      <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className="mt-1 text-sm text-ink">{children}</dd>
+    <button
+      type="button"
+      aria-label={`查看${label}`}
+      onClick={onJump}
+      className="group inline-flex min-h-6 max-w-full items-center gap-1 rounded-sm text-left text-ink transition-colors hover:text-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 max-sm:min-h-11"
+    >
+      <span className="min-w-0">{children}</span>
+      <ChevronRight
+        className="h-3.5 w-3.5 shrink-0 text-ink-faint transition-colors group-hover:text-brand-primary"
+        aria-hidden="true"
+      />
+    </button>
+  );
+}
+
+/** 积分等主指标头：与 DetailSection 使用一致的分隔线，但数字更突出 */
+function DetailMetricHeader({
+  label,
+  value,
+  description,
+  action,
+}: {
+  label: string;
+  value: ReactNode;
+  description?: ReactNode;
+  action?: ReactNode;
+}) {
+  return (
+    <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-end sm:justify-between">
+      <div className="min-w-0">
+        <p className="text-xs text-ink-muted">{label}</p>
+        <p className="mt-1 text-2xl font-semibold tabular-nums text-ink">{value}</p>
+        {description && <p className="mt-1 text-xs text-ink-muted">{description}</p>}
+      </div>
+      {action}
     </div>
+  );
+}
+
+/** 长列表“查看全部”深链：统一触控区与箭头样式 */
+function DetailSectionLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <Link
+      href={href}
+      className="inline-flex min-h-8 items-center gap-1 rounded-control px-1.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink max-sm:min-h-11"
+    >
+      {children}
+      <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+    </Link>
   );
 }
 
@@ -203,7 +273,7 @@ function DetailRow({
 }
 
 function UserDetailSkeleton() {
-  return <DetailSkeleton tabs={DETAIL_TABS.length} fields={8} />;
+  return <DetailSkeleton tabs={DETAIL_TABS.length} fields={8} flush />;
 }
 
 interface DeletePreflight {
@@ -386,6 +456,7 @@ function getIdentityNickname(metadata: unknown): string | null {
 
 function AdminUsersContent() {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
   const toast = useToast();
   const { requireTotp, totpModal } = useTotpConfirm();
@@ -438,6 +509,8 @@ function AdminUsersContent() {
   const [detailAdjustmentTotal, setDetailAdjustmentTotal] = useState(0);
   const [detailLevelChanges, setDetailLevelChanges] = useState<LevelChangeItem[]>([]);
   const [activeDetailTab, setActiveDetailTab] = useState<DetailTab>("overview");
+  const panelRef = useRef<HTMLDivElement>(null);
+  const ledgerLoadedUserRef = useRef<string | null>(null);
   const [detailLoginAttempts, setDetailLoginAttempts] = useState<LoginAttemptItem[]>([]);
   // 登录历史：仅看失败（在最近返回的数据内前端筛选）
   const [loginFailedOnly, setLoginFailedOnly] = useState(false);
@@ -494,6 +567,23 @@ function AdminUsersContent() {
   );
 
   /** Tabs 键盘导航：方向键切换，Home/End 跳到首尾 */
+  /** 分区切换统一入口：同步 URL（支持刷新/分享恢复）并把内容区滚回顶部 */
+  const updateDetailTabParam = (tab: DetailTab) => {
+    const params = new URLSearchParams(searchParams.toString());
+    if (tab === "overview") params.delete("tab");
+    else params.set("tab", tab);
+    const query = params.toString();
+    router.replace(`${pathname}${query ? `?${query}` : ""}`, { scroll: false });
+  };
+
+  const goToTab = (tab: DetailTab) => {
+    setActiveDetailTab(tab);
+    updateDetailTabParam(tab);
+    requestAnimationFrame(() => {
+      panelRef.current?.scrollIntoView({ block: "start", inline: "nearest" });
+    });
+  };
+
   const handleDetailTabKeyDown = (
     event: ReactKeyboardEvent<HTMLButtonElement>,
     tabs: typeof DETAIL_TABS
@@ -521,14 +611,14 @@ function AdminUsersContent() {
             : (currentIndex - 1 + tabs.length) % tabs.length;
     const nextTab = tabs[nextIndex];
     if (!nextTab) return;
-    setActiveDetailTab(nextTab.key);
+    goToTab(nextTab.key);
     document.getElementById(`detail-tab-${nextTab.key}`)?.focus();
   };
 
   // 积分流水与人工调整
   const [ledgerItems, setLedgerItems] = useState<PointLedgerItem[]>([]);
   const [ledgerPage, setLedgerPage] = useState(1);
-  const [ledgerTotalPages, setLedgerTotalPages] = useState(0);
+  const [ledgerTotal, setLedgerTotal] = useState(0);
   const [ledgerLoading, setLedgerLoading] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustAmount, setAdjustAmount] = useState("");
@@ -612,12 +702,12 @@ function AdminUsersContent() {
         const data = await apiGet<{
           available: number;
           items: PointLedgerItem[];
-          pagination: { totalPages: number };
+          pagination: { total: number; totalPages: number };
         }>(`/api/admin/users/${userId}/points`, { page: targetPage, pageSize: 20 });
         if (!isLatest()) return;
         setLedgerItems(data.items);
         setLedgerPage(targetPage);
-        setLedgerTotalPages(data.pagination.totalPages);
+        setLedgerTotal(data.pagination.total);
         // 余额以流水接口物化结果为准（含过期处理）
         setDetailPoints((prev) => (prev ? { ...prev, available: data.available } : prev));
       } catch {
@@ -629,11 +719,12 @@ function AdminUsersContent() {
     [takeLatestLedger, toast]
   );
 
-  // 仅按用户 id 重置流水：详情对象因状态变更刷新时不重置当前翻页
+  // 首次进入积分分区时加载流水；同一用户切换分区回来时复用已加载结果。
   useEffect(() => {
-    if (activeDetailTab === "points" && detailUserId) {
-      deferInEffect(() => fetchLedger(detailUserId, 1));
-    }
+    if (activeDetailTab !== "points" || !detailUserId) return;
+    if (ledgerLoadedUserRef.current === detailUserId) return;
+    ledgerLoadedUserRef.current = detailUserId;
+    deferInEffect(() => fetchLedger(detailUserId, 1));
   }, [activeDetailTab, detailUserId, fetchLedger]);
 
   const closeAdjustModal = () => {
@@ -1011,6 +1102,13 @@ function AdminUsersContent() {
     const isLatest = takeLatestDetail();
     setDetailOpen(true);
     setDetailLoading(true);
+    if (detailUserId !== id) {
+      // 切换到另一位用户时清空流水；同一用户刷新详情时保留已加载的分页
+      ledgerLoadedUserRef.current = null;
+      setLedgerItems([]);
+      setLedgerPage(1);
+      setLedgerTotal(0);
+    }
     setDetailUserId(id);
     setDetailUser(null);
     setDetailError("");
@@ -1020,12 +1118,12 @@ function AdminUsersContent() {
     setDetailAdjustmentTotal(0);
     setDetailLevelChanges([]);
     setDetailLoginAttempts([]);
-    if (!preserveTab) setActiveDetailTab("overview");
+    if (!preserveTab) {
+      const tabFromUrl = searchParams.get("tab");
+      setActiveDetailTab(isDetailTab(tabFromUrl) ? tabFromUrl : "overview");
+    }
     setRevealedPhone("");
     hidePhone();
-    setLedgerItems([]);
-    setLedgerPage(1);
-    setLedgerTotalPages(0);
     try {
       const data = await runWithStepUp(() =>
         apiGet<{
@@ -1089,10 +1187,6 @@ function AdminUsersContent() {
     } finally {
       setRevealingPhone(false);
     }
-  };
-
-  const formatDate = (date: string) => {
-    return new Date(date).toLocaleString("zh-CN");
   };
 
   const visibleDetailTabs = DETAIL_TABS.filter(
@@ -1352,6 +1446,48 @@ function AdminUsersContent() {
     </div>
   );
 
+  // 用于深链到积分/兑换/消费列表的用户标识（优先昵称，其次未脱敏手机号）
+  const userSearchKey =
+    detailUser?.nickname?.trim() ||
+    (detailUser?.phone && !detailUser.phone.includes("*") ? detailUser.phone : "");
+
+  const canRestoreDetailUser =
+    Boolean(detailUser) &&
+    isOwnerActor &&
+    canWriteUsers &&
+    detailUser!.status !== "ACTIVE" &&
+    detailUser!.status !== "DELETED";
+
+  // 全局操作固定在抽屉底部，长分区滚动时仍可触达
+  const detailActions =
+    detailUser && (canRestoreDetailUser || detailMoreItems.length > 0) ? (
+      <div className="flex flex-wrap items-center justify-end gap-2">
+        {canRestoreDetailUser && (
+          <Button
+            size="sm"
+            leftIcon={<CheckCircle className="h-4 w-4" />}
+            disabled={statusLoading}
+            onClick={() => updateUserStatus(detailUser.id, "ACTIVE")}
+          >
+            恢复正常
+          </Button>
+        )}
+        {detailMoreItems.length > 0 && (
+          <Dropdown
+            trigger={
+              <span className="inline-flex h-8 items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-sm font-medium text-ink/80 transition-colors hover:bg-surface-muted max-sm:min-h-11">
+                更多操作
+                <MoreHorizontal className="h-4 w-4" />
+              </span>
+            }
+            triggerAriaLabel="更多操作"
+            side="top"
+            items={detailMoreItems}
+          />
+        )}
+      </div>
+    ) : undefined;
+
   return (
     <PageStack>
       <PageHeader
@@ -1510,6 +1646,7 @@ function AdminUsersContent() {
         size="full"
         variant="drawer"
         drawerStyle="floating"
+        footer={detailActions}
         mobileFullScreen
       >
         {detailLoading ? (
@@ -1535,7 +1672,7 @@ function AdminUsersContent() {
           />
         ) : (
           <div className="space-y-4">
-            {/* 用户摘要：身份/状态 + 全局操作，切换分区时保持可见 */}
+            {/* 用户摘要：身份/状态；全局操作固定在抽屉底部 */}
             <div className="-mx-4 -mt-2 border-b border-line bg-surface-subtle px-4 py-3 sm:-mx-5 sm:px-5 sm:py-4">
               <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap sm:gap-4">
                 <UserAvatar src={detailUser.avatar} name={detailUser.nickname} size="md" />
@@ -1561,29 +1698,32 @@ function AdminUsersContent() {
                         !phoneRevealed &&
                         detailUser.phone &&
                         detailUser.phone.includes("*") && (
-                          <button
-                            type="button"
-                            onClick={revealPhone}
-                            disabled={revealingPhone}
-                            className="text-brand-primary hover:underline disabled:opacity-50"
-                          >
-                            {revealingPhone ? "加载中..." : "显示完整号码"}
-                          </button>
+                          <Tooltip content="显示完整号码" side="top">
+                            <IconButton
+                              label="显示完整号码"
+                              onClick={() => void revealPhone()}
+                              disabled={revealingPhone}
+                            >
+                              {revealingPhone ? (
+                                <Spinner className="h-3.5 w-3.5" />
+                              ) : (
+                                <Eye className="h-3.5 w-3.5" />
+                              )}
+                            </IconButton>
+                          </Tooltip>
                         )}
                       {phoneRevealed && (
                         <>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              hidePhone();
-                            }}
-                            className="text-brand-primary hover:underline"
-                          >
-                            隐藏
-                          </button>
-                          <span className="text-ink-muted">
+                          <Tooltip content="隐藏完整号码" side="top">
+                            <IconButton label="隐藏完整号码" onClick={hidePhone}>
+                              <EyeOff className="h-3.5 w-3.5" />
+                            </IconButton>
+                          </Tooltip>
+                          <span className="inline-flex items-center gap-1 text-ink-muted">
+                            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
+                            自动隐藏{" "}
                             {Math.floor(phoneRevealRemaining / 60)}:
-                            {String(phoneRevealRemaining % 60).padStart(2, "0")} 后自动隐藏
+                            {String(phoneRevealRemaining % 60).padStart(2, "0")}
                           </span>
                         </>
                       )}
@@ -1594,54 +1734,41 @@ function AdminUsersContent() {
                         {detailUser.id}
                       </code>
                       <Tooltip content="复制用户 ID" side="top">
-                        <button
-                          type="button"
-                          aria-label="复制用户 ID"
+                        <IconButton
+                          label="复制用户 ID"
                           onClick={() => void copyText(detailUser.id, "用户 ID")}
-                          className="inline-flex shrink-0 rounded p-1 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink/80"
                         >
                           <Copy className="h-3.5 w-3.5" />
-                        </button>
+                        </IconButton>
                       </Tooltip>
                     </span>
                   </div>
-                </div>
-                <div className="flex w-full shrink-0 flex-wrap items-center justify-end gap-2 sm:w-auto">
-                  {isOwnerActor &&
-                    canWriteUsers &&
-                    detailUser.status !== "ACTIVE" &&
-                    detailUser.status !== "DELETED" && (
-                      <Button
-                        size="sm"
-                        leftIcon={<CheckCircle className="h-4 w-4" />}
-                        disabled={statusLoading}
-                        onClick={() => updateUserStatus(detailUser.id, "ACTIVE")}
-                      >
-                        恢复正常
-                      </Button>
-                    )}
-                  {detailMoreItems.length > 0 && (
-                    <Dropdown
-                      trigger={
-                        <span className="inline-flex h-8 items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-sm font-medium text-ink/80 transition-colors hover:bg-surface-muted max-sm:min-h-11">
-                          更多操作
-                          <MoreHorizontal className="h-4 w-4" />
-                        </span>
-                      }
-                      items={detailMoreItems}
-                    />
-                  )}
                 </div>
               </div>
             </div>
 
             {/* 分区导航 + 内容 */}
             <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
-              <div className="shrink-0 lg:sticky lg:top-0 lg:w-44">
+              <div className="shrink-0 lg:sticky lg:top-2 lg:w-44">
+                {/* 移动端用 Select 收敛 9 个分区，避免横向滚动藏入口 */}
+                <div className="lg:hidden">
+                  <Select
+                    aria-label="选择用户详情分区"
+                    value={activeDetailTab}
+                    onChange={(event) => {
+                      if (isDetailTab(event.target.value)) goToTab(event.target.value);
+                    }}
+                    options={visibleDetailTabs.map((tab) => ({
+                      value: tab.key,
+                      label: tab.label,
+                    }))}
+                  />
+                </div>
                 <div
                   role="tablist"
                   aria-label="用户详情分区"
-                  className="scrollbar-hide flex gap-1 overflow-x-auto border-b border-line pb-2 lg:flex-col lg:border-b-0 lg:border-r lg:pb-0 lg:pr-3"
+                  aria-orientation="vertical"
+                  className="scrollbar-hide hidden gap-1 lg:flex lg:flex-col lg:border-r lg:border-line lg:pr-3"
                 >
                   {visibleDetailTabs.map((tab) => {
                     const Icon = tab.icon;
@@ -1655,10 +1782,10 @@ function AdminUsersContent() {
                         aria-controls={active ? `detail-panel-${tab.key}` : undefined}
                         aria-selected={active}
                         tabIndex={active ? 0 : -1}
-                        onClick={() => setActiveDetailTab(tab.key)}
+                        onClick={() => goToTab(tab.key)}
                         onKeyDown={(event) => handleDetailTabKeyDown(event, visibleDetailTabs)}
                         className={cn(
-                          "flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/40 lg:h-8 lg:min-h-0 lg:py-0",
+                          "flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/40",
                           active
                             ? "bg-surface-muted font-medium text-ink"
                             : "text-ink-muted hover:bg-surface-subtle hover:text-ink"
@@ -1674,76 +1801,91 @@ function AdminUsersContent() {
 
               <div
                 role="tabpanel"
+                ref={panelRef}
                 id={`detail-panel-${activeDetailTab}`}
                 aria-labelledby={`detail-tab-${activeDetailTab}`}
-                className="min-w-0 flex-1"
+                className="min-w-0 flex-1 scroll-mt-2"
               >
                 {/* 概览 */}
                 {activeDetailTab === "overview" && (
                   <div className="space-y-4">
-                    <DetailSection title="关键指标">
-                      <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
-                        <DetailField label="累计消费">
-                          <span className="font-medium tabular-nums">
-                            ¥{(detailUser.totalSpent ?? 0).toLocaleString()}
-                          </span>
-                        </DetailField>
-                        <DetailField label="可用积分">
-                          <span className="inline-flex flex-wrap items-center gap-2">
+                    <DetailSection
+                      title="关键指标"
+                      action={
+                        canAdjustPoints ? (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            leftIcon={<Wallet className="h-3.5 w-3.5" />}
+                            onClick={() => {
+                              adjustRequestIdRef.current = createClientRequestId();
+                              setAdjustOpen(true);
+                            }}
+                          >
+                            调整积分
+                          </Button>
+                        ) : undefined
+                      }
+                    >
+                      <DescriptionList columns={4} density="default">
+                        <DescriptionItem label="累计消费">
+                          <DetailJump label="等级成长" onJump={() => goToTab("growth")}>
+                            <span className="font-medium tabular-nums">
+                              ¥{(detailUser.totalSpent ?? 0).toLocaleString()}
+                            </span>
+                          </DetailJump>
+                        </DescriptionItem>
+                        <DescriptionItem label="可用积分">
+                          <DetailJump label="积分与兑换" onJump={() => goToTab("points")}>
                             <span className="font-medium tabular-nums">
                               {detailPoints ? detailPoints.available.toLocaleString() : "—"}
                             </span>
-                            {canAdjustPoints && (
-                              <Button
-                                size="sm"
-                                variant="ghost"
-                                className="h-auto px-1.5 py-0.5 text-xs"
-                                onClick={() => {
-                                  adjustRequestIdRef.current = createClientRequestId();
-                                  setAdjustOpen(true);
-                                }}
-                              >
-                                调整
-                              </Button>
-                            )}
-                          </span>
-                        </DetailField>
-                        <DetailField label="累计兑换">
-                          {detailPoints
-                            ? `${detailPoints.redemptionTotal.toLocaleString()} 次`
-                            : "—"}
-                        </DetailField>
-                        <DetailField label="收货地址">
-                          {detailAddresses.length > 0 ? `${detailAddresses.length} 个` : "暂无"}
-                        </DetailField>
-                      </dl>
+                          </DetailJump>
+                        </DescriptionItem>
+                        <DescriptionItem label="累计兑换">
+                          <DetailJump label="积分与兑换" onJump={() => goToTab("points")}>
+                            {detailPoints
+                              ? `${detailPoints.redemptionTotal.toLocaleString()} 次`
+                              : "—"}
+                          </DetailJump>
+                        </DescriptionItem>
+                        <DescriptionItem label="收货地址">
+                          <DetailJump label="收货地址" onJump={() => goToTab("address")}>
+                            {detailAddresses.length > 0 ? `${detailAddresses.length} 个` : "暂无"}
+                          </DetailJump>
+                        </DescriptionItem>
+                      </DescriptionList>
                     </DetailSection>
 
                     <DetailSection title="活跃信息">
-                      <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2 lg:grid-cols-4">
-                        <DetailField label="注册时间">
+                      <DescriptionList columns={4} density="default">
+                        <DescriptionItem label="注册时间">
                           {formatDate(detailUser.createdAt)}
-                        </DetailField>
-                        <DetailField label="最后登录">
-                          {detailLoginAttempts.find((attempt) => attempt.success)
-                            ? formatDate(
-                                detailLoginAttempts.find((attempt) => attempt.success)!.createdAt
-                              )
-                            : "—"}
-                        </DetailField>
-                        <DetailField label="注销申请">
+                        </DescriptionItem>
+                        <DescriptionItem label="最后登录">
+                          <DetailJump label="登录历史" onJump={() => goToTab("login")}>
+                            {detailLoginAttempts.find((attempt) => attempt.success)
+                              ? formatDate(
+                                  detailLoginAttempts.find((attempt) => attempt.success)!.createdAt
+                                )
+                              : "—"}
+                          </DetailJump>
+                        </DescriptionItem>
+                        <DescriptionItem label="注销申请">
                           {detailUser.accountDeletion
                             ? `${detailUser.accountDeletion.status} · 申请于 ${formatDate(
                                 detailUser.accountDeletion.requestedAt
                               )}`
                             : "无"}
-                        </DetailField>
-                        <DetailField label="最近等级变更">
-                          {detailLevelChanges[0]
-                            ? formatDate(detailLevelChanges[0].createdAt)
-                            : "—"}
-                        </DetailField>
-                      </dl>
+                        </DescriptionItem>
+                        <DescriptionItem label="最近等级变更">
+                          <DetailJump label="等级成长" onJump={() => goToTab("growth")}>
+                            {detailLevelChanges[0]
+                              ? formatDate(detailLevelChanges[0].createdAt)
+                              : "—"}
+                          </DetailJump>
+                        </DescriptionItem>
+                      </DescriptionList>
                     </DetailSection>
                   </div>
                 )}
@@ -1815,16 +1957,14 @@ function AdminUsersContent() {
                                 {detailUser.wechatUnionId}
                               </code>
                               <Tooltip content="复制 UnionID" side="top">
-                                <button
-                                  type="button"
-                                  aria-label="复制微信 UnionID"
+                                <IconButton
+                                  label="复制微信 UnionID"
                                   onClick={() =>
                                     void copyText(detailUser.wechatUnionId ?? "", "微信 UnionID")
                                   }
-                                  className="inline-flex shrink-0 rounded p-1 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink/80"
                                 >
                                   <Copy className="h-3.5 w-3.5" />
-                                </button>
+                                </IconButton>
                               </Tooltip>
                             </div>
                           ) : (
@@ -1841,44 +1981,57 @@ function AdminUsersContent() {
                                 const identityLabel =
                                   identity.clientName || getIdentityNickname(identity.metadata);
                                 return (
-                                  <div
-                                    key={identity.id}
-                                    className="flex flex-wrap items-center gap-2 py-2"
-                                  >
-                                    <Badge variant="outline" className="px-1.5 py-0 text-xs">
-                                      {providerLabelMap[identity.provider] || identity.provider}
-                                    </Badge>
-                                    {identityLabel && (
-                                      <span className="max-w-[12rem] truncate text-ink-secondary">
-                                        {identityLabel}
+                                  <div key={identity.id} className="py-2.5">
+                                    <div className="flex min-w-0 flex-wrap items-center gap-2">
+                                      <Badge variant="outline" className="px-1.5 py-0 text-xs">
+                                        {providerLabelMap[identity.provider] || identity.provider}
+                                      </Badge>
+                                      {identityLabel && (
+                                        <span className="min-w-0 max-w-[12rem] truncate text-ink-secondary">
+                                          {identityLabel}
+                                        </span>
+                                      )}
+                                      <span className="ml-auto text-xs text-ink-muted">
+                                        {formatDate(identity.createdAt)}
                                       </span>
-                                    )}
-                                    {/* OpenID：无 users:sensitive:read 时由服务端脱敏，明文仅见于敏感权限 */}
-                                    <code
-                                      className="max-w-[12rem] truncate font-mono text-xs text-ink-muted"
-                                      title={`OpenID: ${identity.subjectId}`}
-                                    >
-                                      {identity.subjectId}
-                                    </code>
-                                    <span className="ml-auto text-xs text-ink-muted">
-                                      {formatDate(identity.createdAt)}
-                                    </span>
-                                    {canWriteUsers && (
-                                      <button
-                                        type="button"
-                                        onClick={() =>
-                                          setIdentityUnbindTarget({
-                                            id: identity.id,
-                                            label:
-                                              providerLabelMap[identity.provider] ||
-                                              identity.provider,
-                                          })
-                                        }
-                                        className="rounded px-1.5 py-0.5 text-xs text-status-danger-fg hover:bg-status-danger-soft"
+                                    </div>
+                                    <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
+                                      {/* OpenID：无 users:sensitive:read 时由服务端脱敏，明文仅见于敏感权限 */}
+                                      <code
+                                        className="min-w-0 max-w-full truncate font-mono text-xs text-ink-muted"
+                                        title={`OpenID: ${identity.subjectId}`}
                                       >
-                                        解绑
-                                      </button>
-                                    )}
+                                        {identity.subjectId}
+                                      </code>
+                                      {!identity.subjectId.includes("*") && (
+                                        <Tooltip content="复制 OpenID" side="top">
+                                          <IconButton
+                                            label="复制 OpenID"
+                                            onClick={() =>
+                                              void copyText(identity.subjectId, "OpenID")
+                                            }
+                                          >
+                                            <Copy className="h-3.5 w-3.5" />
+                                          </IconButton>
+                                        </Tooltip>
+                                      )}
+                                      {canWriteUsers && (
+                                        <button
+                                          type="button"
+                                          onClick={() =>
+                                            setIdentityUnbindTarget({
+                                              id: identity.id,
+                                              label:
+                                                providerLabelMap[identity.provider] ||
+                                                identity.provider,
+                                            })
+                                          }
+                                          className="ml-auto inline-flex min-h-8 items-center rounded px-2 text-xs text-status-danger-fg transition-colors hover:bg-status-danger-soft max-sm:min-h-11"
+                                        >
+                                          解绑
+                                        </button>
+                                      )}
+                                    </div>
                                   </div>
                                 );
                               })}
@@ -1933,34 +2086,45 @@ function AdminUsersContent() {
 
                 {activeDetailTab === "points" && (
                   <div className="space-y-4">
-                    <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
-                      <div>
-                        <p className="text-xs text-ink-muted">可用积分</p>
-                        <p className="mt-1 text-3xl font-semibold tabular-nums text-ink">
-                          {detailPoints ? detailPoints.available.toLocaleString() : "—"}
-                        </p>
-                        {detailPoints && detailPoints.redemptionTotal > 0 && (
-                          <p className="mt-1 text-xs text-ink-muted">
-                            累计兑换 {detailPoints.redemptionTotal} 次
-                          </p>
-                        )}
-                      </div>
-                      {canAdjustPoints && (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          leftIcon={<Wallet className="h-4 w-4" />}
-                          onClick={() => {
-                            adjustRequestIdRef.current = createClientRequestId();
-                            setAdjustOpen(true);
-                          }}
-                        >
-                          调整积分
-                        </Button>
-                      )}
-                    </div>
+                    <DetailMetricHeader
+                      label="可用积分"
+                      value={detailPoints ? detailPoints.available.toLocaleString() : "—"}
+                      description={
+                        detailPoints && detailPoints.redemptionTotal > 0
+                          ? `累计兑换 ${detailPoints.redemptionTotal} 次`
+                          : undefined
+                      }
+                      action={
+                        canAdjustPoints ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            leftIcon={<Wallet className="h-4 w-4" />}
+                            onClick={() => {
+                              adjustRequestIdRef.current = createClientRequestId();
+                              setAdjustOpen(true);
+                            }}
+                          >
+                            调整积分
+                          </Button>
+                        ) : undefined
+                      }
+                    />
 
-                    <DetailSection title="积分流水" bodyClassName="p-0">
+                    <DetailSection
+                      title="积分流水"
+                      meta={ledgerTotal > 0 ? `共 ${ledgerTotal} 条` : undefined}
+                      action={
+                        ledgerTotal > 0 ? (
+                          <DetailSectionLink
+                            href={`/admin/points-ledger?search=${encodeURIComponent(detailUser.id)}`}
+                          >
+                            查看全部
+                          </DetailSectionLink>
+                        ) : undefined
+                      }
+                      bodyClassName="p-0"
+                    >
                       {ledgerLoading ? (
                         <div className="space-y-2 py-3">
                           {Array.from({ length: 3 }).map((_, index) => (
@@ -2008,42 +2172,36 @@ function AdminUsersContent() {
                           ))}
                         </div>
                       )}
-                      {ledgerTotalPages > 1 && (
-                        <div className="flex items-center justify-end gap-2 border-t border-line py-2">
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={ledgerPage <= 1 || ledgerLoading}
-                            onClick={() => detailUser && fetchLedger(detailUser.id, ledgerPage - 1)}
-                          >
-                            上一页
-                          </Button>
-                          <span className="text-xs tabular-nums text-ink-muted">
-                            {ledgerPage}/{ledgerTotalPages}
-                          </span>
-                          <Button
-                            size="sm"
-                            variant="ghost"
-                            disabled={ledgerPage >= ledgerTotalPages || ledgerLoading}
-                            onClick={() => detailUser && fetchLedger(detailUser.id, ledgerPage + 1)}
-                          >
-                            下一页
-                          </Button>
+                      {ledgerTotal > 20 && (
+                        <div className="border-t border-line py-2">
+                          <Pagination
+                            page={ledgerPage}
+                            pageSize={20}
+                            total={ledgerTotal}
+                            showTotal={false}
+                            onChange={(next) => detailUser && fetchLedger(detailUser.id, next)}
+                          />
                         </div>
                       )}
                     </DetailSection>
 
                     <DetailSection
-                      title={
-                        <span>
-                          积分兑换记录
-                          {detailPoints && detailPoints.redemptionTotal > 0 && (
-                            <span className="ml-2 text-xs font-normal text-ink-muted">
-                              共 {detailPoints.redemptionTotal} 条，展示最近{" "}
-                              {detailPoints.redemptions.length} 条
-                            </span>
-                          )}
-                        </span>
+                      title="积分兑换记录"
+                      meta={
+                        detailPoints && detailPoints.redemptionTotal > 0
+                          ? `共 ${detailPoints.redemptionTotal} 条，展示最近 ${detailPoints.redemptions.length} 条`
+                          : undefined
+                      }
+                      action={
+                        detailPoints && detailPoints.redemptionTotal > 0 ? (
+                          <DetailSectionLink
+                            href={`/admin/point-gifts?tab=ALL${
+                              userSearchKey ? `&search=${encodeURIComponent(userSearchKey)}` : ""
+                            }`}
+                          >
+                            查看全部
+                          </DetailSectionLink>
+                        ) : undefined
                       }
                       bodyClassName="p-0"
                     >
@@ -2136,15 +2294,22 @@ function AdminUsersContent() {
                 {/* 消费记录 */}
                 {activeDetailTab === "spent" && (
                   <DetailSection
-                    title={
-                      <span>
-                        消费补录记录
-                        {detailAdjustmentTotal > 0 && (
-                          <span className="ml-2 text-xs font-normal text-ink-muted">
-                            共 {detailAdjustmentTotal} 条，展示最近 {detailAdjustments.length} 条
-                          </span>
-                        )}
-                      </span>
+                    title="消费补录记录"
+                    meta={
+                      detailAdjustmentTotal > 0
+                        ? `共 ${detailAdjustmentTotal} 条，展示最近 ${detailAdjustments.length} 条`
+                        : undefined
+                    }
+                    action={
+                      detailAdjustmentTotal > 0 ? (
+                        <DetailSectionLink
+                          href={`/admin/spent-adjustments?status=ALL${
+                            userSearchKey ? `&search=${encodeURIComponent(userSearchKey)}` : ""
+                          }`}
+                        >
+                          查看全部
+                        </DetailSectionLink>
+                      ) : undefined
                     }
                     bodyClassName="p-0"
                   >
@@ -2202,8 +2367,8 @@ function AdminUsersContent() {
                 {activeDetailTab === "growth" && (
                   <div className="space-y-4">
                     <DetailSection title="等级概览">
-                      <dl className="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
-                        <DetailField label="会员等级">
+                      <DescriptionList columns={2} density="default">
+                        <DescriptionItem label="会员等级">
                           {detailUser.membershipLevel &&
                           MEMBERSHIP_LEVELS.has(detailUser.membershipLevel) ? (
                             <StatusBadge
@@ -2213,30 +2378,30 @@ function AdminUsersContent() {
                           ) : (
                             <span className="text-ink-muted">未设置</span>
                           )}
-                        </DetailField>
-                        <DetailField label="累计消费">
+                        </DescriptionItem>
+                        <DescriptionItem label="累计消费">
                           <span className="font-medium tabular-nums">
                             {detailUser.totalSpent != null
                               ? `¥${detailUser.totalSpent.toLocaleString()}`
                               : "¥0"}
                           </span>
-                        </DetailField>
-                        <DetailField label="银卡激活时间">
+                        </DescriptionItem>
+                        <DescriptionItem label="银卡激活时间">
                           {detailUser.silverActivatedAt
                             ? formatDate(detailUser.silverActivatedAt)
                             : "—"}
-                        </DetailField>
-                        <DetailField label="金卡激活时间">
+                        </DescriptionItem>
+                        <DescriptionItem label="金卡激活时间">
                           {detailUser.goldActivatedAt
                             ? formatDate(detailUser.goldActivatedAt)
                             : "—"}
-                        </DetailField>
-                        <DetailField label="钻石卡激活时间">
+                        </DescriptionItem>
+                        <DescriptionItem label="钻石卡激活时间">
                           {detailUser.diamondActivatedAt
                             ? formatDate(detailUser.diamondActivatedAt)
                             : "—"}
-                        </DetailField>
-                      </dl>
+                        </DescriptionItem>
+                      </DescriptionList>
                       <p className="mt-4 border-t border-line pt-3 text-xs text-ink-muted">
                         激活时间为首次达到该等级的时间（等级按累计消费实时判定，可升可降）
                       </p>
@@ -2283,15 +2448,11 @@ function AdminUsersContent() {
                 {/* 登录历史 */}
                 {activeDetailTab === "login" && (
                   <DetailSection
-                    title={
-                      <span>
-                        登录历史
-                        {detailLoginAttempts.length > 0 && (
-                          <span className="ml-2 text-xs font-normal text-ink-muted">
-                            最近 {detailLoginAttempts.length} 条
-                          </span>
-                        )}
-                      </span>
+                    title="登录历史"
+                    meta={
+                      detailLoginAttempts.length > 0
+                        ? `最近 ${detailLoginAttempts.length} 条`
+                        : undefined
                     }
                     action={
                       detailLoginAttempts.length > 0 ? (
@@ -2320,11 +2481,15 @@ function AdminUsersContent() {
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                   <div className="flex min-w-0 items-center gap-2">
                                     <span
+                                      aria-hidden="true"
                                       className={`inline-flex h-2 w-2 flex-shrink-0 rounded-full ${
                                         a.success ? "bg-status-success-fg" : "bg-status-danger-fg"
                                       }`}
                                     />
-                                    <span className="text-sm text-ink/80">
+                                    <span className="sr-only">
+                                      {a.success ? "登录成功" : "登录失败"}
+                                    </span>
+                                    <span className="text-sm text-ink">
                                       {LOGIN_TYPE_LABELS[a.type] || a.type}
                                     </span>
                                     {!a.success && (
@@ -2346,12 +2511,12 @@ function AdminUsersContent() {
                                   </div>
                                 </div>
                                 {a.userAgent && (
-                                  <p
-                                    className="mt-1 w-full truncate text-xs text-ink-muted"
-                                    title={a.userAgent}
-                                  >
-                                    {a.userAgent}
-                                  </p>
+                                  <details className="mt-1 text-xs text-ink-muted">
+                                    <summary className="cursor-pointer list-none truncate rounded-sm transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 [&::-webkit-details-marker]:hidden">
+                                      {a.userAgent}
+                                    </summary>
+                                    <p className="mt-1 break-all text-ink-muted">{a.userAgent}</p>
+                                  </details>
                                 )}
                               </div>
                             ))}

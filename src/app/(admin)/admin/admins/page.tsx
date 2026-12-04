@@ -230,7 +230,7 @@ function AdminRowActions({
 
   return (
     <>
-      <div className={cn("flex flex-wrap items-center justify-end gap-1", className)}>
+      <div className={cn("flex flex-nowrap items-center justify-end gap-1", className)}>
         {canEdit && (
           <IconButton label={`编辑 ${admin.name}`} onClick={() => onEdit(admin)}>
             <Pencil className="h-4 w-4" />

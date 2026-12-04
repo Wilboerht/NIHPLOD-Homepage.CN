@@ -807,19 +807,27 @@ function AdminPointGiftsContent() {
     <>
       {redemption.recipient && redemption.address ? (
         <>
-          <p className="text-sm text-ink-secondary">
+          <p className="truncate text-sm text-ink-secondary" title={redemption.recipient}>
             {redemption.recipient}
             {redemption.phone && (
               <span className="ml-2 text-xs text-ink-muted">{redemption.phone}</span>
             )}
           </p>
-          <p className="mt-0.5 text-xs text-ink-muted">{redemption.address}</p>
+          <p
+            className="mt-0.5 max-w-[14rem] truncate text-xs text-ink-muted"
+            title={redemption.address}
+          >
+            {redemption.address}
+          </p>
         </>
       ) : (
         <span className="text-xs text-ink-muted">未填写</span>
       )}
       {redemption.waybillNo && (
-        <p className="mt-0.5 text-xs text-brand-primary">
+        <p
+          className="mt-0.5 max-w-[14rem] truncate text-xs font-medium text-ink-secondary"
+          title={`运单号 ${redemption.waybillNo}${redemption.carrier === "SF" ? "（顺丰）" : ""}`}
+        >
           运单号：{redemption.waybillNo}
           {redemption.carrier === "SF" ? "（顺丰）" : ""}
         </p>
@@ -914,8 +922,13 @@ function AdminPointGiftsContent() {
       width: "150px",
       render: (_value, redemption) => (
         <div>
-          <p className="text-sm text-ink-secondary">{redemption.user.nickname || "未设置昵称"}</p>
-          <p className="text-xs text-ink-muted">{redemption.user.phone}</p>
+          <p
+            className="truncate text-sm text-ink-secondary"
+            title={redemption.user.nickname ?? undefined}
+          >
+            {redemption.user.nickname || "未设置昵称"}
+          </p>
+          <p className="truncate text-xs text-ink-muted">{redemption.user.phone}</p>
         </div>
       ),
     },
@@ -924,18 +937,23 @@ function AdminPointGiftsContent() {
       title: "产品",
       width: "160px",
       render: (_value, redemption) => (
-        <span className="text-sm text-ink-secondary">{redemption.productName}</span>
+        <span className="block truncate text-sm text-ink-secondary" title={redemption.productName}>
+          {redemption.productName}
+        </span>
       ),
     },
     {
       key: "points",
-      title: "价格 / 扣分",
-      width: "130px",
+      title: "积分",
+      width: "120px",
       numeric: true,
       render: (_value, redemption) => (
-        <span className="text-sm text-ink-secondary">
-          ¥{redemption.priceYuan.toLocaleString()} / {redemption.points.toLocaleString()} 分
-        </span>
+        <div className="flex flex-col gap-0.5">
+          <span className="text-sm text-ink">{redemption.points.toLocaleString()} 分</span>
+          <span className="text-xs text-ink-muted">
+            参考价 ¥{redemption.priceYuan.toLocaleString()}
+          </span>
+        </div>
       ),
     },
     {
@@ -958,8 +976,8 @@ function AdminPointGiftsContent() {
     },
     {
       key: "createdAt",
-      title: "时间",
-      width: "200px",
+      title: "兑换时间",
+      width: "180px",
       render: (_value, redemption) => (
         <div className="text-sm text-ink-muted">{renderRedemptionTime(redemption)}</div>
       ),
@@ -1169,6 +1187,7 @@ function AdminPointGiftsContent() {
           rowKey="id"
           minWidth="1100px"
           emptyText="暂无兑换记录"
+          onRowClick={(redemption) => setTimelineId(redemption.id)}
           isFiltered={
             tab !== "ALL" ||
             Boolean(redemptionSearchParam) ||
@@ -1213,7 +1232,8 @@ function AdminPointGiftsContent() {
               </div>
               <p className="truncate text-sm text-ink-secondary">{redemption.productName}</p>
               <p className="text-xs text-ink-muted">
-                ¥{redemption.priceYuan.toLocaleString()} / {redemption.points.toLocaleString()} 分
+                <span className="text-sm text-ink">{redemption.points.toLocaleString()} 分</span>
+                <span className="ml-2">参考价 ¥{redemption.priceYuan.toLocaleString()}</span>
               </p>
               <div className="text-xs text-ink-muted">{renderRedemptionShipping(redemption)}</div>
               <div className="flex items-center justify-between gap-2 border-t border-line pt-2">

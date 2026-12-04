@@ -189,7 +189,7 @@ function ProjectCard({ project }: { project: ConsentProjectStatus }) {
 function PanelSkeleton() {
   return (
     <div className="space-y-4">
-      <div className="rounded-card border border-line bg-surface p-4">
+      <section className="border-b border-line pb-4">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
             <div key={index} className="space-y-2">
@@ -198,9 +198,11 @@ function PanelSkeleton() {
             </div>
           ))}
         </div>
-      </div>
+      </section>
       {Array.from({ length: 3 }).map((_, index) => (
-        <Skeleton key={index} className="h-32 rounded-card border border-line bg-surface-muted" />
+        <section key={index} className="border-b border-line pb-4 last:border-b-0 last:pb-0">
+          <Skeleton className="h-32 rounded-control bg-surface-muted" />
+        </section>
       ))}
     </div>
   );

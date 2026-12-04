@@ -37,9 +37,6 @@ import { useScrollLock } from "@/hooks/useScrollLock";
 import { IconButton } from "./IconButton";
 import { SystemAlertIndicator, type SystemAlert } from "./SystemAlertIndicator";
 
-/** 管理端内容区统一最大宽度（与消费记录审核页对齐） */
-const CONTENT_MAX_WIDTH_CLASS = "max-w-7xl";
-
 type NavCounts = Record<AdminNavCountKey, number>;
 
 const EMPTY_NAV_COUNTS: NavCounts = {
@@ -57,7 +54,7 @@ const EMPTY_NAV_COUNTS: NavCounts = {
  * 管理端壳：w-60 侧边栏 + 移动端抽屉 + 统一页面边距
  * - 导航由 adminNavItems 配置驱动（分组 + 权限过滤），样式对齐工具面板风格
  * - 页面边距只由壳提供（移动端安全区 + 桌面 1.5rem + safe-area）
- * - 所有页面内容区统一 max-w-7xl，页面组件不再写 mx-auto max-w-*
+ * - 内容区与顶部栏铺满内容卡，宽度对齐 Co-data 的 SidebarInset
  */
 export function AdminShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
@@ -351,12 +348,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         )}
       >
         <header className="sticky top-0 z-nav hidden h-16 shrink-0 border-b border-line bg-surface lg:block lg:rounded-t-card">
-          <div
-            className={cn(
-              "mx-auto flex h-full w-full items-center gap-3 px-8",
-              CONTENT_MAX_WIDTH_CLASS
-            )}
-          >
+          <div className="flex h-full w-full items-center gap-3 px-8">
             <button
               type="button"
               onClick={toggleCollapsed}
@@ -406,15 +398,29 @@ export function AdminShell({ children }: { children: ReactNode }) {
               </ol>
             </nav>
 
-            {systemAlerts.length > 0 && (
-              <div className="ml-auto shrink-0">
-                <SystemAlertIndicator alerts={systemAlerts} align="end" />
-              </div>
-            )}
+            <div className="ml-auto flex shrink-0 items-center gap-2">
+              {systemAlerts.length > 0 && (
+                <>
+                  <SystemAlertIndicator alerts={systemAlerts} align="end" />
+                  <span aria-hidden="true" className="h-4 w-px bg-line" />
+                </>
+              )}
+              <Link
+                href="/"
+                target="_blank"
+                rel="noopener noreferrer"
+                aria-label="查看站点（新窗口）"
+                title="查看站点"
+                className="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+              >
+                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                <span className="hidden xl:inline">查看站点</span>
+              </Link>
+            </div>
           </div>
         </header>
 
-        <div className={cn("mx-auto w-full flex-1 lg:px-8 lg:py-8", CONTENT_MAX_WIDTH_CLASS)}>
+        <div className="w-full flex-1 lg:px-8 lg:py-8">
           <Suspense
             fallback={
               <div
@@ -429,12 +435,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             {children}
           </Suspense>
         </div>
-        <footer
-          className={cn(
-            "mx-auto mt-auto w-full pt-8 text-center text-xs text-ink-muted lg:px-8 lg:pb-8",
-            CONTENT_MAX_WIDTH_CLASS
-          )}
-        >
+        <footer className="mt-auto w-full pt-8 text-center text-xs text-ink-muted lg:px-8 lg:pb-8">
           © {new Date().getFullYear()} NIHPLOD All Rights Reserved.
         </footer>
       </main>

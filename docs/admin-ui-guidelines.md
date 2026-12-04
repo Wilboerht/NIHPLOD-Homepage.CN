@@ -255,7 +255,7 @@
 - 控件高度由变量控制：管理端 `--btn-h-sm/md/lg = 32/32/36px`，输入框 32px；移动端仍保证 44px。C 端保持原尺寸。
 - 禁止对带固定 alpha 的 token 使用透明度修饰符：`line`、`surface-subtle/muted/hover/active`、`ink-muted/faint`（例如不要写 `border-line/70`、`bg-surface-muted/50`）。需要更浅效果时改用 `surface-subtle` 等语义 token。
 - 圆角：控件/浮层 10px、卡片/弹窗 14px、菜单 8px；C 端保持原圆角。
-- 侧边栏：桌面三面贴边（top/left/bottom），无右边线；内容区为 8px inset 圆角卡，无边框、使用轻阴影；桌面内容区顶部栏 h-16，左侧折叠按钮 + 面包屑，右侧系统告警；16rem / 折叠 3rem；菜单项 32px 桌面、44px 移动；选中态为中性灰底 + 近黑文字，不使用竖线、阴影或彩色胶囊。
+- 侧边栏：桌面三面贴边（top/left/bottom），无右边线；内容区为 8px inset 圆角卡，无边框、使用轻阴影；桌面内容区顶部栏 h-16，左侧折叠按钮 + 面包屑，右侧系统告警与查看站点入口；顶部栏和内容区铺满内容卡，不再套 `max-w-7xl` 居中（与 Co-data `SidebarInset` 对齐）；16rem / 折叠 3rem；菜单项 32px 桌面、44px 移动；选中态为中性灰底 + 近黑文字，不使用竖线、阴影或彩色胶囊。
 - 背景：使用实色 `surface-page`（Co-data `--sidebar: oklch(0.985 0 0)` ≈ `#FAFAFA`）同时铺页面底色、桌面侧栏和移动抽屉；内容卡/顶部栏使用 `surface` 白色。不要用半透明 `surface-subtle` 铺侧栏，避免父子层叠加产生色差。
 
 ## 视觉 token
