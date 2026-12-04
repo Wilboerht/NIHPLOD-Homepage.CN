@@ -183,7 +183,7 @@ describe("AdminShell 导航反馈", () => {
     expect(await within(approvalLink).findByLabelText("2 条待处理")).toBeInTheDocument();
   });
 
-  it("底部安全设置入口指向 TOTP 页面", () => {
+  it("账号菜单中的安全设置入口指向 TOTP 页面", () => {
     render(
       <ToastProvider>
         <AdminShell>
@@ -192,14 +192,15 @@ describe("AdminShell 导航反馈", () => {
       </ToastProvider>
     );
 
-    const securityLinks = screen.getAllByRole("link", { name: "安全设置" });
-    expect(securityLinks).toHaveLength(2);
-    for (const link of securityLinks) {
-      expect(link).toHaveAttribute("href", "/admin/settings/totp");
-    }
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "测试管理员 · 主管理员" })[0]
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "安全设置" }));
+
+    expect(mockPush).toHaveBeenCalledWith("/admin/settings/totp");
   });
 
-  it("折叠后仍保留身份与图标入口的可访问名称", () => {
+  it("折叠后仍保留身份、账号菜单与折叠控制的可访问名称", () => {
     render(
       <ToastProvider>
         <AdminShell>
@@ -217,7 +218,12 @@ describe("AdminShell 导航反馈", () => {
     expect(
       screen.getByRole("link", { name: "NIHPLOD 控制中台，返回仪表盘" })
     ).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "查看站点（新窗口）" })).toBeInTheDocument();
-    expect(screen.getByLabelText("测试管理员 · 主管理员")).toBeInTheDocument();
+    expect(screen.getAllByLabelText("测试管理员 · 主管理员").length).toBeGreaterThan(0);
+
+    fireEvent.click(
+      screen.getAllByRole("button", { name: "测试管理员 · 主管理员" })[0]
+    );
+    expect(screen.getByRole("menuitem", { name: /查看站点/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /退出登录/ })).toBeInTheDocument();
   });
 });

@@ -34,13 +34,30 @@ interface DropdownProps {
   trigger: ReactNode;
   items: DropdownItem[];
   align?: "start" | "end";
+  /** 菜单展开方向；侧边栏底部使用 top */
+  side?: "bottom" | "top";
+  /** 触发器可访问名称；触发器内含图标/多行文本时建议传入 */
+  triggerAriaLabel?: string;
   className?: string;
+  triggerClassName?: string;
+  menuClassName?: string;
+  menuAriaLabel?: string;
 }
 
 /**
  * 下拉菜单（含键盘导航）
  */
-export function Dropdown({ trigger, items, align = "end", className }: DropdownProps) {
+export function Dropdown({
+  trigger,
+  items,
+  align = "end",
+  side = "bottom",
+  triggerAriaLabel,
+  className,
+  triggerClassName,
+  menuClassName,
+  menuAriaLabel,
+}: DropdownProps) {
   const [open, setOpen] = useState(false);
   const [activeIndex, setActiveIndex] = useState(-1);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -149,7 +166,11 @@ export function Dropdown({ trigger, items, align = "end", className }: DropdownP
           }
         }}
         onKeyDown={handleTriggerKeyDown}
-        className="inline-flex rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+        aria-label={triggerAriaLabel}
+        className={cn(
+          "inline-flex rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2",
+          triggerClassName
+        )}
       >
         {trigger}
       </button>
@@ -158,10 +179,13 @@ export function Dropdown({ trigger, items, align = "end", className }: DropdownP
         <div
           ref={menuRef}
           role="menu"
+          aria-label={menuAriaLabel}
           onKeyDown={handleMenuKeyDown}
           className={cn(
-            "absolute z-dropdown mt-1 min-w-[160px] overflow-hidden rounded-surface border border-line bg-white py-1 shadow-popover",
-            align === "end" ? "right-0" : "left-0"
+            "absolute z-dropdown min-w-[160px] overflow-hidden rounded-surface border border-line bg-white py-1 shadow-popover",
+            side === "top" ? "bottom-full mb-1" : "mt-1",
+            align === "end" ? "right-0" : "left-0",
+            menuClassName
           )}
         >
           {items.map((item, index) =>

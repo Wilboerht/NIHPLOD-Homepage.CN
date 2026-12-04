@@ -4,7 +4,18 @@ import Link, { useLinkStatus } from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode, Suspense } from "react";
-import { ChevronLeft, ChevronRight, ExternalLink, Globe, KeyRound, Loader2, LogOut, Menu, X } from "lucide-react";
+import {
+  ChevronUp,
+  ExternalLink,
+  Globe,
+  KeyRound,
+  Loader2,
+  LogOut,
+  Menu,
+  PanelLeftClose,
+  PanelLeftOpen,
+  X,
+} from "lucide-react";
 import {
   getBreadcrumbs,
   getVisibleNavGroups,
@@ -17,6 +28,7 @@ import { apiConsole } from "@/lib/logger";
 import { cn } from "@/lib/utils";
 import { useAdminSession } from "@/contexts/AdminSessionContext";
 import { useToast } from "@/components/ui/Toast";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useScrollLock } from "@/hooks/useScrollLock";
 import { IconButton } from "./IconButton";
@@ -245,6 +257,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
     }
   };
 
+  const openSecuritySettings = () => router.push("/admin/settings/totp");
+
   // 移动端顶栏标题：取面包屑最后一级
   const breadcrumbs = getBreadcrumbs(pathname);
   const pageTitle = breadcrumbs[breadcrumbs.length - 1]?.title ?? "管理面板";
@@ -271,6 +285,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
           userName={name}
           userRole={role}
           userCustomized={customized}
+          onSecuritySettings={openSecuritySettings}
           onLogout={handleLogout}
           loggingOut={loggingOut}
         />
@@ -320,6 +335,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
             userName={name}
             userRole={role}
             userCustomized={customized}
+            onSecuritySettings={openSecuritySettings}
             onLogout={handleLogout}
             loggingOut={loggingOut}
           />
@@ -382,6 +398,7 @@ interface SidebarContentProps {
   userName?: string;
   userRole?: string;
   userCustomized?: boolean;
+  onSecuritySettings: () => void;
   onLogout: () => void;
   loggingOut: boolean;
 }
@@ -415,6 +432,7 @@ function SidebarContent({
   userName,
   userRole,
   userCustomized = false,
+  onSecuritySettings,
   onLogout,
   loggingOut,
 }: SidebarContentProps) {
@@ -556,101 +574,119 @@ function SidebarContent({
         )}
       </nav>
 
-      {/* 底部：用户信息 + 查看站点 + 退出登录 + 折叠 */}
+      {/* 底部：账号菜单 + 系统告警 + 折叠控制 */}
       <div
         className={cn(
-          "flex flex-col gap-0.5 border-t border-line pb-4 pt-3",
+          "border-t border-line pb-4 pt-3",
           collapsed ? "px-1" : "px-2"
         )}
       >
         {(userName || userRole) && (
-          <div className={cn("mb-2", collapsed ? "flex justify-center" : "px-2")}>
-            {collapsed ? (
+          <Dropdown
+            className="w-full"
+            triggerClassName="w-full"
+            menuClassName="w-60"
+            menuAriaLabel="账号菜单"
+            side="top"
+            align="start"
+            triggerAriaLabel={userLabel}
+            trigger={
               <span
-                className="flex h-8 w-8 items-center justify-center rounded-full bg-brand-primary/10 text-xs font-semibold text-brand-primary"
-                title={userLabel}
-                aria-label={userLabel}
+                className={cn(
+                  "flex w-full items-center gap-2 rounded-md text-left transition-colors hover:bg-surface-muted",
+                  collapsed ? "justify-center p-1" : "p-2"
+                )}
               >
-                {initials}
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-primary/10 text-xs font-semibold text-brand-primary">
+                  {initials}
+                </span>
+                {!collapsed && (
+                  <>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-brand-charcoal">
+                        {displayName}
+                      </span>
+                      <span className="block truncate text-xs text-ink-muted">{roleLabel}</span>
+                    </span>
+                    <ChevronUp
+                      className="h-4 w-4 shrink-0 text-ink-muted"
+                      aria-hidden="true"
+                    />
+                  </>
+                )}
               </span>
-            ) : (
-              <div className="min-w-0">
-                <p className="truncate text-sm font-medium text-brand-charcoal">{displayName}</p>
-                <p className="truncate text-xs text-ink-muted">{roleLabel}</p>
-              </div>
-            )}
-          </div>
+            }
+            items={[
+              {
+                divider: true,
+                label: (
+                  <span className="block">
+                    <span className="block truncate text-sm font-medium text-brand-charcoal">
+                      {displayName}
+                    </span>
+                    <span className="mt-0.5 block truncate text-xs text-ink-muted">
+                      {roleLabel}
+                    </span>
+                  </span>
+                ),
+              },
+              {
+                label: "安全设置",
+                icon: <KeyRound className="h-4 w-4" aria-hidden="true" />,
+                onClick: () => {
+                  onNavigate?.();
+                  onSecuritySettings();
+                },
+              },
+              {
+                label: (
+                  <span className="flex items-center gap-1">
+                    查看站点
+                    <ExternalLink className="h-3 w-3 opacity-60" aria-hidden="true" />
+                  </span>
+                ),
+                icon: <Globe className="h-4 w-4" aria-hidden="true" />,
+                onClick: () => {
+                  onNavigate?.();
+                  window.open("/", "_blank", "noopener,noreferrer");
+                },
+              },
+              { divider: true },
+              {
+                label: loggingOut ? "退出中..." : "退出登录",
+                icon: loggingOut ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <LogOut className="h-4 w-4" aria-hidden="true" />
+                ),
+                danger: true,
+                disabled: loggingOut,
+                onClick: onLogout,
+              },
+            ]}
+          />
         )}
         {systemAlerts.length > 0 && (
-          <div className={cn("mb-1", collapsed && "px-1")}>
+          <div className={cn("mt-1", collapsed && "px-1")}>
             <SystemAlertIndicator alerts={systemAlerts} showLabel={!collapsed} />
           </div>
         )}
-        <Link
-          href="/admin/settings/totp"
-          onClick={onNavigate}
-          aria-current={pathname === "/admin/settings/totp" ? "page" : undefined}
-          aria-label={collapsed ? "安全设置" : undefined}
-          className={cn(
-            pathname === "/admin/settings/totp" ? activeCls : inactiveCls,
-            collapsed && "justify-center px-2"
-          )}
-          title={collapsed ? "安全设置" : undefined}
-        >
-          <KeyRound className="h-4 w-4 flex-shrink-0" />
-          {!collapsed && <span>安全设置</span>}
-        </Link>
-        <Link
-          href="/"
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={onNavigate}
-          aria-label={collapsed ? "查看站点（新窗口）" : undefined}
-          className={cn(inactiveCls, collapsed && "justify-center px-2")}
-          title={collapsed ? "查看站点（新窗口）" : undefined}
-        >
-          <Globe className="h-4 w-4 flex-shrink-0" />
-          {!collapsed && (
-            <span className="flex items-center gap-1">
-              查看站点
-              <ExternalLink className="h-3 w-3 opacity-60" aria-hidden="true" />
-            </span>
-          )}
-        </Link>
-        <button
-          onClick={onLogout}
-          disabled={loggingOut}
-          aria-label={collapsed ? "退出登录" : undefined}
-          aria-busy={loggingOut || undefined}
-          title={collapsed ? "退出登录" : undefined}
-          className={cn(
-            inactiveCls,
-            "w-full text-left hover:text-status-danger-fg disabled:opacity-50",
-            collapsed && "justify-center px-2"
-          )}
-        >
-          {loggingOut ? (
-            <Loader2 className="h-4 w-4 flex-shrink-0 animate-spin" />
-          ) : (
-            <LogOut className="h-4 w-4 flex-shrink-0" />
-          )}
-          {!collapsed && <span>{loggingOut ? "退出中..." : "退出登录"}</span>}
-        </button>
         {onToggleCollapse && (
-          <button
-            onClick={onToggleCollapse}
-            aria-label={collapsed ? "展开侧边栏" : "折叠菜单"}
-            aria-expanded={!collapsed}
-            title={collapsed ? "展开侧边栏" : "折叠侧边栏"}
-            className={cn(inactiveCls, "w-full text-left", collapsed && "justify-center px-2")}
-          >
-            {collapsed ? (
-              <ChevronRight className="h-4 w-4 flex-shrink-0" />
-            ) : (
-              <ChevronLeft className="h-4 w-4 flex-shrink-0" />
-            )}
-            {!collapsed && <span>折叠菜单</span>}
-          </button>
+          <div className={cn("mt-1 flex", collapsed ? "justify-center" : "justify-end pr-1")}>
+            <button
+              onClick={onToggleCollapse}
+              aria-label={collapsed ? "展开侧边栏" : "折叠菜单"}
+              aria-expanded={!collapsed}
+              title={collapsed ? "展开侧边栏" : "折叠侧边栏"}
+              className="flex h-8 w-8 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 max-sm:min-h-11 max-sm:min-w-11"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
         )}
       </div>
     </div>
