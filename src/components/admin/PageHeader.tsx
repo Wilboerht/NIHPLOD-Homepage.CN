@@ -10,7 +10,7 @@ interface PageHeaderProps {
 }
 
 /**
- * 管理端页头：text-xl 标题 + 描述 + 右侧操作区
+ * 管理端页头：24px 标题 + 描述 + 右侧操作区
  * 页面边距由 AdminShell 统一提供，页头不再自带 padding
  */
 export function PageHeader({ title, description, accessory, actions }: PageHeaderProps) {
