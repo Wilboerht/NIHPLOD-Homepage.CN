@@ -61,10 +61,13 @@ export function RecentMessagesPreview({
                 {message.name}
               </span>
               {!message.read && (
-                <span
-                  aria-label="未读"
-                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-primary"
-                />
+                <>
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-primary"
+                  />
+                  <span className="sr-only">未读</span>
+                </>
               )}
               <span className="ml-auto shrink-0 text-xs text-ink-muted">
                 {formatRelativeTime(message.createdAt)}
@@ -140,10 +143,13 @@ export function RecentMessagesList({ messages }: RecentMessagesListProps) {
                     {message.name}
                   </span>
                   {!message.read && (
-                    <span
-                      aria-label="未读"
-                      className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-primary"
-                    />
+                    <>
+                      <span
+                        aria-hidden="true"
+                        className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-primary"
+                      />
+                      <span className="sr-only">未读</span>
+                    </>
                   )}
                   <span className="ml-auto flex shrink-0 items-center gap-1 text-xs text-ink-muted">
                     <Clock className="h-3 w-3" />

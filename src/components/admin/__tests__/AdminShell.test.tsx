@@ -183,6 +183,27 @@ describe("AdminShell 导航反馈", () => {
     expect(await within(approvalLink).findByLabelText("2 条待处理")).toBeInTheDocument();
   });
 
+  it("账号菜单向上展开并保留触发器语义", () => {
+    render(
+      <ToastProvider>
+        <AdminShell>
+          <div>仪表盘内容</div>
+        </AdminShell>
+      </ToastProvider>
+    );
+
+    const trigger = screen.getAllByRole("button", {
+      name: "测试管理员 · 主管理员",
+    })[0];
+    expect(trigger).toHaveAttribute("aria-haspopup", "menu");
+    expect(trigger).toHaveAttribute("aria-expanded", "false");
+
+    fireEvent.click(trigger);
+
+    expect(trigger).toHaveAttribute("aria-expanded", "true");
+    expect(screen.getByRole("menu", { name: "账号菜单" })).toHaveClass("bottom-full");
+  });
+
   it("账号菜单中的安全设置入口指向 TOTP 页面", () => {
     render(
       <ToastProvider>

@@ -577,7 +577,7 @@ function SidebarContent({
       {/* 底部：账号菜单 + 系统告警 + 折叠控制 */}
       <div
         className={cn(
-          "border-t border-line pb-4 pt-3",
+          "border-t border-line pb-[calc(1rem_+_env(safe-area-inset-bottom,0px))] pt-3",
           collapsed ? "px-1" : "px-2"
         )}
       >
@@ -589,16 +589,21 @@ function SidebarContent({
             menuAriaLabel="账号菜单"
             side="top"
             align="start"
-            triggerAriaLabel={userLabel}
+            triggerAriaLabel={loggingOut ? "正在退出登录" : userLabel}
             trigger={
               <span
+                title={collapsed ? (loggingOut ? "正在退出登录" : userLabel) : undefined}
                 className={cn(
                   "flex w-full items-center gap-2 rounded-md text-left transition-colors hover:bg-surface-muted",
                   collapsed ? "justify-center p-1" : "p-2"
                 )}
               >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-primary/10 text-xs font-semibold text-brand-primary">
-                  {initials}
+                  {loggingOut && collapsed ? (
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  ) : (
+                    initials
+                  )}
                 </span>
                 {!collapsed && (
                   <>
@@ -608,10 +613,14 @@ function SidebarContent({
                       </span>
                       <span className="block truncate text-xs text-ink-muted">{roleLabel}</span>
                     </span>
-                    <ChevronUp
-                      className="h-4 w-4 shrink-0 text-ink-muted"
-                      aria-hidden="true"
-                    />
+                    {loggingOut ? (
+                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-ink-muted" aria-hidden="true" />
+                    ) : (
+                      <ChevronUp
+                        className="h-4 w-4 shrink-0 text-ink-muted"
+                        aria-hidden="true"
+                      />
+                    )}
                   </>
                 )}
               </span>
@@ -642,6 +651,7 @@ function SidebarContent({
                 label: (
                   <span className="flex items-center gap-1">
                     查看站点
+                    <span className="sr-only">（新窗口）</span>
                     <ExternalLink className="h-3 w-3 opacity-60" aria-hidden="true" />
                   </span>
                 ),
