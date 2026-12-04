@@ -19,6 +19,7 @@
 - `Textarea` 最小高度 64px；表格表头 40px、单元格 44px；紧凑表格表头 36px、行高 40px。
 - 侧栏桌面菜单 32px，移动端保持 44px 触控高度；移动端输入框字号保持 16px 防止 iOS 缩放。
 - 认证页（`admin-login` / TOTP 恢复）使用 `.admin-auth` 例外：输入框与主按钮保持 40px。
+- 登录页视觉：品牌 logo +「SSO」锁定标识置于白卡上方，页面底色使用 `surface-page`，卡片使用 `surface` + `shadow-hairline`；不在登录页暴露「控制中台」等后台称谓，也不放置其他项目的登录入口。
 - 仪表盘 KPI 数值保持 24px，不跟随 Co-data 的 30px，避免 4 列布局中数字过大。
 - 上述尺寸通过 `.admin-theme` 的 CSS 变量控制，C 端继续使用组件 fallback，不受影响。
 
@@ -255,10 +256,11 @@
 - 禁止对带固定 alpha 的 token 使用透明度修饰符：`line`、`surface-subtle/muted/hover/active`、`ink-muted/faint`（例如不要写 `border-line/70`、`bg-surface-muted/50`）。需要更浅效果时改用 `surface-subtle` 等语义 token。
 - 圆角：控件/浮层 10px、卡片/弹窗 14px、菜单 8px；C 端保持原圆角。
 - 侧边栏：桌面三面贴边（top/left/bottom），无右边线；内容区为 8px inset 圆角卡，无边框、使用轻阴影；桌面内容区顶部栏 h-16，左侧折叠按钮 + 面包屑，右侧系统告警；16rem / 折叠 3rem；菜单项 32px 桌面、44px 移动；选中态为中性灰底 + 近黑文字，不使用竖线、阴影或彩色胶囊。
+- 背景：使用实色 `surface-page`（Co-data `--sidebar: oklch(0.985 0 0)` ≈ `#FAFAFA`）同时铺页面底色、桌面侧栏和移动抽屉；内容卡/顶部栏使用 `surface` 白色。不要用半透明 `surface-subtle` 铺侧栏，避免父子层叠加产生色差。
 
 ## 视觉 token
 
-- 表面：`bg-surface` / `bg-surface-subtle` / `bg-surface-muted` / `bg-surface-hover`。
+- 表面：`bg-surface` / `bg-surface-page` / `bg-surface-subtle` / `bg-surface-muted` / `bg-surface-hover`。
 - 线条：`border-line` / `border-line-subtle` / `border-line-strong`。
 - 文字：`text-ink-secondary` / `text-ink-muted` / `text-ink-faint`（`faint` 仅装饰）。
 - 状态：`bg-status-*-soft` / `text-status-*-fg` / `border-status-*-line`。

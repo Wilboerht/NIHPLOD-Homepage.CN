@@ -57,6 +57,7 @@
   --brand-charcoal-rgb: 0 38 62;
   --brand-charcoal-light-rgb: 74 98 114;
   --surface-rgb: 255 255 255;
+  --surface-page-rgb: 255 255 255;
   --surface-subtle-rgb: 0 38 62;
   --surface-muted-rgb: 0 38 62;
   --surface-hover-rgb: 0 38 62;
@@ -98,6 +99,8 @@
   --brand-charcoal-rgb: 10 10 10;
   --brand-charcoal-light-rgb: 82 82 91;
   --surface-rgb: 255 255 255;
+  /* Co-data --sidebar: oklch(0.985 0 0) ≈ #FAFAFA；用于页面底色与侧栏 */
+  --surface-page-rgb: 250 250 250;
   --surface-subtle-rgb: 0 0 0;
   --surface-muted-rgb: 0 0 0;
   --surface-hover-rgb: 0 0 0;

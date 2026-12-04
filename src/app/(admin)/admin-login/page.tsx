@@ -3,7 +3,7 @@
 import { useState, FormEvent, useEffect, useCallback, useRef } from "react";
 import { useMounted } from "@/hooks/useMounted";
 import { useSearchParams } from "next/navigation";
-import { Eye, EyeOff, AlertCircle, Check, ChevronDown, ExternalLink, Lock } from "lucide-react";
+import { Eye, EyeOff, AlertCircle, Check } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -51,8 +51,6 @@ export default function LoginPage() {
   const [cooldownSeconds, setCooldownSeconds] = useState(0);
   // 挂载动画（useMounted 提供 hydration 守卫，避免 effect 内同步 setState）
   const mounted = useMounted();
-  const [breadcrumbOpen, setBreadcrumbOpen] = useState(false);
-  const breadcrumbRef = useRef<HTMLDivElement>(null);
   const formRef = useRef<HTMLFormElement>(null);
   const totpInputRef = useRef<HTMLInputElement>(null);
   const otpInputRef = useRef<OtpInputHandle>(null);
@@ -107,31 +105,6 @@ export default function LoginPage() {
       { duration: 420, easing: "ease-in-out" }
     );
   }, []);
-
-  // 面包屑下拉：点击外部关闭 + Escape 关闭
-  useEffect(() => {
-    if (!breadcrumbOpen) return;
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (breadcrumbRef.current && !breadcrumbRef.current.contains(e.target as Node)) {
-        setBreadcrumbOpen(false);
-      }
-    };
-
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setBreadcrumbOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("keydown", handleKeyDown);
-
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [breadcrumbOpen]);
 
   const validateForm = useCallback(
     (codeOverride?: string): boolean => {
@@ -352,33 +325,39 @@ export default function LoginPage() {
   }, [totpMode]);
 
   return (
-    <div className="admin-theme admin-auth relative flex min-h-dvh flex-col bg-surface">
-      {/* 顶部轻量品牌渐变，聚焦登录卡片 */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-72 bg-gradient-to-b from-surface-muted to-transparent"
-      />
-      {/* 主体：居中卡片 */}
-      <main className="relative flex flex-1 items-center justify-center px-4 py-8">
+    <div className="admin-theme admin-auth relative flex min-h-dvh flex-col bg-surface-page">
+      <main className="relative flex flex-1 items-center justify-center px-4 py-10">
         <div
           className={cn(
             "flex w-full max-w-sm flex-col gap-6 transition-all duration-slow",
             mounted ? "translate-y-0 opacity-100" : "translate-y-4 opacity-0"
           )}
         >
-          {/* 标题区：锁形徽章 + 管理面板 */}
-          <div className="flex flex-col items-center gap-3 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-card border border-line bg-surface-muted">
-              <Lock className="h-5 w-5 text-ink-muted" />
-            </div>
-            <div className="flex flex-col gap-1">
-              <h1 className="text-2xl font-semibold tracking-tight text-ink">管理面板</h1>
-              <p className="text-sm text-ink-muted">请输入您的管理账号</p>
-            </div>
+          <div className="flex flex-col items-center gap-5 text-center">
+            <h1 id="admin-login-title" className="sr-only">
+              登录 NIHPLOD SSO
+            </h1>
+            <Link
+              href="/"
+              aria-label="NIHPLOD SSO，返回官网首页"
+              className="flex items-center gap-2.5 rounded-control text-ink transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-4"
+            >
+              <Image
+                src="/images/NIHPLOD-logo.svg"
+                alt="NIHPLOD"
+                width={132}
+                height={37}
+                className="h-8 w-auto object-contain"
+                priority
+              />
+              <span aria-hidden="true" className="h-4 w-px bg-line-strong" />
+              <span className="whitespace-nowrap text-sm font-medium text-ink-secondary">SSO</span>
+            </Link>
+            <p className="text-sm text-ink-muted">使用统一账号登录</p>
           </div>
 
           {passwordChanged && (
-            <Alert tone="success" density="md" icon={null} role="status">
+            <Alert tone="success" density="md">
               密码已修改，请使用新密码重新登录。
             </Alert>
           )}
@@ -388,7 +367,8 @@ export default function LoginPage() {
             ref={formRef}
             onSubmit={handleSubmit}
             noValidate
-            className="flex flex-col gap-4 rounded-card border border-line bg-surface p-6 transition-shadow focus-within:border-brand-primary/25 focus-within:shadow-popover"
+            aria-labelledby="admin-login-title"
+            className="flex flex-col gap-4 rounded-card border border-line bg-surface p-6 shadow-hairline transition-colors focus-within:border-brand-primary/25"
           >
             <Input
               id="email"
@@ -496,20 +476,13 @@ export default function LoginPage() {
 
             {/* 错误提示 */}
             {error && (
-              <Alert
-                tone="danger"
-                density="sm"
-                icon={null}
-                role="status"
-                bodyClassName="flex items-center gap-2"
-              >
-                <AlertCircle className="h-3.5 w-3.5 flex-shrink-0" />
-                <span>{error}</span>
+              <Alert tone="danger" density="sm" icon={<AlertCircle />}>
+                {error}
               </Alert>
             )}
 
             <span className="sr-only" aria-live="polite">
-              {loginSuccess ? "登录成功，正在进入管理面板" : isLoading ? "正在登录" : ""}
+              {loginSuccess ? "登录成功，正在跳转" : isLoading ? "正在登录" : ""}
             </span>
 
             {/* 登录按钮：加载 → 成功状态，成功后短暂停留再跳转 */}
@@ -539,70 +512,18 @@ export default function LoginPage() {
 
             {/* 找回指引 */}
             <p className="text-center text-xs text-ink-muted">
-              忘记密码或丢失验证器？请联系超级管理员重置
+              忘记密码或丢失验证器？请联系信息技术部重置
             </p>
           </form>
-
-          {/* 子站切换（面包屑下拉） */}
-          <div className="flex items-center justify-center gap-2 text-xs text-ink-muted">
-            <Link href="/" className="transition-colors hover:text-ink-secondary">
-              首页
-            </Link>
-            <span className="text-ink-muted">/</span>
-            <div className="relative" ref={breadcrumbRef}>
-              <button
-                onClick={() => setBreadcrumbOpen((v) => !v)}
-                className="flex cursor-pointer items-center gap-1 border-none bg-transparent p-0 font-medium text-ink-secondary transition-colors hover:text-ink"
-              >
-                后台登录（官网）
-                <ChevronDown
-                  className={cn(
-                    "h-3 w-3 transition-transform duration-base",
-                    breadcrumbOpen && "rotate-180"
-                  )}
-                />
-              </button>
-              {breadcrumbOpen && (
-                <div className="absolute bottom-full left-1/2 z-30 mb-2 flex -translate-x-1/2 flex-col gap-2 whitespace-nowrap rounded-card border border-line bg-surface p-3 text-xs shadow-popover">
-                  <div className="flex items-center gap-2">
-                    <span className="select-none text-ink-muted">/</span>
-                    <a
-                      href="https://smart.nihplod.cn/admin"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-ink-secondary transition-colors hover:text-brand-primary"
-                      onClick={() => setBreadcrumbOpen(false)}
-                    >
-                      后台登录（AI 护肤顾问）
-                      <ExternalLink className="h-3 w-3 text-ink-muted" />
-                    </a>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="select-none text-ink-muted">/</span>
-                    <a
-                      href="https://ba.nihplod.cn/admin"
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-ink-secondary transition-colors hover:text-brand-primary"
-                      onClick={() => setBreadcrumbOpen(false)}
-                    >
-                      后台登录（授权管理）
-                      <ExternalLink className="h-3 w-3 text-ink-muted" />
-                    </a>
-                  </div>
-                </div>
-              )}
-            </div>
-          </div>
         </div>
       </main>
 
       {/* 页脚 */}
-      <footer className="flex flex-col items-center gap-1 px-6 pb-6">
+      <footer className="flex flex-col items-center gap-1 px-4 pb-[calc(1.5rem_+_env(safe-area-inset-bottom,0px))] sm:px-6">
         <p className="text-xs text-ink-muted">
           &copy; {new Date().getFullYear()} NIHPLOD. All Rights Reserved.
         </p>
-        <div className="flex items-center justify-center gap-2 whitespace-nowrap text-xs tracking-normal text-ink-muted">
+        <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xs tracking-normal text-ink-muted">
           <Link
             href="https://beian.miit.gov.cn/"
             target="_blank"

@@ -86,12 +86,13 @@ function createDeferred<T>() {
   return { promise, resolve };
 }
 
-function renderDialog(onConfirm: ConfirmHandler) {
+function renderDialog(onConfirm: ConfirmHandler, channels: string[] = []) {
   const onClose = vi.fn();
   render(
     <BaCertificateIssueDialog
       open
       certificate={certificate}
+      channels={channels}
       onClose={onClose}
       onConfirm={onConfirm}
     />
@@ -113,6 +114,41 @@ describe("BaCertificateIssueDialog", () => {
     expect(screen.getByText("BAVP-2026-TEST")).toBeInTheDocument();
     expect(screen.getByText("测试公司")).toBeInTheDocument();
     expect(screen.getByText("系统默认公章")).toBeInTheDocument();
+  });
+
+  it("选择授权平台后写入草稿授权范围", async () => {
+    const onConfirm = vi.fn<ConfirmHandler>(async () => "issued");
+    renderDialog(onConfirm, ["淘宝", "天猫", "其他"]);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "天猫" }));
+    fireEvent.click(screen.getByRole("button", { name: "确认核发" }));
+
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    expect(onConfirm.mock.calls[0][0].draft.scopeText).toBe("授权范围内容\n天猫");
+  });
+
+  it("未选择授权平台时阻止核发", () => {
+    const onConfirm = vi.fn<ConfirmHandler>(async () => "issued");
+    renderDialog(onConfirm, ["淘宝", "天猫"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "确认核发" }));
+
+    expect(onConfirm).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent("请至少选择一个授权平台");
+  });
+
+  it("其他平台支持填写自定义名称", async () => {
+    const onConfirm = vi.fn<ConfirmHandler>(async () => "issued");
+    renderDialog(onConfirm, ["淘宝", "其他"]);
+
+    fireEvent.click(screen.getByRole("checkbox", { name: "其他" }));
+    fireEvent.change(screen.getByLabelText("其他平台名称"), {
+      target: { value: "拼多多" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "确认核发" }));
+
+    await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
+    expect(onConfirm.mock.calls[0][0].draft.scopeText).toBe("授权范围内容\n拼多多");
   });
 
   it("未操作签章时不携带 sealImage", async () => {

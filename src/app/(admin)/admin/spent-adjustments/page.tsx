@@ -458,11 +458,20 @@ function AdminSpentAdjustmentsContent() {
     );
   }
 
+  // 单一状态页签下状态恒等于页签本身，仅“全部”需要状态列
+  const showStatusColumn = tab === "ALL";
+  const statusColumn: Column<ApplicationItem> = {
+    key: "status",
+    title: "状态",
+    width: "6%",
+    align: "center",
+    render: (_, a) => <SpentStatusIcon status={a.status} />,
+  };
   const applicationColumns: Column<ApplicationItem>[] = [
     {
       key: "user",
       title: "用户",
-      width: "220px",
+      width: showStatusColumn ? "18%" : "20%",
       render: (_, a) => (
         <div className="flex items-center gap-3">
           <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-hover text-xs text-ink-muted">
@@ -472,8 +481,10 @@ function AdminSpentAdjustmentsContent() {
             <p className="truncate text-sm text-ink-secondary">{a.user.nickname || "未设置昵称"}</p>
             <p className="truncate text-xs text-ink-muted">{a.user.phone}</p>
             {a.source === "ADMIN" && (
-              <Badge variant="warning" className="mt-1 inline-flex">
-                客服代填{a.createdByAdmin ? ` · ${a.createdByAdmin.name}` : ""}
+              <Badge variant="warning" className="mt-1 inline-flex max-w-full">
+                <span className="truncate">
+                  客服代填{a.createdByAdmin ? ` · ${a.createdByAdmin.name}` : ""}
+                </span>
               </Badge>
             )}
           </div>
@@ -483,41 +494,62 @@ function AdminSpentAdjustmentsContent() {
     {
       key: "channelLabel",
       title: "渠道",
-      width: "100px",
-      render: (_, a) => <span className="text-ink-secondary">{a.channelLabel}</span>,
+      width: "9%",
+      render: (_, a) => (
+        <span className="block truncate text-ink-secondary" title={a.channelLabel}>
+          {a.channelLabel}
+        </span>
+      ),
     },
     {
       key: "orderNo",
       title: "订单号",
-      width: "160px",
+      width: showStatusColumn ? "15%" : "17%",
       render: (_, a) => (
-        <span className="block truncate font-mono text-ink-secondary">{a.orderNo}</span>
+        <span className="block truncate font-mono text-ink-secondary" title={a.orderNo}>
+          {a.orderNo}
+        </span>
       ),
     },
     {
-      key: "amountClaimed",
-      title: "申报金额",
-      width: "110px",
+      key: "amount",
+      title: "金额",
+      width: "12%",
       numeric: true,
-      render: (_, a) => (a.amountClaimed != null ? `¥${a.amountClaimed.toLocaleString()}` : "-"),
-    },
-    {
-      key: "reviewAmount",
-      title: "核实金额",
-      width: "110px",
-      numeric: true,
-      render: (_, a) => (a.reviewAmount != null ? `¥${a.reviewAmount.toLocaleString()}` : "-"),
+      render: (_, a) => {
+        const primary =
+          a.reviewAmount != null
+            ? `核实 ¥${a.reviewAmount.toLocaleString()}`
+            : a.amountClaimed != null
+              ? `申报 ¥${a.amountClaimed.toLocaleString()}`
+              : "-";
+        return (
+          <div className="flex flex-col gap-0.5">
+            <span className="truncate">{primary}</span>
+            {a.reviewAmount != null && a.amountClaimed != null && (
+              <span className="truncate text-xs text-ink-muted">
+                申报 ¥{a.amountClaimed.toLocaleString()}
+              </span>
+            )}
+          </div>
+        );
+      },
     },
     {
       key: "purchasedAt",
       title: "消费日期",
-      width: "110px",
-      render: (_, a) => <span className="text-ink-secondary">{formatDate(a.purchasedAt)}</span>,
+      width: "13%",
+      render: (_, a) => (
+        <div className="flex flex-col gap-0.5">
+          <span className="truncate text-ink-secondary">{formatDate(a.purchasedAt)}</span>
+          <span className="truncate text-xs text-ink-muted">提交 {formatDate(a.createdAt)}</span>
+        </div>
+      ),
     },
     {
       key: "images",
       title: "凭证",
-      width: "70px",
+      width: "6%",
       align: "center",
       render: (_, a) => (
         <span className="text-ink-secondary">
@@ -525,37 +557,26 @@ function AdminSpentAdjustmentsContent() {
         </span>
       ),
     },
-    {
-      key: "status",
-      title: "状态",
-      width: "64px",
-      align: "center",
-      render: (_, a) => <SpentStatusIcon status={a.status} />,
-    },
+    ...(showStatusColumn ? [statusColumn] : []),
     {
       key: "reviewedBy",
-      title: "审核人",
-      width: "110px",
-      render: (_, a) => <span className="text-ink-muted">{a.reviewedBy?.name ?? "-"}</span>,
-    },
-    {
-      key: "reviewedAt",
-      title: "审核时间",
-      width: "150px",
+      title: "审核",
+      width: showStatusColumn ? "14%" : "16%",
       render: (_, a) => (
-        <span className="text-ink-muted">{a.reviewedAt ? formatDateTime(a.reviewedAt) : "-"}</span>
+        <div className="flex flex-col gap-0.5">
+          <span className="truncate text-ink-secondary" title={a.reviewedBy?.name ?? undefined}>
+            {a.reviewedBy?.name ?? "-"}
+          </span>
+          {a.reviewedAt && (
+            <span className="truncate text-xs text-ink-muted">{formatDateTime(a.reviewedAt)}</span>
+          )}
+        </div>
       ),
-    },
-    {
-      key: "createdAt",
-      title: "提交时间",
-      width: "150px",
-      render: (_, a) => <span className="text-ink-muted">{formatDateTime(a.createdAt)}</span>,
     },
     {
       key: "actions",
       title: "操作",
-      width: "60px",
+      width: "7%",
       align: "right",
       render: (_, a) => (
         <Button
@@ -726,7 +747,7 @@ function AdminSpentAdjustmentsContent() {
         error={loadError ? "加载失败，请重试" : null}
         onRetry={fetchData}
         rowKey="id"
-        minWidth="1120px"
+        tableLayout="fixed"
         emptyText="暂无申请"
         ariaLabel="消费补录审核列表"
         onRowClick={(a) => openDetail(a)}

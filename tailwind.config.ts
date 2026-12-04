@@ -32,6 +32,7 @@ const config: Config = {
         /* 管理端语义表面/线条/文字：.admin-theme 下切换为 shadcn 中性灰阶 */
         surface: {
           DEFAULT: "rgb(var(--surface-rgb) / <alpha-value>)",
+          page: "rgb(var(--surface-page-rgb) / <alpha-value>)",
           subtle: "rgb(var(--surface-subtle-rgb) / 0.02)",
           muted: "rgb(var(--surface-muted-rgb) / 0.04)",
           hover: "rgb(var(--surface-hover-rgb) / 0.06)",

@@ -118,10 +118,94 @@ export function baCertificateCapabilities(admin: BaCertificateAdmin): string[] {
   );
 }
 
+/** BA 证书默认渠道（与 BA 子站 meta 保持一致，作为 meta 加载失败时的兜底）。 */
+export const DEFAULT_BA_CERTIFICATE_CHANNELS = [
+  "淘宝",
+  "天猫",
+  "京东",
+  "小红书",
+  "抖音",
+  "微信",
+  "线下门店",
+  "其他",
+] as const;
+
+/** BA 证书默认授权范围模板（与 BA 子站 DEFAULT_SCOPE_TEXT 保持一致，仅作 meta 加载失败兜底）。 */
+export const DEFAULT_BA_SCOPE_TEXT = `予以下渠道：
+
+运营我司代理的品牌 NIHPLOD (旎柏)
+全系列产品的 [合格经销资格]
+负责该品牌产品在上述相关渠道的商务推广及售后服务`;
+
+export interface BaScopeChannelSelection {
+  selected: string[];
+  custom: string;
+}
+
+/**
+ * 解析授权范围第二行的渠道选择。
+ * 与 BA 证书模板约定一致：第一行为「予以下渠道：」，第二行为渠道列表（`|` 分隔）。
+ */
+export function parseBaScopeChannelSelection(
+  scopeText: string,
+  channels: string[] = []
+): BaScopeChannelSelection {
+  const lines = scopeText.split("\n");
+  if (lines.length < 2) return { selected: [], custom: "" };
+
+  const items = lines[1]
+    .split(/\s*[|/]\s*/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+  const presets = new Set(channels);
+  const selected = channels.filter((channel) => items.includes(channel));
+  const custom = items.find((item) => !presets.has(item)) ?? "";
+  if (custom && !selected.includes("其他")) selected.push("其他");
+  return { selected, custom };
+}
+
+/** 将渠道选择写回授权范围第二行。 */
+export function applyBaScopeChannelSelection(
+  scopeText: string,
+  selected: string[],
+  custom: string
+): string {
+  const lines = scopeText.split("\n");
+  while (lines.length < 2) lines.push("");
+
+  const items = selected.filter((channel) => channel !== "其他");
+  if (selected.includes("其他")) {
+    items.push(custom.trim() || "其他");
+  }
+  lines[1] = items.join(" | ");
+  return lines.join("\n");
+}
+
+function extractBaScopeChannelLine(scopeText: string, channels: string[]): string[] {
+  const lines = scopeText.split("\n");
+  if (lines.length < 2) return [];
+
+  const items = lines[1]
+    .split(/\s*[|/]\s*/)
+    .map((item) => item.trim())
+    .filter(Boolean);
+  if (items.length === 0) return [];
+
+  const presets = new Set(channels);
+  const hasPreset = items.some((item) => presets.has(item));
+  const headerIsChannelLabel = /(?:渠道|平台)[：:]\s*$/.test(lines[0].trim());
+  const allShort = items.every((item) => item.length <= 20 && !/[。！？!?]/.test(item));
+  if (!hasPreset && !(headerIsChannelLabel && allShort)) return [];
+  return [...new Set(items)];
+}
+
 /** 从授权范围文本中提取平台名称，供列表紧凑展示。 */
 export function extractBaScopePlatforms(scopeText: string, channels: string[] = []): string[] {
   const text = scopeText.trim();
   if (!text) return [];
+
+  const channelLineItems = extractBaScopeChannelLine(text, channels);
+  if (channelLineItems.length > 0) return channelLineItems;
 
   const matched = channels
     .map((channel) => channel.trim())

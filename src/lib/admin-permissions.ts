@@ -336,7 +336,7 @@ export const PERMISSION_LABELS: Record<AdminPermission, string> = {
   "ba:complaints:sensitive:read": "查看 BA 举报完整联系方式与证据",
   "ba:certificates:read": "BA 证书查看",
   "ba:certificates:download": "BA 证书下载 PNG/PDF",
-  "ba:certificates:submit": "BA 证书提报/编辑待审",
+  "ba:certificates:submit": "BA 证书提报（新建待审）",
   "ba:certificates:issue": "BA 证书核发（高风险）",
   "ba:certificates:update": "BA 待审证书修改",
   "ba:certificates:revoke": "BA 证书吊销（高风险）",

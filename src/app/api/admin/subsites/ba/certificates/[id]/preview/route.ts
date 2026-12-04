@@ -3,6 +3,7 @@ import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { mapBaError } from "@/lib/ba-complaints";
 import { baActorStream, baCertificateRequest } from "@/lib/ba-certificate-proxy";
+import { prepareCertificateImage, parsePreviewWidth } from "@/lib/ba-certificate-image";
 import { createAuditLog } from "@/lib/audit";
 import type { BaCertificateDetail } from "@/lib/ba-certificates";
 
@@ -33,7 +34,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (!detail.ok) return mapBaError(detail);
 
   const certificate = detail.data.certificate;
-  const isDraft = certificate.displayStatus === "PENDING" || certificate.displayStatus === "REJECTED";
+  const isDraft =
+    certificate.displayStatus === "PENDING" || certificate.displayStatus === "REJECTED";
   if (!isDraft && !hasAdminPermission(admin, "ba:certificates:download")) {
     return NextResponse.json(
       {
@@ -78,10 +80,23 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     adminId: admin.id,
     request,
   }).catch(() => {});
+  const width = parsePreviewWidth(request.nextUrl.searchParams.get("w"));
+  const formatParam = request.nextUrl.searchParams.get("format");
+  const format: "webp" | "png" | undefined =
+    formatParam === "webp" ? "webp" : formatParam === "png" ? "png" : undefined;
+  const variant = await prepareCertificateImage(result.response, { width, format });
+
   const headers = new Headers();
-  headers.set("Content-Type", result.response.headers.get("content-type") || "image/png");
+  headers.set(
+    "Content-Type",
+    variant?.contentType || result.response.headers.get("content-type") || "image/png"
+  );
+  if (variant) headers.set("Content-Length", String(variant.contentLength));
   headers.set("Cache-Control", "private, no-store");
   headers.set("Content-Disposition", "inline");
   headers.set("X-Content-Type-Options", "nosniff");
-  return new Response(result.response.body, { status: 200, headers });
+  return new Response(variant ? new Uint8Array(variant.body) : result.response.body, {
+    status: 200,
+    headers,
+  });
 }

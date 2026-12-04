@@ -258,7 +258,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const pageTitle = breadcrumbs[breadcrumbs.length - 1]?.title ?? "管理面板";
 
   return (
-    <div className="admin-theme min-h-dvh bg-surface lg:bg-surface-subtle">
+    <div className="admin-theme min-h-dvh bg-surface lg:bg-surface-page">
       <a href="#admin-main" className="skip-link">
         跳到主内容
       </a>
@@ -266,7 +266,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       <aside
         id="admin-sidebar"
         className={cn(
-          "fixed inset-y-0 left-0 z-nav hidden flex-col bg-surface-subtle transition-[width] duration-slow lg:flex",
+          "fixed inset-y-0 left-0 z-nav hidden flex-col bg-surface-page transition-[width] duration-slow lg:flex lg:py-2",
           collapsed ? "w-12" : "w-64"
         )}
       >
@@ -308,7 +308,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
       />
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-drawer flex w-72 flex-col border-r border-line bg-surface-subtle transition-[transform,visibility] duration-slow ease-in-out lg:hidden",
+          "fixed inset-y-0 left-0 z-drawer flex w-72 flex-col border-r border-line bg-surface-page transition-[transform,visibility] duration-slow ease-in-out lg:hidden",
           drawerOpen ? "translate-x-0" : "invisible -translate-x-full"
         )}
       >
@@ -350,61 +350,68 @@ export function AdminShell({ children }: { children: ReactNode }) {
           collapsed ? "lg:ml-[calc(3rem+0.5rem)]" : "lg:ml-[calc(16rem+0.5rem)]"
         )}
       >
-        <header className="sticky top-0 z-nav hidden h-16 shrink-0 items-center gap-3 border-b border-line bg-surface px-8 lg:flex lg:rounded-t-card">
-          <button
-            type="button"
-            onClick={toggleCollapsed}
-            aria-label={collapsed ? "展开侧边栏" : "折叠菜单"}
-            aria-expanded={!collapsed}
-            aria-controls="admin-sidebar"
-            title={collapsed ? "展开侧边栏" : "折叠侧边栏"}
-            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
-          >
-            {collapsed ? (
-              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+        <header className="sticky top-0 z-nav hidden h-16 shrink-0 border-b border-line bg-surface lg:block lg:rounded-t-card">
+          <div
+            className={cn(
+              "mx-auto flex h-full w-full items-center gap-3 px-8",
+              CONTENT_MAX_WIDTH_CLASS
             )}
-          </button>
+          >
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-label={collapsed ? "展开侧边栏" : "折叠菜单"}
+              aria-expanded={!collapsed}
+              aria-controls="admin-sidebar"
+              title={collapsed ? "展开侧边栏" : "折叠侧边栏"}
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
 
-          <nav aria-label="面包屑" className="min-w-0 flex-1">
-            <ol className="flex min-w-0 items-center gap-1.5 text-sm">
-              {breadcrumbs.map((crumb, index) => {
-                const current = index === breadcrumbs.length - 1;
-                return (
-                  <li
-                    key={`${crumb.href}-${crumb.title}-${index}`}
-                    className="flex min-w-0 items-center gap-1.5"
-                  >
-                    {index > 0 && (
-                      <ChevronRight
-                        className="h-3.5 w-3.5 shrink-0 text-ink-faint"
-                        aria-hidden="true"
-                      />
-                    )}
-                    {current ? (
-                      <span aria-current="page" className="truncate font-medium text-ink">
-                        {crumb.title}
-                      </span>
-                    ) : (
-                      <Link
-                        href={crumb.href}
-                        className="truncate text-ink-muted transition-colors hover:text-ink"
-                      >
-                        {crumb.title}
-                      </Link>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          </nav>
+            <nav aria-label="面包屑" className="min-w-0 flex-1">
+              <ol className="flex min-w-0 items-center gap-1.5 text-sm">
+                {breadcrumbs.map((crumb, index) => {
+                  const current = index === breadcrumbs.length - 1;
+                  return (
+                    <li
+                      key={`${crumb.href}-${crumb.title}-${index}`}
+                      className="flex min-w-0 items-center gap-1.5"
+                    >
+                      {index > 0 && (
+                        <ChevronRight
+                          className="h-3.5 w-3.5 shrink-0 text-ink-faint"
+                          aria-hidden="true"
+                        />
+                      )}
+                      {current ? (
+                        <span aria-current="page" className="truncate font-medium text-ink">
+                          {crumb.title}
+                        </span>
+                      ) : (
+                        <Link
+                          href={crumb.href}
+                          className="truncate text-ink-muted transition-colors hover:text-ink"
+                        >
+                          {crumb.title}
+                        </Link>
+                      )}
+                    </li>
+                  );
+                })}
+              </ol>
+            </nav>
 
-          {systemAlerts.length > 0 && (
-            <div className="ml-auto shrink-0">
-              <SystemAlertIndicator alerts={systemAlerts} align="end" />
-            </div>
-          )}
+            {systemAlerts.length > 0 && (
+              <div className="ml-auto shrink-0">
+                <SystemAlertIndicator alerts={systemAlerts} align="end" />
+              </div>
+            )}
+          </div>
         </header>
 
         <div className={cn("mx-auto w-full flex-1 lg:px-8 lg:py-8", CONTENT_MAX_WIDTH_CLASS)}>
@@ -489,8 +496,8 @@ function SidebarContent({
 
   const itemCls =
     "flex min-h-11 items-center gap-2 rounded-md p-2 text-sm transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 lg:h-8 lg:min-h-0 lg:py-0";
-  const activeCls = cn(itemCls, "bg-surface-muted font-medium text-ink");
-  const inactiveCls = cn(itemCls, "text-ink/80 hover:bg-surface-muted hover:text-ink");
+  const activeCls = cn(itemCls, "bg-surface-subtle font-medium text-ink");
+  const inactiveCls = cn(itemCls, "text-ink hover:bg-surface-subtle");
   const visibleGroups = permissions ? getVisibleNavGroups(permissions) : [];
 
   return (
@@ -539,7 +546,7 @@ function SidebarContent({
       <nav aria-label="管理后台导航" className="scrollbar-hide flex-1 overflow-y-auto px-2 py-2">
         {!permissions ? (
           // 权限加载中：显示骨架屏，避免权限菜单闪烁
-          <div className="flex flex-col gap-0.5">
+          <div className="flex flex-col gap-0">
             {Array.from({ length: 8 }).map((_, i) => (
               <div
                 key={`skeleton-${i}`}
@@ -555,7 +562,7 @@ function SidebarContent({
             <div
               key={group.label ?? "root"}
               className={cn(
-                "flex flex-col gap-0.5",
+                "flex flex-col gap-0",
                 collapsed && groupIndex > 0 && "mt-2 border-t border-line pt-2"
               )}
             >
@@ -636,11 +643,11 @@ function SidebarContent({
               <span
                 title={collapsed ? (loggingOut ? "正在退出登录" : userLabel) : undefined}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-md text-left transition-colors hover:bg-surface-muted",
+                  "flex w-full items-center gap-2 rounded-md text-left transition-colors hover:bg-surface-subtle",
                   collapsed ? "justify-center p-1" : "p-2"
                 )}
               >
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-primary/10 text-xs font-semibold text-brand-primary">
+                <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-primary/10 text-xs font-semibold text-brand-primary">
                   {loggingOut && collapsed ? <Spinner size="sm" /> : initials}
                 </span>
                 {!collapsed && (

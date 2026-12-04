@@ -2,16 +2,23 @@
 
 import { useState } from "react";
 import { getApiErrorMessage } from "@/lib/api-client";
+import { BaCertificateChannelPicker } from "@/components/admin/BaCertificateChannelPicker";
 import { BaCertificateSealField } from "@/components/admin/BaCertificateSealField";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
-import type { BaCertificateDraft, BaCertificateListItem } from "@/lib/ba-certificates";
+import {
+  parseBaScopeChannelSelection,
+  type BaCertificateDraft,
+  type BaCertificateListItem,
+} from "@/lib/ba-certificates";
 
 export type BaCertificateIssueResult = "issued" | "cancelled";
 
 export interface BaCertificateIssueDialogProps {
   open: boolean;
   certificate: BaCertificateListItem | null;
+  /** BA 子站提供的授权平台列表；为空时不显示平台选择 */
+  channels?: string[];
   onClose: () => void;
   onConfirm: (payload: {
     draft: BaCertificateDraft;
@@ -22,10 +29,12 @@ export interface BaCertificateIssueDialogProps {
 export function BaCertificateIssueDialog({
   open,
   certificate,
+  channels = [],
   onClose,
   onConfirm,
 }: BaCertificateIssueDialogProps) {
   const [idempotencyKey, setIdempotencyKey] = useState(() => crypto.randomUUID());
+  const [scopeText, setScopeText] = useState(() => certificate?.scopeText ?? "");
   const [sealImage, setSealImage] = useState("");
   const [sealTouched, setSealTouched] = useState(false);
   const [sealUploading, setSealUploading] = useState(false);
@@ -36,6 +45,13 @@ export function BaCertificateIssueDialog({
 
   const handleConfirm = async () => {
     if (submitting || sealUploading) return;
+    if (
+      channels.length > 0 &&
+      parseBaScopeChannelSelection(scopeText, channels).selected.length === 0
+    ) {
+      setError("请至少选择一个授权平台");
+      return;
+    }
     setSubmitting(true);
     setError(null);
     try {
@@ -43,7 +59,7 @@ export function BaCertificateIssueDialog({
         companyName: certificate.companyName,
         shopName: certificate.shopName,
         phone: certificate.phone ?? undefined,
-        scopeText: certificate.scopeText,
+        scopeText,
         startDate: certificate.startDate,
         endDate: certificate.endDate,
         ...(sealTouched ? { sealImage } : {}),
@@ -86,8 +102,25 @@ export function BaCertificateIssueDialog({
           <p className="mt-2 text-xs text-ink-muted">
             {certificate.startDate} ~ {certificate.endDate}
           </p>
-          <div className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-ink-secondary">
-            {certificate.scopeText}
+        </div>
+
+        {channels.length > 0 && (
+          <BaCertificateChannelPicker
+            channels={channels}
+            scopeText={scopeText}
+            onChange={(next) => {
+              setScopeText(next);
+              setIdempotencyKey(crypto.randomUUID());
+              setError(null);
+            }}
+            disabled={submitting}
+          />
+        )}
+
+        <div>
+          <p className="text-sm font-medium text-ink">授权范围</p>
+          <div className="mt-1 max-h-40 overflow-y-auto whitespace-pre-wrap rounded-control bg-surface-subtle p-3 text-xs leading-relaxed text-ink-secondary">
+            {scopeText}
           </div>
         </div>
 
@@ -103,7 +136,9 @@ export function BaCertificateIssueDialog({
           disabled={submitting}
         />
 
-        <p className="text-xs text-ink-muted">如需修改证书信息，请关闭弹窗后使用「编辑待审」。</p>
+        <p className="text-xs text-ink-muted">
+          如需修改其他证书信息，请关闭弹窗后使用「编辑待审」。
+        </p>
 
         {error && (
           <p className="text-sm text-status-danger-fg" role="alert">

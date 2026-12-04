@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Download, FileCheck2, Plus, RefreshCw } from "lucide-react";
+import { Download, FileCheck2, Maximize2, Plus, RefreshCw } from "lucide-react";
 import { apiGet, apiPost, apiRequest, getApiErrorMessage } from "@/lib/api-client";
+import { downloadFromUrl } from "@/lib/client-download";
+import { formatDateTime } from "@/lib/format";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { deferInEffect } from "@/hooks/deferInEffect";
@@ -12,12 +14,15 @@ import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import { PanelCard } from "@/components/admin/PanelCard";
 import {
   DataTable,
+  DescriptionItem,
+  DescriptionList,
   PageStack,
   RequirePermission,
   StatusBadge,
   type Column,
 } from "@/components/admin";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { BaCertificateChannelPicker } from "@/components/admin/BaCertificateChannelPicker";
 import { BaCertificateSealField } from "@/components/admin/BaCertificateSealField";
 import {
   BaCertificateIssueDialog,
@@ -27,12 +32,16 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
+import { Textarea } from "@/components/ui/Textarea";
 import { useListQuery } from "@/hooks/useListQuery";
 import { useUrlDetail } from "@/hooks/useUrlDetail";
 import { useSensitiveReveal } from "@/hooks/useSensitiveReveal";
 import { useToast } from "@/components/ui/Toast";
 import {
+  DEFAULT_BA_CERTIFICATE_CHANNELS,
+  DEFAULT_BA_SCOPE_TEXT,
   extractBaScopePlatforms,
+  parseBaScopeChannelSelection,
   type BaCertificateDetail,
   type BaCertificateDraft,
   type BaCertificateListItem,
@@ -49,6 +58,27 @@ const STATUS_LABELS: Record<string, string> = {
   REJECTED: "已拒绝",
 };
 
+const ACTION_META = {
+  reject: {
+    title: "拒绝证书",
+    label: "拒绝原因",
+    placeholder: "请说明拒绝原因，将同步给提报人",
+    confirmText: "确认拒绝",
+  },
+  revoke: {
+    title: "吊销证书",
+    label: "吊销原因",
+    placeholder: "请说明吊销原因，将写入审计日志",
+    confirmText: "确认吊销",
+  },
+  delete: {
+    title: "删除证书",
+    label: "删除原因",
+    placeholder: "请说明删除原因，此操作不可恢复",
+    confirmText: "确认删除",
+  },
+} as const;
+
 const EMPTY_DRAFT: BaCertificateDraft = {
   companyName: "",
   shopName: "",
@@ -61,6 +91,14 @@ const EMPTY_DRAFT: BaCertificateDraft = {
 
 function dateToday(): string {
   const now = new Date();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${now.getFullYear()}-${month}-${day}`;
+}
+
+function dateInOneMonth(): string {
+  const now = new Date();
+  now.setMonth(now.getMonth() + 1);
   const month = String(now.getMonth() + 1).padStart(2, "0");
   const day = String(now.getDate()).padStart(2, "0");
   return `${now.getFullYear()}-${month}-${day}`;
@@ -101,9 +139,21 @@ function CertificatesContent() {
   const [draft, setDraft] = useState<BaCertificateDraft>(EMPTY_DRAFT);
   const [previewUrl, setPreviewUrl] = useState<string | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [previewImageState, setPreviewImageState] = useState<"loading" | "loaded" | "error">(
+    "loading"
+  );
   const [detail, setDetail] = useState<BaCertificateDetail | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [detailImageState, setDetailImageState] = useState<"loading" | "loaded" | "error">(
+    "loading"
+  );
+  const [detailImageRetryKey, setDetailImageRetryKey] = useState(0);
+  const [downloadingKey, setDownloadingKey] = useState<string | null>(null);
+  const [actionDialog, setActionDialog] = useState<{
+    action: "reject" | "revoke" | "delete";
+    reason: string;
+  } | null>(null);
   const [actionLoading, setActionLoading] = useState(false);
   const [sealUploading, setSealUploading] = useState(false);
   const [sealFieldSessionKey, setSealFieldSessionKey] = useState(0);
@@ -119,6 +169,10 @@ function CertificatesContent() {
   const phoneReveal = useSensitiveReveal();
 
   const pageSize = 20;
+  const channels = useMemo(
+    () => (meta?.channels?.length ? meta.channels : [...DEFAULT_BA_CERTIFICATE_CHANNELS]),
+    [meta]
+  );
 
   // 详情抽屉通过 ?certificate= 控制，只属于页面局部状态；
   // 不能让它的 URL 变化导致 update/load 身份变化并重新拉取列表。
@@ -198,11 +252,12 @@ function CertificatesContent() {
     setFormMode(mode);
     setDraft({
       ...EMPTY_DRAFT,
-      scopeText: meta?.defaultScopeText || "",
+      scopeText: meta?.defaultScopeText || DEFAULT_BA_SCOPE_TEXT,
       startDate: dateToday(),
-      endDate: "",
+      endDate: dateInOneMonth(),
     });
     setPreviewUrl(null);
+    setPreviewImageState("loading");
     setPreviewStale(false);
     setSealUploading(false);
     setSealFieldSessionKey((key) => key + 1);
@@ -212,10 +267,35 @@ function CertificatesContent() {
     setFormOpen(true);
   };
 
+  const openEditForm = (certificate: BaCertificateListItem) => {
+    setEditingId(certificate.id);
+    setFormMode("submit");
+    setDraft({
+      companyName: certificate.companyName,
+      shopName: certificate.shopName,
+      phone: "",
+      scopeText: certificate.scopeText,
+      startDate: certificate.startDate,
+      endDate: certificate.endDate,
+    });
+    setPreviewUrl(null);
+    setPreviewImageState("loading");
+    setPreviewStale(false);
+    setSealUploading(false);
+    setSealFieldSessionKey((key) => key + 1);
+    previewRequestRef.current += 1;
+    previewInFlightRef.current = false;
+    setPreviewLoading(false);
+    submitKeyRef.current = null;
+    setDetailOpen(false);
+    setFormOpen(true);
+  };
+
   const closeForm = () => {
     setFormOpen(false);
     setEditingId(null);
     setPreviewUrl(null);
+    setPreviewImageState("loading");
     setPreviewStale(false);
     setSealUploading(false);
     setSealFieldSessionKey((key) => key + 1);
@@ -238,20 +318,25 @@ function CertificatesContent() {
 
   const preview = async () => {
     if (sealUploading) return;
+    const hadPreview = Boolean(previewUrl);
     const requestId = ++previewRequestRef.current;
     previewInFlightRef.current = true;
     setPreviewLoading(true);
+    setPreviewImageState("loading");
     try {
       const csrf = document.cookie.match(/(?:^|;\s*)__Host-csrf_token=([^;]+)/)?.[1];
-      const response = await fetch("/api/admin/subsites/ba/certificates/preview", {
-        method: "POST",
-        credentials: "include",
-        headers: {
-          "Content-Type": "application/json",
-          ...(csrf ? { "X-CSRF-Token": decodeURIComponent(csrf) } : {}),
-        },
-        body: JSON.stringify({ draft }),
-      });
+      const response = await fetch(
+        "/api/admin/subsites/ba/certificates/preview?w=900&format=webp",
+        {
+          method: "POST",
+          credentials: "include",
+          headers: {
+            "Content-Type": "application/json",
+            ...(csrf ? { "X-CSRF-Token": decodeURIComponent(csrf) } : {}),
+          },
+          body: JSON.stringify({ draft }),
+        }
+      );
       if (!response.ok) {
         const payload = await response.json().catch(() => null);
         throw new Error(payload?.error?.message || "预览失败");
@@ -259,9 +344,11 @@ function CertificatesContent() {
       const blob = await response.blob();
       if (requestId !== previewRequestRef.current) return;
       setPreviewUrl(URL.createObjectURL(blob));
+      setPreviewImageState("loading");
       setPreviewStale(false);
     } catch (err) {
       if (requestId === previewRequestRef.current) {
+        setPreviewImageState(hadPreview ? "loaded" : "error");
         toast.error(err instanceof Error ? err.message : "预览失败");
       }
     } finally {
@@ -273,31 +360,30 @@ function CertificatesContent() {
   };
 
   const downloadCertificate = async (id: string, format: "png" | "pdf", certNumber: string) => {
+    const key = `${id}:${format}`;
+    if (downloadingKey) return;
+    setDownloadingKey(key);
     try {
-      const response = await fetch(
+      await downloadFromUrl(
         `/api/admin/subsites/ba/certificates/${encodeURIComponent(id)}/download?format=${format}`,
-        { credentials: "include" }
+        `${certNumber}.${format}`
       );
-      if (!response.ok) {
-        const payload = await response.json().catch(() => null);
-        throw new Error(payload?.error?.message || "下载失败");
-      }
-      const blob = await response.blob();
-      const objectUrl = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = objectUrl;
-      link.download = `${certNumber}.${format}`;
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
     } catch (err) {
       toast.error(getApiErrorMessage(err, "下载失败"));
+    } finally {
+      setDownloadingKey(null);
     }
   };
 
   const submitDraft = async () => {
     if (sealUploading) return;
+    if (
+      channels.length > 0 &&
+      parseBaScopeChannelSelection(draft.scopeText, channels).selected.length === 0
+    ) {
+      toast.error("请至少选择一个授权平台");
+      return;
+    }
     setActionLoading(true);
     try {
       const signature = JSON.stringify({ editingId, formMode, draft });
@@ -338,6 +424,8 @@ function CertificatesContent() {
     phoneReveal.hide();
     openCertificateUrl(id);
     setDetail(null);
+    setDetailImageState("loading");
+    setDetailImageRetryKey(0);
     setDetailLoading(true);
     setDetailOpen(true);
     try {
@@ -371,33 +459,32 @@ function CertificatesContent() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [certificateParam]);
 
-  const runAction = async (action: "reject" | "revoke" | "delete") => {
-    if (!detail) return;
-    const reason =
-      window
-        .prompt(
-          action === "delete"
-            ? "请输入删除原因"
-            : action === "revoke"
-              ? "请输入吊销原因"
-              : "请输入拒绝原因",
-          ""
-        )
-        ?.trim() ?? "";
-    if (!reason) return;
+  const requestAction = (action: "reject" | "revoke" | "delete") => {
+    setActionDialog({ action, reason: "" });
+  };
+
+  const runAction = async () => {
+    if (!detail || !actionDialog) return;
+    const reason = actionDialog.reason.trim();
+    if (!reason) {
+      toast.error(`请输入${ACTION_META[actionDialog.action].label}`);
+      return;
+    }
+    const action = actionDialog.action;
     setActionLoading(true);
     try {
       const result = await withStepUp(() =>
         apiPost(
           `/api/admin/subsites/ba/certificates/${encodeURIComponent(detail.certificate.id)}/${action}`,
           {
-            reason: reason || undefined,
+            reason,
             idempotencyKey: crypto.randomUUID(),
           }
         )
       );
       if (result === null) return;
       toast.success("操作成功");
+      setActionDialog(null);
       phoneReveal.hide();
       setDetailOpen(false);
       await load();
@@ -463,7 +550,7 @@ function CertificatesContent() {
       title: "授权范围",
       width: "180px",
       render: (_, item) => {
-        const platforms = extractBaScopePlatforms(item.scopeText, meta?.channels ?? []);
+        const platforms = extractBaScopePlatforms(item.scopeText, channels);
         return (
           <span className="block truncate text-xs text-ink-secondary" title={item.scopeText}>
             {platforms.length > 0 ? platforms.join("、") : "—"}
@@ -517,6 +604,7 @@ function CertificatesContent() {
               <Button
                 variant="ghost"
                 size="sm"
+                loading={downloadingKey === `${item.id}:png`}
                 onClick={() => void downloadCertificate(item.id, "png", item.certNumber)}
                 leftIcon={<Download className="h-3.5 w-3.5" />}
               >
@@ -529,7 +617,7 @@ function CertificatesContent() {
   ];
 
   const renderCertificateMobileCard = (item: BaCertificateListItem) => {
-    const platforms = extractBaScopePlatforms(item.scopeText, meta?.channels ?? []);
+    const platforms = extractBaScopePlatforms(item.scopeText, channels);
     return (
       <div>
         <div className="flex items-start justify-between gap-2">
@@ -560,6 +648,7 @@ function CertificatesContent() {
               <Button
                 variant="ghost"
                 size="sm"
+                loading={downloadingKey === `${item.id}:png`}
                 onClick={() => void downloadCertificate(item.id, "png", item.certNumber)}
                 leftIcon={<Download className="h-3.5 w-3.5" />}
               >
@@ -572,6 +661,19 @@ function CertificatesContent() {
   };
 
   const today = useMemo(() => dateToday(), []);
+
+  const hasDetailPreview = Boolean(
+    detail &&
+    (detail.certificate.displayStatus === "PENDING" ||
+      detail.certificate.displayStatus === "REJECTED" ||
+      (detail.certificate.artifact.pngReady && can("ba:certificates:download")))
+  );
+  const detailPreviewUrl = (width: number) =>
+    detail
+      ? `/api/admin/subsites/ba/certificates/${encodeURIComponent(
+          detail.certificate.id
+        )}/preview?w=${width}&format=webp`
+      : "";
 
   return (
     <PageStack>
@@ -672,7 +774,7 @@ function CertificatesContent() {
         open={formOpen}
         onClose={closeForm}
         closeGuard={() => !actionLoading}
-        title={formMode === "issue" ? "直接核发证书" : "提报待审证书"}
+        title={editingId ? "编辑待审证书" : formMode === "issue" ? "直接核发证书" : "提报待审证书"}
         size="xl"
         footer={
           <div className="flex justify-end gap-2">
@@ -741,13 +843,24 @@ function CertificatesContent() {
             </div>
           </div>
           <div className="space-y-3">
-            <label className="text-sm font-medium text-ink">授权范围</label>
-            <textarea
-              value={draft.scopeText}
-              onChange={(event) => updateDraft("scopeText", event.target.value)}
-              rows={10}
-              className="w-full rounded-control border border-line-strong p-3 text-sm outline-none focus:border-brand-primary"
+            <BaCertificateChannelPicker
+              channels={channels}
+              scopeText={draft.scopeText}
+              onChange={(value) => updateDraft("scopeText", value)}
+              disabled={actionLoading}
             />
+            <div>
+              <label htmlFor="ba-certificate-scope-text" className="text-sm font-medium text-ink">
+                授权范围说明
+              </label>
+              <textarea
+                id="ba-certificate-scope-text"
+                value={draft.scopeText}
+                onChange={(event) => updateDraft("scopeText", event.target.value)}
+                rows={10}
+                className="mt-1.5 w-full rounded-control border border-line-strong p-3 text-sm outline-none focus:border-brand-primary"
+              />
+            </div>
           </div>
         </div>
         {formMode === "submit" && (
@@ -762,15 +875,39 @@ function CertificatesContent() {
         )}
         {previewUrl && (
           <div className="mt-4 overflow-hidden rounded-control border border-line bg-surface p-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={previewUrl}
-              alt="证书预览"
-              width={800}
-              height={1131}
-              decoding="async"
-              className="mx-auto max-h-[560px] w-auto"
-            />
+            <div
+              className="relative flex min-h-[240px] items-center justify-center"
+              aria-busy={previewImageState === "loading"}
+            >
+              {previewImageState === "loading" && (
+                <Skeleton className="aspect-[800/1131] max-h-[560px] w-full max-w-[396px]" />
+              )}
+              {previewImageState === "error" ? (
+                <div className="flex flex-col items-center gap-3 py-10 text-center">
+                  <p className="text-sm text-ink-muted">证书预览加载失败</p>
+                  <Button variant="outline" size="sm" onClick={() => void preview()}>
+                    重新生成预览
+                  </Button>
+                </div>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={previewUrl}
+                  alt="证书预览"
+                  width={800}
+                  height={1131}
+                  decoding="async"
+                  onLoad={() => setPreviewImageState("loaded")}
+                  onError={() => setPreviewImageState("error")}
+                  onClick={() => window.open(previewUrl, "_blank", "noopener,noreferrer")}
+                  className={
+                    previewImageState === "loading"
+                      ? "pointer-events-none absolute h-0 w-0 opacity-0"
+                      : "mx-auto max-h-[560px] w-auto cursor-zoom-in"
+                  }
+                />
+              )}
+            </div>
             <p className="mt-2 px-2 text-center text-xs text-ink-muted">
               {formMode === "submit"
                 ? "预览带“审核中 · 未核发”水印，最终证书以管理员核发为准；签章由公司统一加盖。"
@@ -787,35 +924,20 @@ function CertificatesContent() {
         onClose={() => {
           phoneReveal.hide();
           setDetailOpen(false);
+          setDetailImageState("loading");
         }}
         onExitComplete={() => {
           if (!detailOpen && certificateParam) closeCertificateUrl();
         }}
         title={detail?.certificate.certNumber ?? "证书详情"}
-        size="xl"
+        size="full"
         variant="drawer"
         drawerStyle="floating"
         footer={
           detail && (
             <div className="flex flex-wrap justify-end gap-2">
               {detail.certificate.allowedActions.update && (
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    setDraft({
-                      companyName: detail.certificate.companyName,
-                      shopName: detail.certificate.shopName,
-                      phone: "",
-                      scopeText: detail.certificate.scopeText,
-                      startDate: detail.certificate.startDate,
-                      endDate: detail.certificate.endDate,
-                    });
-                    setEditingId(detail.certificate.id);
-                    setFormMode("submit");
-                    setDetailOpen(false);
-                    setFormOpen(true);
-                  }}
-                >
+                <Button variant="outline" onClick={() => openEditForm(detail.certificate)}>
                   编辑待审
                 </Button>
               )}
@@ -828,29 +950,17 @@ function CertificatesContent() {
                 </Button>
               )}
               {detail.certificate.allowedActions.reject && (
-                <Button
-                  variant="outline"
-                  onClick={() => void runAction("reject")}
-                  loading={actionLoading}
-                >
+                <Button variant="outline" onClick={() => requestAction("reject")}>
                   拒绝
                 </Button>
               )}
               {detail.certificate.allowedActions.revoke && (
-                <Button
-                  variant="danger"
-                  onClick={() => void runAction("revoke")}
-                  loading={actionLoading}
-                >
+                <Button variant="danger" onClick={() => requestAction("revoke")}>
                   吊销
                 </Button>
               )}
               {detail.certificate.allowedActions.delete && (
-                <Button
-                  variant="danger"
-                  onClick={() => void runAction("delete")}
-                  loading={actionLoading}
-                >
+                <Button variant="danger" onClick={() => requestAction("delete")}>
                   删除
                 </Button>
               )}
@@ -859,52 +969,52 @@ function CertificatesContent() {
         }
       >
         {detailLoading && (
-          <div className="space-y-4" aria-busy="true" aria-label="正在加载证书详情">
-            <div className="grid gap-3 sm:grid-cols-2">
-              {Array.from({ length: 6 }).map((_, index) => (
-                <div key={index} className="space-y-2">
-                  <Skeleton className="h-3 w-16" />
-                  <Skeleton className="h-4 w-32" />
-                </div>
-              ))}
+          <div
+            className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,42%)]"
+            aria-busy="true"
+            aria-label="正在加载证书详情"
+          >
+            <div className="space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {Array.from({ length: 6 }).map((_, index) => (
+                  <div key={index} className="space-y-2">
+                    <Skeleton className="h-3 w-16" />
+                    <Skeleton className="h-4 w-32" />
+                  </div>
+                ))}
+              </div>
+              <Skeleton className="h-20 w-full rounded-control" />
+              <div className="space-y-2">
+                {Array.from({ length: 3 }).map((_, index) => (
+                  <Skeleton key={index} className="h-16 w-full rounded-control" />
+                ))}
+              </div>
             </div>
-            <Skeleton className="h-20 w-full rounded-control" />
-            <div className="space-y-2">
-              {Array.from({ length: 3 }).map((_, index) => (
-                <Skeleton key={index} className="h-16 w-full rounded-control" />
-              ))}
+            <div className="order-first space-y-3 lg:order-none">
+              <Skeleton className="h-4 w-24" />
+              <Skeleton className="aspect-[800/1131] w-full rounded-control" />
+              <Skeleton className="h-8 w-full" />
             </div>
           </div>
         )}
         {detail && (
-          <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
-            <div className="space-y-4 text-sm">
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div>
-                  <div className="text-xs text-ink-muted">状态</div>
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(360px,42%)]">
+            <div className="min-w-0 space-y-4 text-sm">
+              <DescriptionList columns={2} density="compact">
+                <DescriptionItem label="状态">
                   <StatusBadge
                     domain="baCertificate"
                     status={detail.certificate.displayStatus}
                     label={STATUS_LABELS[detail.certificate.displayStatus]}
                   />
-                </div>
-                <div>
-                  <div className="text-xs text-ink-muted">有效期</div>
-                  <div>
-                    {detail.certificate.startDate} ~ {detail.certificate.endDate}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-ink-muted">公司</div>
-                  <div>{detail.certificate.companyName}</div>
-                </div>
-                <div>
-                  <div className="text-xs text-ink-muted">店铺</div>
-                  <div>{detail.certificate.shopName}</div>
-                </div>
-                <div>
-                  <div className="text-xs text-ink-muted">手机号</div>
-                  <div className="flex flex-wrap items-center gap-2">
+                </DescriptionItem>
+                <DescriptionItem label="有效期">
+                  {detail.certificate.startDate} ~ {detail.certificate.endDate}
+                </DescriptionItem>
+                <DescriptionItem label="公司">{detail.certificate.companyName}</DescriptionItem>
+                <DescriptionItem label="店铺">{detail.certificate.shopName}</DescriptionItem>
+                <DescriptionItem label="手机号">
+                  <span className="flex flex-wrap items-center gap-2">
                     <span>
                       {phoneReveal.revealed && detail.certificate.phone
                         ? detail.certificate.phone
@@ -924,13 +1034,12 @@ function CertificatesContent() {
                           : "查看完整手机号"}
                       </Button>
                     )}
-                  </div>
-                </div>
-                <div>
-                  <div className="text-xs text-ink-muted">提报人</div>
-                  <div>{detail.certificate.auditorName ?? "-"}</div>
-                </div>
-              </div>
+                  </span>
+                </DescriptionItem>
+                <DescriptionItem label="提报人">
+                  {detail.certificate.auditorName ?? "-"}
+                </DescriptionItem>
+              </DescriptionList>
               <div>
                 <div className="text-xs text-ink-muted">授权范围</div>
                 <p className="whitespace-pre-wrap leading-relaxed">
@@ -938,8 +1047,8 @@ function CertificatesContent() {
                 </p>
               </div>
               <div>
-                <div className="mb-2 text-xs text-ink-muted">操作时间线</div>
-                <div className="space-y-2">
+                <h3 className="mb-2 text-sm font-medium text-ink">操作时间线</h3>
+                <div className="max-h-80 space-y-2 overflow-y-auto pr-1">
                   {detail.timeline.length === 0 ? (
                     <p className="text-xs text-ink-muted">暂无记录</p>
                   ) : (
@@ -953,8 +1062,7 @@ function CertificatesContent() {
                           <div className="mt-1 text-ink-muted">原因：{item.reason}</div>
                         )}
                         <div className="mt-1 text-ink-faint">
-                          {item.actorName ?? "-"} ·{" "}
-                          {new Date(item.createdAt).toLocaleString("zh-CN")}
+                          {item.actorName ?? "-"} · {formatDateTime(item.createdAt)}
                         </div>
                       </div>
                     ))
@@ -962,64 +1070,184 @@ function CertificatesContent() {
                 </div>
               </div>
             </div>
-            <div className="space-y-3">
-              {detail.certificate.displayStatus === "PENDING" ||
-              detail.certificate.displayStatus === "REJECTED" ||
-              (detail.certificate.artifact.pngReady && can("ba:certificates:download")) ? (
-                <div className="overflow-hidden rounded-control border border-line bg-surface">
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={`/api/admin/subsites/ba/certificates/${detail.certificate.id}/preview`}
-                    alt="证书预览"
-                    width={800}
-                    height={1131}
-                    decoding="async"
-                    className="h-auto w-full"
-                  />
+            <div className="order-first space-y-3 lg:sticky lg:top-0 lg:order-none lg:self-start">
+              <div className="flex items-start justify-between gap-2">
+                <div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 className="text-sm font-medium text-ink">证书预览</h3>
+                    <StatusBadge
+                      domain="baCertificate"
+                      status={detail.certificate.displayStatus}
+                      label={STATUS_LABELS[detail.certificate.displayStatus]}
+                    />
+                  </div>
+                  <p className="mt-0.5 text-xs text-ink-muted">
+                    {detail.certificate.displayStatus === "PENDING" ||
+                    detail.certificate.displayStatus === "REJECTED"
+                      ? "实时预览（未核发，带审核水印）"
+                      : "已签发证书文件"}
+                  </p>
+                </div>
+                {hasDetailPreview && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    leftIcon={<Maximize2 className="h-4 w-4" />}
+                    onClick={() => {
+                      window.open(detailPreviewUrl(1600), "_blank", "noopener,noreferrer");
+                    }}
+                  >
+                    查看大图
+                  </Button>
+                )}
+              </div>
+
+              {hasDetailPreview ? (
+                <div
+                  className="relative overflow-hidden rounded-control border border-line bg-surface-subtle"
+                  aria-busy={detailImageState === "loading"}
+                >
+                  {detailImageState === "loading" && (
+                    <Skeleton className="aspect-[800/1131] w-full rounded-none" />
+                  )}
+                  {detailImageState === "error" ? (
+                    <div className="flex aspect-[800/1131] flex-col items-center justify-center gap-3 p-6 text-center">
+                      <p className="text-sm text-ink-muted">证书预览加载失败</p>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setDetailImageState("loading");
+                          setDetailImageRetryKey((key) => key + 1);
+                        }}
+                      >
+                        重新加载
+                      </Button>
+                    </div>
+                  ) : (
+                    // eslint-disable-next-line @next/next/no-img-element
+                    <img
+                      key={detailImageRetryKey}
+                      src={`${detailPreviewUrl(720)}&v=${detailImageRetryKey}`}
+                      srcSet={`${detailPreviewUrl(360)}&v=${detailImageRetryKey} 360w, ${detailPreviewUrl(
+                        720
+                      )}&v=${detailImageRetryKey} 720w`}
+                      sizes="(min-width: 1024px) 480px, 100vw"
+                      alt={`证书 ${detail.certificate.certNumber} 预览`}
+                      width={800}
+                      height={1131}
+                      decoding="async"
+                      onLoad={() => setDetailImageState("loaded")}
+                      onError={() => setDetailImageState("error")}
+                      onClick={() => {
+                        window.open(detailPreviewUrl(1600), "_blank", "noopener,noreferrer");
+                      }}
+                      className={
+                        detailImageState === "loading"
+                          ? "pointer-events-none absolute inset-0 h-full w-full opacity-0"
+                          : "h-auto max-h-[calc(100dvh-12rem)] w-full cursor-zoom-in object-contain opacity-100 transition-opacity"
+                      }
+                    />
+                  )}
                 </div>
               ) : (
                 <div className="rounded-control border border-line bg-surface-subtle p-4 text-xs text-ink-muted">
                   证书文件尚未生成，或当前账号没有下载权限。
                 </div>
               )}
-              {detail.certificate.allowedActions.downloadPng &&
-                detail.certificate.artifact.pngReady &&
-                can("ba:certificates:download") && (
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    onClick={() =>
-                      void downloadCertificate(
-                        detail.certificate.id,
-                        "png",
-                        detail.certificate.certNumber
-                      )
-                    }
-                    leftIcon={<Download className="h-4 w-4" />}
-                  >
-                    下载 PNG
-                  </Button>
-                )}
-              {detail.certificate.allowedActions.downloadPdf &&
-                detail.certificate.artifact.pdfReady &&
-                can("ba:certificates:download") && (
-                  <Button
-                    variant="outline"
-                    className="w-full"
-                    onClick={() =>
-                      void downloadCertificate(
-                        detail.certificate.id,
-                        "pdf",
-                        detail.certificate.certNumber
-                      )
-                    }
-                    leftIcon={<Download className="h-4 w-4" />}
-                  >
-                    下载 PDF
-                  </Button>
-                )}
+
+              <div className="flex flex-wrap gap-2">
+                {detail.certificate.allowedActions.downloadPng &&
+                  detail.certificate.artifact.pngReady &&
+                  can("ba:certificates:download") && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      loading={downloadingKey === `${detail.certificate.id}:png`}
+                      onClick={() =>
+                        void downloadCertificate(
+                          detail.certificate.id,
+                          "png",
+                          detail.certificate.certNumber
+                        )
+                      }
+                      leftIcon={<Download className="h-4 w-4" />}
+                    >
+                      PNG
+                    </Button>
+                  )}
+                {detail.certificate.allowedActions.downloadPdf &&
+                  detail.certificate.artifact.pdfReady &&
+                  can("ba:certificates:download") && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="flex-1"
+                      loading={downloadingKey === `${detail.certificate.id}:pdf`}
+                      onClick={() =>
+                        void downloadCertificate(
+                          detail.certificate.id,
+                          "pdf",
+                          detail.certificate.certNumber
+                        )
+                      }
+                      leftIcon={<Download className="h-4 w-4" />}
+                    >
+                      PDF
+                    </Button>
+                  )}
+              </div>
             </div>
           </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={Boolean(actionDialog)}
+        onClose={() => {
+          if (!actionLoading) setActionDialog(null);
+        }}
+        title={actionDialog ? ACTION_META[actionDialog.action].title : ""}
+        size="sm"
+        closeOnBackdrop={!actionLoading}
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setActionDialog(null)}
+              disabled={actionLoading}
+            >
+              取消
+            </Button>
+            <Button
+              variant="danger"
+              size="sm"
+              loading={actionLoading}
+              disabled={!actionDialog?.reason.trim()}
+              onClick={() => void runAction()}
+            >
+              {actionDialog ? ACTION_META[actionDialog.action].confirmText : "确认"}
+            </Button>
+          </div>
+        }
+      >
+        {actionDialog && (
+          <Textarea
+            label={ACTION_META[actionDialog.action].label}
+            placeholder={ACTION_META[actionDialog.action].placeholder}
+            value={actionDialog.reason}
+            onChange={(event) =>
+              setActionDialog((current) =>
+                current ? { ...current, reason: event.target.value } : current
+              )
+            }
+            rows={3}
+            maxLength={500}
+            required
+            data-autofocus
+          />
         )}
       </Modal>
 
@@ -1027,6 +1255,7 @@ function CertificatesContent() {
         key={issueSessionKey}
         open={issueOpen}
         certificate={issueCertificate}
+        channels={channels}
         onClose={() => {
           setIssueOpen(false);
           setIssueCertificate(null);

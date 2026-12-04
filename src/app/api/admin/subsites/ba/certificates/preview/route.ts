@@ -6,6 +6,7 @@ import { parseAdminJsonBody } from "@/lib/request-body";
 import { mapBaError } from "@/lib/ba-complaints";
 import { baInternalStream } from "@/lib/ba-internal";
 import { baActorHeader } from "@/lib/ba-certificates";
+import { prepareCertificateImage, parsePreviewWidth } from "@/lib/ba-certificate-image";
 
 export const dynamic = "force-dynamic";
 
@@ -41,9 +42,23 @@ export async function POST(request: NextRequest) {
     timeoutMs: 30000,
   });
   if (!result.ok) return mapBaError(result);
+
+  const width = parsePreviewWidth(request.nextUrl.searchParams.get("w"));
+  const formatParam = request.nextUrl.searchParams.get("format");
+  const format: "webp" | "png" | undefined =
+    formatParam === "webp" ? "webp" : formatParam === "png" ? "png" : undefined;
+  const variant = await prepareCertificateImage(result.response, { width, format });
+
   const headers = new Headers();
-  headers.set("Content-Type", result.response.headers.get("content-type") || "image/png");
+  headers.set(
+    "Content-Type",
+    variant?.contentType || result.response.headers.get("content-type") || "image/png"
+  );
+  if (variant) headers.set("Content-Length", String(variant.contentLength));
   headers.set("Cache-Control", "private, no-store");
   headers.set("X-Content-Type-Options", "nosniff");
-  return new Response(result.response.body, { status: 200, headers });
+  return new Response(variant ? new Uint8Array(variant.body) : result.response.body, {
+    status: 200,
+    headers,
+  });
 }
