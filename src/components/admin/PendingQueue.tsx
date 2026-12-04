@@ -49,6 +49,16 @@ interface PendingQueueProps {
 export function PendingQueue({ items, className }: PendingQueueProps) {
   const visibleItems = items.filter((item) => item.count > 0);
   const total = visibleItems.reduce((sum, item) => sum + item.count, 0);
+  const columnsCls =
+    visibleItems.length === 1
+      ? "grid-cols-1"
+      : visibleItems.length === 2
+        ? "grid-cols-1 sm:grid-cols-2"
+        : visibleItems.length === 3
+          ? "grid-cols-1 sm:grid-cols-3"
+          : visibleItems.length === 4
+            ? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
+            : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-5";
 
   if (visibleItems.length === 0) {
     return (
@@ -74,70 +84,71 @@ export function PendingQueue({ items, className }: PendingQueueProps) {
         </span>
       }
       action={<span className="text-xs text-ink-muted">共 {total} 项</span>}
+      padding="none"
+      headerClassName="mb-0 border-b border-line px-4 pb-3 pt-4 sm:px-5 sm:pt-5"
       className={className}
     >
-      <div
-        className={cn(
-          "grid grid-cols-2 gap-2 sm:grid-cols-[repeat(auto-fit,minmax(200px,1fr))]",
-          visibleItems.length === 1 && "grid-cols-1"
-        )}
-      >
-          {visibleItems.map((item) => {
-            const Icon = item.icon;
-            const age = item.oldestAt ? formatAge(item.oldestAt) : null;
-            const warning = Boolean(age && age.minutes >= ONE_DAY);
-            const critical = Boolean(age && age.minutes >= THREE_DAYS);
+      <div className={cn("grid gap-px bg-line", columnsCls)}>
+        {visibleItems.map((item, index) => {
+          const Icon = item.icon;
+          const age = item.oldestAt ? formatAge(item.oldestAt) : null;
+          const warning = Boolean(age && age.minutes >= ONE_DAY);
+          const critical = Boolean(age && age.minutes >= THREE_DAYS);
+          const spanLast = visibleItems.length === 5 && index === visibleItems.length - 1;
 
-            return (
-              <Link
-                key={item.key}
-                href={item.href}
-                aria-label={`${item.label} ${item.count} 项`}
-                className="group flex min-h-[68px] items-center gap-3 rounded-lg border border-line bg-surface-subtle p-3 transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40"
+          return (
+            <Link
+              key={item.key}
+              href={item.href}
+              aria-label={`${item.label} ${item.count} 项`}
+              className={cn(
+                "group flex min-h-[80px] min-w-0 items-center gap-3 bg-white p-4 transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/40",
+                spanLast && "sm:col-span-2 xl:col-span-1"
+              )}
+            >
+              <span
+                className={cn(
+                  "flex h-8 w-8 shrink-0 items-center justify-center rounded-md",
+                  critical
+                    ? "bg-status-danger-soft text-status-danger-fg"
+                    : warning
+                      ? "bg-status-warning-soft text-status-warning-fg"
+                      : "bg-surface-muted text-ink-muted"
+                )}
               >
-                <span
-                  className={cn(
-                    "flex h-8 w-8 shrink-0 items-center justify-center rounded-md border",
-                    critical
-                      ? "border-status-danger-line bg-status-danger-soft text-status-danger-fg"
-                      : warning
-                        ? "border-status-warning-line bg-status-warning-soft text-status-warning-fg"
-                        : "border-line bg-white text-ink-muted"
-                  )}
-                >
-                  <Icon className="h-4 w-4" />
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-xs text-ink-muted">{item.label}</span>
-                  <span className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                    <span className="text-2xl font-semibold tabular-nums tracking-tight text-ink">
-                      {item.count}
-                    </span>
-                    {item.amountYuan !== undefined && item.amountYuan > 0 && (
-                      <span className="text-xs text-ink-muted">
-                        申报 ¥{item.amountYuan.toLocaleString("zh-CN")}
-                      </span>
-                    )}
-                    {age && (
-                      <span
-                        className={cn(
-                          "text-xs",
-                          critical
-                            ? "text-status-danger-fg"
-                            : warning
-                              ? "text-status-warning-strong"
-                              : "text-ink-muted"
-                        )}
-                      >
-                        最老 {age.label}
-                      </span>
-                    )}
+                <Icon className="h-4 w-4" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-xs text-ink-muted">{item.label}</span>
+                <span className="mt-0.5 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                  <span className="text-2xl font-semibold tabular-nums tracking-tight text-ink">
+                    {item.count}
                   </span>
+                  {item.amountYuan !== undefined && item.amountYuan > 0 && (
+                    <span className="text-xs text-ink-muted">
+                      申报 ¥{item.amountYuan.toLocaleString("zh-CN")}
+                    </span>
+                  )}
+                  {age && (
+                    <span
+                      className={cn(
+                        "text-xs",
+                        critical
+                          ? "text-status-danger-fg"
+                          : warning
+                            ? "text-status-warning-strong"
+                            : "text-ink-muted"
+                      )}
+                    >
+                      最老 {age.label}
+                    </span>
+                  )}
                 </span>
-                <ChevronRight className="h-4 w-4 shrink-0 text-ink-faint transition-transform group-hover:translate-x-0.5" />
-              </Link>
-            );
-          })}
+              </span>
+              <ChevronRight className="h-4 w-4 shrink-0 text-ink-faint transition-transform group-hover:translate-x-0.5" />
+            </Link>
+          );
+        })}
       </div>
     </PanelCard>
   );

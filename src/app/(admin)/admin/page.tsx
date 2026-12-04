@@ -41,7 +41,10 @@ import { getAdminStats, getSsoStats } from "@/lib/admin-stats";
 import { getOwnerGovernanceData, getSecurityMonitorData } from "@/lib/admin-dashboard-governance";
 import { apiConsole } from "@/lib/logger";
 import { hasAdminPermission } from "@/lib/admin-permissions";
-import { RecentMessagesList } from "@/components/admin/RecentMessagesList";
+import {
+  RecentMessagesList,
+  RecentMessagesPreview,
+} from "@/components/admin/RecentMessagesList";
 import { DashboardStatsRefresh } from "@/components/admin/DashboardStatsRefresh";
 
 export default async function AdminDashboard() {
@@ -392,7 +395,7 @@ export default async function AdminDashboard() {
         </div>
       )}
 
-      {/* 最近留言 + SSO 概览：点击打开弹窗，不抢占首屏 */}
+      {/* 最近留言 + SSO 概览：首屏展示摘要，完整内容点击查看 */}
       {(showRecentMessages || ssoStats) && (
         <div className={cn("grid grid-cols-1 gap-4", twoColumnBottom && "lg:grid-cols-3")}>
           {showRecentMessages && (
@@ -400,6 +403,7 @@ export default async function AdminDashboard() {
               title="最近留言"
               icon={<MessageSquare className="h-4 w-4 text-ink-muted" />}
               summary={`未读 ${stats?.unreadMessages ?? 0} · 最近 ${recentMessages?.length ?? 0} 条`}
+              preview={<RecentMessagesPreview messages={recentMessages ?? []} />}
               className={cn(twoColumnBottom && "lg:col-span-2")}
               modalSize="lg"
             >
@@ -420,11 +424,11 @@ export default async function AdminDashboard() {
             <DashboardModalCard
               title="SSO 概览"
               icon={<Shield className="h-4 w-4 text-ink-muted" />}
-              summary={`${ssoStats.activeClients} 个客户端 · ${ssoStats.activeSessions} 个会话 · 今日 ${ssoStats.todayEvents} 个事件`}
-              className={cn(twoColumnBottom && "self-start")}
+              summary="OAuth 客户端、会话与今日事件概览"
+              preview={<StatStrip items={ssoItems} layout="grid" />}
               modalSize="lg"
             >
-              <StatStrip items={ssoItems} layout={twoColumnBottom ? "grid" : "strip"} />
+              <StatStrip items={ssoItems} layout="strip" />
               <Link
                 href="/admin/oauth/stats"
                 className="mt-3 inline-flex items-center gap-1 text-xs text-brand-primary hover:underline"

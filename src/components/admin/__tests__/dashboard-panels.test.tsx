@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { ClipboardCheck, MessageSquare } from "lucide-react";
 import { CollapsiblePanel } from "@/components/admin/CollapsiblePanel";
+import { DashboardModalCard } from "@/components/admin/DashboardModalCard";
 import { OwnerGovernanceCard } from "@/components/admin/OwnerGovernanceCard";
 import { PendingQueue, type PendingQueueItem } from "@/components/admin/PendingQueue";
 import { SecurityMonitor } from "@/components/admin/SecurityMonitor";
@@ -81,6 +82,12 @@ describe("管理端仪表盘组件", () => {
     expect(screen.getByText("含已注销账号")).toBeInTheDocument();
   });
 
+  it("StatStrip 支持风险色调", () => {
+    render(<StatStrip items={[{ label: "高危/严重", value: "2", tone: "danger" }]} />);
+
+    expect(screen.getByText("2")).toHaveClass("text-status-danger-fg");
+  });
+
   it("StatsCard 支持整卡链接下钻", () => {
     render(
       <StatsCard
@@ -97,6 +104,26 @@ describe("管理端仪表盘组件", () => {
     expect(within(link).getByText("1,234")).toBeInTheDocument();
   });
 
+  it("DashboardModalCard 首屏展示预览，点击查看详情后打开完整内容", () => {
+    render(
+      <DashboardModalCard
+        title="最近留言"
+        summary="未读 2 · 最近 3 条"
+        preview={<p>预览内容</p>}
+      >
+        <p>弹窗内容</p>
+      </DashboardModalCard>
+    );
+
+    expect(screen.getByText("预览内容")).toBeInTheDocument();
+    expect(screen.queryByText("弹窗内容")).toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "查看 最近留言 详情" }));
+
+    expect(screen.getByRole("dialog", { name: "最近留言" })).toBeInTheDocument();
+    expect(screen.getByText("弹窗内容")).toBeInTheDocument();
+  });
+
   it("TrendPanel 展示今日与 7 日汇总", () => {
     render(
       <TrendPanel
@@ -105,7 +132,20 @@ describe("管理端仪表盘组件", () => {
       />
     );
 
-    expect(screen.getByText(/今日 3 · 7 日 6/)).toBeInTheDocument();
+    const trendSection = screen.getByText("新增用户").closest("section");
+    expect(trendSection).toHaveTextContent("今日 3 · 7 日 6");
+    expect(trendSection?.parentElement).toHaveClass("grid-cols-1");
+  });
+
+  it("SystemAlertsPanel 单条告警保持整行宽度，不产生空白网格", () => {
+    const { container } = render(
+      <SystemAlertsPanel
+        alerts={[{ key: "cron", label: "定时任务失败", count: 2, href: "/admin/cron-tasks" }]}
+      />
+    );
+
+    expect(container.querySelector(".grid")).toHaveClass("grid-cols-1");
+    expect(container.querySelectorAll("a")).toHaveLength(1);
   });
 
   it("SystemAlertsPanel 在首屏展示告警入口", () => {
@@ -169,6 +209,24 @@ describe("管理端仪表盘组件", () => {
     expect(screen.queryByRole("link", { name: /未读留言/ })).toBeNull();
   });
 
+  it("PendingQueue 使用平铺网格，移动端保持单列", () => {
+    const items: PendingQueueItem[] = Array.from({ length: 5 }, (_, index) => ({
+      key: `queue-${index}`,
+      label: `队列 ${index + 1}`,
+      count: index + 1,
+      href: `/admin/queue-${index}`,
+      icon: MessageSquare,
+    }));
+
+    const { container } = render(<PendingQueue items={items} />);
+
+    const grid = container.querySelector(".grid");
+    expect(grid).toHaveClass("grid-cols-1", "xl:grid-cols-5");
+    const links = container.querySelectorAll("a");
+    expect(links).toHaveLength(5);
+    expect(links[4]).toHaveClass("sm:col-span-2", "xl:col-span-1");
+  });
+
   it("PendingQueue 只渲染有积压的队列，并展示金额与时效", () => {
     const items: PendingQueueItem[] = [
       {
@@ -208,11 +266,12 @@ describe("管理端仪表盘组件", () => {
 });
 
 describe("治理与监控卡片弹窗", () => {
-  it("默认只展示摘要，点击后打开弹窗", () => {
+  it("默认展示摘要与预览，点击后打开弹窗", () => {
     render(<OwnerGovernanceCard data={EMPTY_OWNER_DATA} />);
 
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByText(/待审批 0/)).toBeInTheDocument();
+    expect(screen.getByText("审批、owner 级权限与高风险操作概览")).toBeInTheDocument();
+    expect(screen.getByText("待我审批").closest("div")).toHaveTextContent("0");
 
     fireEvent.click(screen.getByRole("button", { name: /Owner 治理/ }));
 
@@ -220,7 +279,7 @@ describe("治理与监控卡片弹窗", () => {
     expect(within(dialog).getByText("Owner 专属操作（近 24 小时）")).toBeInTheDocument();
   });
 
-  it("有待审批或高风险时仅在摘要提示，不自动打开弹窗", () => {
+  it("有待审批或高风险时在预览中提示，不自动打开弹窗", () => {
     const owner = render(
       <OwnerGovernanceCard
         data={{
@@ -230,7 +289,7 @@ describe("治理与监控卡片弹窗", () => {
       />
     );
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByText(/待审批 1/)).toBeInTheDocument();
+    expect(screen.getByText("待我审批").closest("div")).toHaveTextContent("1");
     owner.unmount();
 
     render(
@@ -242,7 +301,7 @@ describe("治理与监控卡片弹窗", () => {
       />
     );
     expect(screen.queryByRole("dialog")).toBeNull();
-    expect(screen.getByText(/高危 1/)).toBeInTheDocument();
+    expect(screen.getByText("高危/严重").closest("div")).toHaveTextContent("1");
   });
 
   it("安全与资金监控点击后打开弹窗", () => {

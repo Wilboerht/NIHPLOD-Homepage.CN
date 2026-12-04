@@ -9,6 +9,7 @@ import type {
 import { formatDateTimeSeconds, formatRelativeTime } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
 import { DashboardModalCard } from "./DashboardModalCard";
+import { StatStrip } from "./StatStrip";
 
 function riskBadge(risk: string | null) {
   if (risk === "CRITICAL") return <Badge variant="danger">严重</Badge>;
@@ -26,7 +27,7 @@ function outcomeBadge(event: MonitorEventView) {
 function EventList({ events, emptyText }: { events: MonitorEventView[]; emptyText: string }) {
   if (events.length === 0) {
     return (
-      <div className="flex items-center gap-2 rounded-xl bg-status-success-soft/70 px-3 py-3 text-sm text-status-success-strong">
+      <div className="flex items-center gap-2 rounded-surface bg-status-success-soft px-3 py-3 text-sm text-status-success-strong">
         <ShieldCheck className="h-4 w-4 shrink-0" />
         {emptyText}
       </div>
@@ -92,7 +93,7 @@ function StatRow({
   items: { label: string; value: number; tone?: "danger" | "warning" }[];
 }) {
   return (
-    <dl className="mb-3 grid grid-cols-3 gap-2 rounded-xl bg-surface-muted px-3 py-2.5">
+    <dl className="mb-3 grid grid-cols-3 gap-4 border-y border-line py-2.5">
       {items.map((item) => (
         <div key={item.label} className="min-w-0">
           <dt className="truncate text-xs text-ink-muted">{item.label}</dt>
@@ -110,6 +111,33 @@ function StatRow({
         </div>
       ))}
     </dl>
+  );
+}
+
+function SecuritySummary({ data }: { data: SecurityMonitorData }) {
+  return (
+    <StatStrip
+      layout="grid"
+      className="gap-y-3"
+      items={[
+        { label: "敏感操作", value: data.sensitive.total },
+        {
+          label: "高危/严重",
+          value: data.sensitive.highRisk,
+          tone: data.sensitive.highRisk > 0 ? "danger" : "default",
+        },
+        {
+          label: "认证失败",
+          value: data.sensitive.authFailures,
+          tone: data.sensitive.authFailures > 0 ? "warning" : "default",
+        },
+        {
+          label: "资金失败",
+          value: data.funds.failures,
+          tone: data.funds.failures > 0 ? "danger" : "default",
+        },
+      ]}
+    />
   );
 }
 
@@ -131,7 +159,7 @@ function MonitorCard({
   viewAllLabel: string;
 }) {
   return (
-    <section className="rounded-xl bg-surface-subtle p-3">
+    <section className="min-w-0">
       <div className="mb-2 flex items-center justify-between gap-3">
         <h3 className="flex items-center gap-2 text-sm font-medium text-brand-charcoal">
           {icon}
@@ -164,6 +192,12 @@ export function SecurityMonitor({
         title="安全与资金监控"
         icon={<ShieldCheck className="h-4 w-4 text-ink-muted" />}
         summary="监控数据加载失败"
+        preview={
+          <div className="flex items-start gap-2 rounded-surface bg-status-warning-soft px-3 py-2.5 text-sm text-status-warning-strong">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            请刷新页面，或前往审计日志查看。
+          </div>
+        }
         modalSize="lg"
       >
         <div className="flex items-start gap-2 rounded-xl bg-status-warning-soft px-3 py-3 text-sm text-status-warning-strong">
@@ -182,38 +216,8 @@ export function SecurityMonitor({
     <DashboardModalCard
       title="安全与资金监控"
       icon={<ShieldCheck className="h-4 w-4 text-ink-muted" />}
-      summary={
-        <>
-          敏感操作 {data.sensitive.total} ·{" "}
-          <span
-            className={
-              data.sensitive.highRisk > 0
-                ? "font-medium text-status-danger-fg"
-                : undefined
-            }
-          >
-            高危 {data.sensitive.highRisk}
-          </span>{" "}
-          ·{" "}
-          <span
-            className={
-              data.sensitive.authFailures > 0
-                ? "font-medium text-status-warning-strong"
-                : undefined
-            }
-          >
-            认证失败 {data.sensitive.authFailures}
-          </span>{" "}
-          ·{" "}
-          <span
-            className={
-              data.funds.failures > 0 ? "font-medium text-status-danger-fg" : undefined
-            }
-          >
-            资金失败 {data.funds.failures}
-          </span>
-        </>
-      }
+      summary="近 24 小时敏感操作与资金异常概览"
+      preview={<SecuritySummary data={data} />}
       modalSize="xl"
     >
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">

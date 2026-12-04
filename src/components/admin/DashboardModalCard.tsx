@@ -4,27 +4,31 @@ import { useState, type ReactNode } from "react";
 import { ChevronRight } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/utils";
+import { PanelCard } from "./PanelCard";
 
 type DashboardModalSize = "sm" | "md" | "lg" | "xl" | "full";
 
 interface DashboardModalCardProps {
   title: string;
   icon?: ReactNode;
-  /** 折叠态的一行摘要 */
+  /** 卡片上方的摘要说明 */
   summary?: ReactNode;
+  /** 首屏可见的摘要内容；完整内容仍放在弹窗中 */
+  preview?: ReactNode;
   className?: string;
   modalSize?: DashboardModalSize;
   children: ReactNode;
 }
 
 /**
- * 仪表盘摘要卡：点击打开弹窗查看完整内容，不做就地展开。
- * 服务端渲染的子节点通过 children 传入，仅弹窗打开时挂载。
+ * 仪表盘数据卡：首屏展示可读摘要，点击「查看详情」打开完整弹窗。
+ * 服务端渲染的弹窗内容通过 children 传入，仅弹窗打开时挂载。
  */
 export function DashboardModalCard({
   title,
   icon,
   summary,
+  preview,
   className,
   modalSize = "lg",
   children,
@@ -33,29 +37,32 @@ export function DashboardModalCard({
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        aria-haspopup="dialog"
-        className={cn(
-          "group flex min-h-[52px] w-full items-center justify-between gap-3 rounded-card border border-line bg-white px-4 py-3 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 sm:px-5",
-          className
-        )}
-      >
-        <span className="min-w-0">
-          <span className="flex items-center gap-2 text-sm font-medium text-ink">
+      <PanelCard
+        title={
+          <span className="flex items-center gap-2">
             {icon}
             {title}
           </span>
-          {summary && (
-            <span className="mt-0.5 block truncate text-xs text-ink-muted">{summary}</span>
-          )}
-        </span>
-        <ChevronRight
-          aria-hidden="true"
-          className="h-4 w-4 shrink-0 text-ink-faint transition-transform group-hover:translate-x-0.5"
-        />
-      </button>
+        }
+        description={summary}
+        action={
+          <button
+            type="button"
+            onClick={() => setOpen(true)}
+            aria-haspopup="dialog"
+            aria-label={`查看 ${title} 详情`}
+            className="-mr-1 inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-2 text-xs font-medium text-brand-primary transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 max-sm:min-h-11"
+          >
+            查看详情
+            <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />
+          </button>
+        }
+        className={cn("h-full", className)}
+        headerClassName={preview ? "mb-0 border-b border-line pb-3" : undefined}
+        bodyClassName={preview ? "pt-3" : undefined}
+      >
+        {preview}
+      </PanelCard>
 
       <Modal open={open} onClose={() => setOpen(false)} title={title} size={modalSize}>
         {children}

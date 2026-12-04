@@ -7,6 +7,7 @@ export interface StatStripItem {
   icon?: ReactNode;
   description?: ReactNode;
   muted?: boolean;
+  tone?: "default" | "danger" | "warning" | "primary";
 }
 
 interface StatStripProps {
@@ -46,7 +47,15 @@ export function StatStrip({ items, className, layout = "strip" }: StatStripProps
           <dd
             className={cn(
               "mt-1 text-xl font-semibold tabular-nums tracking-tight",
-              item.muted ? "text-ink-muted" : "text-brand-charcoal"
+              item.muted
+                ? "text-ink-muted"
+                : item.tone === "danger"
+                  ? "text-status-danger-fg"
+                  : item.tone === "warning"
+                    ? "text-status-warning-strong"
+                    : item.tone === "primary"
+                      ? "text-brand-primary"
+                      : "text-brand-charcoal"
             )}
           >
             {item.value}

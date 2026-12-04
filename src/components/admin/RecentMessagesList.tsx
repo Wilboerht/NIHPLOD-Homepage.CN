@@ -24,6 +24,61 @@ interface RecentMessagesListProps {
 }
 
 /**
+ * 仪表盘最近留言摘要：首屏直接展示最新几条，不在卡片内展开交互。
+ */
+export function RecentMessagesPreview({
+  messages,
+  limit = 3,
+}: RecentMessagesListProps & { limit?: number }) {
+  const items = messages.slice(0, limit);
+
+  if (items.length === 0) {
+    return <p className="py-3 text-sm text-ink-muted">暂无留言</p>;
+  }
+
+  return (
+    <div className="divide-y divide-line-subtle">
+      {items.map((message) => (
+        <div key={message.id} className="flex items-start gap-3 py-2.5 first:pt-0 last:pb-0">
+          <div
+            className={cn(
+              "flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-xs font-medium",
+              message.read
+                ? "bg-surface-hover text-ink-muted"
+                : "bg-brand-primary/10 text-brand-primary"
+            )}
+          >
+            {message.name.charAt(0).toUpperCase()}
+          </div>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <span
+                className={cn(
+                  "truncate text-sm",
+                  message.read ? "text-brand-charcoal/75" : "font-medium text-ink"
+                )}
+              >
+                {message.name}
+              </span>
+              {!message.read && (
+                <span
+                  aria-label="未读"
+                  className="h-1.5 w-1.5 shrink-0 rounded-full bg-brand-primary"
+                />
+              )}
+              <span className="ml-auto shrink-0 text-xs text-ink-muted">
+                {formatRelativeTime(message.createdAt)}
+              </span>
+            </div>
+            <p className="mt-0.5 truncate text-xs text-ink-muted">{message.content}</p>
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/**
  * 仪表盘最近留言：点击行就地展开详情，避免在仪表盘弹窗里再套一层弹窗。
  */
 export function RecentMessagesList({ messages }: RecentMessagesListProps) {
