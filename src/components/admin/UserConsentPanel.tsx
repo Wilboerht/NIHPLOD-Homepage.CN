@@ -5,11 +5,11 @@ import { useCallback, useEffect, useState } from "react";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { AlertTriangle, RefreshCw, ShieldCheck } from "lucide-react";
 import { apiGet, ApiError } from "@/lib/api-client";
+import { formatDateTime } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "./Alert";
 import { Empty } from "@/components/ui/Empty";
-import { cn } from "@/lib/utils";
 import type {
   ConsentDocumentKey,
   ConsentDocumentState,
@@ -82,19 +82,6 @@ const DOCUMENT_STATE_VARIANTS: Record<
   unversioned: "warning",
   not_applicable: "outline",
 };
-
-function formatDateTime(value: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("zh-CN", {
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function CoverageBadge({ state }: { state: ConsentOverallState }) {
   return (
@@ -271,8 +258,13 @@ export function UserConsentPanel({ userId }: { userId: string }) {
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-sm font-medium text-ink">授权总览</h3>
-          <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
-            <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", loading && "animate-spin")} />
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => void load()}
+            loading={loading}
+            leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+          >
             刷新
           </Button>
         </div>

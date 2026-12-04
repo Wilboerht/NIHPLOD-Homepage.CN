@@ -163,6 +163,21 @@ const RULES: Rule[] = [
     pattern: /\btext-brand-charcoal\b/g,
   },
   {
+    name: "legacy-brand-surface",
+    scope: "admin",
+    pattern: /\bbg-brand-(?:cream|beige)\b/g,
+  },
+  {
+    name: "legacy-brand-divider",
+    scope: "admin",
+    pattern: /\bdivide-brand-charcoal\b/g,
+  },
+  {
+    name: "arbitrary-brand-border",
+    scope: "admin",
+    pattern: /\bborder-brand-charcoal\/\[/g,
+  },
+  {
     name: "legacy-radius",
     scope: "admin",
     pattern: /\brounded-(?:lg|xl)\b/g,

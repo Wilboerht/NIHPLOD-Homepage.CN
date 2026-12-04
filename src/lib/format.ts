@@ -50,6 +50,19 @@ export function formatDateNumeric(value: string | Date | null | undefined): stri
   return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
+/** 09-26 14:30（子站看板用短时间） */
+export function formatMonthDayTime(value: string | Date | null | undefined): string {
+  const date = toDate(value);
+  if (!date) return "—";
+  return date.toLocaleString("zh-CN", {
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
+}
+
 /** 2026-09-26 14:30（数字补零，后台表格用） */
 export function formatDateTimeNumeric(value: string | Date | null | undefined): string {
   const date = toDate(value);

@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { Loader2, MapPin, Search } from "lucide-react";
+import { MapPin, Search } from "lucide-react";
+import { Spinner } from "@/components/ui/Spinner";
 import { apiGet, ApiError } from "@/lib/api-client";
 
 export interface AmapLocationPickerProps {
@@ -158,7 +159,7 @@ export function AmapLocationPicker({
           }`}
         />
         {loading && (
-          <Loader2 className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 animate-spin text-ink-muted" />
+          <Spinner className="absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-ink-muted" />
         )}
       </div>
       {error && <p className="mt-1 text-xs text-status-danger-fg">{error}</p>}

@@ -17,6 +17,8 @@ interface SystemAlertIndicatorProps {
   alerts: SystemAlert[];
   /** 侧边栏等场景显示文字标签；仪表盘页头保持纯图标 */
   showLabel?: boolean;
+  /** 弹层对齐方向；顶部栏右侧使用 end，避免溢出视口 */
+  align?: "start" | "end";
 }
 
 /**
@@ -24,7 +26,11 @@ interface SystemAlertIndicatorProps {
  * 平时只显示感叹号图标；showLabel 时显示文字。点击后展开具体告警。
  * 侧边栏在页面底部向上展开，页头向下展开；支持 Esc/外部点击关闭。
  */
-export function SystemAlertIndicator({ alerts, showLabel = false }: SystemAlertIndicatorProps) {
+export function SystemAlertIndicator({
+  alerts,
+  showLabel = false,
+  align = "start",
+}: SystemAlertIndicatorProps) {
   const detailsRef = useRef<HTMLDetailsElement>(null);
 
   useEffect(() => {
@@ -81,7 +87,8 @@ export function SystemAlertIndicator({ alerts, showLabel = false }: SystemAlertI
 
       <div
         className={cn(
-          "absolute left-0 z-dropdown w-64 overflow-hidden rounded-surface border border-status-warning-line bg-surface p-1.5 shadow-popover",
+          "absolute z-dropdown w-64 overflow-hidden rounded-surface border border-status-warning-line bg-surface p-1.5 shadow-popover",
+          align === "end" ? "right-0" : "left-0",
           showLabel ? "bottom-full mb-2" : "top-full mt-2"
         )}
       >

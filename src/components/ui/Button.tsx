@@ -6,14 +6,7 @@ import { cn } from "@/lib/utils";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?:
-    | "primary"
-    | "secondary"
-    | "outline"
-    | "ghost"
-    | "danger"
-    | "danger-outline"
-    | "warning-outline"
-    | "link";
+    "primary" | "secondary" | "outline" | "ghost" | "danger" | "danger-outline" | "warning-outline";
   size?: "sm" | "md" | "lg";
   loading?: boolean;
   leftIcon?: ReactNode;
@@ -52,7 +45,6 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
         "border border-status-danger-line bg-surface text-status-danger-fg hover:bg-status-danger-soft focus-visible:ring-status-danger-fg/40",
       "warning-outline":
         "border border-status-warning-line bg-surface text-status-warning-strong hover:bg-status-warning-soft focus-visible:ring-status-warning-fg/40",
-      link: "text-brand-primary underline-offset-2 hover:underline",
     };
 
     const sizeStyles = {

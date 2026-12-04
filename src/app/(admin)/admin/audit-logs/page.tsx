@@ -576,10 +576,10 @@ function AuditLogsContent() {
                 aria-label="按结果筛选"
                 options={[
                   { value: "", label: "全部结果" },
-                  { value: "SUCCESS", label: "成功" },
-                  { value: "FAILURE", label: "失败" },
-                  { value: "PENDING", label: "进行中" },
-                  { value: "PARTIAL", label: "部分成功" },
+                  ...(["SUCCESS", "FAILURE", "PENDING", "PARTIAL"] as const).map((value) => ({
+                    value,
+                    label: getStatusLabel("auditOutcome", value),
+                  })),
                 ]}
                 value={outcome}
                 onChange={(e) => updateParams({ outcome: e.target.value })}

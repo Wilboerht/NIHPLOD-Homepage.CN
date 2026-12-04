@@ -17,6 +17,7 @@ import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { apiGet, apiPost, apiRequest, ApiError } from "@/lib/api-client";
 import { downloadFromUrl } from "@/lib/client-download";
+import { formatDateTimeNumeric } from "@/lib/format";
 import {
   buildNeedsAttentionCsv,
   pickNeedsAttentionRows,
@@ -90,17 +91,6 @@ interface ImportBatchItem {
   undoneAt: string | null;
   createdAt: string;
   adminName: string;
-}
-
-function formatDateTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "-";
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate()
-  ).padStart(2, "0")} ${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(
-    2,
-    "0"
-  )}`;
 }
 
 /** 导入弹窗 */
@@ -357,7 +347,7 @@ export function SpentImportModal({ open, onClose }: { open: boolean; onClose: ()
               />
             </div>
 
-            <div className="mt-4 overflow-x-auto rounded-control border">
+            <div className="mt-4 rounded-control border">
               <StaticTable minWidth="620px" ariaLabel="导入数据预览">
                 <thead className="sticky top-0 bg-surface-muted text-left text-xs text-ink-muted">
                   <tr>
@@ -451,7 +441,7 @@ export function SpentImportModal({ open, onClose }: { open: boolean; onClose: ()
                     导出失败行 CSV
                   </Button>
                 </div>
-                <div className="overflow-x-auto rounded-control border">
+                <div className="rounded-control border">
                   <StaticTable minWidth="620px" ariaLabel="导入数据预览">
                     <thead className="sticky top-0 bg-surface-muted text-left text-xs text-ink-muted">
                       <tr>
@@ -705,7 +695,7 @@ export function ImportHistoryModal({ open, onClose }: { open: boolean; onClose: 
                             {" · "}补录 ¥{(item.adjustmentAmount ?? 0).toLocaleString()}
                             {" · "}商城 ¥{(item.mallAmount ?? 0).toLocaleString()}
                             {" · "}用户 {item.userId.slice(0, 8)}…
-                            {item.importedAt ? ` · ${formatDateTime(item.importedAt)}` : ""}
+                            {item.importedAt ? ` · ${formatDateTimeNumeric(item.importedAt)}` : ""}
                           </p>
                         </div>
                         {item.importBatchId ? (
@@ -726,7 +716,7 @@ export function ImportHistoryModal({ open, onClose }: { open: boolean; onClose: 
           </div>
         )}
 
-        <div className="overflow-x-auto rounded-control border">
+        <div className="rounded-control border">
           {loading ? (
             <div className="flex items-center justify-center py-12">
               <Spinner className="text-ink-muted" />
@@ -785,7 +775,9 @@ export function ImportHistoryModal({ open, onClose }: { open: boolean; onClose: 
                       ¥{b.totalAmount.toLocaleString()}
                     </td>
                     <td className="px-3 py-2 text-ink-secondary">{b.adminName}</td>
-                    <td className="px-3 py-2 text-ink-muted">{formatDateTime(b.createdAt)}</td>
+                    <td className="px-3 py-2 text-ink-muted">
+                      {formatDateTimeNumeric(b.createdAt)}
+                    </td>
                     <td className="px-3 py-2">
                       <div className="flex justify-end gap-1">
                         <Button variant="ghost" size="sm" onClick={() => setDetailBatchId(b.id)}>

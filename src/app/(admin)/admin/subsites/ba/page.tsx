@@ -21,6 +21,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
+import { formatMonthDayTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
@@ -35,6 +36,7 @@ import {
   StatsCard,
   StatsSkeleton,
   StatusBadge,
+  Alert,
 } from "@/components/admin";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -46,20 +48,6 @@ import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { buildBaAdminLink } from "@/lib/ba-admin-link";
 import { AUDIT_ACTION_LABELS } from "@/lib/audit-labels";
 import type { BaDashboardPayload } from "@/types/ba-dashboard";
-import { Alert } from "@/components/admin";
-
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("zh-CN", {
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-}
 
 function BaActionLink({
   href,
@@ -359,7 +347,7 @@ function BaDashboardContent() {
                       ••••••••
                     </DescriptionItem>
                     <DescriptionItem label="最近登录">
-                      {formatDateTime(emergencyAccount.lastLoginAt)}
+                      {formatMonthDayTime(emergencyAccount.lastLoginAt)}
                     </DescriptionItem>
                     <DescriptionItem label="BA 角色">
                       {emergencyAccount.role ?? "—"}
@@ -439,7 +427,7 @@ function BaDashboardContent() {
                         {AUDIT_ACTION_LABELS[item.action] ?? item.action}
                       </span>
                       <span className="shrink-0 text-xs text-ink-muted">
-                        {item.actorName || "系统"} · {formatDateTime(item.createdAt)}
+                        {item.actorName || "系统"} · {formatMonthDayTime(item.createdAt)}
                       </span>
                     </li>
                   ))}
@@ -451,7 +439,7 @@ function BaDashboardContent() {
           </div>
 
           <p className="text-xs text-ink-faint">
-            数据生成时间：{formatDateTime(dashboard.generatedAt)}
+            数据生成时间：{formatMonthDayTime(dashboard.generatedAt)}
           </p>
         </>
       ) : null}

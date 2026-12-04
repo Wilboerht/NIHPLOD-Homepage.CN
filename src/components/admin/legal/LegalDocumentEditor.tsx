@@ -432,7 +432,7 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
         }
       />
 
-      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-30 -mx-4 border-y border-line bg-brand-cream/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-0 lg:rounded-card lg:border lg:px-4 lg:py-3">
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-nav -mx-4 border-y border-line bg-surface/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-0 lg:rounded-card lg:border lg:px-4 lg:py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <LegalStatusPills document={document} isDirty={isDirty} />
           <div className="flex flex-wrap items-center gap-2">

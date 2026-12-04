@@ -228,7 +228,15 @@ describe("AdminShell 导航反馈", () => {
       </ToastProvider>
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "折叠菜单" }));
+    expect(
+      within(screen.getByRole("navigation", { name: "面包屑" })).getByText("仪表盘")
+    ).toBeInTheDocument();
+
+    const collapseButton = screen.getByRole("button", { name: "折叠菜单" });
+    expect(collapseButton).toHaveAttribute("aria-controls", "admin-sidebar");
+    expect(collapseButton.closest("header")).toHaveClass("h-16");
+
+    fireEvent.click(collapseButton);
 
     expect(screen.getByRole("button", { name: "展开侧边栏" })).toHaveAttribute(
       "aria-expanded",

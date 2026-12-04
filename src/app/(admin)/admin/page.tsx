@@ -24,7 +24,6 @@ import {
   PanelCard,
   DashboardModalCard,
   PendingQueue,
-  SystemAlertIndicator,
   SystemAlertsPanel,
   StatsCard,
   TrendPanel,
@@ -32,6 +31,7 @@ import {
   type PendingQueueItem,
   type SystemAlert,
   type TrendSeries,
+  PageStack,
 } from "@/components/admin";
 import { Empty } from "@/components/ui/Empty";
 import { SecurityMonitor } from "@/components/admin/SecurityMonitor";
@@ -44,7 +44,6 @@ import { apiConsole } from "@/lib/logger";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { RecentMessagesList, RecentMessagesPreview } from "@/components/admin/RecentMessagesList";
 import { DashboardStatsRefresh } from "@/components/admin/DashboardStatsRefresh";
-import { PageStack } from "@/components/admin";
 
 export default async function AdminDashboard() {
   // 服务端验证管理员身份，未登录直接重定向
@@ -335,9 +334,6 @@ export default async function AdminDashboard() {
           statsUpdatedAt
             ? `待办优先；统计更新于 ${statsUpdatedAt}`
             : "待办优先；治理、监控与历史记录点击查看"
-        }
-        accessory={
-          systemAlerts.length > 0 ? <SystemAlertIndicator alerts={systemAlerts} /> : undefined
         }
         actions={<DashboardStatsRefresh />}
       />

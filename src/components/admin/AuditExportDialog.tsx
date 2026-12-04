@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, FileJson, Loader2 } from "lucide-react";
+import { Download, FileJson } from "lucide-react";
+import { Spinner } from "@/components/ui/Spinner";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
 import { Button } from "@/components/ui/Button";
@@ -191,7 +192,7 @@ export function AuditExportDialog({
                 ) : job.status === "FAILED" || job.status === "EXPIRED" ? (
                   <FileJson className="h-4 w-4 text-status-danger-fg" />
                 ) : (
-                  <Loader2 className="h-4 w-4 animate-spin text-brand-primary" />
+                  <Spinner size="sm" />
                 )}
                 <span>
                   状态：{job.status}

@@ -1,5 +1,18 @@
 "use client";
-import { TableCheckbox } from "@/components/admin";
+import {
+  TableCheckbox,
+  AdminRoleBadge,
+  AdminSearchInput,
+  AdminStatusIcon,
+  Alert,
+  DataTable,
+  IconButton,
+  PageStack,
+  PanelCard,
+  RequirePermission,
+  TotpStatusIcon,
+  type Column,
+} from "@/components/admin";
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -28,22 +41,10 @@ import { apiGet, apiPost, apiPut, apiDelete, ApiError } from "@/lib/api-client";
 import { validatePasswordStrength } from "@/lib/password";
 import { formatDateTime } from "@/lib/format";
 import { PasswordRulesChecklist } from "@/components/ui/PasswordRulesChecklist";
-import {
-  AdminRoleBadge,
-  AdminSearchInput,
-  AdminStatusIcon,
-  Alert,
-  DataTable,
-  IconButton,
-  PageStack,
-  PanelCard,
-  RequirePermission,
-  TotpStatusIcon,
-  type Column,
-} from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { BreakGlassButton } from "@/components/admin/BreakGlassButton";
-import { ApprovalRequestAction } from "@/components/admin/ApprovalRequestAction";
+import { ApprovalRequestDialog } from "@/components/admin/ApprovalRequestDialog";
+import type { ApprovalPolicyKey } from "@/lib/admin-approval-policy";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useRowSelection } from "@/hooks/useRowSelection";
@@ -154,12 +155,27 @@ function AdminRowActions({
   onDelete,
   className,
 }: AdminRowActionsProps) {
+  const [approvalRequest, setApprovalRequest] = useState<{
+    policyKey: ApprovalPolicyKey;
+  } | null>(null);
+
   if (!canManage) {
     return <span className="text-xs text-ink-muted">只读</span>;
   }
 
   const isSelf = admin.id === currentAdminId;
   const canEdit = admin.role !== "owner" || isOwnerActor;
+  const needsOwnerApprovalRecovery =
+    isOwnerActor &&
+    !isSelf &&
+    admin.role === "owner" &&
+    (admin.totpEnabled || admin.totpResetRequired);
+  const needsRequesterRecovery =
+    !isOwnerActor &&
+    !isSelf &&
+    canRequestApproval &&
+    (admin.totpEnabled || admin.totpResetRequired);
+  const needsRequesterDelete = !isOwnerActor && !isSelf && canRequestApproval;
   const menuItems: DropdownItem[] = [];
 
   if (isOwnerActor && !isSelf) {
@@ -177,82 +193,73 @@ function AdminRowActions({
         onClick: () => onResetTotp(admin),
       });
     }
-    if (!isSelf) {
+    if (needsOwnerApprovalRecovery) {
       menuItems.push({
-        label: "删除管理员",
+        label: "申请恢复码",
+        icon: <KeyRound className="h-4 w-4" />,
+        onClick: () => setApprovalRequest({ policyKey: "totp.recovery.issue" }),
+      });
+    }
+    menuItems.push({
+      label: "删除管理员",
+      icon: <Trash2 className="h-4 w-4" />,
+      danger: true,
+      onClick: () => onDelete(admin),
+    });
+  } else if (!isOwnerActor) {
+    if (needsRequesterRecovery) {
+      menuItems.push({
+        label: "申请恢复码",
+        icon: <KeyRound className="h-4 w-4" />,
+        onClick: () => setApprovalRequest({ policyKey: "totp.recovery.issue" }),
+      });
+    }
+    if (needsRequesterDelete) {
+      menuItems.push({
+        label: "申请删除",
         icon: <Trash2 className="h-4 w-4" />,
         danger: true,
-        onClick: () => onDelete(admin),
+        onClick: () => setApprovalRequest({ policyKey: "admin.delete" }),
       });
     }
   }
 
-  const needsOwnerApprovalRecovery =
-    isOwnerActor &&
-    !isSelf &&
-    admin.role === "owner" &&
-    (admin.totpEnabled || admin.totpResetRequired);
-  const needsRequesterRecovery =
-    !isOwnerActor &&
-    !isSelf &&
-    canRequestApproval &&
-    (admin.totpEnabled || admin.totpResetRequired);
-  const needsRequesterDelete = !isOwnerActor && !isSelf && canRequestApproval;
-
-  if (!canEdit && menuItems.length === 0 && !needsRequesterDelete && !needsOwnerApprovalRecovery) {
+  if (!canEdit && menuItems.length === 0) {
     return <span className="text-xs text-ink-muted">只读</span>;
   }
 
   return (
-    <div className={cn("flex flex-wrap items-center justify-end gap-1", className)}>
-      {canEdit && (
-        <IconButton label={`编辑 ${admin.name}`} onClick={() => onEdit(admin)}>
-          <Pencil className="h-4 w-4" />
-        </IconButton>
-      )}
+    <>
+      <div className={cn("flex flex-wrap items-center justify-end gap-1", className)}>
+        {canEdit && (
+          <IconButton label={`编辑 ${admin.name}`} onClick={() => onEdit(admin)}>
+            <Pencil className="h-4 w-4" />
+          </IconButton>
+        )}
 
-      {menuItems.length > 0 && (
-        <Dropdown
-          trigger={
-            <span className="inline-flex h-11 min-w-11 items-center justify-center rounded-control px-2 text-sm text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink sm:h-8 sm:min-w-8">
-              <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
-              <span className="sr-only">更多操作</span>
-            </span>
-          }
-          items={menuItems}
-        />
-      )}
+        {menuItems.length > 0 && (
+          <Dropdown
+            trigger={
+              <span className="inline-flex h-11 min-w-11 items-center justify-center rounded-control px-2 text-sm text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink sm:h-8 sm:min-w-8">
+                <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                <span className="sr-only">更多操作</span>
+              </span>
+            }
+            items={menuItems}
+          />
+        )}
+      </div>
 
-      {needsOwnerApprovalRecovery && (
-        <ApprovalRequestAction
-          policyKey="totp.recovery.issue"
+      {approvalRequest && (
+        <ApprovalRequestDialog
+          open
+          onClose={() => setApprovalRequest(null)}
+          initialPolicyKey={approvalRequest.policyKey}
           initialValues={{ adminId: admin.id }}
-          label="申请恢复码"
-          variant="ghost"
-          size="sm"
+          lockPolicy
         />
       )}
-
-      {needsRequesterRecovery && (
-        <ApprovalRequestAction
-          policyKey="totp.recovery.issue"
-          initialValues={{ adminId: admin.id }}
-          label="申请恢复码"
-          variant="ghost"
-          size="sm"
-        />
-      )}
-
-      {needsRequesterDelete && (
-        <ApprovalRequestAction
-          policyKey="admin.delete"
-          initialValues={{ adminId: admin.id }}
-          label="申请删除"
-          variant="ghost"
-          size="sm"
-        />
-      )}
-    </div>
+    </>
   );
 }
 

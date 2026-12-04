@@ -23,11 +23,12 @@ import {
   PageHeader,
   PanelCard,
   RequirePermission,
+  SectionHeading,
   StatStrip,
   type Column,
+  Alert,
+  PageStack,
 } from "@/components/admin";
-import { Alert } from "@/components/admin";
-import { PageStack } from "@/components/admin";
 
 function getCellValue<T extends object>(record: T, key: string): unknown {
   const keys = key.split(".");
@@ -777,7 +778,7 @@ function ReconciliationContent() {
           )}
 
           <section className="flex flex-col gap-3">
-            <h2 className="text-sm font-medium text-ink">积分账本</h2>
+            <SectionHeading title="积分账本" />
 
             <CollapsiblePanel
               title="余额与流水不变量"
@@ -820,7 +821,7 @@ function ReconciliationContent() {
           </section>
 
           <section className="flex flex-col gap-3">
-            <h2 className="text-sm font-medium text-ink">消费账本</h2>
+            <SectionHeading title="消费账本" />
 
             <CollapsiblePanel
               title="累计消费与同步流水"

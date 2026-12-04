@@ -31,6 +31,7 @@ import {
   PanelCard,
   StatusBadge,
   type Column,
+  Alert,
 } from "@/components/admin";
 import { ApprovalRequestAction } from "@/components/admin/ApprovalRequestAction";
 import { RedemptionTimelineModal } from "@/components/admin/RedemptionTimelineModal";
@@ -40,7 +41,6 @@ import { SegmentedControl } from "@/components/admin/SegmentedControl";
 import { DateRangeFilter } from "@/components/admin/DateRangeFilter";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
-import { Alert } from "@/components/admin";
 
 interface RedeemableProductItem {
   id: string;

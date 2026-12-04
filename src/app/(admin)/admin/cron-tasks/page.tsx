@@ -25,11 +25,14 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
+import { getStatusLabel } from "@/lib/admin-status";
+import { formatDateTimeSeconds } from "@/lib/format";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 
-type CronRunStatus = "RUNNING" | "SUCCESS" | "FAILED" | "TIMEOUT" | "SKIPPED";
+const CRON_RUN_STATUSES = ["RUNNING", "SUCCESS", "FAILED", "TIMEOUT", "SKIPPED"] as const;
+type CronRunStatus = (typeof CRON_RUN_STATUSES)[number];
 
 interface TaskLastRun {
   id: string;
@@ -77,12 +80,6 @@ function runStatus(
 ): CronRunStatus {
   if (run.status) return run.status;
   return run.success ? "SUCCESS" : "FAILED";
-}
-
-function formatDateTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "-";
-  return d.toLocaleString("zh-CN");
 }
 
 function formatDuration(startedAt: string, finishedAt: string | null): string {
@@ -232,7 +229,7 @@ function AdminCronTasksContent() {
       width: "220px",
       render: (_value, task) => (
         <div className="whitespace-nowrap text-ink-secondary">
-          <p>{task.lastRun ? formatDateTime(task.lastRun.startedAt) : "从未运行"}</p>
+          <p>{task.lastRun ? formatDateTimeSeconds(task.lastRun.startedAt) : "从未运行"}</p>
           {task.lastRun && (
             <p className="mt-0.5 text-xs text-ink-muted">{triggerLabel(task.lastRun.trigger)}</p>
           )}
@@ -356,7 +353,9 @@ function AdminCronTasksContent() {
                 )}
               </div>
               <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-ink-secondary">
-                <span>最近：{task.lastRun ? formatDateTime(task.lastRun.startedAt) : "—"}</span>
+                <span>
+                  最近：{task.lastRun ? formatDateTimeSeconds(task.lastRun.startedAt) : "—"}
+                </span>
                 <span>
                   耗时：
                   {task.lastRun
@@ -397,11 +396,10 @@ function AdminCronTasksContent() {
                 onChange={(event) => setRunFilter(event.target.value as "" | CronRunStatus)}
                 options={[
                   { value: "", label: "全部状态" },
-                  { value: "RUNNING", label: "运行中" },
-                  { value: "SUCCESS", label: "成功" },
-                  { value: "FAILED", label: "失败" },
-                  { value: "TIMEOUT", label: "超时" },
-                  { value: "SKIPPED", label: "已跳过" },
+                  ...CRON_RUN_STATUSES.map((value) => ({
+                    value,
+                    label: getStatusLabel("cronRun", value),
+                  })),
                 ]}
               />
             </div>
@@ -424,7 +422,7 @@ function AdminCronTasksContent() {
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="whitespace-nowrap text-xs text-ink-muted">
-                        {formatDateTime(run.startedAt)} ·{" "}
+                        {formatDateTimeSeconds(run.startedAt)} ·{" "}
                         {formatDuration(run.startedAt, run.finishedAt)}
                       </span>
                       {canRun && status !== "RUNNING" && (

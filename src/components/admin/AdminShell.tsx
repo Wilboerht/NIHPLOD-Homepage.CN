@@ -5,11 +5,11 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode, Suspense } from "react";
 import {
+  ChevronRight,
   ChevronUp,
   ExternalLink,
   Globe,
   KeyRound,
-  Loader2,
   LogOut,
   Menu,
   PanelLeftClose,
@@ -264,8 +264,9 @@ export function AdminShell({ children }: { children: ReactNode }) {
       </a>
       {/* 桌面端侧边栏 */}
       <aside
+        id="admin-sidebar"
         className={cn(
-          "fixed inset-y-0 left-0 z-nav hidden flex-col border-r border-line bg-surface-subtle transition-[width] duration-slow lg:flex",
+          "fixed inset-y-0 left-0 z-nav hidden flex-col bg-surface-subtle transition-[width] duration-slow lg:flex",
           collapsed ? "w-12" : "w-64"
         )}
       >
@@ -275,7 +276,6 @@ export function AdminShell({ children }: { children: ReactNode }) {
           navCounts={navCounts}
           systemAlerts={systemAlerts}
           collapsed={collapsed}
-          onToggleCollapse={toggleCollapsed}
           userName={name}
           userRole={role}
           userCustomized={customized}
@@ -346,11 +346,68 @@ export function AdminShell({ children }: { children: ReactNode }) {
         className={cn(
           "outline-none",
           "flex min-h-dvh flex-col px-4 pb-[calc(1.5rem_+_env(safe-area-inset-bottom,0px))] pt-6 transition-[margin] duration-slow sm:px-6",
-          "lg:my-2 lg:mr-2 lg:min-h-[calc(100dvh-1rem)] lg:rounded-card lg:border lg:border-line lg:bg-surface lg:px-8 lg:pb-8 lg:pt-[calc(1.5rem_+_env(safe-area-inset-top,0px))] lg:shadow-hairline",
+          "lg:my-2 lg:mr-2 lg:min-h-[calc(100dvh-1rem)] lg:rounded-card lg:bg-surface lg:px-0 lg:pb-0 lg:pt-0 lg:shadow-hairline",
           collapsed ? "lg:ml-[calc(3rem+0.5rem)]" : "lg:ml-[calc(16rem+0.5rem)]"
         )}
       >
-        <div className={cn("mx-auto w-full flex-1", CONTENT_MAX_WIDTH_CLASS)}>
+        <header className="sticky top-0 z-nav hidden h-16 shrink-0 items-center gap-3 border-b border-line bg-surface px-8 lg:flex lg:rounded-t-card">
+          <button
+            type="button"
+            onClick={toggleCollapsed}
+            aria-label={collapsed ? "展开侧边栏" : "折叠菜单"}
+            aria-expanded={!collapsed}
+            aria-controls="admin-sidebar"
+            title={collapsed ? "展开侧边栏" : "折叠侧边栏"}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+          >
+            {collapsed ? (
+              <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+            ) : (
+              <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+            )}
+          </button>
+
+          <nav aria-label="面包屑" className="min-w-0 flex-1">
+            <ol className="flex min-w-0 items-center gap-1.5 text-sm">
+              {breadcrumbs.map((crumb, index) => {
+                const current = index === breadcrumbs.length - 1;
+                return (
+                  <li
+                    key={`${crumb.href}-${crumb.title}-${index}`}
+                    className="flex min-w-0 items-center gap-1.5"
+                  >
+                    {index > 0 && (
+                      <ChevronRight
+                        className="h-3.5 w-3.5 shrink-0 text-ink-faint"
+                        aria-hidden="true"
+                      />
+                    )}
+                    {current ? (
+                      <span aria-current="page" className="truncate font-medium text-ink">
+                        {crumb.title}
+                      </span>
+                    ) : (
+                      <Link
+                        href={crumb.href}
+                        className="truncate text-ink-muted transition-colors hover:text-ink"
+                      >
+                        {crumb.title}
+                      </Link>
+                    )}
+                  </li>
+                );
+              })}
+            </ol>
+          </nav>
+
+          {systemAlerts.length > 0 && (
+            <div className="ml-auto shrink-0">
+              <SystemAlertIndicator alerts={systemAlerts} align="end" />
+            </div>
+          )}
+        </header>
+
+        <div className={cn("mx-auto w-full flex-1 lg:px-8 lg:py-8", CONTENT_MAX_WIDTH_CLASS)}>
           <Suspense
             fallback={
               <div
@@ -358,7 +415,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 aria-label="页面加载中"
                 className="flex min-h-[40vh] items-center justify-center"
               >
-                <Loader2 className="h-6 w-6 animate-spin text-brand-primary" aria-hidden="true" />
+                <Spinner size="md" />
               </div>
             }
           >
@@ -367,7 +424,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         </div>
         <footer
           className={cn(
-            "mx-auto mt-auto w-full pt-8 text-center text-xs text-ink-muted",
+            "mx-auto mt-auto w-full pt-8 text-center text-xs text-ink-muted lg:px-8 lg:pb-8",
             CONTENT_MAX_WIDTH_CLASS
           )}
         >
@@ -386,7 +443,6 @@ interface SidebarContentProps {
   systemAlerts?: SystemAlert[];
   /** 桌面端折叠为图标模式 */
   collapsed?: boolean;
-  onToggleCollapse?: () => void;
   onNavigate?: () => void;
   onClose?: () => void;
   userName?: string;
@@ -406,10 +462,7 @@ function SidebarLinkPending({ className }: { className?: string }) {
       aria-label={pending ? "页面加载中" : undefined}
       className={cn("inline-flex h-3.5 w-3.5 flex-shrink-0 items-center justify-center", className)}
     >
-      <Loader2
-        aria-hidden="true"
-        className={cn("h-3.5 w-3.5", pending ? "animate-spin opacity-60" : "opacity-0")}
-      />
+      <Spinner className={cn("h-3.5 w-3.5 text-current", pending ? "opacity-60" : "opacity-0")} />
     </span>
   );
 }
@@ -420,7 +473,6 @@ function SidebarContent({
   navCounts = EMPTY_NAV_COUNTS,
   systemAlerts = [],
   collapsed = false,
-  onToggleCollapse,
   onNavigate,
   onClose,
   userName,
@@ -589,11 +641,7 @@ function SidebarContent({
                 )}
               >
                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-primary/10 text-xs font-semibold text-brand-primary">
-                  {loggingOut && collapsed ? (
-                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                  ) : (
-                    initials
-                  )}
+                  {loggingOut && collapsed ? <Spinner size="sm" /> : initials}
                 </span>
                 {!collapsed && (
                   <>
@@ -604,10 +652,7 @@ function SidebarContent({
                       <span className="block truncate text-xs text-ink-muted">{roleLabel}</span>
                     </span>
                     {loggingOut ? (
-                      <Loader2
-                        className="h-4 w-4 shrink-0 animate-spin text-ink-muted"
-                        aria-hidden="true"
-                      />
+                      <Spinner className="h-4 w-4 shrink-0 text-ink-muted" />
                     ) : (
                       <ChevronUp className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
                     )}
@@ -655,7 +700,7 @@ function SidebarContent({
               {
                 label: loggingOut ? "退出中..." : "退出登录",
                 icon: loggingOut ? (
-                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                  <Spinner className="h-4 w-4 text-current" />
                 ) : (
                   <LogOut className="h-4 w-4" aria-hidden="true" />
                 ),
@@ -667,25 +712,8 @@ function SidebarContent({
           />
         )}
         {systemAlerts.length > 0 && (
-          <div className={cn("mt-1", collapsed && "px-1")}>
+          <div className={cn("mt-1 lg:hidden", collapsed && "px-1")}>
             <SystemAlertIndicator alerts={systemAlerts} showLabel={!collapsed} />
-          </div>
-        )}
-        {onToggleCollapse && (
-          <div className={cn("mt-1 flex", collapsed ? "justify-center" : "justify-end pr-1")}>
-            <button
-              onClick={onToggleCollapse}
-              aria-label={collapsed ? "展开侧边栏" : "折叠菜单"}
-              aria-expanded={!collapsed}
-              title={collapsed ? "展开侧边栏" : "折叠侧边栏"}
-              className="flex h-8 w-8 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 max-sm:min-h-11 max-sm:min-w-11"
-            >
-              {collapsed ? (
-                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
           </div>
         )}
       </div>

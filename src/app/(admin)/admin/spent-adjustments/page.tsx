@@ -43,6 +43,8 @@ import {
   PanelCard,
   RequirePermission,
   type Column,
+  Alert,
+  PageStack,
 } from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { SegmentedControl } from "@/components/admin/SegmentedControl";
@@ -54,12 +56,10 @@ import {
   formatDateNumeric as formatDate,
   formatDateTimeNumeric as formatDateTime,
 } from "@/lib/format";
-import { receiptImageSrc } from "@/lib/spent-adjustment-meta";
+import { receiptImageSrc, SPENT_STATUS_LABELS } from "@/lib/spent-adjustment-meta";
 import { levelDisplay } from "@/lib/membership";
 import { SpentImportModal, ImportHistoryModal } from "./SpentImport";
 import { SpentOnBehalfModal } from "./SpentOnBehalf";
-import { Alert } from "@/components/admin";
-import { PageStack } from "@/components/admin";
 
 type AdjustmentStatus = "PENDING" | "APPROVED" | "REJECTED";
 type StatusFilter = "ALL" | AdjustmentStatus;
@@ -105,13 +105,10 @@ interface ListData {
   pagination: { page: number; pageSize: number; total: number; totalPages: number };
 }
 
-const SPENT_STATUS_META: Record<
-  AdjustmentStatus,
-  { label: string; icon: LucideIcon; className: string }
-> = {
-  PENDING: { label: "待审核", icon: Clock3, className: "text-status-warning-fg" },
-  APPROVED: { label: "已通过", icon: CheckCircle2, className: "text-status-success-fg" },
-  REJECTED: { label: "已驳回", icon: XCircle, className: "text-status-danger-fg" },
+const SPENT_STATUS_ICONS: Record<AdjustmentStatus, { icon: LucideIcon; className: string }> = {
+  PENDING: { icon: Clock3, className: "text-status-warning-fg" },
+  APPROVED: { icon: CheckCircle2, className: "text-status-success-fg" },
+  REJECTED: { icon: XCircle, className: "text-status-danger-fg" },
 };
 
 function SpentStatusIcon({
@@ -121,27 +118,28 @@ function SpentStatusIcon({
   status: AdjustmentStatus;
   showLabel?: boolean;
 }) {
-  const meta = SPENT_STATUS_META[status];
+  const meta = SPENT_STATUS_ICONS[status];
+  const label = SPENT_STATUS_LABELS[status];
   const Icon = meta.icon;
   return (
     <span
-      title={meta.label}
+      title={label}
       className={cn("inline-flex items-center gap-1 whitespace-nowrap", meta.className)}
     >
       <Icon className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
       {showLabel ? (
-        <span className="text-xs">{meta.label}</span>
+        <span className="text-xs">{label}</span>
       ) : (
-        <span className="sr-only">{meta.label}</span>
+        <span className="sr-only">{label}</span>
       )}
     </span>
   );
 }
 
 const TABS: { key: StatusFilter; label: string }[] = [
-  { key: "PENDING", label: "待审核" },
-  { key: "APPROVED", label: "已通过" },
-  { key: "REJECTED", label: "已驳回" },
+  { key: "PENDING", label: SPENT_STATUS_LABELS.PENDING },
+  { key: "APPROVED", label: SPENT_STATUS_LABELS.APPROVED },
+  { key: "REJECTED", label: SPENT_STATUS_LABELS.REJECTED },
   { key: "ALL", label: "全部" },
 ];
 

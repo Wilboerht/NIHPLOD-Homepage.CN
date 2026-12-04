@@ -5,6 +5,7 @@ import { StaticTable } from "../StaticTable";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, ChevronLeft, RefreshCw } from "lucide-react";
 import { apiGet, ApiError } from "@/lib/api-client";
+import { formatDateTime } from "@/lib/format";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { Badge } from "@/components/ui/Badge";
@@ -89,20 +90,6 @@ const QUESTIONNAIRE_FIELDS: Array<{ key: keyof AdvisorReportQuestionnaire; label
   { key: "budget", label: "预算" },
 ];
 
-function formatDate(value: string | null | undefined): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-}
-
 function formatDay(value: string | null | undefined): string {
   if (!value) return "—";
   const date = new Date(value);
@@ -156,7 +143,7 @@ function ProductTable({ products }: { products: AdvisorReportProduct[] }) {
     return <p className="text-xs text-ink-muted">暂无产品推荐。</p>;
   }
   return (
-    <div className="overflow-x-auto rounded-control border border-line">
+    <div className="rounded-control border border-line">
       <StaticTable minWidth="560px" ariaLabel="推荐产品">
         <thead className="bg-surface-muted text-ink-muted">
           <tr>
@@ -241,7 +228,7 @@ export function AdvisorReportDetailView({
             )}
           </div>
           <p className="mt-0.5 text-xs text-ink-muted">
-            {formatDate(detail.completedAt)}
+            {formatDateTime(detail.completedAt)}
             {summary.dataSource
               ? ` · ${DATA_SOURCE_LABELS[summary.dataSource] || summary.dataSource}`
               : ""}
@@ -333,7 +320,7 @@ export function AdvisorReportDetailView({
                     {SEVERITY_LABELS[issue.severity] || issue.severity}
                   </Badge>
                 </summary>
-                <div className="space-y-3 border-t border-brand-charcoal/[0.06] px-3 py-3 text-xs leading-relaxed text-ink/80">
+                <div className="space-y-3 border-t border-line-subtle px-3 py-3 text-xs leading-relaxed text-ink/80">
                   <p>
                     <span className="font-medium text-ink">我看到的：</span>
                     {issue.observation}
@@ -371,7 +358,7 @@ export function AdvisorReportDetailView({
         {!faceAnalysis || !dimensions ? (
           <p className="text-xs text-ink-muted">该报告为问卷模式，没有面部十维数据。</p>
         ) : (
-          <div className="overflow-x-auto rounded-control border border-line">
+          <div className="rounded-control border border-line">
             <StaticTable minWidth="520px" ariaLabel="十维评分">
               <thead className="bg-surface-muted text-ink-muted">
                 <tr>
@@ -541,7 +528,7 @@ export function AdvisorReportDetailView({
       </Section>
 
       <p className="border-t border-line pt-3 text-xs text-ink-faint">
-        报告完成于 {formatDate(detail.completedAt)}
+        报告完成于 {formatDateTime(detail.completedAt)}
         {detail.expiresAt ? ` · 有效期至 ${formatDay(detail.expiresAt)}` : ""}
       </p>
     </div>
@@ -691,7 +678,7 @@ export function AdvisorReports({ userId }: { userId: string }) {
           <p className="px-4 py-6 text-center text-xs text-ink-muted">暂无已完成测肤报告。</p>
         ) : (
           <>
-            <div className="overflow-x-auto">
+            <div>
               <StaticTable minWidth="640px" ariaLabel="测肤报告">
                 <thead className="bg-surface-muted text-ink-muted">
                   <tr>
@@ -707,7 +694,7 @@ export function AdvisorReports({ userId }: { userId: string }) {
                   {payload.reports.map((report) => (
                     <tr key={report.sessionId} className="hover:bg-surface-subtle">
                       <td className="whitespace-nowrap px-3 py-2 text-ink-secondary">
-                        {formatDate(report.completedAt)}
+                        {formatDateTime(report.completedAt)}
                       </td>
                       <td
                         className={`px-3 py-2 font-mono font-medium tabular-nums ${scoreTone(

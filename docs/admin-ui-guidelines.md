@@ -33,7 +33,7 @@
 ## 列表与响应式
 
 - 桌面表格容器使用 `hidden md:block`。
-- 移动端卡片优先使用 `MobileList` / `MobileListCard`；`DataTable` 提供 `mobileCard`。
+- 表格列表的移动端卡片优先使用 `DataTable` 的 `mobileCard`；非表格的移动端卡片列表直接使用 `PanelCard` + 标准卡片布局。
 - 移动端操作触控区不小于 44px；禁止仅 hover 可见的关键操作。
 - 分页统一使用 `Pagination`，移动端自动切换紧凑模式。
 - 弹窗内表格使用横向滚动，避免在 Modal 内再嵌套纵向滚动区。
@@ -66,7 +66,7 @@
 
 ### Skeletons
 
-- 加载态统一使用 `PageSkeleton / StatsSkeleton / CardListSkeleton / DetailSkeleton / TableSkeleton / StatStripSkeleton`，底层是 `Skeleton`。
+- 加载态统一使用 `PageSkeleton / StatsSkeleton / CardListSkeleton / DetailSkeleton`，底层是 `Skeleton`；表格行骨架由 `DataTable` 内部渲染。
 - 禁止页面手写 `animate-pulse` 骨架；表格列表由 `DataTable` 自动渲染行骨架。
 
 ### TableCheckbox / StaticTable
@@ -131,11 +131,11 @@
 
 - 分组顺序固定为「仪表盘 → 会员运营 → 商品管理 → 招聘管理 → 安全与审计 → 系统与集成 → 子站概览」；SSO 管理并入系统与集成。
 - 分组由 `adminNavGroups` 显式声明，禁止依赖数组相邻生成；权限过滤后为空的分组整体隐藏。
-- 侧边栏底部只保留账号菜单、系统告警和折叠控制；安全设置、查看站点、退出登录收进账号菜单，使用向上展开的 `Dropdown`（`side="top"`），不再与主导航平级。
+- 侧边栏底部只保留账号菜单；安全设置、查看站点、退出登录收进账号菜单，使用向上展开的 `Dropdown`（`side="top"`），不再与主导航平级。
 - 账号菜单触发器显示头像、姓名和角色；折叠态只显示头像，并保留 `aria-label`，菜单项移动端 44px、桌面 32px。
 - 导航待办数量通过 `NavItem.countKeys` 绑定 `/api/admin/nav-counts`（支持多来源求和），禁止在壳层按 href 硬编码判断。
-- 系统告警（注销失败、Webhook、定时任务、审批即将过期）在侧边栏底部常驻展示，与仪表盘共用同一告警模型。
-- 折叠开关使用 `PanelLeftClose / PanelLeftOpen` 图标按钮，不再作为文字导航项；折叠模式下保留分组分隔线，避免纯图标导航丢失分组语义。
+- 系统告警（注销失败、Webhook、定时任务、审批即将过期）在桌面端内容顶部栏展示，移动端仍在侧边栏抽屉底部展示，与仪表盘共用同一告警模型。
+- 折叠开关使用 `PanelLeftClose / PanelLeftOpen` 图标按钮，放在桌面内容区顶部栏左侧；折叠模式下保留分组分隔线，避免纯图标导航丢失分组语义。
 - 新增 `/admin` 页面必须同步在 `src/lib/admin-page-permissions.ts` 注册路径权限；服务端 layout 会对未注册路径 fail-closed（直接访问/刷新/首屏），客户端路由跳转仍由 `RequirePermission` 兜底。API 权限校验是最终防线，任何一层都不能替代 API 校验。
 
 ## 列表状态与 URL
@@ -145,7 +145,6 @@
 - 修改筛选自动回到第 1 页；URL 中 `page` 越界时收敛到最后一页。
 - 删除/丢弃/终止最后一行时，若当前页已空且 `page > 1`，先回退一页。
 - 编辑页保存/取消返回列表时通过 `returnTo`（仅允许 `/admin` 站内路径）保留筛选。
-- 移动端 `MobileList` 必须显式传 `isEmpty`；只传 `empty` 文案不会在空数据时自动生效。
 - 列表工具栏：搜索框与筛选器在桌面端保持同一行，`Select` 外层用固定宽度容器（不要只给内部 select 加宽度）；批量操作单独成行，避免勾选后挤压筛选器。
 - 侧边栏待办用标题后的红色小圆点表示，不使用数字胶囊：留言=主站未读+BA 待处理举报、注销申请=执行失败、消费审核=待审核、积分兑换=待履约+售后待处理、简历管理=待处理简历；数量放在 `title`/`aria-label` 中。
 
@@ -195,7 +194,6 @@
 - 产品/职位单条删除与批量删除
 - 定时任务手动执行
 - Webhook 失败记录删除
-
 
 ## 域中心与页签
 
@@ -256,7 +254,7 @@
 - 控件高度由变量控制：管理端 `--btn-h-sm/md/lg = 32/32/36px`，输入框 32px；移动端仍保证 44px。C 端保持原尺寸。
 - 禁止对带固定 alpha 的 token 使用透明度修饰符：`line`、`surface-subtle/muted/hover/active`、`ink-muted/faint`（例如不要写 `border-line/70`、`bg-surface-muted/50`）。需要更浅效果时改用 `surface-subtle` 等语义 token。
 - 圆角：控件/浮层 10px、卡片/弹窗 14px、菜单 8px；C 端保持原圆角。
-- 侧边栏：桌面三面贴边（top/left/bottom），内容区为 8px inset 圆角卡；16rem / 折叠 3rem；菜单项 32px 桌面、44px 移动；选中态为中性灰底 + 近黑文字，不使用竖线、阴影或彩色胶囊。
+- 侧边栏：桌面三面贴边（top/left/bottom），无右边线；内容区为 8px inset 圆角卡，无边框、使用轻阴影；桌面内容区顶部栏 h-16，左侧折叠按钮 + 面包屑，右侧系统告警；16rem / 折叠 3rem；菜单项 32px 桌面、44px 移动；选中态为中性灰底 + 近黑文字，不使用竖线、阴影或彩色胶囊。
 
 ## 视觉 token
 
@@ -281,7 +279,6 @@
 - 管理端视觉（`.admin-theme`）对齐 shadcn：白底 + 细边 + 彩色类型图标；C 端保留类型色背景，位置与交互不变。
 - 反馈优先级：页面加载/筛选失败用内联错误；表单字段校验用字段错误；Toast 只报异步操作结果。
 - 长任务使用 `loading` → `update`，不要只靠按钮 spinner。
-
 
 ## 自动化守卫
 

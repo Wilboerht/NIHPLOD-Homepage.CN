@@ -9,6 +9,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import { apiGet, ApiError } from "@/lib/api-client";
+import { formatDateTimeSeconds } from "@/lib/format";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { buildNeedsAttentionCsv, type SpentImportRowResult } from "@/lib/spent-import-rows";
 
@@ -63,13 +64,6 @@ const BATCH_STATUS_LABELS: Record<BatchSummary["status"], string> = {
   COMPLETED: "已完成",
   FAILED: "未入账",
 };
-
-function formatDateTime(value: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("zh-CN", { hour12: false });
-}
 
 function downloadCsv(filename: string, csv: string) {
   const blob = new Blob([csv], { type: "text/csv;charset=utf-8" });
@@ -224,7 +218,9 @@ export function ImportBatchDetailModal({
                     : BATCH_STATUS_LABELS[batch.status]}
               </Badge>
               <span className="text-xs text-ink-muted">{batch.adminName}</span>
-              <span className="text-xs text-ink-faint">{formatDateTime(batch.createdAt)}</span>
+              <span className="text-xs text-ink-faint">
+                {formatDateTimeSeconds(batch.createdAt)}
+              </span>
             </div>
             <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-ink-muted sm:grid-cols-5">
               <span>总数 {batch.totalRows}</span>
@@ -271,7 +267,7 @@ export function ImportBatchDetailModal({
             </Button>
           </div>
 
-          <div className="overflow-x-auto rounded-control border border-line">
+          <div className="rounded-control border border-line">
             <StaticTable minWidth="1000px" ariaLabel="导入批次明细">
               <thead className="bg-surface-muted text-ink-muted">
                 <tr>

@@ -11,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { apiGet, apiPatch, ApiError } from "@/lib/api-client";
+import { formatDateTime } from "@/lib/format";
 import { buildAdvisorAdminLink } from "@/lib/advisor-admin-link";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
@@ -54,19 +55,6 @@ const DEGRADED_MESSAGES: Record<string, string> = {
   rate_limited: "测肤子站请求过于频繁，请稍后重试",
   upstream_error: "测肤子站暂时不可用",
 };
-
-function formatDateTime(value: string | null): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("zh-CN", {
-    year: "numeric",
-    month: "numeric",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
-}
 
 function formatDay(value: string): string {
   const date = new Date(`${value}T00:00:00`);

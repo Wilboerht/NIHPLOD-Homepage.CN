@@ -8,10 +8,10 @@ import {
   ChevronRight,
   GripVertical,
   ImageIcon,
-  Loader2,
   Upload,
   X,
 } from "lucide-react";
+import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/utils";
 import { apiConsole } from "@/lib/logger";
 import { Alert } from "./Alert";
@@ -335,7 +335,7 @@ export function ImageUploader({
               ? "border-brand-primary bg-brand-primary/5"
               : error
                 ? "border-status-danger-line bg-status-danger-soft"
-                : "border-line-strong hover:border-brand-primary hover:bg-brand-cream/30"
+                : "border-line-strong hover:border-brand-primary hover:bg-surface-subtle"
           )}
         >
           <input
@@ -352,7 +352,7 @@ export function ImageUploader({
           />
           <div className="mb-3 rounded-full bg-surface-active p-3">
             {isCompressing ? (
-              <Loader2 className="h-6 w-6 animate-spin text-brand-primary" />
+              <Spinner />
             ) : dragActive ? (
               <Upload className="h-6 w-6 text-brand-primary" />
             ) : (

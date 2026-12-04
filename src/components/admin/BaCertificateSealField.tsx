@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, ImageIcon, Loader2, RotateCcw, ShieldCheck, Upload } from "lucide-react";
+import { ExternalLink, ImageIcon, RotateCcw, ShieldCheck, Upload } from "lucide-react";
+import { Spinner } from "@/components/ui/Spinner";
 import { apiRequest, getApiErrorMessage } from "@/lib/api-client";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -187,7 +188,7 @@ export function BaCertificateSealField({
 
           {uploading && (
             <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-muted" aria-live="polite">
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
+              <Spinner className="h-3.5 w-3.5" />
               签章上传中…
             </p>
           )}

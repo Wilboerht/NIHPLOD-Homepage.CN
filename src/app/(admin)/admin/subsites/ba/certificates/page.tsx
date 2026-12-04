@@ -794,6 +794,7 @@ function CertificatesContent() {
         title={detail?.certificate.certNumber ?? "证书详情"}
         size="xl"
         variant="drawer"
+        drawerStyle="floating"
         footer={
           detail && (
             <div className="flex flex-wrap justify-end gap-2">

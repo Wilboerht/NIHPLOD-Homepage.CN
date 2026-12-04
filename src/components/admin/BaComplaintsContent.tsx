@@ -16,6 +16,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { apiDelete, apiGet, apiPatch, ApiError } from "@/lib/api-client";
+import { formatDateTime } from "@/lib/format";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
@@ -26,8 +27,8 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
 import { InlineError } from "@/components/admin/ErrorState";
 import { PanelCard } from "@/components/admin/PanelCard";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { StatusBadge } from "./StatusBadge";
 import { Select } from "@/components/ui/Select";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -46,14 +47,6 @@ const STATUS_LABELS: Record<BaComplaintStatus, string> = {
   REJECTED: "已驳回",
 };
 
-const STATUS_VARIANTS: Record<BaComplaintStatus, "warning" | "primary" | "success" | "secondary"> =
-  {
-    PENDING: "warning",
-    INVESTIGATING: "primary",
-    RESOLVED: "success",
-    REJECTED: "secondary",
-  };
-
 const STATUS_OPTIONS = [
   { value: "ALL", label: "全部状态" },
   { value: "PENDING", label: "待处理" },
@@ -68,20 +61,6 @@ const TRANSITIONS: Record<BaComplaintStatus, BaComplaintStatus[]> = {
   RESOLVED: [],
   REJECTED: [],
 };
-
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("zh-CN", {
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
-}
 
 function statusIcon(status: BaComplaintStatus) {
   if (status === "PENDING") return <Clock className="h-3.5 w-3.5" />;
@@ -365,7 +344,7 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
             <p className="text-sm text-ink-muted">暂无 BA 举报</p>
           </div>
         ) : (
-          <div className="overflow-x-auto">
+          <div>
             <StaticTable minWidth="760px" ariaLabel="BA 举报列表">
               <thead>
                 <tr className="border-b border-line bg-surface-subtle text-left text-xs text-ink-muted">
@@ -392,10 +371,11 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
                       {item.descriptionPreview}
                     </td>
                     <td className="px-4 py-3">
-                      <Badge variant={STATUS_VARIANTS[item.status]}>
-                        <span className="mr-1 inline-flex">{statusIcon(item.status)}</span>
-                        {STATUS_LABELS[item.status]}
-                      </Badge>
+                      <StatusBadge
+                        domain="baComplaint"
+                        status={item.status}
+                        icon={statusIcon(item.status)}
+                      />
                     </td>
                     <td className="px-4 py-3 text-ink-muted">{item.handledBy || "—"}</td>
                     <td className="px-4 py-3 text-xs text-ink-muted">
@@ -458,10 +438,11 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
         ) : detail ? (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant={STATUS_VARIANTS[detail.complaint.status]}>
-                <span className="mr-1 inline-flex">{statusIcon(detail.complaint.status)}</span>
-                {STATUS_LABELS[detail.complaint.status]}
-              </Badge>
+              <StatusBadge
+                domain="baComplaint"
+                status={detail.complaint.status}
+                icon={statusIcon(detail.complaint.status)}
+              />
               <span className="font-mono text-xs text-ink-muted">
                 #{detail.complaint.id.slice(0, 8)}
               </span>

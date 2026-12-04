@@ -35,8 +35,7 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
-import { Alert } from "@/components/admin";
-import { PageStack } from "@/components/admin";
+import { Alert, FormField, PageStack } from "@/components/admin";
 
 const STEP_TITLES = ["应用信息", "数据权限", "确认创建", "接入凭据", "连接测试"] as const;
 
@@ -426,8 +425,7 @@ const user = await userRes.json();`;
               placeholder="https://smart.nihplod.cn/api/auth/callback"
               hint="用户授权后，主站将把授权码发送到此 URL。"
             />
-            <div>
-              <label className="mb-2 block text-sm font-medium text-ink-secondary">应用类型</label>
+            <FormField label="应用类型" labelAs="div" labelClassName="mb-2">
               <div className="space-y-2">
                 <label
                   className={`flex cursor-pointer items-start gap-3 rounded-control border p-3 transition-colors ${!isPublic ? "border-brand-primary bg-brand-primary/5" : "border-line-strong hover:border-brand-charcoal/30"}`}
@@ -464,7 +462,7 @@ const user = await userRes.json();`;
                   </div>
                 </label>
               </div>
-            </div>
+            </FormField>
             <div className="flex justify-end">
               <Button
                 onClick={() => {

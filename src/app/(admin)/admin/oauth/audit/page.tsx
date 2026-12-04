@@ -18,13 +18,13 @@ import {
   DataTable,
   PanelCard,
   type Column,
+  PageStack,
 } from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
-import { PageStack } from "@/components/admin";
 
 interface AuditEntry {
   id: string;

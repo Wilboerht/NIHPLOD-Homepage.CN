@@ -55,6 +55,7 @@ import {
   type Column,
 } from "@/components/admin";
 import { RecordAccountLinkControl } from "@/components/admin/RecordAccountLinkControl";
+import { getStatusLabel } from "@/lib/admin-status";
 import { ApplicationBoard } from "./ApplicationBoard";
 
 interface Job {
@@ -115,23 +116,16 @@ interface Application {
   folder?: { id: string; name: string } | null;
 }
 
-// 状态配置
-const statusConfig: Record<
-  string,
-  {
-    label: string;
-    color: "default" | "warning" | "primary" | "success" | "danger" | "secondary";
-  }
-> = {
-  pending: { label: "待处理", color: "warning" },
-  reviewed: { label: "初筛通过", color: "primary" },
-  interview_scheduled: { label: "待面试", color: "warning" },
-  interviewed: { label: "已面试", color: "default" },
-  offer: { label: "Offer", color: "primary" },
-  rejected: { label: "已拒绝", color: "danger" },
-  hired: { label: "已录用", color: "success" },
-  withdrawn: { label: "已放弃", color: "secondary" },
-};
+const APPLICATION_STATUSES = [
+  "pending",
+  "reviewed",
+  "interview_scheduled",
+  "interviewed",
+  "offer",
+  "rejected",
+  "hired",
+  "withdrawn",
+] as const;
 
 const INTERVIEW_MODE_LABELS: Record<string, string> = {
   VIDEO: "视频",
@@ -1112,14 +1106,10 @@ function AdminApplicationsContent() {
                     aria-label="按状态筛选"
                     options={[
                       { value: "all", label: "全部状态" },
-                      { value: "pending", label: "待处理" },
-                      { value: "reviewed", label: "初筛通过" },
-                      { value: "interview_scheduled", label: "待面试" },
-                      { value: "interviewed", label: "已面试" },
-                      { value: "offer", label: "Offer" },
-                      { value: "rejected", label: "已拒绝" },
-                      { value: "hired", label: "已录用" },
-                      { value: "withdrawn", label: "已放弃" },
+                      ...APPLICATION_STATUSES.map((value) => ({
+                        value,
+                        label: getStatusLabel("application", value),
+                      })),
                     ]}
                     value={statusFilter}
                     onChange={(e) => update({ status: e.target.value })}
@@ -1275,6 +1265,7 @@ function AdminApplicationsContent() {
         title="简历详情"
         size="xl"
         variant="drawer"
+        drawerStyle="floating"
         mobileFullScreen
         closeOnBackdrop={false}
         closeGuard={() => !savingNotes && confirmCloseNotes()}
@@ -1424,9 +1415,9 @@ function AdminApplicationsContent() {
 
             {/* 状态更新 */}
             <div>
-              <label className="mb-2 block text-sm font-medium text-ink/80">更新状态</label>
+              <p className="mb-2 text-sm font-medium text-ink/80">更新状态</p>
               <div className="flex flex-wrap gap-2">
-                {Object.entries(statusConfig).map(([key, config]) => (
+                {APPLICATION_STATUSES.map((key) => (
                   <button
                     key={key}
                     onClick={() => updateStatus(detailApplication, key)}
@@ -1438,7 +1429,7 @@ function AdminApplicationsContent() {
                         : "bg-surface-active text-ink-secondary hover:bg-surface-hover disabled:opacity-60"
                     )}
                   >
-                    {config.label}
+                    {getStatusLabel("application", key)}
                   </button>
                 ))}
               </div>
@@ -1446,7 +1437,7 @@ function AdminApplicationsContent() {
 
             {/* 分类夹 */}
             <div>
-              <label className="mb-2 block text-sm font-medium text-ink/80">分类</label>
+              <p className="mb-2 text-sm font-medium text-ink/80">分类</p>
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() => updateApplicationFolder(detailApplication, null)}
@@ -1614,9 +1605,7 @@ function AdminApplicationsContent() {
                       <span className="font-medium text-ink">
                         {APPLICATION_EVENT_LABELS[event.type] ?? event.type}
                       </span>
-                      {event.toStatus
-                        ? ` · ${statusConfig[event.toStatus]?.label ?? event.toStatus}`
-                        : ""}{" "}
+                      {event.toStatus ? ` · ${getStatusLabel("application", event.toStatus)}` : ""}{" "}
                       · {formatDate(event.createdAt)}
                     </li>
                   ))}

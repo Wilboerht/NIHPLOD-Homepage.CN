@@ -17,9 +17,9 @@ import {
   RequirePermission,
   StatStrip,
   type Column,
+  PageStack,
 } from "@/components/admin";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
-import { PageStack } from "@/components/admin";
 
 interface AnchorItem {
   id: string;

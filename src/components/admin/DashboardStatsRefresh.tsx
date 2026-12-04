@@ -30,9 +30,9 @@ export function DashboardStatsRefresh() {
     <Button
       variant="outline"
       size="sm"
-      leftIcon={<RefreshCw className={loading ? "h-4 w-4 animate-spin" : "h-4 w-4"} />}
+      leftIcon={<RefreshCw className="h-4 w-4" />}
       onClick={() => void refresh()}
-      disabled={loading}
+      loading={loading}
     >
       {loading ? "刷新中..." : "刷新统计"}
     </Button>

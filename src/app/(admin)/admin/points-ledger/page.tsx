@@ -23,8 +23,8 @@ import {
   RequirePermission,
   StatStrip,
   type Column,
+  PageStack,
 } from "@/components/admin";
-import { PageStack } from "@/components/admin";
 
 interface LedgerItem {
   id: string;

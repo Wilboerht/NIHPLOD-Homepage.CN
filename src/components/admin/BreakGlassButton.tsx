@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { AlertTriangle, Eye, EyeOff, Copy, Check, RefreshCw, Loader2, QrCode } from "lucide-react";
+import { AlertTriangle, Eye, EyeOff, Copy, Check, RefreshCw, QrCode } from "lucide-react";
+import { Spinner } from "@/components/ui/Spinner";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
@@ -128,13 +129,7 @@ export function BreakGlassButton() {
             </Button>
             <Button
               variant="outline"
-              leftIcon={
-                loading ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <RefreshCw className="h-4 w-4" />
-                )
-              }
+              leftIcon={loading ? <Spinner size="sm" /> : <RefreshCw className="h-4 w-4" />}
               onClick={load}
               disabled={loading}
             >
@@ -157,7 +152,7 @@ export function BreakGlassButton() {
 
           {loading && !data && (
             <div className="flex items-center justify-center rounded-card border border-line py-12">
-              <Loader2 className="h-6 w-6 animate-spin text-ink-muted" />
+              <Spinner className="text-ink-muted" />
             </div>
           )}
 

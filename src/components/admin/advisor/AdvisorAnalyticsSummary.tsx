@@ -4,6 +4,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { Activity, AlertTriangle, BarChart3, ExternalLink, Filter, RefreshCw } from "lucide-react";
 import { apiGet } from "@/lib/api-client";
+import { formatMonthDayTime } from "@/lib/format";
 import { buildAdvisorAdminLink } from "@/lib/advisor-admin-link";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { PanelCard } from "@/components/admin/PanelCard";
@@ -26,19 +27,6 @@ const DEGRADED_MESSAGES: Record<string, string> = {
 
 function requestAnalytics(): Promise<AdvisorAnalyticsPayload> {
   return apiGet<AdvisorAnalyticsPayload>("/api/admin/subsites/advisor/analytics");
-}
-
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("zh-CN", {
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
 }
 
 function formatCount(value: number): string {
@@ -295,7 +283,7 @@ export function AdvisorAnalyticsSummary({
       action={
         analytics?.generatedAt ? (
           <span className="text-xs text-ink-faint">
-            更新 {formatDateTime(analytics.generatedAt)}
+            更新 {formatMonthDayTime(analytics.generatedAt)}
           </span>
         ) : undefined
       }

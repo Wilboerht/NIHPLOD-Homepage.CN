@@ -4,6 +4,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, ExternalLink, Lock, RefreshCw } from "lucide-react";
 import { apiGet, ApiError } from "@/lib/api-client";
+import { formatMonthDayTime } from "@/lib/format";
 import { buildAdvisorAdminLink } from "@/lib/advisor-admin-link";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
@@ -61,19 +62,6 @@ const QUICK_LINKS = [
 
 function requestDashboard(): Promise<AdvisorDashboardPayload> {
   return apiGet<AdvisorDashboardPayload>("/api/admin/subsites/advisor/overview");
-}
-
-function formatDateTime(value: string | null | undefined): string {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return date.toLocaleString("zh-CN", {
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    hour12: false,
-  });
 }
 
 function healthBadge(health: AdvisorAIHealth | null | undefined) {
@@ -498,7 +486,7 @@ function PageFrame({
             <div className="flex items-center gap-2">
               {updatedAt && (
                 <span className="hidden text-xs text-ink-faint md:inline">
-                  更新 {formatDateTime(updatedAt)}
+                  更新 {formatMonthDayTime(updatedAt)}
                 </span>
               )}
               <Button

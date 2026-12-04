@@ -37,18 +37,18 @@ import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { apiGet, apiPost, apiPatch, apiDelete, ApiError } from "@/lib/api-client";
 import { formatDate, formatDateTimeSeconds as formatDateTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
 import {
   AdminSearchInput,
   RequirePermission,
   DataTable,
   PanelCard,
+  SegmentedControl,
   type Column,
+  Alert,
+  PageStack,
 } from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
-import { Alert } from "@/components/admin";
-import { PageStack } from "@/components/admin";
 
 interface OAuthClient {
   id: string;
@@ -1645,32 +1645,23 @@ if (!payload) {
         }
       >
         <div className="space-y-4">
-          <div className="flex gap-2 rounded-control bg-surface-hover p-1">
-            <button
-              onClick={() => handleSdkTypeChange("confidential")}
-              className={cn(
-                "flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                sdkClientType === "confidential"
-                  ? "bg-surface text-ink shadow-hairline"
-                  : "text-ink-muted hover:text-ink-secondary"
-              )}
-            >
-              <Shield className="h-4 w-4" />
-              Confidential（服务端）
-            </button>
-            <button
-              onClick={() => handleSdkTypeChange("public")}
-              className={cn(
-                "flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                sdkClientType === "public"
-                  ? "bg-surface text-ink shadow-hairline"
-                  : "text-ink-muted hover:text-ink-secondary"
-              )}
-            >
-              <Smartphone className="h-4 w-4" />
-              Public（SPA/移动端）
-            </button>
-          </div>
+          <SegmentedControl
+            ariaLabel="Client 类型"
+            value={sdkClientType}
+            onChange={handleSdkTypeChange}
+            options={[
+              {
+                value: "confidential",
+                label: "Confidential（服务端）",
+                icon: <Shield className="h-4 w-4" />,
+              },
+              {
+                value: "public",
+                label: "Public（SPA/移动端）",
+                icon: <Smartphone className="h-4 w-4" />,
+              },
+            ]}
+          />
           <p className="text-sm text-ink-secondary">
             {sdkClientType === "confidential"
               ? "适用于 Next.js / 服务端应用，后端通过 introspection 验证 token。client_secret 必须保密。"
@@ -1714,6 +1705,7 @@ if (!payload) {
         title={detailClient?.name}
         description={detailClient ? `Client ID: ${detailClient.clientId}` : undefined}
         variant="drawer"
+        drawerStyle="floating"
         size="md"
       >
         {detailClient && (

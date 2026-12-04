@@ -22,6 +22,7 @@ import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useListQuery } from "@/hooks/useListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { formatDateTimeSeconds } from "@/lib/format";
 
 type DeletionStatus = "PENDING" | "RUNNING" | "CANCELLED" | "COMPLETED" | "FAILED";
 
@@ -68,13 +69,6 @@ function DeletionWarningHint() {
       </div>
     </details>
   );
-}
-
-function formatDateTime(iso: string | null): string {
-  if (!iso) return "-";
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "-";
-  return d.toLocaleString("zh-CN");
 }
 
 export default function AdminAccountDeletionsPage() {
@@ -297,7 +291,7 @@ function AdminAccountDeletionsContent() {
       title: "申请时间",
       width: "170px",
       render: (_value, item) => (
-        <span className="text-ink-secondary">{formatDateTime(item.requestedAt)}</span>
+        <span className="text-ink-secondary">{formatDateTimeSeconds(item.requestedAt)}</span>
       ),
     },
     {
@@ -305,7 +299,7 @@ function AdminAccountDeletionsContent() {
       title: "预定执行",
       width: "170px",
       render: (_value, item) => (
-        <span className="text-ink-secondary">{formatDateTime(item.scheduledAt)}</span>
+        <span className="text-ink-secondary">{formatDateTimeSeconds(item.scheduledAt)}</span>
       ),
     },
     ...(status === "CANCELLED"
@@ -315,7 +309,7 @@ function AdminAccountDeletionsContent() {
             title: "撤回时间",
             width: "170px",
             render: (_value: unknown, item: DeletionItem) => (
-              <span className="text-ink-secondary">{formatDateTime(item.cancelledAt)}</span>
+              <span className="text-ink-secondary">{formatDateTimeSeconds(item.cancelledAt)}</span>
             ),
           },
         ]
@@ -326,7 +320,9 @@ function AdminAccountDeletionsContent() {
               title: "完成时间",
               width: "170px",
               render: (_value: unknown, item: DeletionItem) => (
-                <span className="text-ink-secondary">{formatDateTime(item.completedAt)}</span>
+                <span className="text-ink-secondary">
+                  {formatDateTimeSeconds(item.completedAt)}
+                </span>
               ),
             },
           ]
@@ -418,14 +414,14 @@ function AdminAccountDeletionsContent() {
               <StatusBadge domain="accountDeletion" status={item.status} className="shrink-0" />
             </div>
             <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-ink-secondary">
-              <span>申请：{formatDateTime(item.requestedAt)}</span>
-              <span>执行：{formatDateTime(item.scheduledAt)}</span>
+              <span>申请：{formatDateTimeSeconds(item.requestedAt)}</span>
+              <span>执行：{formatDateTimeSeconds(item.scheduledAt)}</span>
               <span>已尝试：{item.attempts} 次</span>
               {item.status === "CANCELLED" && item.cancelledAt && (
-                <span>撤回：{formatDateTime(item.cancelledAt)}</span>
+                <span>撤回：{formatDateTimeSeconds(item.cancelledAt)}</span>
               )}
               {item.status === "COMPLETED" && item.completedAt && (
-                <span>完成：{formatDateTime(item.completedAt)}</span>
+                <span>完成：{formatDateTimeSeconds(item.completedAt)}</span>
               )}
               {item.reason && <span className="col-span-2">注销原因：{item.reason}</span>}
             </div>

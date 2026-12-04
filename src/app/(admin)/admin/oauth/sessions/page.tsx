@@ -24,6 +24,7 @@ import {
   DataTable,
   PanelCard,
   type Column,
+  PageStack,
 } from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
@@ -33,7 +34,6 @@ import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
-import { PageStack } from "@/components/admin";
 
 function maskForList(phone: string | null): string {
   if (!phone || phone.length < 7) return phone || "";
@@ -660,6 +660,7 @@ function OAuthSessionsPage() {
         title="会话详情"
         description={detailSession ? `Session ID: ${detailSession.id}` : undefined}
         variant="drawer"
+        drawerStyle="floating"
         size="md"
       >
         {detailSession && (

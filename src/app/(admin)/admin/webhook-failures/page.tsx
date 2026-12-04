@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
+import { formatDateTimeSeconds } from "@/lib/format";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useListQuery } from "@/hooks/useListQuery";
@@ -62,12 +63,6 @@ function QueueInfoHint() {
       </div>
     </details>
   );
-}
-
-function formatDateTime(iso: string): string {
-  const d = new Date(iso);
-  if (Number.isNaN(d.getTime())) return "-";
-  return d.toLocaleString("zh-CN");
 }
 
 export default function AdminWebhookFailuresPage() {
@@ -244,7 +239,7 @@ function AdminWebhookFailuresContent() {
       title: "下次重试",
       width: "160px",
       render: (value) => (
-        <span className="text-xs text-ink-secondary">{formatDateTime(String(value))}</span>
+        <span className="text-xs text-ink-secondary">{formatDateTimeSeconds(String(value))}</span>
       ),
     },
     {
@@ -252,7 +247,7 @@ function AdminWebhookFailuresContent() {
       title: "首次失败",
       width: "160px",
       render: (value) => (
-        <span className="text-xs text-ink-secondary">{formatDateTime(String(value))}</span>
+        <span className="text-xs text-ink-secondary">{formatDateTimeSeconds(String(value))}</span>
       ),
     },
     {
@@ -372,8 +367,8 @@ function AdminWebhookFailuresContent() {
               <span className="col-span-2 truncate">
                 用户：{item.userNickname || item.userPhone || item.userId}
               </span>
-              <span>下次：{formatDateTime(item.nextRetryAt)}</span>
-              <span>首次：{formatDateTime(item.createdAt)}</span>
+              <span>下次：{formatDateTimeSeconds(item.nextRetryAt)}</span>
+              <span>首次：{formatDateTimeSeconds(item.createdAt)}</span>
               <span className="col-span-2">
                 载荷：{item.hasPayload ? "已保存（含用户资料）" : "无"}
               </span>

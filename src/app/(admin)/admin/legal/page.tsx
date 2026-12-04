@@ -74,8 +74,8 @@ function LegalDocumentsContent() {
             variant="outline"
             size="sm"
             onClick={() => void fetchDocuments()}
-            disabled={loading}
-            leftIcon={<RefreshCw className={loading ? "h-4 w-4 animate-spin" : "h-4 w-4"} />}
+            loading={loading}
+            leftIcon={<RefreshCw className="h-4 w-4" />}
           >
             刷新
           </Button>

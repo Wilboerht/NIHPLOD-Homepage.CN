@@ -35,7 +35,7 @@ function EventList({ events, emptyText }: { events: MonitorEventView[]; emptyTex
   }
 
   return (
-    <ul className="-mx-1 divide-y divide-brand-charcoal/5">
+    <ul className="-mx-1 divide-y divide-line-subtle">
       {events.map((event) => (
         <li key={event.id}>
           <Link

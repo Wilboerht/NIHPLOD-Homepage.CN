@@ -37,6 +37,7 @@ import { useFreshTotpConfirm } from "@/hooks/useFreshTotpConfirm";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useUrlDetail } from "@/hooks/useUrlDetail";
 import { APPROVAL_POLICIES, type ApprovalPolicyKey } from "@/lib/admin-approval-policy";
+import { getStatusLabel } from "@/lib/admin-status";
 import { buildApprovalSummary } from "@/lib/approval-summary";
 
 interface ApprovalItem {
@@ -76,17 +77,24 @@ interface ListResponse {
   pagination: { page: number; pageSize: number; total: number; totalPages: number };
 }
 
+const APPROVAL_STATUSES = [
+  "PENDING",
+  "APPROVED",
+  "EXECUTING",
+  "EXECUTED",
+  "REJECTED",
+  "CANCELLED",
+  "EXPIRED",
+  "EXECUTION_FAILED",
+  "STALE",
+] as const;
+
 const STATUS_OPTIONS = [
   { value: "", label: "全部状态" },
-  { value: "PENDING", label: "待审批" },
-  { value: "APPROVED", label: "已通过待执行" },
-  { value: "EXECUTING", label: "执行中" },
-  { value: "EXECUTED", label: "已执行" },
-  { value: "REJECTED", label: "已拒绝" },
-  { value: "CANCELLED", label: "已撤回" },
-  { value: "EXPIRED", label: "已过期" },
-  { value: "EXECUTION_FAILED", label: "执行失败" },
-  { value: "STALE", label: "目标已变化" },
+  ...APPROVAL_STATUSES.map((value) => ({
+    value,
+    label: getStatusLabel("approval", value),
+  })),
 ];
 
 function policyLabel(item: ApprovalItem): string {
@@ -558,6 +566,7 @@ function ApprovalsContent() {
         title="审批详情"
         size="xl"
         variant="drawer"
+        drawerStyle="floating"
         mobileFullScreen
         closeGuard={() => !actionLoading}
       >

@@ -122,7 +122,7 @@ export function OwnerGovernanceCard({ data }: { data: OwnerGovernanceData | null
               暂无待审批申请
             </Alert>
           ) : (
-            <ul className="divide-y divide-brand-charcoal/5">
+            <ul className="divide-y divide-line-subtle">
               {pending.map((item) => (
                 <li key={item.id}>
                   <Link
@@ -202,7 +202,7 @@ export function OwnerGovernanceCard({ data }: { data: OwnerGovernanceData | null
         {ownerOnly.length === 0 ? (
           <p className="text-sm text-ink-muted">暂无 owner 专属操作</p>
         ) : (
-          <ul className="max-h-56 divide-y divide-brand-charcoal/5 overflow-y-auto pr-1">
+          <ul className="max-h-56 divide-y divide-line-subtle overflow-y-auto pr-1">
             {ownerOnly.map((event) => (
               <li key={event.id}>
                 <Link

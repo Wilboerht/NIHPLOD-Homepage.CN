@@ -18,6 +18,7 @@ import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
+import { getStatusLabel } from "@/lib/admin-status";
 import {
   AdminHubTabs,
   DataTable,
@@ -31,7 +32,8 @@ import {
   type Column,
 } from "@/components/admin";
 
-type NotificationStatus = "PENDING" | "SENDING" | "SENT" | "DEAD" | "SKIPPED";
+const NOTIFICATION_STATUSES = ["PENDING", "SENDING", "SENT", "DEAD", "SKIPPED"] as const;
+type NotificationStatus = (typeof NOTIFICATION_STATUSES)[number];
 type NotificationChannel = "SMS" | "WECHAT_TEMPLATE" | "MINIPROGRAM" | "WECOM";
 
 interface OutboxItem {
@@ -265,11 +267,10 @@ function NotificationOutboxContent() {
             }}
             options={[
               { value: "", label: "全部状态" },
-              { value: "PENDING", label: "待发送" },
-              { value: "SENDING", label: "发送中" },
-              { value: "SENT", label: "已发送" },
-              { value: "DEAD", label: "死信" },
-              { value: "SKIPPED", label: "已跳过" },
+              ...NOTIFICATION_STATUSES.map((value) => ({
+                value,
+                label: getStatusLabel("notification", value),
+              })),
             ]}
           />
         </div>

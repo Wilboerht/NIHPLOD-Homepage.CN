@@ -1,5 +1,16 @@
 "use client";
-import { TableCheckbox } from "@/components/admin";
+import {
+  TableCheckbox,
+  AdminSearchInput,
+  DataTable,
+  DetailSkeleton,
+  PageStack,
+  PanelCard,
+  RequirePermission,
+  StatusBadge,
+  type Column,
+  Alert,
+} from "@/components/admin";
 import { Skeleton } from "@/components/ui/Skeleton";
 
 /**
@@ -60,16 +71,6 @@ import { apiConsole } from "@/lib/logger";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useSensitiveReveal } from "@/hooks/useSensitiveReveal";
 import { useUrlDetail } from "@/hooks/useUrlDetail";
-import {
-  AdminSearchInput,
-  DataTable,
-  DetailSkeleton,
-  PageStack,
-  PanelCard,
-  RequirePermission,
-  StatusBadge,
-  type Column,
-} from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { UserAvatar } from "@/components/admin/UserAvatar";
 import { UserAdvisorPanel } from "@/components/admin/UserAdvisorPanel";
@@ -82,6 +83,7 @@ import {
 } from "@/components/admin/ApprovalRequestDialog";
 import type { ApprovalPolicyKey } from "@/lib/admin-approval-policy";
 import { SPENT_CHANNEL_LABELS, SPENT_SOURCE_LABELS } from "@/lib/spent-adjustment-meta";
+import { getStatusLabel } from "@/lib/admin-status";
 import type { UserExportGroup } from "@/lib/user-export";
 import { UserExportDialog } from "./UserExportDialog";
 import {
@@ -90,9 +92,9 @@ import {
   RedemptionCorrectionActions,
 } from "@/components/admin/UserCorrectionControls";
 import { UserAccountSecurityTools } from "@/components/admin/UserAccountSecurityTools";
-import { Alert } from "@/components/admin";
 
-type UserStatus = "ACTIVE" | "SUSPENDED" | "BANNED" | "DELETED";
+const USER_STATUSES = ["ACTIVE", "SUSPENDED", "BANNED", "DELETED"] as const;
+type UserStatus = (typeof USER_STATUSES)[number];
 
 interface UserItem {
   id: string;
@@ -104,36 +106,14 @@ interface UserItem {
   createdAt: string;
 }
 
-const userStatusMap: Record<
-  UserStatus,
-  {
-    label: string;
-    variant: "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "outline";
-    description: string;
-  }
-> = {
-  ACTIVE: { label: "正常", variant: "success", description: "账号可正常登录和使用" },
-  SUSPENDED: { label: "冻结", variant: "warning", description: "账号暂时无法登录，可解冻恢复" },
-  BANNED: {
-    label: "封禁",
-    variant: "danger",
-    description: "长期封禁，用户不能自助恢复；非 super admin 解封需 owner 审批",
-  },
-  DELETED: { label: "已注销", variant: "secondary", description: "账号已注销并匿名化，不可恢复" },
+const userStatusDescriptions: Record<UserStatus, string> = {
+  ACTIVE: "账号可正常登录和使用",
+  SUSPENDED: "账号暂时无法登录，可解冻恢复",
+  BANNED: "长期封禁，用户不能自助恢复；非 super admin 解封需 owner 审批",
+  DELETED: "账号已注销并匿名化，不可恢复",
 };
 
-const membershipLevelMap: Record<
-  string,
-  {
-    label: string;
-    variant: "default" | "primary" | "secondary" | "success" | "warning" | "danger" | "outline";
-  }
-> = {
-  REGULAR: { label: "普通会员", variant: "secondary" },
-  SILVER: { label: "银卡会员", variant: "default" },
-  GOLD: { label: "金卡会员", variant: "warning" },
-  DIAMOND: { label: "钻石卡会员", variant: "primary" },
-};
+const MEMBERSHIP_LEVELS = new Set(["REGULAR", "SILVER", "GOLD", "DIAMOND"]);
 
 type DetailTab =
   | "overview"
@@ -911,7 +891,7 @@ function AdminUsersContent() {
       if (result === null) return;
       // 服务端 CAS 冲突时会返回最新真实状态，不能继续提示请求状态。
       const actualStatus = result?.user?.status ?? status;
-      const actualLabel = userStatusMap[actualStatus].label;
+      const actualLabel = getStatusLabel("userStatus", actualStatus);
       if (actualStatus === status) {
         toast.success(`已设置用户状态为「${actualLabel}」`);
       } else {
@@ -980,7 +960,7 @@ function AdminUsersContent() {
         );
       } else {
         toast.success(
-          `已将选中的 ${selectedCount} 个用户设置为「${userStatusMap[targetStatus].label}」`
+          `已将选中的 ${selectedCount} 个用户设置为「${getStatusLabel("userStatus", targetStatus)}」`
         );
       }
       setBatchTarget(null);
@@ -1266,7 +1246,7 @@ function AdminUsersContent() {
       title: "会员等级",
       width: "120px",
       render: (_, user) =>
-        user.membershipLevel && membershipLevelMap[user.membershipLevel] ? (
+        user.membershipLevel && MEMBERSHIP_LEVELS.has(user.membershipLevel) ? (
           <StatusBadge domain="membershipLevel" status={user.membershipLevel} />
         ) : (
           <span className="text-ink-muted">—</span>
@@ -1276,11 +1256,7 @@ function AdminUsersContent() {
       key: "status",
       title: "状态",
       width: "100px",
-      render: (_, user) => (
-        <Badge variant={userStatusMap[user.status].variant}>
-          {userStatusMap[user.status].label}
-        </Badge>
-      ),
+      render: (_, user) => <StatusBadge domain="userStatus" status={user.status} />,
     },
     {
       key: "createdAt",
@@ -1341,7 +1317,7 @@ function AdminUsersContent() {
           <p className="truncate text-xs text-ink-muted">{user.phone || "未绑定手机号"}</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
             <StatusBadge domain="userStatus" status={user.status} />
-            {user.membershipLevel && membershipLevelMap[user.membershipLevel] && (
+            {user.membershipLevel && MEMBERSHIP_LEVELS.has(user.membershipLevel) && (
               <StatusBadge domain="membershipLevel" status={user.membershipLevel} />
             )}
           </div>
@@ -1422,10 +1398,10 @@ function AdminUsersContent() {
               <Select
                 options={[
                   { value: "", label: "全部状态" },
-                  { value: "ACTIVE", label: "正常" },
-                  { value: "SUSPENDED", label: "冻结" },
-                  { value: "BANNED", label: "封禁" },
-                  { value: "DELETED", label: "已注销" },
+                  ...USER_STATUSES.map((value) => ({
+                    value,
+                    label: getStatusLabel("userStatus", value),
+                  })),
                 ]}
                 value={status}
                 onChange={(e) => updateParams({ status: e.target.value })}
@@ -1436,10 +1412,10 @@ function AdminUsersContent() {
               <Select
                 options={[
                   { value: "", label: "全部等级" },
-                  { value: "REGULAR", label: membershipLevelMap.REGULAR.label },
-                  { value: "SILVER", label: membershipLevelMap.SILVER.label },
-                  { value: "GOLD", label: membershipLevelMap.GOLD.label },
-                  { value: "DIAMOND", label: membershipLevelMap.DIAMOND.label },
+                  { value: "REGULAR", label: getStatusLabel("membershipLevel", "REGULAR") },
+                  { value: "SILVER", label: getStatusLabel("membershipLevel", "SILVER") },
+                  { value: "GOLD", label: getStatusLabel("membershipLevel", "GOLD") },
+                  { value: "DIAMOND", label: getStatusLabel("membershipLevel", "DIAMOND") },
                 ]}
                 value={level}
                 onChange={(e) => updateParams({ level: e.target.value })}
@@ -1480,8 +1456,7 @@ function AdminUsersContent() {
           </Button>
           <Button
             size="sm"
-            variant="outline"
-            className="border-status-warning-line text-status-warning-strong hover:bg-status-warning-soft"
+            variant="warning-outline"
             leftIcon={<Lock className="h-4 w-4" />}
             onClick={() => setBatchTarget({ status: "SUSPENDED" })}
           >
@@ -2230,7 +2205,7 @@ function AdminUsersContent() {
                       <dl className="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
                         <DetailField label="会员等级">
                           {detailUser.membershipLevel &&
-                          membershipLevelMap[detailUser.membershipLevel] ? (
+                          MEMBERSHIP_LEVELS.has(detailUser.membershipLevel) ? (
                             <StatusBadge
                               domain="membershipLevel"
                               status={detailUser.membershipLevel}
@@ -2617,7 +2592,7 @@ function AdminUsersContent() {
         type={statusTarget?.status === "BANNED" ? "danger" : "warning"}
         description={
           statusTarget
-            ? `确定要将该用户状态设置为「${userStatusMap[statusTarget.status].label}」吗？${userStatusMap[statusTarget.status].description}`
+            ? `确定要将该用户状态设置为「${getStatusLabel("userStatus", statusTarget.status)}」吗？${userStatusDescriptions[statusTarget.status]}`
             : ""
         }
         confirmText="确认修改"
@@ -2645,10 +2620,10 @@ function AdminUsersContent() {
         type={batchTarget?.status === "BANNED" ? "danger" : "warning"}
         description={
           batchTarget
-            ? `确定要将选中的 ${selectedCount} 个用户状态设置为「${userStatusMap[batchTarget.status].label}」吗？${userStatusMap[batchTarget.status].description}`
+            ? `确定要将选中的 ${selectedCount} 个用户状态设置为「${getStatusLabel("userStatus", batchTarget.status)}」吗？${userStatusDescriptions[batchTarget.status]}`
             : ""
         }
-        confirmText={`确认${batchTarget ? userStatusMap[batchTarget.status].label : ""}`}
+        confirmText={`确认${batchTarget ? getStatusLabel("userStatus", batchTarget.status) : ""}`}
         confirmDisabled={batchReason.trim().length < 2}
         loading={batchLoading}
       >

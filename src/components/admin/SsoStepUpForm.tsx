@@ -82,14 +82,14 @@ export function SsoStepUpForm({
   };
 
   return (
-    <div className="flex min-h-dvh items-center justify-center bg-brand-cream px-4 py-8">
+    <div className="flex min-h-dvh items-center justify-center bg-surface-subtle px-4 py-8">
       <div className="w-full max-w-md rounded-card border border-line bg-surface p-6 sm:p-8">
         <div className="flex items-start gap-3">
-          <span className="rounded-card bg-brand-primary/10 p-2.5 text-brand-primary">
+          <span className="rounded-control bg-brand-primary/10 p-2.5 text-brand-primary">
             <ShieldCheck className="h-5 w-5" />
           </span>
           <div>
-            <h1 className="text-lg font-semibold text-ink">高风险操作验证</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-ink">高风险操作验证</h1>
             <p className="mt-1 text-sm text-ink-muted">
               {clientName} · {actionLabel}
             </p>
