@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
-import { Tooltip } from "@/components/ui/Tooltip";
+import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
 import { formatDateTime as formatDate } from "@/lib/format";
 import { PageHeader } from "@/components/admin/PageHeader";

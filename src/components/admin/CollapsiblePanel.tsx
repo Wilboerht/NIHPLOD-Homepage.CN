@@ -25,7 +25,7 @@ export function CollapsiblePanel({
   return (
     <details
       open={defaultOpen || undefined}
-      className={cn("group rounded-card border border-line bg-surface", className)}
+      className={cn("group rounded-card bg-surface ring-1 ring-line", className)}
     >
       <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
         <div className="min-w-0">

@@ -744,6 +744,7 @@ function AdminSpentAdjustmentsContent() {
         columns={applicationColumns}
         data={data?.applications ?? []}
         loading={loading}
+        stickyFirstColumn
         error={loadError ? "加载失败，请重试" : null}
         onRetry={fetchData}
         rowKey="id"

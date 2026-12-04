@@ -3,7 +3,7 @@
 import { useState, FormEvent, useEffect, useCallback, useRef } from "react";
 import { useMounted } from "@/hooks/useMounted";
 import { useSearchParams } from "next/navigation";
-import { Eye, EyeOff, AlertCircle, Check } from "lucide-react";
+import { Eye, EyeOff, AlertCircle, ArrowLeft, Check, ShieldCheck } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -18,6 +18,11 @@ interface FormErrors {
   password?: string;
   totpCode?: string;
 }
+
+/** 两步式登录：账号密码 → 二次验证 */
+type AuthStep = "credentials" | "totp";
+/** 步骤过渡阶段：淡出当前卡片 → 切换内容（不可见）→ 淡入新卡片 */
+type StepPhase = "idle" | "leaving" | "entering";
 
 function validateEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
@@ -36,7 +41,8 @@ export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
-  const [totpRequired, setTotpRequired] = useState(false);
+  const [step, setStep] = useState<AuthStep>("credentials");
+  const [stepPhase, setStepPhase] = useState<StepPhase>("idle");
 
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FormErrors>({});
@@ -52,10 +58,12 @@ export default function LoginPage() {
   // 挂载动画（useMounted 提供 hydration 守卫，避免 effect 内同步 setState）
   const mounted = useMounted();
   const formRef = useRef<HTMLFormElement>(null);
+  const emailInputRef = useRef<HTMLInputElement>(null);
   const totpInputRef = useRef<HTMLInputElement>(null);
   const otpInputRef = useRef<OtpInputHandle>(null);
   const redirectTimerRef = useRef<number | null>(null);
   const otpResetTimerRef = useRef<number | null>(null);
+  const stepTransitionTimerRef = useRef<number | null>(null);
   const submittingRef = useRef(false);
 
   // 冷却倒计时
@@ -67,11 +75,12 @@ export default function LoginPage() {
     return () => clearTimeout(timer);
   }, [cooldownSeconds]);
 
-  // 清理成功跳转/验证码错误重置定时器
+  // 清理成功跳转/验证码错误重置/步骤过渡定时器
   useEffect(() => {
     return () => {
       if (redirectTimerRef.current) window.clearTimeout(redirectTimerRef.current);
       if (otpResetTimerRef.current) window.clearTimeout(otpResetTimerRef.current);
+      if (stepTransitionTimerRef.current) window.clearTimeout(stepTransitionTimerRef.current);
     };
   }, []);
 
@@ -106,6 +115,41 @@ export default function LoginPage() {
     );
   }, []);
 
+  /**
+   * 步骤切换：先淡出当前卡片，在不可见时替换内容，再淡入下一步。
+   * 尊重系统减少动态效果偏好，此时直接切换。
+   */
+  const switchStep = useCallback((nextStep: AuthStep) => {
+    if (stepTransitionTimerRef.current) {
+      window.clearTimeout(stepTransitionTimerRef.current);
+      stepTransitionTimerRef.current = null;
+    }
+
+    const reduceMotion =
+      typeof window.matchMedia === "function" &&
+      window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+    if (reduceMotion) {
+      setStep(nextStep);
+      setStepPhase("idle");
+      requestAnimationFrame(() => {
+        if (nextStep === "credentials") emailInputRef.current?.focus({ preventScroll: true });
+      });
+      return;
+    }
+
+    setStepPhase("leaving");
+    stepTransitionTimerRef.current = window.setTimeout(() => {
+      stepTransitionTimerRef.current = null;
+      setStep(nextStep);
+      setStepPhase("entering");
+      requestAnimationFrame(() => {
+        requestAnimationFrame(() => setStepPhase("idle"));
+        if (nextStep === "credentials") emailInputRef.current?.focus({ preventScroll: true });
+      });
+    }, 180);
+  }, []);
+
   const validateForm = useCallback(
     (codeOverride?: string): boolean => {
       const errors: FormErrors = {};
@@ -120,7 +164,7 @@ export default function LoginPage() {
         errors.password = "请输入密码";
       }
 
-      if (totpRequired) {
+      if (step === "totp") {
         const code = (codeOverride ?? totpCode).trim();
         if (totpMode === "otp") {
           if (!/^\d{6}$/.test(code)) errors.totpCode = "请输入 6 位动态验证码";
@@ -132,12 +176,14 @@ export default function LoginPage() {
       setFieldErrors(errors);
       return Object.keys(errors).length === 0;
     },
-    [email, password, totpCode, totpMode, totpRequired]
+    [email, password, step, totpCode, totpMode]
   );
 
   const submitLogin = useCallback(
     async (codeOverride?: string) => {
       if (submittingRef.current || loginSuccess || cooldownSeconds > 0) return;
+      // 淡出阶段禁止再次提交，避免账号密码卡片在退场时重复请求
+      if (stepPhase === "leaving") return;
       if (otpResetTimerRef.current) {
         window.clearTimeout(otpResetTimerRef.current);
         otpResetTimerRef.current = null;
@@ -151,7 +197,7 @@ export default function LoginPage() {
       }
 
       const code = (codeOverride ?? totpCode).trim();
-      const isTotpStep = totpRequired;
+      const isTotpStep = step === "totp";
 
       submittingRef.current = true;
       setIsLoading(true);
@@ -179,19 +225,33 @@ export default function LoginPage() {
         const message = err instanceof Error ? err.message : "网络错误，请检查网络连接";
         // ACCOUNT_LOCKED / 限流时服务端会返回"请 N 分钟后再试"，启动按钮冷却
         startCooldownFromMessage(message);
-        // TOTP_REQUIRED / TOTP_INVALID / TOTP_RATE_LIMITED 均保持验证码输入框展开，
-        // 否则用户输错一次就要重填邮箱密码；清空输入并聚焦便于重试。
         const needsTotp =
           err instanceof ApiError &&
           (err.code === "TOTP_REQUIRED" ||
             err.code === "TOTP_INVALID" ||
             err.code === "TOTP_RATE_LIMITED" ||
             getErrorDataFlag(err, "totpRequired"));
+
+        if (needsTotp && !isTotpStep) {
+          // 密码校验通过，淡出第一步并进入二次验证步骤。
+          // TOTP_REQUIRED 只是流程推进，不作为错误提示；恢复码/限流等需明确告知。
+          const recoveryRequired =
+            err instanceof ApiError && getErrorDataFlag(err, "recoveryRequired");
+          setTotpCode("");
+          setTotpStatus("idle");
+          setFieldErrors({});
+          setError(err instanceof ApiError && err.code === "TOTP_REQUIRED" ? "" : message);
+          if (recoveryRequired) setTotpMode("backup");
+          switchStep("totp");
+          return;
+        }
+
         if (needsTotp) {
-          setTotpRequired(true);
+          // TOTP 错误保持第二步，清空输入并聚焦便于重试，
+          // 否则用户输错一次就要重新走一遍账号密码。
           setTotpCode("");
           setError(message);
-          if (isTotpStep && totpMode === "otp") {
+          if (totpMode === "otp") {
             setTotpStatus("error");
             if (otpResetTimerRef.current) window.clearTimeout(otpResetTimerRef.current);
             otpResetTimerRef.current = window.setTimeout(() => {
@@ -200,14 +260,10 @@ export default function LoginPage() {
             }, 700);
           } else {
             setTotpStatus("idle");
-            requestAnimationFrame(() => {
-              if (totpMode === "otp") otpInputRef.current?.focus();
-              else totpInputRef.current?.focus();
-            });
+            requestAnimationFrame(() => totpInputRef.current?.focus());
           }
           return;
         }
-        setTotpRequired(false);
         setTotpStatus("idle");
         setError(message);
         shakeForm();
@@ -224,9 +280,11 @@ export default function LoginPage() {
       redirectTo,
       shakeForm,
       startCooldownFromMessage,
+      step,
+      stepPhase,
+      switchStep,
       totpCode,
       totpMode,
-      totpRequired,
       validateForm,
     ]
   );
@@ -324,6 +382,20 @@ export default function LoginPage() {
     });
   }, [totpMode]);
 
+  /** 返回第一步修改账号/密码，保留已填写内容 */
+  const handleBackToCredentials = useCallback(() => {
+    if (isLoading || loginSuccess) return;
+    if (otpResetTimerRef.current) {
+      window.clearTimeout(otpResetTimerRef.current);
+      otpResetTimerRef.current = null;
+    }
+    setTotpCode("");
+    setTotpStatus("idle");
+    setFieldErrors({});
+    setError("");
+    switchStep("credentials");
+  }, [isLoading, loginSuccess, switchStep]);
+
   return (
     <div className="admin-theme admin-auth relative flex min-h-dvh flex-col bg-surface-page">
       <main className="relative flex flex-1 items-center justify-center px-4 py-10">
@@ -362,72 +434,43 @@ export default function LoginPage() {
             </Alert>
           )}
 
-          {/* 表单卡片 */}
+          {/* 表单卡片：两步式登录，步骤切换时整卡淡出 → 替换内容 → 淡入 */}
           <form
             ref={formRef}
             onSubmit={handleSubmit}
             noValidate
             aria-labelledby="admin-login-title"
-            className="flex flex-col gap-4 rounded-card border border-line bg-surface p-6 shadow-hairline transition-colors focus-within:border-brand-primary/25"
+            className={cn(
+              "flex flex-col gap-4 rounded-card border border-line bg-surface p-6 shadow-hairline transition-all focus-within:border-brand-primary/25 motion-reduce:transition-none",
+              stepPhase === "leaving" && "-translate-y-1.5 opacity-0 duration-fast ease-standard",
+              stepPhase === "entering" && "translate-y-2.5 opacity-0 duration-0",
+              stepPhase === "idle" && "translate-y-0 opacity-100 duration-base ease-standard"
+            )}
           >
-            <Input
-              id="email"
-              label="邮箱地址"
-              type="email"
-              value={email}
-              onChange={handleEmailChange}
-              required
-              autoComplete="email"
-              disabled={isLoading || loginSuccess}
-              placeholder="name@example.com"
-              error={fieldErrors.email}
-            />
-
-            <Input
-              id="password"
-              label="密码"
-              type={showPassword ? "text" : "password"}
-              value={password}
-              onChange={handlePasswordChange}
-              onKeyDown={handlePasswordKey}
-              onKeyUp={handlePasswordKey}
-              onBlur={() => setCapsLockOn(false)}
-              required
-              autoComplete="current-password"
-              disabled={isLoading || loginSuccess}
-              minLength={8}
-              placeholder="请输入密码"
-              error={fieldErrors.password}
-              hint={capsLockOn ? "大写锁定已开启" : undefined}
-              rightElement={
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  className="flex h-9 w-9 items-center justify-center rounded-control text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
-                  aria-label={showPassword ? "隐藏密码" : "显示密码"}
-                >
-                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                </button>
-              }
-            />
-
-            {totpRequired && (
-              <div className="flex flex-col gap-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-ink/80">
-                    二次验证
-                    <span className="ml-1.5 text-xs font-normal text-ink-muted">
-                      第 2 步 / 共 2 步
+            {step === "totp" ? (
+              <>
+                <div className="flex flex-col gap-1">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 text-sm font-medium text-ink/80">
+                      <ShieldCheck className="h-4 w-4 text-brand-primary" aria-hidden="true" />
+                      二次验证
+                      <span className="text-xs font-normal text-ink-muted">第 2 步 / 共 2 步</span>
                     </span>
-                  </span>
-                  <button
-                    type="button"
-                    onClick={switchTOTPMode}
-                    disabled={isLoading || loginSuccess}
-                    className="text-xs font-medium text-brand-primary underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {totpMode === "otp" ? "使用备用码 / 恢复码" : "使用动态验证码"}
-                  </button>
+                    <button
+                      type="button"
+                      onClick={switchTOTPMode}
+                      disabled={isLoading || loginSuccess}
+                      className="text-xs font-medium text-brand-primary underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {totpMode === "otp" ? "使用备用码 / 恢复码" : "使用动态验证码"}
+                    </button>
+                  </div>
+                  <p className="text-xs text-ink-muted">
+                    已确认账号 <span className="font-medium text-ink-secondary">{email}</span>，
+                    {totpMode === "otp"
+                      ? "请输入验证器 App 中当前显示的 6 位动态验证码。"
+                      : "请输入备用码或管理员签发的恢复码。"}
+                  </p>
                 </div>
 
                 {totpMode === "otp" ? (
@@ -447,9 +490,7 @@ export default function LoginPage() {
                         {fieldErrors.totpCode}
                       </p>
                     ) : (
-                      <p className="text-xs text-ink-muted">
-                        打开验证器 App 输入当前 6 位验证码，填满后自动验证。
-                      </p>
+                      <p className="text-xs text-ink-muted">填满 6 位后自动验证。</p>
                     )}
                   </>
                 ) : (
@@ -471,7 +512,51 @@ export default function LoginPage() {
                     className="tracking-[0.3em] placeholder:tracking-normal"
                   />
                 )}
-              </div>
+              </>
+            ) : (
+              <>
+                <Input
+                  id="email"
+                  ref={emailInputRef}
+                  label="邮箱地址"
+                  type="email"
+                  value={email}
+                  onChange={handleEmailChange}
+                  required
+                  autoComplete="email"
+                  disabled={isLoading || loginSuccess}
+                  placeholder="name@example.com"
+                  error={fieldErrors.email}
+                />
+
+                <Input
+                  id="password"
+                  label="密码"
+                  type={showPassword ? "text" : "password"}
+                  value={password}
+                  onChange={handlePasswordChange}
+                  onKeyDown={handlePasswordKey}
+                  onKeyUp={handlePasswordKey}
+                  onBlur={() => setCapsLockOn(false)}
+                  required
+                  autoComplete="current-password"
+                  disabled={isLoading || loginSuccess}
+                  minLength={8}
+                  placeholder="请输入密码"
+                  error={fieldErrors.password}
+                  hint={capsLockOn ? "大写锁定已开启" : undefined}
+                  rightElement={
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="flex h-9 w-9 items-center justify-center rounded-control text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+                      aria-label={showPassword ? "隐藏密码" : "显示密码"}
+                    >
+                      {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  }
+                />
+              </>
             )}
 
             {/* 错误提示 */}
@@ -482,14 +567,20 @@ export default function LoginPage() {
             )}
 
             <span className="sr-only" aria-live="polite">
-              {loginSuccess ? "登录成功，正在跳转" : isLoading ? "正在登录" : ""}
+              {loginSuccess
+                ? "登录成功，正在跳转"
+                : isLoading
+                  ? step === "totp"
+                    ? "正在验证二次验证码"
+                    : "正在登录"
+                  : ""}
             </span>
 
             {/* 登录按钮：加载 → 成功状态，成功后短暂停留再跳转 */}
             <Button
               type="submit"
               loading={isLoading && !loginSuccess}
-              disabled={cooldownSeconds > 0}
+              disabled={cooldownSeconds > 0 || stepPhase === "leaving"}
               leftIcon={loginSuccess ? <Check className="h-4 w-4" /> : undefined}
               className={cn(
                 "w-full",
@@ -500,20 +591,34 @@ export default function LoginPage() {
               {loginSuccess
                 ? "登录成功"
                 : isLoading
-                  ? totpRequired
+                  ? step === "totp"
                     ? "验证中..."
                     : "登录中..."
                   : cooldownSeconds > 0
                     ? `请 ${Math.ceil(cooldownSeconds / 60)} 分钟后再试（${String(Math.floor(cooldownSeconds / 60)).padStart(2, "0")}:${String(cooldownSeconds % 60).padStart(2, "0")}）`
-                    : totpRequired
+                    : step === "totp"
                       ? "验证并登录"
                       : "登录"}
             </Button>
 
-            {/* 找回指引 */}
-            <p className="text-center text-xs text-ink-muted">
-              忘记密码或丢失验证器？请联系信息技术部重置
-            </p>
+            {step === "totp" && !loginSuccess ? (
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-ink-muted">
+                <button
+                  type="button"
+                  onClick={handleBackToCredentials}
+                  disabled={isLoading}
+                  className="inline-flex items-center gap-1 font-medium text-brand-primary underline-offset-2 hover:underline disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                  返回上一步
+                </button>
+                <span>丢失验证器？请联系信息技术部重置</span>
+              </div>
+            ) : (
+              <p className="text-center text-xs text-ink-muted">
+                忘记密码或丢失验证器？请联系信息技术部重置
+              </p>
+            )}
           </form>
         </div>
       </main>

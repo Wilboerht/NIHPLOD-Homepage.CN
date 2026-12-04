@@ -1,5 +1,8 @@
 import type { Config } from "tailwindcss";
 
+// eslint-disable-next-line @typescript-eslint/no-require-imports
+const animate = require("tailwindcss-animate");
+
 const config: Config = {
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
@@ -84,7 +87,14 @@ const config: Config = {
         },
       },
       fontFamily: {
-        serif: ["Futura LT", "Futura", "PingFang SC", "Source Han Sans", "Microsoft YaHei", "sans-serif"],
+        serif: [
+          "Futura LT",
+          "Futura",
+          "PingFang SC",
+          "Source Han Sans",
+          "Microsoft YaHei",
+          "sans-serif",
+        ],
         /* 护肤档案数字（评分/统计/日号）：苹方无衬线，避免 Mac 上落到 Futura */
         num: [
           '"PingFang SC"',
@@ -95,7 +105,14 @@ const config: Config = {
           "system-ui",
           "sans-serif",
         ],
-        sans: ["Futura LT", "Futura", "PingFang SC", "Source Han Sans", "Microsoft YaHei", "sans-serif"],
+        sans: [
+          "Futura LT",
+          "Futura",
+          "PingFang SC",
+          "Source Han Sans",
+          "Microsoft YaHei",
+          "sans-serif",
+        ],
       },
       borderRadius: {
         DEFAULT: "var(--radius-default, 0.25rem)",
@@ -111,6 +128,8 @@ const config: Config = {
       },
       boxShadow: {
         hairline: "0 1px 2px 0 rgb(var(--shadow-rgb, 0 38 62) / 0.04)",
+        panel:
+          "0 1px 3px 0 rgb(var(--shadow-rgb, 0 38 62) / 0.1), 0 1px 2px -1px rgb(var(--shadow-rgb, 0 38 62) / 0.1)",
         popover: "0 8px 24px -8px rgb(var(--shadow-rgb, 0 38 62) / 0.16)",
         modal: "0 24px 48px -12px rgb(var(--shadow-rgb, 0 38 62) / 0.22)",
       },
@@ -120,8 +139,12 @@ const config: Config = {
         drawer: "95",
         dropdown: "100",
         modal: "110",
+        popover: "115",
         tooltip: "120",
         toast: "130",
+      },
+      ringWidth: {
+        3: "3px",
       },
       transitionDuration: {
         fast: "150ms",
@@ -184,6 +207,6 @@ const config: Config = {
       },
     },
   },
-  plugins: [],
+  plugins: [animate],
 };
 export default config;

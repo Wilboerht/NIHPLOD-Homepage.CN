@@ -42,7 +42,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             className={cn(
               "h-[var(--control-h,auto)] w-full rounded-control border bg-surface px-[var(--control-px,1rem)] py-[var(--control-py,0.625rem)] text-[length:var(--control-font-size,inherit)] leading-[var(--control-leading,1.6)] text-ink transition-colors",
               "placeholder:text-ink-muted",
-              "focus:outline-none focus:ring-2",
+              "focus:outline-none focus:ring-[length:var(--focus-ring-width,2px)]",
               error
                 ? "border-status-danger-fg focus:border-status-danger-fg focus:ring-status-danger-fg/25"
                 : "border-line-strong focus:border-brand-primary focus:ring-brand-primary/20",

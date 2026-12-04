@@ -59,6 +59,24 @@ describe("管理端登录页", () => {
     expect(await screen.findByText("登录成功")).toBeInTheDocument();
   });
 
+  it("密码通过后进入独立的二次验证步骤，可返回上一步且保留账号", async () => {
+    mockApiPost.mockRejectedValueOnce(new ApiError("TOTP_REQUIRED", "请输入动态验证码", 401));
+    render(<LoginPage />);
+
+    fillCredentials();
+    fireEvent.click(screen.getByRole("button", { name: "登录" }));
+    await screen.findByText("二次验证");
+
+    expect(screen.queryByPlaceholderText("name@example.com")).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "验证并登录" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "返回上一步" }));
+
+    const emailInput = await screen.findByPlaceholderText("name@example.com");
+    expect(emailInput).toHaveValue("admin@example.com");
+    expect(screen.queryByRole("button", { name: "验证并登录" })).not.toBeInTheDocument();
+  });
+
   it("可切换备用码输入，并只接受最少 6 位", async () => {
     mockApiPost.mockRejectedValueOnce(new ApiError("TOTP_REQUIRED", "请输入动态验证码", 401));
     render(<LoginPage />);

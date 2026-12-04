@@ -18,7 +18,7 @@ export const TableCheckbox = forwardRef<HTMLInputElement, TableCheckboxProps>(
       type="checkbox"
       aria-label={label}
       className={cn(
-        "h-4 w-4 cursor-pointer rounded-[4px] border border-brand-charcoal/30 bg-surface accent-brand-primary transition-colors hover:border-brand-charcoal/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40",
+        "h-4 w-4 cursor-pointer rounded-[4px] border border-brand-charcoal/30 bg-surface accent-brand-primary transition-colors hover:border-brand-charcoal/45 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-40",
         className
       )}
       {...props}

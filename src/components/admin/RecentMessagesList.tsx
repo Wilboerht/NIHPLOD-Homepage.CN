@@ -122,7 +122,7 @@ export function RecentMessagesList({ messages }: RecentMessagesListProps) {
               onClick={() => openMessage(message)}
               aria-expanded={expanded}
               aria-label={`${expanded ? "收起" : "查看"} ${message.name} 的留言`}
-              className="flex w-full items-center gap-3 px-1 py-2.5 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40"
+              className="flex w-full items-center gap-3 px-1 py-2.5 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40"
             >
               <div
                 className={cn(

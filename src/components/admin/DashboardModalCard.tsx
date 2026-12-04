@@ -51,7 +51,7 @@ export function DashboardModalCard({
             onClick={() => setOpen(true)}
             aria-haspopup="dialog"
             aria-label={`查看 ${title} 详情`}
-            className="-mr-1 inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-2 text-xs font-medium text-brand-primary transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 max-sm:min-h-11"
+            className="-mr-1 inline-flex h-8 shrink-0 items-center gap-1 rounded-control px-2 text-xs font-medium text-brand-primary transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 max-sm:min-h-11"
           >
             查看详情
             <ChevronRight aria-hidden="true" className="h-3.5 w-3.5" />

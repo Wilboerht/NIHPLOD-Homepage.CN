@@ -3,21 +3,11 @@
 /**
  * Dropdown 下拉菜单组件
  *
- * 支持键盘导航：↑↓ 移动、Enter/Space 选择、Esc 关闭、Tab 关闭。
- * 点击外部自动关闭。
- *
- * @example
- * ```tsx
- * <Dropdown
- *   trigger={<span className="...">更多操作</span>}
- *   items={[
- *     { label: "编辑", onClick: () => {} },
- *     { label: "删除", danger: true, onClick: () => {} },
- *   ]}
- * />
- * ```
+ * Radix 内核：碰撞翻转、类型头、方向键/Home/End、Esc、焦点还原均由原语处理。
+ * API 与旧版保持一致，admin 页面无需改动调用方式。
  */
-import { ReactNode, useEffect, useRef, useState, useCallback } from "react";
+import { ReactNode } from "react";
+import { DropdownMenu as DropdownMenuPrimitive } from "radix-ui";
 import { cn } from "@/lib/utils";
 
 export interface DropdownItem {
@@ -44,9 +34,6 @@ interface DropdownProps {
   menuAriaLabel?: string;
 }
 
-/**
- * 下拉菜单（含键盘导航）
- */
 export function Dropdown({
   trigger,
   items,
@@ -58,170 +45,64 @@ export function Dropdown({
   menuClassName,
   menuAriaLabel,
 }: DropdownProps) {
-  const [open, setOpen] = useState(false);
-  const [activeIndex, setActiveIndex] = useState(-1);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const triggerRef = useRef<HTMLButtonElement>(null);
-  const menuRef = useRef<HTMLDivElement>(null);
-
-  // 可用的菜单项索引（排除 disabled）
-  const enabledIndices = items
-    .map((item, i) => (item.disabled || item.divider ? -1 : i))
-    .filter((i) => i !== -1);
-
-  // 点击外部关闭
-  useEffect(() => {
-    if (!open) return;
-    const handleClickOutside = (event: MouseEvent) => {
-      if (containerRef.current && !containerRef.current.contains(event.target as Node)) {
-        setOpen(false);
-        setActiveIndex(-1);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, [open]);
-
-  // 打开时移动焦点到第一个可用菜单项（roving focus；activeIndex 已在打开事件中设置）
-  useEffect(() => {
-    if (open) {
-      const firstEl = menuRef.current?.querySelector<HTMLButtonElement>('[role="menuitem"]');
-      firstEl?.focus();
-    }
-  }, [open]);
-
-  // 键盘导航
-  const handleTriggerKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "ArrowDown" || e.key === "Enter" || e.key === " ") {
-      e.preventDefault();
-      setOpen(true);
-      // 打开时在事件回调中设置初始焦点索引（避免 effect 内 setState）
-      setActiveIndex(enabledIndices[0] ?? -1);
-    }
-  };
-
-  const focusItemByIndex = (itemIndex: number) => {
-    const nodes = menuRef.current?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]');
-    const target = Array.from(nodes ?? []).find(
-      (node) => Number(node.dataset.itemIndex) === itemIndex
-    );
-    target?.focus();
-  };
-
-  const handleMenuKeyDown = (e: React.KeyboardEvent) => {
-    if (e.key === "Escape") {
-      e.preventDefault();
-      setOpen(false);
-      triggerRef.current?.focus();
-      return;
-    }
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      const pos = enabledIndices.indexOf(activeIndex);
-      const next = enabledIndices[Math.min(pos + 1, enabledIndices.length - 1)];
-      if (next !== undefined) {
-        setActiveIndex(next);
-        focusItemByIndex(next);
-      }
-      return;
-    }
-    if (e.key === "ArrowUp") {
-      e.preventDefault();
-      const pos = enabledIndices.indexOf(activeIndex);
-      const prev = enabledIndices[Math.max(pos - 1, 0)];
-      if (prev !== undefined) {
-        setActiveIndex(prev);
-        focusItemByIndex(prev);
-      }
-      return;
-    }
-    if (e.key === "Tab") {
-      setOpen(false);
-      setActiveIndex(-1);
-    }
-  };
-
-  const handleItemClick = useCallback((item: DropdownItem) => {
-    if (item.disabled) return;
-    item.onClick?.();
-    setOpen(false);
-    setActiveIndex(-1);
-  }, []);
-
   return (
-    <div ref={containerRef} className={cn("relative inline-block", className)}>
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => {
-          if (open) {
-            setOpen(false);
-            setActiveIndex(-1);
-          } else {
-            setOpen(true);
-            // 打开时在事件回调中设置初始焦点索引（避免 effect 内 setState）
-            setActiveIndex(enabledIndices[0] ?? -1);
-          }
-        }}
-        onKeyDown={handleTriggerKeyDown}
-        aria-label={triggerAriaLabel}
-        className={cn(
-          "inline-flex rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2",
-          triggerClassName
-        )}
-      >
-        {trigger}
-      </button>
-
-      {open && (
-        <div
-          ref={menuRef}
-          role="menu"
-          aria-label={menuAriaLabel}
-          onKeyDown={handleMenuKeyDown}
+    <DropdownMenuPrimitive.Root>
+      <DropdownMenuPrimitive.Trigger asChild>
+        <button
+          type="button"
+          aria-label={triggerAriaLabel}
           className={cn(
-            "absolute z-dropdown min-w-[160px] overflow-hidden rounded-surface border border-line bg-white py-1 shadow-popover",
-            side === "top" ? "bottom-full mb-1" : "mt-1",
-            align === "end" ? "right-0" : "left-0",
+            "inline-flex rounded-control outline-none focus-visible:ring-[length:var(--focus-ring-width,2px)] focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2",
+            triggerClassName
+          )}
+        >
+          {trigger}
+        </button>
+      </DropdownMenuPrimitive.Trigger>
+      <DropdownMenuPrimitive.Portal>
+        <DropdownMenuPrimitive.Content
+          side={side}
+          align={align}
+          sideOffset={4}
+          aria-label={menuAriaLabel}
+          className={cn(
+            "z-popover min-w-[180px] overflow-hidden rounded-surface bg-surface p-1 text-ink shadow-popover outline-none ring-1 ring-line",
+            "data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95",
+            "data-[side=bottom]:slide-in-from-top-2 data-[side=top]:slide-in-from-bottom-2",
+            className,
             menuClassName
           )}
         >
           {items.map((item, index) =>
             item.divider ? (
               <div key={`divider-${index}`}>
-                {/* divider 带 label 时渲染为菜单头部信息块 */}
                 {item.label !== undefined && item.label !== null && (
-                  <div className="px-3 py-2 text-xs text-ink-muted">{item.label}</div>
+                  <DropdownMenuPrimitive.Label className="px-2 py-1.5 text-xs text-ink-muted">
+                    {item.label}
+                  </DropdownMenuPrimitive.Label>
                 )}
-                <div role="separator" className="my-1 border-t border-line" />
+                <DropdownMenuPrimitive.Separator className="-mx-1 my-1 h-px bg-line" />
               </div>
             ) : (
-              <button
+              <DropdownMenuPrimitive.Item
                 key={index}
-                type="button"
-                role="menuitem"
-                data-item-index={index}
                 disabled={item.disabled}
-                onClick={() => handleItemClick(item)}
-                onMouseEnter={() => setActiveIndex(index)}
+                onSelect={() => item.onClick?.()}
                 className={cn(
-                  "flex min-h-11 w-full items-center gap-2 px-3 py-2 text-left text-sm transition-colors sm:h-8 sm:min-h-0 sm:py-0",
-                  activeIndex === index && "bg-surface-hover",
+                  "flex min-h-10 cursor-default select-none items-center gap-2 rounded-control px-2 py-2 text-sm outline-none",
+                  "focus:bg-surface-subtle data-[disabled]:pointer-events-none data-[disabled]:opacity-40",
                   item.danger
-                    ? "text-status-danger-fg hover:bg-status-danger-soft"
-                    : "text-brand-charcoal/80 hover:bg-surface-hover",
-                  item.disabled && "cursor-not-allowed opacity-40"
+                    ? "text-status-danger-fg focus:bg-status-danger-soft focus:text-status-danger-strong"
+                    : "text-ink focus:bg-surface-subtle"
                 )}
               >
-                {item.icon}
-                {item.label}
-              </button>
+                {item.icon && <span className="shrink-0 [&_svg]:h-4 [&_svg]:w-4">{item.icon}</span>}
+                <span className="min-w-0 flex-1 truncate">{item.label}</span>
+              </DropdownMenuPrimitive.Item>
             )
           )}
-        </div>
-      )}
-    </div>
+        </DropdownMenuPrimitive.Content>
+      </DropdownMenuPrimitive.Portal>
+    </DropdownMenuPrimitive.Root>
   );
 }

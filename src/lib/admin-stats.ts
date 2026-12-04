@@ -62,6 +62,11 @@ const getCachedCounts = unstable_cache(
       failedAccountDeletionsCount,
       webhookFailuresCount,
       cronFailures24hCount,
+      membershipCounts,
+      applicationStatusCounts,
+      redemptionStatusCounts,
+      spentStatusCounts,
+      messageReadCounts,
     ] = await Promise.all([
       prisma.product.count(),
       prisma.category.count(),
@@ -103,49 +108,103 @@ const getCachedCounts = unstable_cache(
       prisma.cronTaskRun.count({
         where: {
           startedAt: { gte: last24h },
-          OR: [
-            { status: { in: ["FAILED", "TIMEOUT"] } },
-            { status: null, success: false },
-          ],
+          OR: [{ status: { in: ["FAILED", "TIMEOUT"] } }, { status: null, success: false }],
         },
       }),
-  ]);
-
-  const DAY_MS = 24 * 60 * 60 * 1000;
-  const trendDays = Array.from({ length: 7 }, (_, index) =>
-    getUtc8DateKey(new Date(dayStart.getTime() - (6 - index) * DAY_MS))
-  );
-  const trendStart = new Date(dayStart.getTime() - 6 * DAY_MS);
-  const countByDay = (rows: { createdAt: Date }[]): number[] => {
-    const counts = new Map<string, number>(trendDays.map((day) => [day, 0]));
-    for (const row of rows) {
-      const key = getUtc8DateKey(row.createdAt);
-      if (counts.has(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
-    }
-    return trendDays.map((day) => counts.get(day) ?? 0);
-  };
-  const [userTrendRows, messageTrendRows, spentTrendRows, redemptionTrendRows] =
-    await Promise.all([
-      prisma.user.findMany({
-        where: { createdAt: { gte: trendStart }, status: { not: "DELETED" } },
-        select: { createdAt: true },
+      prisma.user.groupBy({
+        by: ["membershipLevel"],
+        _count: { _all: true },
+        where: { status: { not: "DELETED" } },
       }),
-      prisma.contactMessage.findMany({
-        where: { createdAt: { gte: trendStart } },
-        select: { createdAt: true },
-      }),
-      prisma.spentAdjustmentApplication.findMany({
-        where: { createdAt: { gte: trendStart } },
-        select: { createdAt: true },
-      }),
-      prisma.pointRedemption.findMany({
-        where: { createdAt: { gte: trendStart } },
-        select: { createdAt: true },
-      }),
+      prisma.jobApplication.groupBy({ by: ["status"], _count: { _all: true } }),
+      prisma.pointRedemption.groupBy({ by: ["status"], _count: { _all: true } }),
+      prisma.spentAdjustmentApplication.groupBy({ by: ["status"], _count: { _all: true } }),
+      prisma.contactMessage.groupBy({ by: ["read"], _count: { _all: true } }),
     ]);
 
-  return {
-    productsCount,
+    const DAY_MS = 24 * 60 * 60 * 1000;
+    const trendDays = Array.from({ length: 7 }, (_, index) =>
+      getUtc8DateKey(new Date(dayStart.getTime() - (6 - index) * DAY_MS))
+    );
+    const trendStart = new Date(dayStart.getTime() - 6 * DAY_MS);
+    const countByDay = (rows: { createdAt: Date }[]): number[] => {
+      const counts = new Map<string, number>(trendDays.map((day) => [day, 0]));
+      for (const row of rows) {
+        const key = getUtc8DateKey(row.createdAt);
+        if (counts.has(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      return trendDays.map((day) => counts.get(day) ?? 0);
+    };
+    const [userTrendRows, messageTrendRows, spentTrendRows, redemptionTrendRows] =
+      await Promise.all([
+        prisma.user.findMany({
+          where: { createdAt: { gte: trendStart }, status: { not: "DELETED" } },
+          select: { createdAt: true },
+        }),
+        prisma.contactMessage.findMany({
+          where: { createdAt: { gte: trendStart } },
+          select: { createdAt: true },
+        }),
+        prisma.spentAdjustmentApplication.findMany({
+          where: { createdAt: { gte: trendStart } },
+          select: { createdAt: true },
+        }),
+        prisma.pointRedemption.findMany({
+          where: { createdAt: { gte: trendStart } },
+          select: { createdAt: true },
+        }),
+      ]);
+
+    const activityEndDay = dayStart;
+    const activityStartDay = new Date(dayStart.getTime() - 364 * DAY_MS);
+    const activityStart = getUtc8DateKey(activityStartDay);
+    const activityEnd = getUtc8DateKey(activityEndDay);
+    const activityDays = Array.from({ length: 365 }, (_, index) => ({
+      date: getUtc8DateKey(new Date(activityStartDay.getTime() + index * DAY_MS)),
+      users: 0,
+      actions: 0,
+      messages: 0,
+    }));
+    const activityByDate = new Map(activityDays.map((day) => [day.date, day]));
+    const [activityUserRows, activityMessageRows, activityActionRows] = await Promise.all([
+      prisma.$queryRaw<{ day: string; count: bigint }[]>`
+      SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS day,
+             count(*)::bigint AS count
+      FROM "User"
+      WHERE "createdAt" >= ${activityStartDay} AND "status" <> 'DELETED'
+      GROUP BY 1
+    `,
+      prisma.$queryRaw<{ day: string; count: bigint }[]>`
+      SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS day,
+             count(*)::bigint AS count
+      FROM "ContactMessage"
+      WHERE "createdAt" >= ${activityStartDay}
+      GROUP BY 1
+    `,
+      prisma.$queryRaw<{ day: string; count: bigint }[]>`
+      SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS day,
+             count(*)::bigint AS count
+      FROM "AuditLog"
+      WHERE "createdAt" >= ${activityStartDay}
+        AND "actorType" IN ('ADMIN', 'SYSTEM', 'INTEGRATION')
+      GROUP BY 1
+    `,
+    ]);
+    for (const row of activityUserRows) {
+      const target = activityByDate.get(row.day);
+      if (target) target.users = Number(row.count);
+    }
+    for (const row of activityMessageRows) {
+      const target = activityByDate.get(row.day);
+      if (target) target.messages = Number(row.count);
+    }
+    for (const row of activityActionRows) {
+      const target = activityByDate.get(row.day);
+      if (target) target.actions = Number(row.count);
+    }
+
+    return {
+      productsCount,
       categoriesCount,
       draftProductsCount,
       jobsCount,
@@ -162,19 +221,42 @@ const getCachedCounts = unstable_cache(
       pendingRedemptionsOldestAt: toIsoString(pendingRedemptionsAgg._min.createdAt),
       pendingApplicationsCount: pendingApplicationsAgg._count,
       pendingApplicationsOldestAt: toIsoString(pendingApplicationsAgg._min.createdAt),
-    newApplicationsThisWeekCount,
-    failedAccountDeletionsCount,
-    webhookFailuresCount,
-    cronFailures24hCount,
-    generatedAt: now.toISOString(),
-    trendDays,
-    userTrendValues: countByDay(userTrendRows),
-    messageTrendValues: countByDay(messageTrendRows),
-    spentTrendValues: countByDay(spentTrendRows),
-    redemptionTrendValues: countByDay(redemptionTrendRows),
-  };
-},
-["admin-stats-counts-v7"],
+      newApplicationsThisWeekCount,
+      failedAccountDeletionsCount,
+      webhookFailuresCount,
+      cronFailures24hCount,
+      generatedAt: now.toISOString(),
+      trendDays,
+      userTrendValues: countByDay(userTrendRows),
+      messageTrendValues: countByDay(messageTrendRows),
+      spentTrendValues: countByDay(spentTrendRows),
+      redemptionTrendValues: countByDay(redemptionTrendRows),
+      membershipCounts: membershipCounts.map((row) => ({
+        key: row.membershipLevel,
+        count: row._count._all,
+      })),
+      applicationStatusCounts: applicationStatusCounts.map((row) => ({
+        key: row.status,
+        count: row._count._all,
+      })),
+      redemptionStatusCounts: redemptionStatusCounts.map((row) => ({
+        key: row.status,
+        count: row._count._all,
+      })),
+      spentStatusCounts: spentStatusCounts.map((row) => ({
+        key: row.status,
+        count: row._count._all,
+      })),
+      unreadMessagesCountForChart:
+        messageReadCounts.find((row) => row.read === false)?._count._all ?? 0,
+      readMessagesCountForChart:
+        messageReadCounts.find((row) => row.read === true)?._count._all ?? 0,
+      activityStart,
+      activityEnd,
+      activityDays,
+    };
+  },
+  ["admin-stats-counts-v8"],
   { revalidate: STATS_REVALIDATE, tags: [...STATS_CACHE_TAGS] }
 );
 
@@ -209,45 +291,45 @@ export async function getAdminStats(admin: AdminUser): Promise<AdminStatsData> {
   const canReviewApprovals = hasAdminPermission(admin, "approvals:review");
   const canRequestApprovals = hasAdminPermission(admin, "approvals:request");
 
-const [counts, recentMessages, pendingApprovals, pendingApprovalsExpiringSoon] =
-  await Promise.all([
-    getCachedCounts(dateKey),
-    canReadMessages ? getCachedRecentMessages(dateKey) : Promise.resolve(undefined),
-    canReviewApprovals || canRequestApprovals
-      ? prisma.adminApprovalRequest.count({
-          where: {
-            expiresAt: { gt: new Date() },
-            ...(canReviewApprovals
-              ? { status: "PENDING" as const }
-              : {
-                  requesterId: admin.id,
-                  OR: [
-                    { status: "PENDING" as const },
-                    { status: "APPROVED" as const, executionMode: "REQUESTER" as const },
-                  ],
-                }),
-          },
-        })
-      : Promise.resolve(undefined),
-    canReviewApprovals
-      ? prisma.adminApprovalRequest.count({
-          where: {
-            status: "PENDING",
-            expiresAt: {
-              gt: new Date(),
-              lte: new Date(Date.now() + 24 * 60 * 60 * 1000),
+  const [counts, recentMessages, pendingApprovals, pendingApprovalsExpiringSoon] =
+    await Promise.all([
+      getCachedCounts(dateKey),
+      canReadMessages ? getCachedRecentMessages(dateKey) : Promise.resolve(undefined),
+      canReviewApprovals || canRequestApprovals
+        ? prisma.adminApprovalRequest.count({
+            where: {
+              expiresAt: { gt: new Date() },
+              ...(canReviewApprovals
+                ? { status: "PENDING" as const }
+                : {
+                    requesterId: admin.id,
+                    OR: [
+                      { status: "PENDING" as const },
+                      { status: "APPROVED" as const, executionMode: "REQUESTER" as const },
+                    ],
+                  }),
             },
-          },
-        })
-      : Promise.resolve(undefined),
-  ]);
+          })
+        : Promise.resolve(undefined),
+      canReviewApprovals
+        ? prisma.adminApprovalRequest.count({
+            where: {
+              status: "PENDING",
+              expiresAt: {
+                gt: new Date(),
+                lte: new Date(Date.now() + 24 * 60 * 60 * 1000),
+              },
+            },
+          })
+        : Promise.resolve(undefined),
+    ]);
 
-const data = buildAdminStatsData(admin, counts, recentMessages);
-if (pendingApprovals !== undefined) data.pendingApprovals = pendingApprovals;
-if (pendingApprovalsExpiringSoon !== undefined) {
-  data.pendingApprovalsExpiringSoon = pendingApprovalsExpiringSoon;
-}
-return data;
+  const data = buildAdminStatsData(admin, counts, recentMessages);
+  if (pendingApprovals !== undefined) data.pendingApprovals = pendingApprovals;
+  if (pendingApprovalsExpiringSoon !== undefined) {
+    data.pendingApprovalsExpiringSoon = pendingApprovalsExpiringSoon;
+  }
+  return data;
 }
 
 const getCachedSsoStats = unstable_cache(

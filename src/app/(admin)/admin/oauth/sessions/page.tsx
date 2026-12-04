@@ -11,7 +11,7 @@ import { Select } from "@/components/ui/Select";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
-import { Tooltip } from "@/components/ui/Tooltip";
+import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { apiGet, apiPost, apiDelete, ApiError } from "@/lib/api-client";
 import {
   formatDateTime as formatDate,

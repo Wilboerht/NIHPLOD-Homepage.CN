@@ -1,3 +1,7 @@
+"use client";
+
+import { useId } from "react";
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PanelCard } from "./PanelCard";
 import { Empty } from "@/components/ui/Empty";
 import { cn } from "@/lib/utils";
@@ -14,14 +18,77 @@ interface TrendPanelProps {
   series: TrendSeries[];
 }
 
+const SERIES_COLORS = [
+  "var(--chart-1)",
+  "var(--chart-2)",
+  "var(--chart-3)",
+  "var(--chart-4)",
+  "var(--chart-5)",
+  "var(--chart-6)",
+];
+
 function shortDay(day: string): string {
   const [, month, date] = day.split("-");
   return month && date ? `${month}-${date}` : day;
 }
 
+function SeriesChart({
+  days,
+  values,
+  label,
+  color,
+}: {
+  days: string[];
+  values: number[];
+  label: string;
+  color: string;
+}) {
+  const gradientId = useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  const data = days.map((day, index) => ({ day: shortDay(day), value: values[index] ?? 0 }));
+
+  return (
+    <div className="h-24 w-full" role="img" aria-label={`${label}近 7 日走势`}>
+      <ResponsiveContainer width="100%" height="100%">
+        <AreaChart data={data} margin={{ top: 6, right: 0, bottom: 0, left: 0 }}>
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={color} stopOpacity={0.22} />
+              <stop offset="100%" stopColor={color} stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+          <XAxis dataKey="day" hide />
+          <YAxis hide domain={[0, "auto"]} />
+          <Tooltip
+            cursor={{ stroke: "rgb(var(--line-rgb) / 0.2)" }}
+            contentStyle={{
+              borderRadius: 10,
+              border: "1px solid rgb(var(--line-rgb) / 0.1)",
+              background: "#fff",
+              boxShadow: "0 8px 24px -8px rgb(0 0 0 / 0.16)",
+              fontSize: 12,
+            }}
+            labelStyle={{ color: "rgb(var(--ink-rgb))", fontWeight: 600 }}
+            formatter={(value) => [Number(Array.isArray(value) ? value[0] : (value ?? 0)), label]}
+          />
+          <Area
+            type="monotone"
+            dataKey="value"
+            stroke={color}
+            strokeWidth={1.5}
+            fill={`url(#${gradientId})`}
+            isAnimationActive={false}
+            dot={false}
+            activeDot={{ r: 3, strokeWidth: 0, fill: color }}
+          />
+        </AreaChart>
+      </ResponsiveContainer>
+    </div>
+  );
+}
+
 /**
- * 仪表盘近 7 日趋势：纯 CSS 柱状图，不引入图表库。
- * 每个系列提供可读的 aria-label，屏幕阅读器可获取每日数值。
+ * 仪表盘近 7 日趋势：Recharts 面积图 + Tooltip + 读屏明细；
+ * 多序列在桌面端等分平铺。
  */
 export function TrendPanel({ days, series }: TrendPanelProps) {
   if (series.length === 0 || days.length === 0) return null;
@@ -46,6 +113,7 @@ export function TrendPanel({ days, series }: TrendPanelProps) {
     return (
       <PanelCard title="近 7 日趋势" description={description}>
         <Empty
+          variant="plain"
           className="py-8"
           title="近 7 日暂无新增数据"
           description="有新用户、留言、消费申报或兑换后会显示在这里"
@@ -64,7 +132,6 @@ export function TrendPanel({ days, series }: TrendPanelProps) {
         {series.map((item, seriesIndex) => {
           const total = item.values.reduce((sum, value) => sum + value, 0);
           const today = item.values[item.values.length - 1] ?? 0;
-          const max = Math.max(1, ...item.values);
           return (
             <section key={item.key} className={cn("min-w-0", seriesIndex > 0 && dividerCls)}>
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
@@ -75,34 +142,13 @@ export function TrendPanel({ days, series }: TrendPanelProps) {
                   {item.description ? ` · ${item.description}` : ""}
                 </p>
               </div>
-              <div
-                role="img"
-                aria-label={`${item.label}：${item.values
-                  .map((value, index) => `${shortDay(days[index] ?? "")} ${value}`)
-                  .join("，")}`}
-                className="mt-3 flex h-24 items-end gap-1.5 border-b border-line"
-              >
-                {item.values.map((value, index) => (
-                  <div
-                    key={`${item.key}-${days[index] ?? index}`}
-                    className="group flex h-full flex-1 items-end"
-                    title={`${shortDay(days[index] ?? "")}：${value}`}
-                  >
-                    <div
-                      className={cn(
-                        "w-full rounded-t-[3px] transition-colors",
-                        value === 0
-                          ? "bg-surface-muted"
-                          : index === item.values.length - 1
-                            ? "bg-brand-primary"
-                            : "bg-brand-primary/55 group-hover:bg-brand-primary"
-                      )}
-                      style={{
-                        height: `${value === 0 ? 2 : Math.max(8, (value / max) * 100)}%`,
-                      }}
-                    />
-                  </div>
-                ))}
+              <div className="mt-3">
+                <SeriesChart
+                  days={days}
+                  values={item.values}
+                  label={item.label}
+                  color={SERIES_COLORS[seriesIndex % SERIES_COLORS.length]}
+                />
               </div>
               <div className="mt-2 flex justify-between text-xs tabular-nums text-ink-muted">
                 <span>{shortDay(days[0] ?? "")}</span>
@@ -112,6 +158,30 @@ export function TrendPanel({ days, series }: TrendPanelProps) {
           );
         })}
       </div>
+
+      <table className="sr-only">
+        <caption>{description}</caption>
+        <thead>
+          <tr>
+            <th scope="col">日期</th>
+            {series.map((item) => (
+              <th key={item.key} scope="col">
+                {item.label}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {days.map((day, index) => (
+            <tr key={day}>
+              <th scope="row">{day}</th>
+              {series.map((item) => (
+                <td key={item.key}>{item.values[index] ?? 0}</td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </PanelCard>
   );
 }

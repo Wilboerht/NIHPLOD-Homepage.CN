@@ -57,7 +57,7 @@ export function SegmentedControl<T extends string>({
             aria-pressed={active}
             onClick={() => onChange(option.value)}
             className={cn(
-              "flex items-center gap-1.5 rounded-control transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40",
+              "flex items-center gap-1.5 rounded-control transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40",
               sizeCls[size],
               active
                 ? "bg-surface font-medium text-ink shadow-hairline"

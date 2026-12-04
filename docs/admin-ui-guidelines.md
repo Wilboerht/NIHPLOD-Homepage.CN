@@ -20,7 +20,7 @@
 - 侧栏桌面菜单 32px，移动端保持 44px 触控高度；移动端输入框字号保持 16px 防止 iOS 缩放。
 - 认证页（`admin-login` / TOTP 恢复）使用 `.admin-auth` 例外：输入框与主按钮保持 40px。
 - 登录页视觉：品牌 logo +「SSO」锁定标识置于白卡上方，页面底色使用 `surface-page`，卡片使用 `surface` + `shadow-hairline`；不在登录页暴露「控制中台」等后台称谓，也不放置其他项目的登录入口。
-- 仪表盘 KPI 数值保持 24px，不跟随 Co-data 的 30px，避免 4 列布局中数字过大。
+- 仪表盘 KPI 采用 Co-data 的 6 列紧凑网格（`md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6`），数值 30px；最后一格为「待处理」行动卡。
 - 上述尺寸通过 `.admin-theme` 的 CSS 变量控制，C 端继续使用组件 fallback，不受影响。
 
 ## 表单
@@ -95,6 +95,20 @@
 - 视觉与 `AdminHubTabs` 对齐（灰底容器 + 白色选中胶囊）；计数通过 `count` 传入。
 - 真实 tablist（需要键盘方向键与 tabpanel 语义）仍使用 `role="tablist"` 实现（如用户详情分区）。
 
+### ListToolbar / MultiSelect / FilterChips / ColumnVisibility
+
+- 列表筛选区优先使用 `ListToolbar`：搜索 + 主筛选 + 高级筛选 + chips + 右侧操作。
+- 多选筛选使用 `MultiSelect`（搜索、全选、清除、计数）；长列表单选使用 `SearchableSelect`。
+- 当前筛选使用 `FilterChips` 逐项展示与移除；`activeCount` 为 0 时不渲染。
+- 列显隐使用 `ColumnVisibility` + `usePersistentColumns`，名称/主键列必须锁定。
+- 行内状态编辑使用 `InlineSelect`：仅低/中风险字段；高风险继续走 TOTP 与确认弹窗。
+
+### C 端隔离
+
+- Radix/Recharts 只能出现在管理端组件与 `src/components/admin/*`；禁止 C 端 import。
+- 共享原语（Button/Input/Checkbox 等）的视觉差异必须通过 CSS 变量与 `.admin-theme` 作用域实现，fallback 保持 C 端现状。
+- 新增管理端依赖后运行 `npm run check:c-end-isolation`；任何 C 端引用都会使 CI 失败。
+
 ### AdminSearchInput
 
 - 所有列表搜索框统一使用 `AdminSearchInput`，禁止页面手写 Search 图标 + Input + 清空按钮。
@@ -120,9 +134,11 @@
 - 业务待办与系统告警各使用一张 `PanelCard`，内部用 `gap-px` 网格分隔线平铺，不再套小卡片；移动端单列，桌面端按队列数量自适应列数。按权限裁剪，只显示有积压的队列，并展示「最老 X 天」；积压 ≥24h 转琥珀色、≥72h 转红色；全部为 0 时展示「已全部清零」。
 - 消费补录是用户站外消费申报/同步，仅代表会员运营数据，不是站内营收；金额文案使用「申报 ¥N」。
 - 站内没有订单/支付，产品为站外购买链接：禁止在仪表盘增加营收、GMV、成交、经营数据等模块。
-- 仪表盘顶层 KPI 使用 `StatsCard` 网格（`sm:grid-cols-2 xl:grid-cols-4`），整卡可点击下钻到对应管理页；弹窗内或紧凑区域使用 `StatStrip` + 细分隔线，避免重复描边。
+- 仪表盘顶层 KPI 使用 `StatsCard` 网格（`md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6`），最后一格为 `ActionSummaryCard`；整卡可点击下钻到对应管理页。弹窗内或紧凑区域使用 `StatStrip` + 细分隔线，避免重复描边。
 - KPI 优先展示「总量 + 今日/本周增量」，避免只有静态累计值。
-- 近 7 日趋势使用单张 `PanelCard`，多个序列在桌面端等分平铺，柱图区高度不低于 96px；不要在每个序列外再套浅色小卡。
+- 近 7 日趋势使用单张 `PanelCard`，多个序列在桌面端等分平铺，图表区高度不低于 96px；不要在每个序列外再套浅色小卡。
+- 分布洞察使用 `DistributionCard` + `HorizontalBarChart`（Recharts）：最多展示 3 张，柱条可点击跳筛选页，必须附带 `sr-only` 数据表与可聚焦兜底链接。
+- 活动日历使用 `ActivityCalendar`：365 天、指标切换（新增用户/管理操作/新增留言，按权限出现）、汇总与近 12 周趋势；颜色使用 `--chart-*` token，禁止写死十六进制色值。
 - Owner 治理、安全与资金监控、最近留言、SSO 概览使用 `DashboardModalCard`；卡片首屏展示摘要和可读预览，点击「查看详情」打开弹窗查看完整内容，不在卡片内就地展开。Owner 治理与安全监控在 `lg` 并排两列，最近留言与 SSO 按 2:1 排列。待办与风险通过摘要提示；保护规则等二级信息在弹窗内使用嵌套 `details`。
 - 页面内不重复侧边栏导航：快捷操作入口一律放在壳层导航，仪表盘不再堆快捷按钮。
 - 区块间距使用 `gap-4`，卡片内边距 16px，数字使用 `tabular-nums`。
@@ -266,9 +282,9 @@
 - 状态：`bg-status-*-soft` / `text-status-*-fg` / `border-status-*-line`。
 - 字号：只使用 Tailwind 标准阶梯（`text-xs/sm/base/lg/xl/2xl/3xl`）；管理端禁止 `text-2xs` 与任意 `text-[...]`。
 - 圆角：控件 `rounded-control`、浮层 `rounded-surface`、卡片 `rounded-card`。
-- 浮层阴影：`shadow-popover` / `shadow-modal`；卡片保持描边，不加阴影。
+- 浮层阴影：`shadow-popover` / `shadow-modal`；卡片使用 `ring-1 ring-line`，不加投影。
 - 行高：默认 44px，紧凑 40px；不再使用 36px 数据行。
-- 焦点：`focus-visible:ring-2 ring-brand-primary/40 ring-offset-2`，鼠标点击不显示焦点环。
+- 焦点：`focus-visible:ring-3 ring-brand-primary/40 ring-offset-2`，鼠标点击不显示焦点环。共享组件通过 `--focus-ring-width` 变量控制，C 端保持 2px。
 - 对比度：正文/说明 ≥ `/70`，辅助 ≥ `/65`；`/45` 以下只允许装饰图标。
 
 ## Toast
@@ -291,6 +307,7 @@ npm run typecheck
 npm run lint
 npm run format:check:admin
 npm run check:admin-tokens -- --strict
+npm run check:c-end-isolation
 npm test
 npm run check:audit-coverage
 npm run build

@@ -128,7 +128,7 @@ describe("管理端仪表盘组件", () => {
       />
     );
 
-    const trendSection = screen.getByText("新增用户").closest("section");
+    const trendSection = screen.getByRole("heading", { name: "新增用户" }).closest("section");
     expect(trendSection).toHaveTextContent("今日 3 · 7 日 6");
     expect(trendSection?.parentElement).toHaveClass("grid-cols-1");
   });

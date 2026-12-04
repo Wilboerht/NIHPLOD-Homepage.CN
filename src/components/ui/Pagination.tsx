@@ -1,6 +1,6 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface PaginationProps {
@@ -17,7 +17,8 @@ interface PaginationProps {
 const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 
 /**
- * 分页控件组件
+ * 管理端紧凑分页：共 N 条 · 第 X / Y 页 · 每页选择 · 上一页/下一页。
+ * 视觉对齐 Co-data，不再堆叠大量页码胶囊。
  */
 export function Pagination({
   page,
@@ -28,21 +29,27 @@ export function Pagination({
   className,
   onPageSizeChange,
 }: PaginationProps) {
-  const totalPages = Math.ceil(total / pageSize);
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  if (total === 0 && !onPageSizeChange) return null;
 
-  // 单页时仍显示"共 N 条 + 每页条数选择器"（只有一页时隐藏页码）
-  if (totalPages <= 1) {
-    if (!onPageSizeChange && !showTotal) return null;
-    return (
-      <nav aria-label="分页" className={cn("flex flex-wrap items-center gap-2", className)}>
-        {showTotal && <span className="mr-2 text-sm text-ink-muted">共 {total} 条</span>}
+  const controlCls =
+    "flex h-8 min-w-8 items-center justify-center rounded-control border border-line-strong bg-surface text-ink-secondary transition-colors hover:bg-surface-muted disabled:cursor-not-allowed disabled:opacity-40";
+
+  return (
+    <nav
+      aria-label="分页"
+      className={cn("flex flex-wrap items-center justify-between gap-3", className)}
+    >
+      <div className="flex flex-wrap items-center gap-2 text-sm text-ink-muted">
+        {showTotal && <span className="tabular-nums">共 {total.toLocaleString("zh-CN")} 条</span>}
         {onPageSizeChange && (
-          <label className="mr-2 flex items-center gap-1 text-sm text-ink-muted">
-            每页
+          <label className="flex items-center gap-1.5">
+            <span>每页</span>
             <select
               value={pageSize}
-              onChange={(e) => onPageSizeChange(Number(e.target.value))}
-              className="h-8 rounded-lg border border-line-strong bg-white px-2 text-sm text-brand-charcoal focus:border-brand-primary focus:outline-none"
+              onChange={(event) => onPageSizeChange(Number(event.target.value))}
+              className="h-8 rounded-control border border-line-strong bg-surface px-2 text-sm text-ink focus:border-brand-primary focus:outline-none focus:ring-[length:var(--focus-ring-width,2px)] focus:ring-brand-primary/20"
+              aria-label="每页条数"
             >
               {PAGE_SIZE_OPTIONS.map((size) => (
                 <option key={size} value={size}>
@@ -50,173 +57,34 @@ export function Pagination({
                 </option>
               ))}
             </select>
-            条
+            <span>条</span>
           </label>
         )}
-      </nav>
-    );
-  }
-
-  // 生成页码数组
-  const getPageNumbers = () => {
-    const pages: (number | "ellipsis")[] = [];
-    const showEllipsis = totalPages > 7;
-
-    if (!showEllipsis) {
-      for (let i = 1; i <= totalPages; i++) {
-        pages.push(i);
-      }
-    } else {
-      // 总是显示第一页
-      pages.push(1);
-
-      if (page > 3) {
-        pages.push("ellipsis");
-      }
-
-      // 显示当前页附近的页码
-      const start = Math.max(2, page - 1);
-      const end = Math.min(totalPages - 1, page + 1);
-
-      for (let i = start; i <= end; i++) {
-        pages.push(i);
-      }
-
-      if (page < totalPages - 2) {
-        pages.push("ellipsis");
-      }
-
-      // 总是显示最后一页
-      if (totalPages > 1) {
-        pages.push(totalPages);
-      }
-    }
-
-    return pages;
-  };
-
-  const pageNumbers = getPageNumbers();
-
-  const pageButtonStyles =
-    "flex h-8 min-w-8 items-center justify-center rounded-lg text-sm font-medium transition-colors";
-  const compactButtonStyles =
-    "flex h-11 min-w-11 items-center justify-center rounded-lg border border-line-strong bg-white text-sm font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-50 sm:h-8 sm:min-w-8";
-
-  const pageSizeSelector = onPageSizeChange ? (
-    <label className="flex items-center gap-1 text-sm text-ink-muted">
-      每页
-      <select
-        value={pageSize}
-        onChange={(e) => onPageSizeChange(Number(e.target.value))}
-        className="h-8 rounded-lg border border-line-strong bg-white px-2 text-sm text-brand-charcoal focus:border-brand-primary focus:outline-none"
-      >
-        {PAGE_SIZE_OPTIONS.map((size) => (
-          <option key={size} value={size}>
-            {size}
-          </option>
-        ))}
-      </select>
-      条
-    </label>
-  ) : null;
-
-  return (
-    <nav
-      aria-label="分页"
-      className={cn("flex flex-wrap items-center justify-between gap-2", className)}
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        {showTotal && <span className="text-sm text-ink-muted">共 {total} 条</span>}
-        {pageSizeSelector}
       </div>
 
-      {totalPages > 1 && (
-        <>
-          {/* 移动端紧凑分页 */}
-          <div className="flex items-center gap-2 sm:hidden">
-            <button
-              onClick={() => onChange(page - 1)}
-              disabled={page === 1}
-              className={compactButtonStyles}
-              aria-label="上一页"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <span className="min-w-[4rem] text-center text-sm text-brand-charcoal/70">
-              {page}/{totalPages}
-            </span>
-            <button
-              onClick={() => onChange(page + 1)}
-              disabled={page === totalPages}
-              className={compactButtonStyles}
-              aria-label="下一页"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-
-          {/* 桌面端完整分页 */}
-          <div className="hidden items-center gap-2 sm:flex">
-            <button
-              onClick={() => onChange(page - 1)}
-              disabled={page === 1}
-              className={cn(
-                pageButtonStyles,
-                "border border-line-strong bg-white px-2",
-                page === 1 ? "cursor-not-allowed opacity-50" : "hover:bg-surface-muted"
-              )}
-              aria-label="上一页"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-
-            <div className="flex gap-1">
-              {pageNumbers.map((item, index) =>
-                item === "ellipsis" ? (
-                  <span
-                    key={`ellipsis-${index}`}
-                    aria-hidden="true"
-                    className="flex h-8 w-8 items-center justify-center text-ink-muted"
-                  >
-                    <MoreHorizontal className="h-4 w-4" />
-                  </span>
-                ) : (
-                  <button
-                    key={item}
-                    onClick={() => onChange(item)}
-                    aria-current={page === item ? "page" : undefined}
-                    aria-label={`第 ${item} 页`}
-                    className={cn(
-                      pageButtonStyles,
-                      "px-3",
-                      page === item
-                        ? "bg-brand-primary text-white"
-                        : "border border-line-strong bg-white hover:bg-surface-muted"
-                    )}
-                  >
-                    {item}
-                  </button>
-                )
-              )}
-            </div>
-
-            <button
-              onClick={() => onChange(page + 1)}
-              disabled={page === totalPages}
-              className={cn(
-                pageButtonStyles,
-                "border border-line-strong bg-white px-2",
-                page === totalPages
-                  ? "cursor-not-allowed opacity-50"
-                  : "hover:bg-surface-muted"
-              )}
-              aria-label="下一页"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
-          </div>
-        </>
-      )}
+      <div className="flex items-center gap-2">
+        <span className="text-sm tabular-nums text-ink-muted">
+          第 {page} / {totalPages} 页
+        </span>
+        <button
+          type="button"
+          onClick={() => onChange(page - 1)}
+          disabled={page <= 1}
+          className={cn(controlCls, "max-sm:min-h-11 max-sm:min-w-11")}
+          aria-label="上一页"
+        >
+          <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange(page + 1)}
+          disabled={page >= totalPages}
+          className={cn(controlCls, "max-sm:min-h-11 max-sm:min-w-11")}
+          aria-label="下一页"
+        >
+          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+        </button>
+      </div>
     </nav>
   );
 }

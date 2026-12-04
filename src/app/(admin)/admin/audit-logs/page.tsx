@@ -9,7 +9,7 @@ import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Modal } from "@/components/ui/Modal";
 import { Spinner } from "@/components/ui/Spinner";
-import { Tooltip } from "@/components/ui/Tooltip";
+import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { apiGet } from "@/lib/api-client";
 import {
   AUDIT_ACTION_LABELS as ACTION_LABELS,
@@ -25,10 +25,12 @@ import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { isTotpRequired, useTotpConfirm } from "@/hooks/useTotpConfirm";
+import { usePersistentColumns } from "@/hooks/usePersistentColumns";
 import { AuditExportDialog } from "@/components/admin/AuditExportDialog";
 import {
   AdminHubTabs,
   AdminSearchInput,
+  ColumnVisibility,
   DataTable,
   DateRangeFilter,
   DescriptionItem,
@@ -39,6 +41,7 @@ import {
   PageStack,
   PanelCard,
   RequirePermission,
+  SearchableSelect,
   StatusBadge,
   type Column,
 } from "@/components/admin";
@@ -131,6 +134,28 @@ const ACTION_VARIANTS: Record<string, BadgeVariant> = {
   delete_message: "danger",
   run_cron_task: "info",
 };
+
+const AUDIT_COLUMN_DEFAULTS: Record<string, boolean> = {
+  createdAt: true,
+  admin: true,
+  action: true,
+  outcome: true,
+  riskLevel: true,
+  targetType: true,
+  ipAddress: true,
+  actions: true,
+};
+
+const AUDIT_COLUMN_OPTIONS = [
+  { value: "createdAt", label: "时间" },
+  { value: "admin", label: "操作者" },
+  { value: "action", label: "操作类型" },
+  { value: "outcome", label: "结果" },
+  { value: "riskLevel", label: "风险" },
+  { value: "targetType", label: "目标" },
+  { value: "ipAddress", label: "IP 地址" },
+  { value: "actions", label: "操作" },
+];
 
 const CATEGORY_LABELS: Record<string, string> = {
   auth: "认证",
@@ -500,6 +525,17 @@ function AuditLogsContent() {
     },
   ];
 
+  const [visibleColumnMap, setVisibleColumnMap] = usePersistentColumns(
+    "admin_audit_columns_v1",
+    AUDIT_COLUMN_DEFAULTS
+  );
+  const lockedColumnKeys = ["createdAt", "action", "actions"];
+  const tableColumns = columns.filter(
+    (column) =>
+      visibleColumnMap[String(column.key)] !== false ||
+      lockedColumnKeys.includes(String(column.key))
+  );
+
   return (
     <PageStack>
       <PageHeader
@@ -507,6 +543,12 @@ function AuditLogsContent() {
         description="默认展示管理员操作；支持风险、目标、请求 ID 与关键词筛选"
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            <ColumnVisibility
+              options={AUDIT_COLUMN_OPTIONS}
+              value={visibleColumnMap}
+              onChange={setVisibleColumnMap}
+              lockedKeys={lockedColumnKeys}
+            />
             {canAdmin("audit:export") && (
               <Button
                 variant="outline"
@@ -545,8 +587,8 @@ function AuditLogsContent() {
               />
             </div>
             <div className="w-full sm:w-44">
-              <Select
-                aria-label="按操作筛选"
+              <SearchableSelect
+                label="按操作筛选"
                 options={[
                   { value: "", label: "全部操作" },
                   ...Object.entries(ACTION_LABELS)
@@ -554,7 +596,10 @@ function AuditLogsContent() {
                     .map(([key, label]) => ({ value: key, label })),
                 ]}
                 value={action}
-                onChange={(e) => updateParams({ action: e.target.value })}
+                onChange={(value) => updateParams({ action: value })}
+                placeholder="全部操作"
+                searchPlaceholder="搜索操作…"
+                emptyText="没有匹配的操作"
               />
             </div>
             <div className="w-full sm:w-36">
@@ -698,10 +743,11 @@ function AuditLogsContent() {
         />
       ) : (
         <DataTable
-          columns={columns}
+          columns={tableColumns}
           data={logs}
           loading={loading}
           rowKey="id"
+          stickyFirstColumn
           tableLayout="fixed"
           minWidth="1140px"
           emptyText="暂无审计日志"

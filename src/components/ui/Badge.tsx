@@ -19,33 +19,44 @@ interface BadgeProps {
   variant?: BadgeVariant;
   size?: "sm" | "md";
   className?: string;
+  title?: string;
 }
 
 const variantStyles: Record<BadgeVariant, string> = {
-  default: "bg-brand-charcoal/10 text-brand-charcoal/80",
-  primary: "bg-brand-primary/10 text-brand-primary",
-  secondary: "bg-brand-charcoal/10 text-brand-charcoal/70",
-  success: "bg-status-success-soft text-status-success-fg",
-  warning: "bg-status-warning-soft text-status-warning-fg",
-  danger: "bg-status-danger-soft text-status-danger-fg",
-  info: "bg-status-info-soft text-status-info-fg",
-  neutral: "bg-status-neutral-soft text-status-neutral-fg",
-  outline: "border border-line-strong text-brand-charcoal/80 bg-transparent",
+  default: "bg-brand-charcoal/5 text-ink ring-1 ring-inset ring-line",
+  primary: "bg-brand-primary/10 text-brand-primary ring-1 ring-inset ring-brand-primary/15",
+  secondary: "bg-brand-charcoal/5 text-ink-secondary ring-1 ring-inset ring-line",
+  success:
+    "bg-status-success-soft text-status-success-fg ring-1 ring-inset ring-status-success-line",
+  warning:
+    "bg-status-warning-soft text-status-warning-fg ring-1 ring-inset ring-status-warning-line",
+  danger: "bg-status-danger-soft text-status-danger-fg ring-1 ring-inset ring-status-danger-line",
+  info: "bg-status-info-soft text-status-info-fg ring-1 ring-inset ring-status-info-line",
+  neutral:
+    "bg-status-neutral-soft text-status-neutral-fg ring-1 ring-inset ring-status-neutral-line",
+  outline: "border border-line-strong text-ink-secondary bg-transparent",
 };
 
 const sizeStyles = {
-  sm: "px-2.5 py-0.5 text-xs",
-  md: "px-2.5 py-1 text-sm",
+  sm: "h-5 px-2 text-xs",
+  md: "h-6 px-2.5 text-xs",
 };
 
 /**
  * 状态徽章组件
  */
-export function Badge({ children, variant = "default", size = "sm", className }: BadgeProps) {
+export function Badge({
+  children,
+  variant = "default",
+  size = "sm",
+  className,
+  title,
+}: BadgeProps) {
   return (
     <span
+      title={title}
       className={cn(
-        "inline-flex items-center rounded-full font-medium",
+        "inline-flex w-fit shrink-0 items-center justify-center gap-1 overflow-hidden whitespace-nowrap rounded-full border border-transparent font-medium",
         variantStyles[variant],
         sizeStyles[size],
         className

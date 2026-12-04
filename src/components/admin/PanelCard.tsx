@@ -34,12 +34,12 @@ const paddingCls: Record<PanelCardPadding, string> = {
 };
 
 const toneCls: Record<PanelCardTone, string> = {
-  default: "border-line bg-surface",
-  muted: "border-line bg-surface-subtle",
-  danger: "border-status-danger-line bg-status-danger-soft text-status-danger-strong",
-  warning: "border-status-warning-line bg-status-warning-soft text-status-warning-strong",
-  success: "border-status-success-line bg-status-success-soft text-status-success-strong",
-  info: "border-status-info-line bg-status-info-soft text-status-info-strong",
+  default: "bg-surface ring-1 ring-line",
+  muted: "bg-surface-subtle ring-1 ring-line",
+  danger: "border border-status-danger-line bg-status-danger-soft text-status-danger-strong",
+  warning: "border border-status-warning-line bg-status-warning-soft text-status-warning-strong",
+  success: "border border-status-success-line bg-status-success-soft text-status-success-strong",
+  info: "border border-status-info-line bg-status-info-soft text-status-info-strong",
 };
 
 /**
@@ -71,7 +71,7 @@ export function PanelCard({
   return (
     <section
       className={cn(
-        "rounded-card border",
+        "rounded-card",
         toneCls[tone],
         paddingCls[padding],
         flush && "overflow-hidden",

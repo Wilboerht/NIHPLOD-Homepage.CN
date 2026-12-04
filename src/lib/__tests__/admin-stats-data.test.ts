@@ -49,6 +49,32 @@ const snapshot: AdminStatsSnapshot = {
   messageTrendValues: [0, 1, 0, 2, 0, 1, 2],
   spentTrendValues: [1, 0, 1, 1, 0, 2, 1],
   redemptionTrendValues: [0, 0, 1, 0, 1, 0, 0],
+  membershipCounts: [
+    { key: "REGULAR", count: 80 },
+    { key: "SILVER", count: 15 },
+    { key: "GOLD", count: 4 },
+    { key: "DIAMOND", count: 1 },
+  ],
+  applicationStatusCounts: [
+    { key: "pending", count: 3 },
+    { key: "hired", count: 2 },
+  ],
+  redemptionStatusCounts: [
+    { key: "PENDING", count: 2 },
+    { key: "FULFILLED", count: 5 },
+  ],
+  spentStatusCounts: [
+    { key: "PENDING", count: 6 },
+    { key: "APPROVED", count: 4 },
+  ],
+  unreadMessagesCountForChart: 4,
+  readMessagesCountForChart: 16,
+  activityStart: "2025-10-23",
+  activityEnd: "2026-10-22",
+  activityDays: [
+    { date: "2026-10-21", users: 2, actions: 5, messages: 1 },
+    { date: "2026-10-22", users: 3, actions: 7, messages: 2 },
+  ],
 };
 
 const recentMessage: RecentMessageRecord = {
@@ -136,5 +162,32 @@ describe("buildAdminStatsData 权限裁剪", () => {
     expect(data.failedAccountDeletions).toBeUndefined();
     expect(data.webhookFailures).toBeUndefined();
     expect(data.cronFailures24h).toBeUndefined();
+  });
+
+  it("分布图与活动日历按权限裁剪", () => {
+    const support = buildAdminStatsData(admin("support"), snapshot);
+    expect(support.distributions?.map((item) => item.key)).toEqual([
+      "membership",
+      "redemptions",
+      "spent",
+      "messages",
+    ]);
+    expect(support.activity?.metrics.map((metric) => metric.key)).toEqual(["users", "messages"]);
+    expect(support.activity?.days[0]).not.toHaveProperty("actions");
+
+    const owner = buildAdminStatsData(admin("owner"), snapshot);
+    expect(owner.distributions?.map((item) => item.key)).toEqual([
+      "membership",
+      "applications",
+      "redemptions",
+      "spent",
+      "messages",
+    ]);
+    expect(owner.activity?.metrics.map((metric) => metric.key)).toEqual([
+      "users",
+      "actions",
+      "messages",
+    ]);
+    expect(owner.distributions?.[0]?.items[1]?.href).toContain("level=SILVER");
   });
 });

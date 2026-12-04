@@ -17,7 +17,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
-import { Tooltip } from "@/components/ui/Tooltip";
+import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { cn } from "@/lib/utils";
 import { apiGet, apiPost, apiPatch, apiDelete, ApiError } from "@/lib/api-client";
 import { deferInEffect } from "@/hooks/deferInEffect";
@@ -757,6 +757,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
         columns={messageColumns}
         data={messages}
         loading={loading}
+        stickyFirstColumn
         error={loadError ? "加载失败，请重试" : null}
         onRetry={() => {
           setLoadError(false);

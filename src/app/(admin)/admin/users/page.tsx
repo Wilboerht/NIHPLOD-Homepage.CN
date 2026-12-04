@@ -6,6 +6,7 @@ import {
   DescriptionItem,
   DescriptionList,
   DetailSkeleton,
+  FilterChips,
   IconButton,
   PageStack,
   PanelCard,
@@ -64,7 +65,7 @@ import { Switch } from "@/components/ui/Switch";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { Pagination } from "@/components/ui/Pagination";
-import { Tooltip } from "@/components/ui/Tooltip";
+import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dropdown, type DropdownItem } from "@/components/ui/Dropdown";
 import { Empty } from "@/components/ui/Empty";
@@ -545,6 +546,9 @@ function AdminUsersContent() {
   const canFulfillRedemptions = canAdmin("redemptions:fulfill");
   const canAfterSales = canAdmin("redemptions:after-sales");
   const canAdjustPoints = canAdmin("points:adjust");
+  const canReadPoints = canAdmin("points:read");
+  const canReadRedemptions = canAdmin("redemptions:read");
+  const canReadSpent = canAdmin("spent:read");
   const canRevealPhone = canAdmin("users:sensitive:read");
   const canReadAdvisorProfile = canAdmin("advisor:users:read");
   const canReadAdvisorReport = canAdmin("advisor:report:read");
@@ -620,6 +624,7 @@ function AdminUsersContent() {
   const [ledgerPage, setLedgerPage] = useState(1);
   const [ledgerTotal, setLedgerTotal] = useState(0);
   const [ledgerLoading, setLedgerLoading] = useState(false);
+  const [ledgerReloadToken, setLedgerReloadToken] = useState(0);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustAmount, setAdjustAmount] = useState("");
   const [adjustNote, setAdjustNote] = useState("");
@@ -711,7 +716,11 @@ function AdminUsersContent() {
         // 余额以流水接口物化结果为准（含过期处理）
         setDetailPoints((prev) => (prev ? { ...prev, available: data.available } : prev));
       } catch {
-        if (isLatest()) toast.error("加载积分流水失败");
+        if (isLatest()) {
+          // 失败时清空缓存标记，下次进入积分分区可自动重试
+          ledgerLoadedUserRef.current = null;
+          toast.error("加载积分流水失败");
+        }
       } finally {
         if (isLatest()) setLedgerLoading(false);
       }
@@ -725,7 +734,7 @@ function AdminUsersContent() {
     if (ledgerLoadedUserRef.current === detailUserId) return;
     ledgerLoadedUserRef.current = detailUserId;
     deferInEffect(() => fetchLedger(detailUserId, 1));
-  }, [activeDetailTab, detailUserId, fetchLedger]);
+  }, [activeDetailTab, detailUserId, fetchLedger, ledgerReloadToken]);
 
   const closeAdjustModal = () => {
     adjustRequestIdRef.current = null;
@@ -1102,12 +1111,13 @@ function AdminUsersContent() {
     const isLatest = takeLatestDetail();
     setDetailOpen(true);
     setDetailLoading(true);
-    if (detailUserId !== id) {
-      // 切换到另一位用户时清空流水；同一用户刷新详情时保留已加载的分页
+    if (detailUserId !== id || preserveTab) {
+      // 切换到另一位用户或变更后刷新详情时清空流水；同一用户重复打开时复用缓存
       ledgerLoadedUserRef.current = null;
       setLedgerItems([]);
       setLedgerPage(1);
       setLedgerTotal(0);
+      setLedgerReloadToken((token) => token + 1);
     }
     setDetailUserId(id);
     setDetailUser(null);
@@ -1578,6 +1588,39 @@ function AdminUsersContent() {
         </div>
       </PanelCard>
 
+      <FilterChips
+        items={[
+          ...(search
+            ? [
+                {
+                  key: "search",
+                  label: `搜索：${search}`,
+                  onRemove: () => updateParams({ search: null }),
+                },
+              ]
+            : []),
+          ...(status
+            ? [
+                {
+                  key: "status",
+                  label: `状态：${getStatusLabel("userStatus", status)}`,
+                  onRemove: () => updateParams({ status: null }),
+                },
+              ]
+            : []),
+          ...(level
+            ? [
+                {
+                  key: "level",
+                  label: `等级：${getStatusLabel("membershipLevel", level)}`,
+                  onRemove: () => updateParams({ level: null }),
+                },
+              ]
+            : []),
+        ]}
+        onClearAll={() => updateParams({ search: null, status: null, level: null })}
+      />
+
       {/* 批量操作独立一行，避免勾选后把筛选器挤到第二行 */}
       {canWriteUsers && isOwnerActor && selectedIds.size > 0 && (
         <div className="flex flex-wrap items-center gap-2 rounded-control border border-line bg-surface-subtle px-3 py-2.5">
@@ -1619,6 +1662,7 @@ function AdminUsersContent() {
         error={loadError}
         onRetry={fetchUsers}
         rowKey="id"
+        stickyFirstColumn
         tableLayout="fixed"
         minWidth="900px"
         emptyText="暂无用户"
@@ -1721,8 +1765,7 @@ function AdminUsersContent() {
                           </Tooltip>
                           <span className="inline-flex items-center gap-1 text-ink-muted">
                             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                            自动隐藏{" "}
-                            {Math.floor(phoneRevealRemaining / 60)}:
+                            自动隐藏 {Math.floor(phoneRevealRemaining / 60)}:
                             {String(phoneRevealRemaining % 60).padStart(2, "0")}
                           </span>
                         </>
@@ -1758,6 +1801,7 @@ function AdminUsersContent() {
                     onChange={(event) => {
                       if (isDetailTab(event.target.value)) goToTab(event.target.value);
                     }}
+                    className="max-sm:min-h-11"
                     options={visibleDetailTabs.map((tab) => ({
                       value: tab.key,
                       label: tab.label,
@@ -2115,7 +2159,7 @@ function AdminUsersContent() {
                       title="积分流水"
                       meta={ledgerTotal > 0 ? `共 ${ledgerTotal} 条` : undefined}
                       action={
-                        ledgerTotal > 0 ? (
+                        ledgerTotal > 0 && canReadPoints ? (
                           <DetailSectionLink
                             href={`/admin/points-ledger?search=${encodeURIComponent(detailUser.id)}`}
                           >
@@ -2193,7 +2237,7 @@ function AdminUsersContent() {
                           : undefined
                       }
                       action={
-                        detailPoints && detailPoints.redemptionTotal > 0 ? (
+                        detailPoints && detailPoints.redemptionTotal > 0 && canReadRedemptions ? (
                           <DetailSectionLink
                             href={`/admin/point-gifts?tab=ALL${
                               userSearchKey ? `&search=${encodeURIComponent(userSearchKey)}` : ""
@@ -2277,9 +2321,18 @@ function AdminUsersContent() {
                       <div className="divide-y divide-line">
                         {detailAddresses.map((a) => (
                           <div key={a.id} className="py-3">
-                            <p className="text-sm font-medium text-ink">
-                              {a.recipient}{" "}
-                              <span className="text-xs text-ink-muted">{a.phone}</span>
+                            <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
+                              <span>
+                                {a.recipient}{" "}
+                                <span className="text-xs font-normal text-ink-muted">
+                                  {a.phone}
+                                </span>
+                              </span>
+                              {a.isDefault && (
+                                <Badge variant="secondary" className="px-1.5 py-0 text-xs">
+                                  默认
+                                </Badge>
+                              )}
                             </p>
                             <p className="mt-1 text-xs text-ink-secondary">
                               {a.region} {a.detail}
@@ -2301,7 +2354,7 @@ function AdminUsersContent() {
                         : undefined
                     }
                     action={
-                      detailAdjustmentTotal > 0 ? (
+                      detailAdjustmentTotal > 0 && canReadSpent ? (
                         <DetailSectionLink
                           href={`/admin/spent-adjustments?status=ALL${
                             userSearchKey ? `&search=${encodeURIComponent(userSearchKey)}` : ""

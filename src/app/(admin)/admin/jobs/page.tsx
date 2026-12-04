@@ -4,6 +4,7 @@ import {
   DataTable,
   ErrorState,
   IconButton,
+  ListToolbar,
   PageHeader,
   PageStack,
   RequirePermission,
@@ -18,9 +19,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
-import { PanelCard } from "@/components/admin/PanelCard";
 import { SegmentedControl } from "@/components/admin/SegmentedControl";
-import { Tooltip } from "@/components/ui/Tooltip";
+import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { useToast } from "@/components/ui/Toast";
 import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from "@/lib/api-client";
 import { formatDate } from "@/lib/format";
@@ -428,24 +428,27 @@ function AdminJobsContent() {
         />
 
         {/* 筛选栏 */}
-        <PanelCard padding="sm">
-          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
+        <ListToolbar
+          activeCount={(searchParam ? 1 : 0) + (statusFilter !== "all" ? 1 : 0)}
+          onClear={() => updateParams({ search: null, status: null })}
+          actions={
             <SegmentedControl
               ariaLabel="按发布状态筛选"
               value={statusFilter}
               onChange={(next) => updateParams({ status: next })}
               options={STATUS_TABS.map((tab) => ({ value: tab.value, label: tab.label }))}
             />
-
+          }
+        >
+          <div className="md:col-span-3 xl:col-span-3">
             <AdminSearchInput
               value={searchParam}
               onCommit={(next) => updateParams({ search: next || null })}
               ariaLabel="搜索职位"
               placeholder="搜索职位..."
-              className="md:w-72"
             />
           </div>
-        </PanelCard>
+        </ListToolbar>
 
         {/* 批量操作 */}
         {selection.selectedCount > 0 && (
@@ -504,6 +507,7 @@ function AdminJobsContent() {
             data={jobs}
             loading={loading}
             rowKey="id"
+            stickyFirstColumn
             tableLayout="fixed"
             minWidth="1200px"
             emptyText="暂无职位数据"

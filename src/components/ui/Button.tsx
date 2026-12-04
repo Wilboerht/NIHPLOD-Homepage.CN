@@ -32,7 +32,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     ref
   ) => {
     const baseStyles =
-      "inline-flex items-center justify-center gap-[var(--btn-gap,0.5rem)] rounded-control font-medium tracking-[var(--btn-tracking,0.025em)] transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100";
+      "inline-flex items-center justify-center gap-[var(--btn-gap,0.5rem)] rounded-control font-medium tracking-[var(--btn-tracking,0.025em)] transition-all active:scale-[var(--btn-active-scale,0.98)] active:translate-y-[var(--btn-active-y,0px)] focus-visible:outline-none focus-visible:ring-[length:var(--focus-ring-width,2px)] focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100 disabled:active:translate-y-0";
 
     const variantStyles = {
       primary: "bg-brand-primary text-white hover:bg-brand-primary/90",

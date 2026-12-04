@@ -44,6 +44,10 @@ import { apiConsole } from "@/lib/logger";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { RecentMessagesList, RecentMessagesPreview } from "@/components/admin/RecentMessagesList";
 import { DashboardStatsRefresh } from "@/components/admin/DashboardStatsRefresh";
+import { ActionSummaryCard } from "@/components/admin/ActionSummaryCard";
+import { DistributionCard } from "@/components/admin/charts/DistributionCard";
+import { ActivityCalendar } from "@/components/admin/charts/ActivityCalendar";
+import { DashboardAutoRefresh } from "@/components/admin/dashboard/DashboardAutoRefresh";
 
 export default async function AdminDashboard() {
   // 服务端验证管理员身份，未登录直接重定向
@@ -259,6 +263,50 @@ export default async function AdminDashboard() {
     });
   }
 
+  // 第 5 个 KPI：优先展示当前最有行动价值的待办域
+  if (stats?.pendingApplications !== undefined) {
+    overviewCards.push({
+      title: "简历待处理",
+      value: stats.pendingApplications.toLocaleString("zh-CN"),
+      icon: <UserCheck className="h-4 w-4" />,
+      description:
+        stats.newApplicationsThisWeek !== undefined
+          ? `本周新增 ${stats.newApplicationsThisWeek.toLocaleString("zh-CN")} 份`
+          : "待处理简历",
+      href: "/admin/applications?status=pending&view=list",
+    });
+  } else if (stats?.pendingSpentAdjustments !== undefined) {
+    overviewCards.push({
+      title: "消费待审",
+      value: stats.pendingSpentAdjustments.toLocaleString("zh-CN"),
+      icon: <ClipboardCheck className="h-4 w-4" />,
+      description:
+        stats.pendingSpentAmount !== undefined
+          ? `申报 ¥${stats.pendingSpentAmount.toLocaleString("zh-CN")}`
+          : "消费补录待审核",
+      href: "/admin/spent-adjustments?status=PENDING",
+    });
+  } else if (stats?.pendingRedemptions !== undefined) {
+    overviewCards.push({
+      title: "兑换待履约",
+      value: stats.pendingRedemptions.toLocaleString("zh-CN"),
+      icon: <Gift className="h-4 w-4" />,
+      description: "积分兑换待发货",
+      href: "/admin/point-gifts?view=redemptions&tab=PENDING",
+    });
+  } else if (stats?.pendingApprovals !== undefined) {
+    overviewCards.push({
+      title: "待审批",
+      value: stats.pendingApprovals.toLocaleString("zh-CN"),
+      icon: <BadgeCheck className="h-4 w-4" />,
+      description:
+        stats.pendingApprovalsExpiringSoon && stats.pendingApprovalsExpiringSoon > 0
+          ? `${stats.pendingApprovalsExpiringSoon} 项即将过期`
+          : "Owner 审批中心",
+      href: "/admin/approvals?status=PENDING",
+    });
+  }
+
   const ssoItems: StatStripItem[] = ssoStats
     ? [
         {
@@ -292,6 +340,9 @@ export default async function AdminDashboard() {
   const showRecentMessages = recentMessages !== undefined;
   const twoColumnBottom = showRecentMessages && !!ssoStats;
   const hasPendingQueues = pendingQueueItems.length > 0;
+  const pendingTotal = pendingQueueItems.reduce((sum, item) => sum + item.count, 0);
+  const actionHref =
+    [...pendingQueueItems].sort((a, b) => b.count - a.count)[0]?.href ?? "/admin/approvals";
   const hasGovernanceCard = Boolean(governanceData);
   const hasSecurityCard = canMonitor && (Boolean(monitorData) || monitorError);
   const trendDays =
@@ -358,17 +409,46 @@ export default async function AdminDashboard() {
         <>
           {hasPendingQueues && <PendingQueue items={pendingQueueItems} />}
 
-          {overviewCards.length > 0 && (
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {(overviewCards.length > 0 || hasPendingQueues) && (
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6">
               {overviewCards.map((card) => (
                 <StatsCard key={card.title} {...card} />
+              ))}
+              <ActionSummaryCard count={pendingTotal} href={actionHref} />
+            </div>
+          )}
+
+          {(stats.distributions?.length ?? 0) > 0 && (
+            <div
+              className={cn(
+                "grid grid-cols-1 gap-4",
+                (stats.distributions?.length ?? 0) === 2
+                  ? "lg:grid-cols-2"
+                  : (stats.distributions?.length ?? 0) >= 3
+                    ? "lg:grid-cols-3"
+                    : ""
+              )}
+            >
+              {(stats.distributions ?? []).slice(0, 3).map((distribution) => (
+                <DistributionCard key={distribution.key} distribution={distribution} />
               ))}
             </div>
           )}
 
           {trendSeries.length > 0 && <TrendPanel days={trendDays} series={trendSeries} />}
+
+          {stats.activity && stats.activity.metrics.length > 0 && (
+            <PanelCard
+              title="用户与操作日历"
+              description="近一年每日新增用户、管理操作与留言；颜色越深表示当天越多，点击指标切换。"
+            >
+              <ActivityCalendar activity={stats.activity} />
+            </PanelCard>
+          )}
         </>
       )}
+
+      {stats && <DashboardAutoRefresh generatedAt={stats.generatedAt} />}
 
       {/* 治理与监控：卡片仅展示摘要，点击打开弹窗查看完整内容 */}
       {(hasGovernanceCard || hasSecurityCard) && (

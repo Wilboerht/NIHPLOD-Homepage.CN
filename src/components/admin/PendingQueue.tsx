@@ -102,7 +102,7 @@ export function PendingQueue({ items, className }: PendingQueueProps) {
               href={item.href}
               aria-label={`${item.label} ${item.count} 项`}
               className={cn(
-                "group flex min-h-[80px] min-w-0 items-center gap-3 bg-surface p-4 transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/40",
+                "group flex min-h-[80px] min-w-0 items-center gap-3 bg-surface p-4 transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-brand-primary/40",
                 spanLast && "sm:col-span-2 xl:col-span-1"
               )}
             >

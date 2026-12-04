@@ -2,6 +2,7 @@
 
 import { ReactNode, Suspense, useEffect } from "react";
 import { usePathname } from "next/navigation";
+import { Tooltip } from "radix-ui";
 import { AdminShell } from "@/components/admin";
 import { AdminSessionProvider } from "@/contexts/AdminSessionContext";
 
@@ -39,7 +40,9 @@ export default function AdminLayout({ children }: AdminLayoutProps) {
 
   return (
     <AdminSessionProvider>
-      <AdminShell>{children}</AdminShell>
+      <Tooltip.Provider delayDuration={200}>
+        <AdminShell>{children}</AdminShell>
+      </Tooltip.Provider>
     </AdminSessionProvider>
   );
 }

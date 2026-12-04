@@ -101,13 +101,14 @@ export function DetailSkeleton({
         </div>
       </div>
       <div className="flex flex-col gap-4 lg:flex-row">
-        <div className="flex shrink-0 gap-1 overflow-hidden lg:w-44 lg:flex-col">
+        <div className="hidden shrink-0 gap-1 overflow-hidden lg:flex lg:w-44 lg:flex-col">
           {Array.from({ length: tabs }).map((_, index) => (
             <Skeleton key={index} className="h-8 w-20 shrink-0 lg:w-full" />
           ))}
         </div>
         <div className="min-w-0 flex-1">
-          <Skeleton className="h-4 w-24" />
+          <Skeleton className="h-9 w-full lg:hidden" />
+          <Skeleton className="mt-4 h-4 w-24 lg:mt-0" />
           <div className="mt-3 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
             {Array.from({ length: fields }).map((_, index) => (
               <div key={index} className="space-y-2">

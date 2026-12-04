@@ -207,6 +207,8 @@ const RULE_FILE_ALLOWLIST: Record<string, string[]> = {
     "spent-adjustments/page.tsx",
     "spent-adjustments/SpentOnBehalf.tsx",
     "legal/LegalVersionDiff.tsx",
+    // 日历指标切换是图表内部控件，与通用列表筛选语义不同
+    "admin/charts/ActivityCalendar.tsx",
   ],
   "hand-rolled-spinner": [],
   // 密码/TOTP 掩码使用等宽间距是功能性表达
@@ -228,8 +230,14 @@ const RULE_FILE_ALLOWLIST: Record<string, string[]> = {
     "PanelCard.tsx",
     "ImageUploader.tsx",
   ],
-  // 只读表格实现本身
-  "raw-table": ["DataTable.tsx", "StaticTable.tsx"],
+  // 只读表格实现本身；图表/日历附带 sr-only 数据表用于读屏
+  "raw-table": [
+    "DataTable.tsx",
+    "StaticTable.tsx",
+    "admin/charts/HorizontalBarChart.tsx",
+    "admin/charts/ActivityCalendar.tsx",
+    "admin/TrendPanel.tsx",
+  ],
   // 表单决策卡/权限勾选沿用原生 input，批量选择已统一 TableCheckbox
   "raw-checkbox": [
     "TableCheckbox.tsx",

@@ -55,7 +55,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             aria-describedby={describedBy}
             className={cn(
               "w-full appearance-none rounded-control border border-line-strong bg-surface text-ink transition-colors",
-              "focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20",
+              "focus:border-brand-primary focus:outline-none focus:ring-[length:var(--focus-ring-width,2px)] focus:ring-brand-primary/20",
               "disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-muted",
               size === "sm"
                 ? "h-7 px-2.5 py-1 pr-8 text-sm"

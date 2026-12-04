@@ -198,10 +198,10 @@ describe("AdminShell 导航反馈", () => {
     expect(trigger).toHaveAttribute("aria-haspopup", "menu");
     expect(trigger).toHaveAttribute("aria-expanded", "false");
 
-    fireEvent.click(trigger);
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
 
     expect(trigger).toHaveAttribute("aria-expanded", "true");
-    expect(screen.getByRole("menu", { name: "账号菜单" })).toHaveClass("bottom-full");
+    expect(screen.getByRole("menu")).toHaveAttribute("data-side", "top");
   });
 
   it("账号菜单中的安全设置入口指向 TOTP 页面", () => {
@@ -213,7 +213,11 @@ describe("AdminShell 导航反馈", () => {
       </ToastProvider>
     );
 
-    fireEvent.click(screen.getAllByRole("button", { name: "测试管理员 · 主管理员" })[0]);
+    fireEvent.pointerDown(screen.getAllByRole("button", { name: "测试管理员 · 主管理员" })[0], {
+      button: 0,
+      ctrlKey: false,
+      pointerType: "mouse",
+    });
     fireEvent.click(screen.getByRole("menuitem", { name: "安全设置" }));
 
     expect(mockPush).toHaveBeenCalledWith("/admin/settings/totp");
@@ -245,7 +249,11 @@ describe("AdminShell 导航反馈", () => {
     expect(screen.getByRole("link", { name: "NIHPLOD 控制中台，返回仪表盘" })).toBeInTheDocument();
     expect(screen.getAllByLabelText("测试管理员 · 主管理员").length).toBeGreaterThan(0);
 
-    fireEvent.click(screen.getAllByRole("button", { name: "测试管理员 · 主管理员" })[0]);
+    fireEvent.pointerDown(screen.getAllByRole("button", { name: "测试管理员 · 主管理员" })[0], {
+      button: 0,
+      ctrlKey: false,
+      pointerType: "mouse",
+    });
     expect(screen.getByRole("menuitem", { name: /查看站点/ })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: /退出登录/ })).toBeInTheDocument();
   });

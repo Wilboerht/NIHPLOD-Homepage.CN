@@ -6,7 +6,7 @@ import { ChevronDown, ChevronUp, ExternalLink, GripVertical, Pencil, Trash2 } fr
 import { DataTable, type Column } from "./DataTable";
 import { IconButton } from "./IconButton";
 import { Badge, DotBadge } from "@/components/ui/Badge";
-import { Tooltip } from "@/components/ui/Tooltip";
+import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { cn } from "@/lib/utils";
 
 // 分类类型

@@ -39,7 +39,7 @@ export function SystemAlertsPanel({ alerts, className }: SystemAlertsPanelProps)
             key={alert.key}
             href={alert.href}
             className={cn(
-              "group flex min-h-[60px] items-center gap-3 bg-surface px-4 py-3 transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/40 sm:px-5",
+              "group flex min-h-[60px] items-center gap-3 bg-surface px-4 py-3 transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-brand-primary/40 sm:px-5",
               lastWide && index === alerts.length - 1 && "sm:col-span-2"
             )}
           >

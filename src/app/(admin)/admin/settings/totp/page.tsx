@@ -27,7 +27,7 @@ import { Alert, PageStack } from "@/components/admin";
 import { PanelCard } from "@/components/admin/PanelCard";
 import { PasswordRulesChecklist } from "@/components/ui/PasswordRulesChecklist";
 import { useToast } from "@/components/ui/Toast";
-import { Tooltip } from "@/components/ui/Tooltip";
+import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { apiGet, apiPost, apiPut, ApiError } from "@/lib/api-client";
 import { validatePasswordStrength } from "@/lib/password";

@@ -39,6 +39,7 @@ export function Skeleton({
 
   return (
     <div
+      data-slot="skeleton"
       className={cn(
         "bg-brand-charcoal/10",
         variantStyles[variant],

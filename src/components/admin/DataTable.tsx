@@ -64,6 +64,8 @@ interface DataTableProps<T> {
   ariaLabel?: string;
   /** 固定表头：容器使用 max-height 内部滚动，避免 sticky 失效 */
   stickyHeader?: boolean;
+  /** 固定第一列：宽表横向滚动时保留首列 */
+  stickyFirstColumn?: boolean;
   /** 行密度：compact 40px / default 44px 行高 */
   density?: "compact" | "default";
   /** 固定列宽布局；配合 Column.width 使用，避免宽屏下短列被拉宽 */
@@ -100,6 +102,7 @@ export function DataTable<T extends object>({
   className,
   ariaLabel = "数据表格",
   stickyHeader = false,
+  stickyFirstColumn = false,
   density = "default",
   tableLayout = "auto",
   minWidth,
@@ -190,10 +193,7 @@ export function DataTable<T extends object>({
   return (
     <div
       aria-busy={loading}
-      className={cn(
-        "relative overflow-hidden rounded-card border border-line bg-surface",
-        className
-      )}
+      className={cn("relative overflow-hidden rounded-card bg-surface ring-1 ring-line", className)}
     >
       {error && data.length > 0 && (
         <Alert
@@ -236,6 +236,7 @@ export function DataTable<T extends object>({
             </Alert>
           ) : data.length === 0 ? (
             <Empty
+              variant="plain"
               className="py-10"
               title={isFiltered ? "没有符合条件的数据" : emptyText}
               description={isFiltered ? "试试调整或清除筛选条件" : undefined}
@@ -264,6 +265,7 @@ export function DataTable<T extends object>({
       )}
 
       <div
+        data-slot="table-container"
         className={cn(
           "overflow-x-auto",
           stickyHeader && "max-h-[calc(100dvh-16rem)] overflow-y-auto",
@@ -277,12 +279,12 @@ export function DataTable<T extends object>({
         >
           <thead
             className={cn(
-              "z-10 bg-surface-muted text-sm font-medium text-ink",
-              stickyHeader && "sticky top-0 backdrop-blur"
+              "z-10 bg-surface-page text-sm font-medium text-ink",
+              stickyHeader && "sticky top-0 bg-surface-page"
             )}
           >
             <tr>
-              {columns.map((column) => {
+              {columns.map((column, columnIndex) => {
                 const sortState =
                   sortConfig?.key === String(column.key)
                     ? sortConfig.order === "asc"
@@ -298,6 +300,9 @@ export function DataTable<T extends object>({
                     className={cn(
                       headDensityCls,
                       alignStyles[columnAlign],
+                      stickyFirstColumn &&
+                        columnIndex === 0 &&
+                        "sticky left-0 z-20 bg-surface-page",
                       column.sortable && "cursor-pointer select-none hover:bg-surface-hover"
                     )}
                     aria-sort={column.sortable ? sortState : undefined}
@@ -354,6 +359,7 @@ export function DataTable<T extends object>({
               <tr>
                 <td colSpan={columns.length} className="px-4 py-8">
                   <Empty
+                    variant="plain"
                     className="py-8"
                     title={isFiltered ? "没有符合条件的数据" : emptyText}
                     description={isFiltered ? "试试调整或清除筛选条件" : undefined}
@@ -409,10 +415,10 @@ export function DataTable<T extends object>({
                         "transition-colors",
                         rowClassName,
                         onRowClick &&
-                          "cursor-pointer hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+                          "cursor-pointer hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary"
                       )}
                     >
-                      {columns.map((column) => {
+                      {columns.map((column, columnIndex) => {
                         const value = getCellValue(record, String(column.key));
                         const columnAlign = column.align ?? (column.numeric ? "right" : "left");
                         return (
@@ -422,6 +428,9 @@ export function DataTable<T extends object>({
                               "whitespace-nowrap text-sm text-ink",
                               cellDensityCls,
                               alignStyles[columnAlign],
+                              stickyFirstColumn &&
+                                columnIndex === 0 &&
+                                "sticky left-0 z-10 bg-surface",
                               column.numeric && "tabular-nums"
                             )}
                           >

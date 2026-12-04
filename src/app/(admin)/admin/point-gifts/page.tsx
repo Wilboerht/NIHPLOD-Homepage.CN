@@ -1182,6 +1182,7 @@ function AdminPointGiftsContent() {
           columns={redemptionColumns}
           data={redemptions}
           loading={redemptionLoading}
+          stickyFirstColumn
           error={redemptionsError ? "加载兑换记录失败" : null}
           onRetry={fetchRedemptions}
           rowKey="id"

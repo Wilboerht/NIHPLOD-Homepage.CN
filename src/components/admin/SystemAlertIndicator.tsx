@@ -66,7 +66,7 @@ export function SystemAlertIndicator({
     <details ref={detailsRef} className="group relative block w-full">
       <summary
         className={cn(
-          "flex cursor-pointer list-none items-center gap-2 text-status-warning-fg transition-colors hover:bg-status-warning-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 group-open:text-status-warning-fg [&::-webkit-details-marker]:hidden",
+          "flex cursor-pointer list-none items-center gap-2 text-status-warning-fg transition-colors hover:bg-status-warning-soft focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 group-open:text-status-warning-fg [&::-webkit-details-marker]:hidden",
           showLabel
             ? "min-h-11 rounded-control px-2.5 py-2 text-sm lg:h-8 lg:min-h-0 lg:py-0"
             : "h-11 w-11 justify-center rounded-control sm:h-8 sm:w-8"

@@ -5,6 +5,7 @@
  * 这里的“消费补录”仅代表用户站外消费申报/同步，用于会员等级与积分，不代表站内营收。
  */
 import { hasAdminPermission, type AdminPermission } from "./admin-permissions";
+import { getStatusLabel } from "./admin-status";
 import type { AdminUser } from "@/types/auth";
 
 export interface AdminTrend {
@@ -12,9 +13,59 @@ export interface AdminTrend {
   values: number[];
 }
 
+export type AdminDistributionTone =
+  "slate" | "sky" | "amber" | "violet" | "teal" | "emerald" | "rose";
+
+export interface AdminDistributionItem {
+  key: string;
+  label: string;
+  count: number;
+  href?: string;
+  tone?: AdminDistributionTone;
+}
+
+export interface AdminDistribution {
+  key: string;
+  title: string;
+  description: string;
+  total: number;
+  items: AdminDistributionItem[];
+}
+
+export type AdminActivityMetricKey = "users" | "actions" | "messages";
+
+export interface AdminActivityDay {
+  date: string;
+  users?: number;
+  actions?: number;
+  messages?: number;
+}
+
+export interface AdminActivityMetric {
+  key: AdminActivityMetricKey;
+  label: string;
+  total: number;
+}
+
+export interface AdminActivity {
+  start: string;
+  end: string;
+  days: AdminActivityDay[];
+  metrics: AdminActivityMetric[];
+}
+
+export interface AdminCountRow {
+  key: string;
+  count: number;
+}
+
 export interface AdminStatsData {
   /** 统计快照生成时间（缓存时间） */
   generatedAt?: string;
+  /** 权限过滤后的分布图数据，按运营优先级排序 */
+  distributions?: AdminDistribution[];
+  /** 近 365 天活动日历（仅包含有权查看的指标） */
+  activity?: AdminActivity;
   userTrend?: AdminTrend;
   messageTrend?: AdminTrend;
   spentTrend?: AdminTrend;
@@ -97,6 +148,15 @@ export interface AdminStatsSnapshot {
   messageTrendValues: number[];
   spentTrendValues: number[];
   redemptionTrendValues: number[];
+  membershipCounts: AdminCountRow[];
+  applicationStatusCounts: AdminCountRow[];
+  redemptionStatusCounts: AdminCountRow[];
+  spentStatusCounts: AdminCountRow[];
+  unreadMessagesCountForChart: number;
+  readMessagesCountForChart: number;
+  activityStart: string;
+  activityEnd: string;
+  activityDays: AdminActivityDay[];
 }
 
 export interface RecentMessageRecord {
@@ -168,6 +228,238 @@ export function buildAdminStatsData(
       phone: maskPhone(msg.phone),
       createdAt: new Date(msg.createdAt).toISOString(),
     }));
+  }
+
+  const distributions: AdminDistribution[] = [];
+  const distribution = (
+    key: string,
+    title: string,
+    description: string,
+    rows: AdminCountRow[],
+    item: (row: AdminCountRow) => Omit<AdminDistributionItem, "count"> | null
+  ): AdminDistribution => {
+    const map = new Map(rows.map((row) => [row.key, row.count]));
+    const total = rows.reduce((sum, row) => sum + row.count, 0);
+    const items: AdminDistributionItem[] = [];
+    for (const row of rows) {
+      if (row.count <= 0) continue;
+      const meta = item(row);
+      if (!meta) continue;
+      items.push({ ...meta, count: map.get(row.key) ?? row.count });
+    }
+    return { key, title, description, total, items };
+  };
+
+  if (can("users:read")) {
+    const order = ["REGULAR", "SILVER", "GOLD", "DIAMOND"];
+    const rows = order.map((key) => ({
+      key,
+      count: counts.membershipCounts.find((row) => row.key === key)?.count ?? 0,
+    }));
+    const tones: Record<string, AdminDistributionTone> = {
+      REGULAR: "slate",
+      SILVER: "sky",
+      GOLD: "amber",
+      DIAMOND: "violet",
+    };
+    distributions.push(
+      distribution(
+        "membership",
+        "会员等级分布",
+        "按累计净消费划分，点击柱条查看对应会员。",
+        rows,
+        (row) => ({
+          key: row.key,
+          label: getStatusLabel("membershipLevel", row.key),
+          href: `/admin/users?level=${encodeURIComponent(row.key)}`,
+          tone: tones[row.key] ?? "slate",
+        })
+      )
+    );
+  }
+
+  if (can("applications:read")) {
+    const order = [
+      "pending",
+      "reviewed",
+      "interview_scheduled",
+      "interviewed",
+      "offer",
+      "hired",
+      "rejected",
+      "withdrawn",
+    ];
+    const tones: Record<string, AdminDistributionTone> = {
+      pending: "amber",
+      reviewed: "sky",
+      interview_scheduled: "violet",
+      interviewed: "teal",
+      offer: "emerald",
+      hired: "emerald",
+      rejected: "rose",
+      withdrawn: "slate",
+    };
+    const rows = order.map((key) => ({
+      key,
+      count: counts.applicationStatusCounts.find((row) => row.key === key)?.count ?? 0,
+    }));
+    distributions.push(
+      distribution(
+        "applications",
+        "简历阶段分布",
+        "按当前招聘阶段统计，点击柱条进入对应列表。",
+        rows,
+        (row) => ({
+          key: row.key,
+          label: getStatusLabel("application", row.key),
+          href: `/admin/applications?status=${encodeURIComponent(row.key)}&view=list`,
+          tone: tones[row.key] ?? "slate",
+        })
+      )
+    );
+  }
+
+  if (can("redemptions:read")) {
+    const order = [
+      "PENDING",
+      "FULFILLED",
+      "COMPLETED",
+      "AFTER_SALES_REQUESTED",
+      "AFTER_SALES_APPROVED",
+      "RETURNING",
+      "REFUNDED",
+      "CANCELLED",
+    ];
+    const tones: Record<string, AdminDistributionTone> = {
+      PENDING: "amber",
+      FULFILLED: "emerald",
+      COMPLETED: "teal",
+      AFTER_SALES_REQUESTED: "rose",
+      AFTER_SALES_APPROVED: "sky",
+      RETURNING: "violet",
+      REFUNDED: "teal",
+      CANCELLED: "slate",
+    };
+    const afterSales = new Set([
+      "AFTER_SALES_REQUESTED",
+      "AFTER_SALES_APPROVED",
+      "AFTER_SALES_REJECTED",
+      "RETURNING",
+      "RETURNED",
+      "REFUNDED",
+      "AFTER_SALES_CLOSED",
+    ]);
+    const rows = order.map((key) => ({
+      key,
+      count: counts.redemptionStatusCounts.find((row) => row.key === key)?.count ?? 0,
+    }));
+    distributions.push(
+      distribution(
+        "redemptions",
+        "积分兑换分布",
+        "按履约与售后状态统计，点击柱条查看对应记录。",
+        rows,
+        (row) => ({
+          key: row.key,
+          label: getStatusLabel("redemption", row.key),
+          href: afterSales.has(row.key)
+            ? `/admin/redemption-after-sales?status=${encodeURIComponent(row.key)}`
+            : `/admin/point-gifts?view=redemptions&tab=${encodeURIComponent(row.key)}`,
+          tone: tones[row.key] ?? "slate",
+        })
+      )
+    );
+  }
+
+  if (can("spent:read")) {
+    const order = ["PENDING", "APPROVED", "REJECTED"];
+    const tones: Record<string, AdminDistributionTone> = {
+      PENDING: "amber",
+      APPROVED: "emerald",
+      REJECTED: "rose",
+    };
+    const rows = order.map((key) => ({
+      key,
+      count: counts.spentStatusCounts.find((row) => row.key === key)?.count ?? 0,
+    }));
+    distributions.push(
+      distribution(
+        "spent",
+        "消费申报分布",
+        "按审核状态统计，点击柱条进入对应列表。",
+        rows,
+        (row) => ({
+          key: row.key,
+          label: getStatusLabel("spentApplication", row.key),
+          href: `/admin/spent-adjustments?status=${encodeURIComponent(row.key)}`,
+          tone: tones[row.key] ?? "slate",
+        })
+      )
+    );
+  }
+
+  if (can("messages:read")) {
+    const rows = [
+      { key: "unread", count: counts.unreadMessagesCountForChart },
+      { key: "read", count: counts.readMessagesCountForChart },
+    ];
+    const tones: Record<string, AdminDistributionTone> = {
+      unread: "amber",
+      read: "emerald",
+    };
+    distributions.push(
+      distribution(
+        "messages",
+        "留言阅读分布",
+        "按阅读状态统计，点击柱条进入对应列表。",
+        rows,
+        (row) => ({
+          key: row.key,
+          label: row.key === "unread" ? "未读" : "已读",
+          href: `/admin/messages?status=${row.key}`,
+          tone: tones[row.key] ?? "slate",
+        })
+      )
+    );
+  }
+
+  if (distributions.length > 0) data.distributions = distributions;
+
+  const activityMetrics: AdminActivityMetric[] = [];
+  if (can("users:read")) {
+    activityMetrics.push({
+      key: "users",
+      label: "新增用户",
+      total: counts.activityDays.reduce((sum, day) => sum + (day.users ?? 0), 0),
+    });
+  }
+  if (can("audit:read")) {
+    activityMetrics.push({
+      key: "actions",
+      label: "管理操作",
+      total: counts.activityDays.reduce((sum, day) => sum + (day.actions ?? 0), 0),
+    });
+  }
+  if (can("messages:read")) {
+    activityMetrics.push({
+      key: "messages",
+      label: "新增留言",
+      total: counts.activityDays.reduce((sum, day) => sum + (day.messages ?? 0), 0),
+    });
+  }
+  if (activityMetrics.length > 0) {
+    const allowed = new Set(activityMetrics.map((metric) => metric.key));
+    data.activity = {
+      start: counts.activityStart,
+      end: counts.activityEnd,
+      metrics: activityMetrics,
+      days: counts.activityDays.map((day) => ({
+        date: day.date,
+        ...(allowed.has("users") ? { users: day.users ?? 0 } : {}),
+        ...(allowed.has("actions") ? { actions: day.actions ?? 0 } : {}),
+        ...(allowed.has("messages") ? { messages: day.messages ?? 0 } : {}),
+      })),
+    };
   }
 
   return data;

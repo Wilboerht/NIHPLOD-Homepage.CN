@@ -1,6 +1,7 @@
 /** @type {import('next').NextConfig} */
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
+const pkg = require("./package.json");
 
 // 安全头配置
 const securityHeaders = [
@@ -41,6 +42,10 @@ const securityHeaders = [
 const nextConfig = {
   poweredByHeader: false,
 
+  env: {
+    NEXT_PUBLIC_APP_VERSION: pkg.version,
+  },
+
   typescript: {
     ignoreBuildErrors: process.env.SKIP_BUILD_TYPECHECK === "1",
   },
@@ -71,6 +76,8 @@ const nextConfig = {
     optimizePackageImports: [
       "lucide-react",
       "framer-motion",
+      "radix-ui",
+      "recharts",
       "@tiptap/react",
       "@tiptap/starter-kit",
       "@tiptap/pm",

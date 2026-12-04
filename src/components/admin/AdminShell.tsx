@@ -3,7 +3,7 @@
 import Link, { useLinkStatus } from "next/link";
 import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState, type ReactNode, Suspense } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, Suspense } from "react";
 import {
   ChevronRight,
   ChevronUp,
@@ -32,12 +32,16 @@ import { Button } from "@/components/ui/Button";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Spinner } from "@/components/ui/Spinner";
+import { deferInEffect } from "@/hooks/deferInEffect";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useScrollLock } from "@/hooks/useScrollLock";
 import { IconButton } from "./IconButton";
+import { AdminTooltip } from "./AdminTooltip";
 import { SystemAlertIndicator, type SystemAlert } from "./SystemAlertIndicator";
 
 type NavCounts = Record<AdminNavCountKey, number>;
+
+const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "dev";
 
 const EMPTY_NAV_COUNTS: NavCounts = {
   messages: 0,
@@ -65,24 +69,34 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   useEffect(() => {
-    try {
-      // eslint-disable-next-line react-hooks/set-state-in-effect -- 从 localStorage 恢复一次用户偏好
-      setCollapsed(window.localStorage.getItem("admin-sidebar-collapsed") === "1");
-    } catch {
-      // localStorage 不可用时保持默认展开
-    }
+    deferInEffect(() => {
+      if (/(?:^|;\s*)admin_sidebar_collapsed=true(?:;|$)/.test(document.cookie)) {
+        setCollapsed(true);
+      }
+    });
   }, []);
-  const toggleCollapsed = () => {
+  const toggleCollapsed = useCallback(() => {
     setCollapsed((value) => {
       const next = !value;
-      try {
-        window.localStorage.setItem("admin-sidebar-collapsed", next ? "1" : "0");
-      } catch {
-        // ignore
-      }
+      document.cookie = `admin_sidebar_collapsed=${next}; path=/; max-age=${60 * 60 * 24 * 7}; samesite=lax`;
       return next;
     });
-  };
+  }, []);
+
+  // Ctrl/Cmd+B：与 Co-data 侧栏一致的折叠快捷键
+  useEffect(() => {
+    const handler = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.key.toLowerCase() !== "b") return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("input, textarea, select, [contenteditable='true'], [role='textbox']")) {
+        return;
+      }
+      event.preventDefault();
+      toggleCollapsed();
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [toggleCollapsed]);
   const [loggingOut, setLoggingOut] = useState(false);
   const [navCounts, setNavCounts] = useState<NavCounts>(EMPTY_NAV_COUNTS);
   const [systemAlerts, setSystemAlerts] = useState<SystemAlert[]>([]);
@@ -267,6 +281,14 @@ export function AdminShell({ children }: { children: ReactNode }) {
           collapsed ? "w-12" : "w-64"
         )}
       >
+        <button
+          type="button"
+          onClick={toggleCollapsed}
+          tabIndex={-1}
+          aria-hidden="true"
+          title={collapsed ? "展开侧边栏" : "收起侧边栏"}
+          className="absolute inset-y-0 -right-1 z-20 hidden w-2 cursor-w-resize bg-transparent transition-colors hover:bg-line lg:block"
+        />
         <SidebarContent
           pathname={pathname}
           permissions={permissionList}
@@ -343,7 +365,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         className={cn(
           "outline-none",
           "flex min-h-dvh flex-col px-4 pb-[calc(1.5rem_+_env(safe-area-inset-bottom,0px))] pt-6 transition-[margin] duration-slow sm:px-6",
-          "lg:my-2 lg:mr-2 lg:min-h-[calc(100dvh-1rem)] lg:rounded-card lg:bg-surface lg:px-0 lg:pb-0 lg:pt-0 lg:shadow-hairline",
+          "lg:my-2 lg:mr-2 lg:min-h-[calc(100dvh-1rem)] lg:rounded-card lg:bg-surface lg:px-0 lg:pb-0 lg:pt-0 lg:shadow-panel",
           collapsed ? "lg:ml-[calc(3rem+0.5rem)]" : "lg:ml-[calc(16rem+0.5rem)]"
         )}
       >
@@ -356,7 +378,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
               aria-expanded={!collapsed}
               aria-controls="admin-sidebar"
               title={collapsed ? "展开侧边栏" : "折叠侧边栏"}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
             >
               {collapsed ? (
                 <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
@@ -411,7 +433,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
                 rel="noopener noreferrer"
                 aria-label="查看站点（新窗口）"
                 title="查看站点"
-                className="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+                className="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
               >
                 <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
                 <span className="hidden xl:inline">查看站点</span>
@@ -492,12 +514,13 @@ function SidebarContent({
 }: SidebarContentProps) {
   const displayName = userName || "管理员";
   const roleLabel = userRole ? getAdminRoleLabel(userRole, userCustomized) : "管理员";
+  const alertCount = systemAlerts.reduce((sum, alert) => sum + alert.count, 0);
   const userLabel = `${displayName} · ${roleLabel}`;
   const initials = displayName.trim().slice(0, 1).toUpperCase() || "管";
 
   const itemCls =
-    "flex min-h-11 items-center gap-2 rounded-md p-2 text-sm transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 lg:h-8 lg:min-h-0 lg:py-0";
-  const activeCls = cn(itemCls, "bg-surface-subtle font-medium text-ink");
+    "flex min-h-11 items-center gap-2 rounded-md p-2 text-sm transition-colors duration-fast focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 lg:h-8 lg:min-h-0 lg:py-0";
+  const activeCls = cn(itemCls, "bg-surface-muted font-medium text-ink");
   const inactiveCls = cn(itemCls, "text-ink hover:bg-surface-subtle");
   const visibleGroups = permissions ? getVisibleNavGroups(permissions) : [];
 
@@ -515,7 +538,7 @@ function SidebarContent({
           onClick={onNavigate}
           aria-label={collapsed ? "NIHPLOD 控制中台，返回仪表盘" : undefined}
           title={collapsed ? "NIHPLOD 控制中台" : undefined}
-          className="flex items-center gap-2.5 rounded-control text-sm tracking-tight text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40"
+          className="flex items-center gap-2.5 rounded-control text-sm tracking-tight text-ink focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40"
         >
           {collapsed ? (
             <span className="flex h-8 w-8 items-center justify-center rounded-md bg-brand-primary text-sm font-semibold text-white">
@@ -585,14 +608,14 @@ function SidebarContent({
                 const pendingTitle =
                   typeof count === "number" ? `${item.title}（${count} 条待处理）` : item.title;
 
-                return (
+                const link = (
                   <Link
                     key={item.href}
                     href={item.href}
                     onClick={onNavigate}
                     aria-current={active ? "page" : undefined}
                     aria-label={collapsed ? pendingTitle : undefined}
-                    title={collapsed ? pendingTitle : undefined}
+                    title={collapsed ? undefined : pendingTitle}
                     className={cn(
                       "relative",
                       active ? activeCls : inactiveCls,
@@ -617,6 +640,13 @@ function SidebarContent({
                       />
                     )}
                   </Link>
+                );
+                return collapsed ? (
+                  <AdminTooltip key={item.href} content={pendingTitle} side="right">
+                    {link}
+                  </AdminTooltip>
+                ) : (
+                  link
                 );
               })}
             </div>
@@ -722,6 +752,45 @@ function SidebarContent({
         {systemAlerts.length > 0 && (
           <div className={cn("mt-1 lg:hidden", collapsed && "px-1")}>
             <SystemAlertIndicator alerts={systemAlerts} showLabel={!collapsed} />
+          </div>
+        )}
+        {collapsed ? (
+          <AdminTooltip
+            content={`系统${alertCount > 0 ? `告警 ${alertCount} 项` : "运行正常"} · v${APP_VERSION}`}
+            side="right"
+          >
+            <button
+              type="button"
+              aria-label={`系统${alertCount > 0 ? `告警 ${alertCount} 项` : "运行正常"}，版本 ${APP_VERSION}`}
+              className="mt-2 flex w-full items-center justify-center rounded-control p-1 hover:bg-surface-subtle"
+            >
+              <span
+                className={cn(
+                  "h-2 w-2 rounded-full",
+                  alertCount > 0 ? "bg-status-warning-fg" : "bg-status-success-fg"
+                )}
+              />
+            </button>
+          </AdminTooltip>
+        ) : (
+          <div className="mt-2 rounded-control border border-line px-2.5 py-2 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-ink-muted">系统</span>
+              <span className="flex items-center gap-1.5">
+                <span
+                  className={cn(
+                    "h-1.5 w-1.5 rounded-full",
+                    alertCount > 0 ? "bg-status-warning-fg" : "bg-status-success-fg"
+                  )}
+                  aria-hidden="true"
+                />
+                {alertCount > 0 ? `${alertCount} 项告警` : "运行正常"}
+              </span>
+            </div>
+            <div className="mt-1 flex items-center justify-between gap-2 text-ink-muted">
+              <span className="font-mono">v{APP_VERSION}</span>
+              <span>在线</span>
+            </div>
           </div>
         )}
       </div>

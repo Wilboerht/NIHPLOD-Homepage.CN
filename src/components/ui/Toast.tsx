@@ -23,6 +23,7 @@ type ToastType = "success" | "error" | "warning" | "info" | "loading";
 interface ToastItem {
   id: string;
   message: string;
+  description?: string;
   type: ToastType;
   /** >0 自动消失毫秒；0 常驻；-1 退出动画中 */
   duration: number;
@@ -32,6 +33,7 @@ interface ToastItem {
 interface ToastOptions {
   type: ToastType;
   message: string;
+  description?: string;
   /** 毫秒；0 表示常驻。不传时按类型使用默认值 */
   duration?: number;
 }
@@ -188,7 +190,14 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       }
 
       const id = createId();
-      const newToast: ToastItem = { id, message, type, duration: finalDuration, createdAt: now };
+      const newToast: ToastItem = {
+        id,
+        message,
+        description: options.description,
+        type,
+        duration: finalDuration,
+        createdAt: now,
+      };
       const next = [newToast, ...toastsRef.current].slice(0, MAX_TOASTS);
       const overflow = [newToast, ...toastsRef.current].slice(MAX_TOASTS);
       overflow.forEach((item) => {
@@ -217,6 +226,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           const updated: ToastItem = {
             ...item,
             ...(options.message ? { message: options.message } : {}),
+            ...(options.description !== undefined ? { description: options.description } : {}),
             type: nextType,
             duration: nextDuration,
           };
@@ -356,19 +366,29 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                 initial={
                   reduceMotion
                     ? false
-                    : { opacity: 0, x: slideFromSide ? 16 : 0, y: slideFromSide ? 0 : -16, scale: 0.98 }
+                    : {
+                        opacity: 0,
+                        x: slideFromSide ? 16 : 0,
+                        y: slideFromSide ? 0 : -16,
+                        scale: 0.98,
+                      }
                 }
                 animate={reduceMotion ? undefined : { opacity: 1, x: 0, y: 0, scale: 1 }}
                 exit={
                   reduceMotion
                     ? undefined
-                    : { opacity: 0, x: slideFromSide ? 16 : 0, y: slideFromSide ? 0 : -8, scale: 0.98 }
+                    : {
+                        opacity: 0,
+                        x: slideFromSide ? 16 : 0,
+                        y: slideFromSide ? 0 : -8,
+                        scale: 0.98,
+                      }
                 }
                 transition={{ duration: 0.2 }}
                 className={cn(
                   "pointer-events-auto flex w-full items-start gap-3 rounded-surface border px-4 py-3 shadow-popover",
                   isAdminTheme
-                    ? "border-line bg-white text-brand-charcoal"
+                    ? "border-line bg-surface text-ink ring-1 ring-line"
                     : typeStyles[toast.type]
                 )}
                 role={toast.type === "error" ? "alert" : "status"}
@@ -390,8 +410,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
                     iconStyles[toast.type]
                   )}
                 />
-                <span className="min-w-0 flex-1 whitespace-pre-wrap break-words text-sm font-medium leading-relaxed">
-                  {toast.message}
+                <span className="min-w-0 flex-1">
+                  <span className="block whitespace-pre-wrap break-words text-sm font-medium leading-relaxed">
+                    {toast.message}
+                  </span>
+                  {toast.description && (
+                    <span className="mt-0.5 block whitespace-pre-wrap break-words text-xs leading-relaxed text-ink-muted">
+                      {toast.description}
+                    </span>
+                  )}
                 </span>
                 {toast.type !== "loading" && (
                   <button

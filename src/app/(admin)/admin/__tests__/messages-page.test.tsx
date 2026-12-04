@@ -117,7 +117,7 @@ describe("留言管理列表", () => {
     render(<MessagesPage />);
 
     const table = await screen.findByRole("table", { name: "留言列表" });
-    expect(within(table).getByText("张三")).toBeInTheDocument();
+    expect(await within(table).findByText("张三")).toBeInTheDocument();
     expect(within(table).getByText("138****8000")).toBeInTheDocument();
     expect(within(table).getByText("产品咨询")).toBeInTheDocument();
     expect(within(table).getByText("未读")).toBeInTheDocument();
@@ -127,7 +127,7 @@ describe("留言管理列表", () => {
     render(<MessagesPage />);
 
     await screen.findByRole("table", { name: "留言列表" });
-    fireEvent.click(screen.getAllByLabelText("选择 张三 的留言")[0]);
+    fireEvent.click((await screen.findAllByLabelText("选择 张三 的留言"))[0]);
 
     expect(await screen.findByRole("button", { name: "批量删除" })).toBeInTheDocument();
   });

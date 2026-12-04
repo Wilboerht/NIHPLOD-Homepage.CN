@@ -51,7 +51,7 @@ export const Checkbox = forwardRef<HTMLInputElement, CheckboxProps>(
               disabled={disabled}
               aria-invalid={error ? true : undefined}
               {...props}
-              className="peer h-[var(--checkbox-size,18px)] w-[var(--checkbox-size,18px)] appearance-none rounded-[4px] border border-brand-charcoal/30 bg-white transition-colors checked:border-brand-primary checked:bg-brand-primary hover:border-brand-charcoal/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-1 disabled:cursor-not-allowed"
+              className="peer h-[var(--checkbox-size,18px)] w-[var(--checkbox-size,18px)] appearance-none rounded-[4px] border border-brand-charcoal/30 bg-white transition-colors checked:border-brand-primary checked:bg-brand-primary hover:border-brand-charcoal/45 focus-visible:outline-none focus-visible:ring-[length:var(--focus-ring-width,2px)] focus-visible:ring-brand-primary/40 focus-visible:ring-offset-1 disabled:cursor-not-allowed"
             />
             <Check
               aria-hidden="true"

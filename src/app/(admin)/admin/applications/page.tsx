@@ -26,7 +26,7 @@ import { Textarea } from "@/components/ui/Textarea";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
-import { Tooltip } from "@/components/ui/Tooltip";
+import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { cn } from "@/lib/utils";
 import { apiGet, apiPost, apiPatch, apiDelete, ApiError } from "@/lib/api-client";
 import { downloadFromUrl } from "@/lib/client-download";
@@ -1169,6 +1169,7 @@ function AdminApplicationsContent() {
             data={applications}
             loading={loading}
             rowKey="id"
+            stickyFirstColumn
             tableLayout="fixed"
             minWidth="1160px"
             emptyText="暂无简历申请"
