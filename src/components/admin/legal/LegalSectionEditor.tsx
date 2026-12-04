@@ -42,7 +42,7 @@ export function LegalSectionEditor({
   return (
     <section
       id={`legal-section-${section.id}`}
-      className="group scroll-mt-24 rounded-xl border border-line bg-white"
+      className="group scroll-mt-24 rounded-card border border-line bg-surface"
     >
       <div className="flex items-center gap-2 px-3 py-2 sm:px-4">
         <button
@@ -54,16 +54,12 @@ export function LegalSectionEditor({
           <span className="w-7 shrink-0 text-xs tabular-nums text-ink-faint">
             {String(index + 1).padStart(2, "0")}
           </span>
-          <span className="min-w-0 flex-1 truncate text-sm font-medium text-brand-charcoal">
+          <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
             {section.title.trim() || "未命名章节"}
           </span>
           {titleInvalid || bodyInvalid ? (
             <Badge variant="warning" size="sm" className="shrink-0">
-              {titleInvalid && bodyInvalid
-                ? "待完善"
-                : titleInvalid
-                  ? "待填写标题"
-                  : "待填写正文"}
+              {titleInvalid && bodyInvalid ? "待完善" : titleInvalid ? "待填写标题" : "待填写正文"}
             </Badge>
           ) : changed ? (
             <Badge variant="primary" size="sm" className="shrink-0">
@@ -77,7 +73,7 @@ export function LegalSectionEditor({
           )}
         </button>
 
-        <div className="flex shrink-0 items-center opacity-100 transition-opacity sm:opacity-60 sm:group-hover:opacity-100 sm:group-focus-within:opacity-100">
+        <div className="flex shrink-0 items-center opacity-100 transition-opacity sm:opacity-60 sm:group-focus-within:opacity-100 sm:group-hover:opacity-100">
           <IconButton
             label={`上移第 ${index + 1} 章`}
             onClick={() => onMove(-1)}
@@ -120,7 +116,7 @@ export function LegalSectionEditor({
               onChange={(event) => onChange({ title: event.target.value })}
               aria-invalid={titleInvalid || undefined}
               className={cn(
-                "w-full rounded-lg border bg-white px-3 py-2 text-sm text-brand-charcoal focus:outline-none focus:ring-1 disabled:cursor-not-allowed disabled:bg-surface-muted",
+                "w-full rounded-control border bg-surface px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-surface-muted",
                 titleInvalid
                   ? "border-status-warning-fg focus:border-status-warning-fg focus:ring-status-warning-fg"
                   : "border-line-strong focus:border-brand-primary focus:ring-brand-primary"
@@ -150,7 +146,7 @@ export function LegalSectionEditor({
               spellCheck={false}
               aria-invalid={bodyInvalid || undefined}
               className={cn(
-                "w-full resize-y rounded-lg border bg-white px-3 py-2.5 text-sm leading-7 text-brand-charcoal focus:outline-none focus:ring-1 disabled:cursor-not-allowed disabled:bg-surface-muted",
+                "w-full resize-y rounded-control border bg-surface px-3 py-2.5 text-sm leading-7 text-ink focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-surface-muted",
                 bodyInvalid
                   ? "border-status-warning-fg focus:border-status-warning-fg focus:ring-status-warning-fg"
                   : "border-line-strong focus:border-brand-primary focus:ring-brand-primary"

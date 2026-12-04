@@ -1,4 +1,5 @@
 "use client";
+import { TableCheckbox } from "@/components/admin";
 
 import { useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -17,6 +18,7 @@ import {
   ErrorState,
   IconButton,
   PageHeader,
+  PageStack,
   RequirePermission,
   type Column,
 } from "@/components/admin";
@@ -259,26 +261,22 @@ function AdminJobsContent() {
   const selectColumn: Column<Job> = {
     key: "select",
     title: (
-      <input
-        type="checkbox"
+      <TableCheckbox
         checked={selection.isAllSelected(jobs)}
         ref={(el) => {
           if (el) el.indeterminate = selection.isIndeterminate(jobs);
         }}
         onChange={() => selection.toggleAll(jobs, !selection.isAllSelected(jobs))}
-        aria-label="全选本页职位"
-        className="h-4 w-4 rounded border-line-strong text-brand-primary focus:ring-brand-primary"
+        label="全选本页职位"
       />
     ),
     width: "48px",
     align: "center",
     render: (_, job) => (
-      <input
-        type="checkbox"
+      <TableCheckbox
         checked={selection.isSelected(job)}
         onChange={() => selection.toggle(job)}
-        aria-label={`选择 ${job.title}`}
-        className="h-4 w-4 rounded border-line-strong text-brand-primary focus:ring-brand-primary"
+        label={`选择 ${job.title}`}
       />
     ),
   };
@@ -293,7 +291,7 @@ function AdminJobsContent() {
         <div className="min-w-0">
           <Link
             href={editHref(job.id)}
-            className="block truncate font-medium text-brand-charcoal transition-colors hover:text-brand-primary"
+            className="block truncate font-medium text-ink transition-colors hover:text-brand-primary"
             title={job.title}
           >
             {job.title}
@@ -309,7 +307,7 @@ function AdminJobsContent() {
       title: "类型",
       width: "100px",
       render: (_, job) => (
-        <span className="text-sm text-brand-charcoal/70">
+        <span className="text-sm text-ink-secondary">
           {JOB_TYPE_LABELS[job.type] || job.type || "-"}
         </span>
       ),
@@ -320,7 +318,7 @@ function AdminJobsContent() {
       width: "140px",
       render: (_, job) => (
         <span
-          className="flex min-w-0 items-center gap-1 text-sm text-brand-charcoal/70"
+          className="flex min-w-0 items-center gap-1 text-sm text-ink-secondary"
           title={job.location || undefined}
         >
           <MapPin className="h-3.5 w-3.5 flex-shrink-0 text-ink-muted" />
@@ -333,10 +331,7 @@ function AdminJobsContent() {
       title: "薪资",
       width: "140px",
       render: (_, job) => (
-        <span
-          className="block truncate text-sm text-brand-charcoal/70"
-          title={job.salary || undefined}
-        >
+        <span className="block truncate text-sm text-ink-secondary" title={job.salary || undefined}>
           {job.salary || "-"}
         </span>
       ),
@@ -416,7 +411,7 @@ function AdminJobsContent() {
 
   return (
     <RequirePermission permission="jobs:read">
-      <div className="flex flex-col gap-6">
+      <PageStack>
         {/* 头部 */}
         <PageHeader
           title="职位管理"
@@ -454,10 +449,8 @@ function AdminJobsContent() {
 
         {/* 批量操作 */}
         {selection.selectedCount > 0 && (
-            <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-subtle px-3 py-2.5">
-            <span className="mr-1 text-sm text-brand-charcoal/80">
-              已选 {selection.selectedCount} 项
-            </span>
+          <div className="flex flex-wrap items-center gap-2 rounded-control border border-line bg-surface-subtle px-3 py-2.5">
+            <span className="mr-1 text-sm text-ink/80">已选 {selection.selectedCount} 项</span>
             {canWriteJobs && (
               <>
                 <Button
@@ -519,8 +512,7 @@ function AdminJobsContent() {
               pageSize,
               total,
               onChange: (p) => updateParams({ page: String(p) }),
-              onPageSizeChange: (size) =>
-                updateParams({ pageSize: String(size), page: "1" }),
+              onPageSizeChange: (size) => updateParams({ pageSize: String(size), page: "1" }),
             }}
             rowProps={() => ({ className: "hover:bg-surface-muted" })}
             mobileCard={(job) => (
@@ -528,12 +520,10 @@ function AdminJobsContent() {
                 <div className="flex items-start gap-3">
                   {canSelect && (
                     <label className="-ml-2 flex h-11 w-9 flex-shrink-0 items-center justify-center">
-                      <input
-                        type="checkbox"
+                      <TableCheckbox
                         checked={selection.isSelected(job)}
                         onChange={() => selection.toggle(job)}
-                        aria-label={`选择 ${job.title}`}
-                        className="h-4 w-4 rounded border-line-strong text-brand-primary focus:ring-brand-primary"
+                        label={`选择 ${job.title}`}
                       />
                     </label>
                   )}
@@ -541,7 +531,7 @@ function AdminJobsContent() {
                     <div className="flex flex-wrap items-center gap-2">
                       <Link
                         href={editHref(job.id)}
-                        className="truncate font-medium text-brand-charcoal transition-colors hover:text-brand-primary"
+                        className="truncate font-medium text-ink transition-colors hover:text-brand-primary"
                       >
                         {job.title}
                       </Link>
@@ -567,9 +557,7 @@ function AdminJobsContent() {
                   </div>
                 </div>
                 <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
-                  <span className="text-xs text-ink-muted">
-                    更新于 {formatDate(job.updatedAt)}
-                  </span>
+                  <span className="text-xs text-ink-muted">更新于 {formatDate(job.updatedAt)}</span>
                   <div className="flex items-center justify-end gap-1">
                     {canWriteJobs && (
                       <Tooltip content={job.published ? "取消发布" : "发布"} side="top">
@@ -643,7 +631,7 @@ function AdminJobsContent() {
           type="danger"
         />
         {totpModal}
-      </div>
+      </PageStack>
     </RequirePermission>
   );
 }

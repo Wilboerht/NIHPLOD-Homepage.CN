@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/Toast";
 import { apiDelete, apiGet, apiPost, getApiErrorMessage } from "@/lib/api-client";
 import { createClientRequestId } from "@/lib/request-id";
 import type { SupportStepUpRunner } from "./UserCorrectionControls";
+import { Alert } from "./Alert";
 
 interface AccountUser {
   id: string;
@@ -161,7 +162,7 @@ function PhoneChangeModal({
   return (
     <Modal open onClose={onClose} title="换绑用户手机号" size="md" closeOnBackdrop={false}>
       <div className="space-y-4">
-        <p className="text-sm text-brand-charcoal/70">
+        <p className="text-sm text-ink-secondary">
           当前号码：{user.phone || "未绑定"}。执行后旧会话全部失效，新旧手机号都会收到安全通知。
         </p>
         <Input
@@ -176,13 +177,11 @@ function PhoneChangeModal({
           预检号码占用
         </Button>
         {preflight && (
-          <div
-            className={`rounded-lg p-3 text-sm ${preflight.available ? "bg-status-success-soft text-status-success-strong" : "bg-status-danger-soft text-status-danger-strong"}`}
-          >
+          <Alert tone={preflight.available ? "success" : "danger"}>
             {preflight.available
               ? "号码可用，已锁定当前账户快照。"
               : `号码已被账户 ${preflight.occupant?.id} 使用，请改用账户合并流程。`}
-          </div>
+          </Alert>
         )}
         <Textarea
           label="核验材料/工单号"
@@ -390,10 +389,10 @@ function AccountMergeModal({
   return (
     <Modal open onClose={onClose} title="合并重复账户" size="lg" closeOnBackdrop={false}>
       <div className="space-y-4">
-        <div className="rounded-lg border border-status-danger-line bg-status-danger-soft p-3 text-sm text-status-danger-strong">
+        <Alert tone="danger" density="md" icon={null} role="status">
           当前账户是保留的目标账户；源账户将被停用。积分与消费额相加，目标密码不变，源会话及 OAuth
           授权全部撤销。
-        </div>
+        </Alert>
         <Input
           label="源账户 ID（被合并并停用）"
           value={sourceUserId}
@@ -406,7 +405,7 @@ function AccountMergeModal({
           执行全站预检
         </Button>
         {preflight && (
-          <div className="space-y-2 rounded-lg border border-line p-3 text-sm">
+          <div className="space-y-2 rounded-control border border-line p-3 text-sm">
             <p>源账户：{preflight.source.nickname || preflight.source.phone}</p>
             <p>
               合并后：{preflight.preview.pointsAfter} 积分，累计消费 ¥{preflight.preview.spentAfter}
@@ -505,7 +504,7 @@ function DeviceAdminList({
     }
   };
   return (
-    <div className="rounded-lg border border-line">
+    <div className="rounded-control border border-line">
       <div className="flex items-center justify-between px-3 py-2">
         <p className="text-sm font-medium">活跃设备</p>
         <Button size="sm" variant="ghost" loading={loading} onClick={() => void load()}>
@@ -514,12 +513,10 @@ function DeviceAdminList({
       </div>
       {devices && (
         <div className="divide-y divide-line border-t border-line">
-          {devices.length === 0 && (
-            <p className="px-3 py-4 text-xs text-ink-muted">暂无活跃设备</p>
-          )}
+          {devices.length === 0 && <p className="px-3 py-4 text-xs text-ink-muted">暂无活跃设备</p>}
           {devices.map((device) => (
             <div key={device.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-xs">
-              <span className="font-medium text-brand-charcoal">{device.deviceName}</span>
+              <span className="font-medium text-ink">{device.deviceName}</span>
               <span className="text-ink-muted">{device.ipAddress}</span>
               <span className="text-ink-muted">
                 最近活跃 {new Date(device.lastActiveAt).toLocaleString("zh-CN")}

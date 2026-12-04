@@ -55,7 +55,7 @@ export function StatStrip({ items, className, layout = "strip" }: StatStripProps
                     ? "text-status-warning-strong"
                     : item.tone === "primary"
                       ? "text-brand-primary"
-                      : "text-brand-charcoal"
+                      : "text-ink"
             )}
           >
             {item.value}

@@ -266,7 +266,7 @@ describe("ProductsShell navigation", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "open-detail" }));
     act(() => {
-      vi.advanceTimersByTime(8000);
+      vi.advanceTimersByTime(3000);
     });
 
     expect(screen.getByText("加载时间较长，请稍候…")).toBeInTheDocument();

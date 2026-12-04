@@ -11,7 +11,7 @@ import { AlertTriangle, RefreshCw, RotateCw } from "lucide-react";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { SegmentedControl } from "@/components/admin/SegmentedControl";
-import { DataTable, type Column } from "@/components/admin";
+import { Alert, DataTable, PageStack, StatusBadge, type Column } from "@/components/admin";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input } from "@/components/ui/Input";
@@ -22,7 +22,6 @@ import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useListQuery } from "@/hooks/useListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
-import { cn } from "@/lib/utils";
 
 type DeletionStatus = "PENDING" | "RUNNING" | "CANCELLED" | "COMPLETED" | "FAILED";
 
@@ -50,14 +49,6 @@ const STATUS_TABS: { key: DeletionStatus; label: string }[] = [
   { key: "RUNNING", label: "执行中" },
 ];
 
-const STATUS_BADGES: Record<DeletionStatus, { label: string; className: string }> = {
-  FAILED: { label: "失败", className: "bg-status-danger-soft text-status-danger-fg" },
-  PENDING: { label: "冷静期", className: "bg-status-warning-soft text-status-warning-strong" },
-  RUNNING: { label: "执行中", className: "bg-status-info-soft text-status-info-fg" },
-  COMPLETED: { label: "已完成", className: "bg-status-success-soft text-status-success-fg" },
-  CANCELLED: { label: "已撤回", className: "bg-brand-charcoal/5 text-ink-muted" },
-};
-
 function DeletionWarningHint() {
   return (
     <details className="group relative inline-block">
@@ -68,7 +59,7 @@ function DeletionWarningHint() {
       >
         <AlertTriangle className="h-4 w-4" aria-hidden="true" />
       </summary>
-      <div className="absolute left-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-xl border border-status-warning-line bg-white p-3 text-xs leading-relaxed text-brand-charcoal/80 shadow-popover">
+      <div className="absolute left-0 top-full z-dropdown mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-surface border border-status-warning-line bg-surface p-3 text-xs leading-relaxed text-ink-secondary shadow-popover">
         <p className="font-medium text-status-warning-strong">注销任务执行说明</p>
         <p className="mt-1.5">
           重试会立即同步执行注销任务（撤销全部会话与子站授权、解绑第三方身份、匿名化个人数据），操作不可逆。
@@ -278,9 +269,7 @@ function AdminAccountDeletionsContent() {
       width: "220px",
       render: (_value, item) => (
         <div className="min-w-0">
-          <p className="truncate text-brand-charcoal/80">
-            {item.userNickname || "未设置昵称"}
-          </p>
+          <p className="truncate text-ink/80">{item.userNickname || "未设置昵称"}</p>
           <p className="truncate font-mono text-xs text-ink-muted">
             {item.userPhone || item.userId}
           </p>
@@ -291,16 +280,7 @@ function AdminAccountDeletionsContent() {
       key: "status",
       title: "状态",
       width: "100px",
-      render: (_value, item) => (
-        <span
-          className={cn(
-            "rounded-full px-2 py-0.5 text-xs",
-            STATUS_BADGES[item.status].className
-          )}
-        >
-          {STATUS_BADGES[item.status].label}
-        </span>
-      ),
+      render: (_value, item) => <StatusBadge domain="accountDeletion" status={item.status} />,
     },
     {
       key: "reason",
@@ -317,7 +297,7 @@ function AdminAccountDeletionsContent() {
       title: "申请时间",
       width: "170px",
       render: (_value, item) => (
-        <span className="text-brand-charcoal/70">{formatDateTime(item.requestedAt)}</span>
+        <span className="text-ink-secondary">{formatDateTime(item.requestedAt)}</span>
       ),
     },
     {
@@ -325,7 +305,7 @@ function AdminAccountDeletionsContent() {
       title: "预定执行",
       width: "170px",
       render: (_value, item) => (
-        <span className="text-brand-charcoal/70">{formatDateTime(item.scheduledAt)}</span>
+        <span className="text-ink-secondary">{formatDateTime(item.scheduledAt)}</span>
       ),
     },
     ...(status === "CANCELLED"
@@ -335,9 +315,7 @@ function AdminAccountDeletionsContent() {
             title: "撤回时间",
             width: "170px",
             render: (_value: unknown, item: DeletionItem) => (
-              <span className="text-brand-charcoal/70">
-                {formatDateTime(item.cancelledAt)}
-              </span>
+              <span className="text-ink-secondary">{formatDateTime(item.cancelledAt)}</span>
             ),
           },
         ]
@@ -348,9 +326,7 @@ function AdminAccountDeletionsContent() {
               title: "完成时间",
               width: "170px",
               render: (_value: unknown, item: DeletionItem) => (
-                <span className="text-brand-charcoal/70">
-                  {formatDateTime(item.completedAt)}
-                </span>
+                <span className="text-ink-secondary">{formatDateTime(item.completedAt)}</span>
               ),
             },
           ]
@@ -381,7 +357,7 @@ function AdminAccountDeletionsContent() {
   ];
 
   return (
-    <div className="space-y-6">
+    <PageStack>
       <PageHeader
         title="注销申请管理"
         description="查看冷静期、执行失败与已完成的注销申请。"
@@ -426,8 +402,7 @@ function AdminAccountDeletionsContent() {
                 page,
                 pageSize: 20,
                 total,
-                onChange: (nextPage) =>
-                  update({ page: String(nextPage) }, { resetPage: false }),
+                onChange: (nextPage) => update({ page: String(nextPage) }, { resetPage: false }),
               }
             : undefined
         }
@@ -435,23 +410,14 @@ function AdminAccountDeletionsContent() {
           <div>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate font-medium text-brand-charcoal">
-                  {item.userNickname || "未设置昵称"}
-                </p>
+                <p className="truncate font-medium text-ink">{item.userNickname || "未设置昵称"}</p>
                 <p className="truncate font-mono text-xs text-ink-muted">
                   {item.userPhone || item.userId}
                 </p>
               </div>
-              <span
-                className={cn(
-                  "shrink-0 rounded-full px-2 py-0.5 text-xs",
-                  STATUS_BADGES[item.status].className
-                )}
-              >
-                {STATUS_BADGES[item.status].label}
-              </span>
+              <StatusBadge domain="accountDeletion" status={item.status} className="shrink-0" />
             </div>
-            <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-brand-charcoal/70">
+            <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-ink-secondary">
               <span>申请：{formatDateTime(item.requestedAt)}</span>
               <span>执行：{formatDateTime(item.scheduledAt)}</span>
               <span>已尝试：{item.attempts} 次</span>
@@ -464,9 +430,9 @@ function AdminAccountDeletionsContent() {
               {item.reason && <span className="col-span-2">注销原因：{item.reason}</span>}
             </div>
             {item.status === "FAILED" && item.lastError && (
-              <p className="mt-2 rounded-lg bg-status-danger-soft px-2 py-1.5 text-xs text-status-danger-fg">
+              <Alert tone="danger" density="sm" className="mt-2">
                 {item.lastError}
-              </p>
+              </Alert>
             )}
             <div className="mt-2 flex justify-end border-t border-line pt-2">
               {renderActions(item)}
@@ -500,7 +466,7 @@ function AdminAccountDeletionsContent() {
           placeholder="如：子站故障已恢复 / OPS-20261110-01"
         />
         {isOwnerActor && (
-          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-status-warning-line bg-status-warning-soft p-3">
+          <label className="flex cursor-pointer items-start gap-3 rounded-control border border-status-warning-line bg-status-warning-soft p-3">
             <input
               type="checkbox"
               checked={forceRetry}
@@ -531,6 +497,6 @@ function AdminAccountDeletionsContent() {
         loading={actioningId === cancelTarget?.id}
       />
       {totpModal}
-    </div>
+    </PageStack>
   );
 }

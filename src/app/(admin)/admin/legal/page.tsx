@@ -7,6 +7,7 @@ import { ExternalLink, FileText, Pencil, RefreshCw, ShieldCheck } from "lucide-r
 import { InlineError } from "@/components/admin/ErrorState";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { RequirePermission } from "@/components/admin/RequirePermission";
+import { CardListSkeleton, Empty, PageStack, PanelCard, StatStrip } from "@/components/admin";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -64,7 +65,7 @@ function LegalDocumentsContent() {
   }, [fetchDocuments]);
 
   return (
-    <div className="space-y-6">
+    <PageStack>
       <PageHeader
         title="法务文档"
         description="管理服务条款与隐私政策。发布需要动态验证码，所有版本永久保留并可恢复为草稿。"
@@ -84,26 +85,23 @@ function LegalDocumentsContent() {
       {loadError ? <InlineError message={loadError} onRetry={fetchDocuments} /> : null}
 
       {!loading && documents.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl border border-line bg-surface-subtle px-4 py-3 text-xs text-ink-muted">
-          <span>
-            共 <strong className="font-semibold text-brand-charcoal">{documents.length}</strong> 份文档
-          </span>
-          <span>已发布 {publishedCount}</span>
-          <span className={draftCount > 0 ? "text-status-warning-strong" : undefined}>
-            待发布草稿 {draftCount}
-          </span>
-        </div>
+        <PanelCard padding="sm">
+          <StatStrip
+            items={[
+              { label: "文档总数", value: documents.length },
+              { label: "已发布", value: publishedCount },
+              {
+                label: "待发布草稿",
+                value: draftCount,
+                tone: draftCount > 0 ? "warning" : "default",
+              },
+            ]}
+          />
+        </PanelCard>
       ) : null}
 
       {loading && documents.length === 0 ? (
-        <div className="grid gap-4 md:grid-cols-2">
-          {[0, 1].map((item) => (
-            <div
-              key={item}
-              className="h-56 animate-pulse rounded-card border border-line bg-white"
-            />
-          ))}
-        </div>
+        <CardListSkeleton count={2} />
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
           {documents.map((document) => {
@@ -112,17 +110,17 @@ function LegalDocumentsContent() {
             return (
               <section
                 key={document.slug}
-                className="group flex flex-col overflow-hidden rounded-card border border-line bg-white transition-colors hover:border-brand-primary/25"
+                className="group flex flex-col overflow-hidden rounded-card border border-line bg-surface transition-colors hover:border-brand-primary/25"
               >
                 <div className="flex items-start gap-3 p-4 sm:p-5">
                   <span
-                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${meta.accent}`}
+                    className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-control ${meta.accent}`}
                   >
                     <Icon className="h-5 w-5" aria-hidden="true" />
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-start justify-between gap-3">
-                      <h2 className="text-base font-medium text-brand-charcoal">
+                      <h2 className="text-base font-medium text-ink">
                         <Link
                           href={`/admin/legal/${document.slug}`}
                           className="transition-colors hover:text-brand-primary"
@@ -160,13 +158,11 @@ function LegalDocumentsContent() {
                   </div>
                 </div>
 
-                <dl className="mx-4 mb-4 grid grid-cols-2 rounded-xl border border-line bg-surface-subtle px-3 py-2.5 text-xs sm:mx-5 sm:mb-5">
+                <dl className="mx-4 mb-4 grid grid-cols-2 rounded-control border border-line bg-surface-subtle px-3 py-2.5 text-xs sm:mx-5 sm:mb-5">
                   <div className="min-w-0 pr-3">
-                    <dt className="text-xs text-ink-faint">
-                      最近发布
-                    </dt>
+                    <dt className="text-xs text-ink-faint">最近发布</dt>
                     <dd className="mt-1">
-                      <p className="truncate font-medium text-brand-charcoal/80">
+                      <p className="truncate font-medium text-ink/80">
                         {document.publishedAt ? (
                           <time
                             dateTime={document.publishedAt}
@@ -184,11 +180,9 @@ function LegalDocumentsContent() {
                     </dd>
                   </div>
                   <div className="min-w-0 border-l border-line pl-3">
-                    <dt className="text-xs text-ink-faint">
-                      草稿最后编辑
-                    </dt>
+                    <dt className="text-xs text-ink-faint">草稿最后编辑</dt>
                     <dd className="mt-1">
-                      <p className="truncate font-medium text-brand-charcoal/80">
+                      <p className="truncate font-medium text-ink/80">
                         {document.draftUpdatedAt ? (
                           <time
                             dateTime={document.draftUpdatedAt}
@@ -236,11 +230,11 @@ function LegalDocumentsContent() {
       )}
 
       {!loading && documents.length === 0 && !loadError ? (
-        <p className="rounded-xl border border-line bg-white p-6 text-center text-sm text-ink-muted">
-          暂无可管理的法务文档
-        </p>
+        <PanelCard padding="none">
+          <Empty title="暂无可管理的法务文档" className="py-10" />
+        </PanelCard>
       ) : null}
-    </div>
+    </PageStack>
   );
 }
 

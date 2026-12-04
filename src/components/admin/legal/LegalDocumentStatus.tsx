@@ -20,9 +20,7 @@ export function LegalStatusPills({ document, isDirty, className }: LegalStatusPi
         {document.publishedVersion > 0 ? `线上 v${document.publishedVersion}` : "尚未发布"}
       </Badge>
       {document.hasDraft ? <Badge variant="warning">草稿待发布</Badge> : null}
-      {document.contentSource === "default" ? (
-        <Badge variant="outline">系统默认内容</Badge>
-      ) : null}
+      {document.contentSource === "default" ? <Badge variant="outline">系统默认内容</Badge> : null}
       {isDirty ? <Badge variant="warning">有未保存修改</Badge> : null}
     </div>
   );
@@ -51,7 +49,7 @@ export function LegalPublishStatusCard({
       <dl className="mt-1 space-y-2 text-xs text-ink-muted">
         <div className="flex items-start justify-between gap-3">
           <dt>线上版本</dt>
-          <dd className="text-right font-medium text-brand-charcoal">
+          <dd className="text-right font-medium text-ink">
             {document.publishedVersion > 0 ? `v${document.publishedVersion}` : "尚未发布"}
             {document.publishedAt ? (
               <span className="mt-0.5 block font-normal text-ink-faint">
@@ -68,9 +66,7 @@ export function LegalPublishStatusCard({
           <dt>草稿</dt>
           <dd className="text-right">
             {document.hasDraft ? "待发布" : "无草稿"}
-            {draftMeta ? (
-              <span className="mt-0.5 block text-ink-faint">{draftMeta}</span>
-            ) : null}
+            {draftMeta ? <span className="mt-0.5 block text-ink-faint">{draftMeta}</span> : null}
           </dd>
         </div>
         <div className="flex items-start justify-between gap-3">

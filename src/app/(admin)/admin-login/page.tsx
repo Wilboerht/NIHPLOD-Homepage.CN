@@ -3,15 +3,7 @@
 import { useState, FormEvent, useEffect, useCallback, useRef } from "react";
 import { useMounted } from "@/hooks/useMounted";
 import { useSearchParams } from "next/navigation";
-import {
-  Eye,
-  EyeOff,
-  AlertCircle,
-  Check,
-  ChevronDown,
-  ExternalLink,
-  Lock,
-} from "lucide-react";
+import { Eye, EyeOff, AlertCircle, Check, ChevronDown, ExternalLink, Lock } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
@@ -19,6 +11,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { OtpInput, type OtpInputHandle, type OtpInputStatus } from "@/components/ui/OtpInput";
 import { apiPost, ApiError, getErrorDataFlag } from "@/lib/api-client";
+import { Alert } from "@/components/admin";
 
 interface FormErrors {
   email?: string;
@@ -359,7 +352,7 @@ export default function LoginPage() {
   }, [totpMode]);
 
   return (
-    <div className="admin-theme admin-auth relative flex min-h-dvh flex-col bg-white">
+    <div className="admin-theme admin-auth relative flex min-h-dvh flex-col bg-surface">
       {/* 顶部轻量品牌渐变，聚焦登录卡片 */}
       <div
         aria-hidden="true"
@@ -375,7 +368,7 @@ export default function LoginPage() {
         >
           {/* 标题区：锁形徽章 + 管理面板 */}
           <div className="flex flex-col items-center gap-3 text-center">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-line bg-surface-muted">
+            <div className="flex h-11 w-11 items-center justify-center rounded-card border border-line bg-surface-muted">
               <Lock className="h-5 w-5 text-ink-muted" />
             </div>
             <div className="flex flex-col gap-1">
@@ -385,12 +378,9 @@ export default function LoginPage() {
           </div>
 
           {passwordChanged && (
-            <div
-              role="status"
-              className="rounded-lg border border-status-success-line bg-status-success-soft px-4 py-3 text-sm text-status-success-strong"
-            >
+            <Alert tone="success" density="md" icon={null} role="status">
               密码已修改，请使用新密码重新登录。
-            </div>
+            </Alert>
           )}
 
           {/* 表单卡片 */}
@@ -398,7 +388,7 @@ export default function LoginPage() {
             ref={formRef}
             onSubmit={handleSubmit}
             noValidate
-            className="flex flex-col gap-4 rounded-card border border-line bg-white p-6 transition-shadow focus-within:border-brand-primary/25 focus-within:shadow-popover"
+            className="flex flex-col gap-4 rounded-card border border-line bg-surface p-6 transition-shadow focus-within:border-brand-primary/25 focus-within:shadow-popover"
           >
             <Input
               id="email"
@@ -433,7 +423,7 @@ export default function LoginPage() {
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
-                  className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-surface-muted hover:text-brand-charcoal/70 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+                  className="flex h-9 w-9 items-center justify-center rounded-control text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink-secondary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
                   aria-label={showPassword ? "隐藏密码" : "显示密码"}
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -444,7 +434,7 @@ export default function LoginPage() {
             {totpRequired && (
               <div className="flex flex-col gap-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-sm font-medium text-brand-charcoal/80">
+                  <span className="text-sm font-medium text-ink/80">
                     二次验证
                     <span className="ml-1.5 text-xs font-normal text-ink-muted">
                       第 2 步 / 共 2 步
@@ -506,14 +496,16 @@ export default function LoginPage() {
 
             {/* 错误提示 */}
             {error && (
-              <div
-                role="alert"
-                aria-live="polite"
-                className="flex items-center gap-2 rounded-lg border border-status-danger-line bg-status-danger-soft px-4 py-3 text-xs text-status-danger-fg"
+              <Alert
+                tone="danger"
+                density="sm"
+                icon={null}
+                role="status"
+                bodyClassName="flex items-center gap-2"
               >
                 <AlertCircle className="h-3.5 w-3.5 flex-shrink-0" />
                 <span>{error}</span>
-              </div>
+              </Alert>
             )}
 
             <span className="sr-only" aria-live="polite">
@@ -528,7 +520,8 @@ export default function LoginPage() {
               leftIcon={loginSuccess ? <Check className="h-4 w-4" /> : undefined}
               className={cn(
                 "w-full",
-                loginSuccess && "pointer-events-none bg-status-success-fg hover:bg-status-success-strong"
+                loginSuccess &&
+                  "pointer-events-none bg-status-success-fg hover:bg-status-success-strong"
               )}
             >
               {loginSuccess
@@ -552,14 +545,14 @@ export default function LoginPage() {
 
           {/* 子站切换（面包屑下拉） */}
           <div className="flex items-center justify-center gap-2 text-xs text-ink-muted">
-            <Link href="/" className="transition-colors hover:text-brand-charcoal/70">
+            <Link href="/" className="transition-colors hover:text-ink-secondary">
               首页
             </Link>
             <span className="text-ink-muted">/</span>
             <div className="relative" ref={breadcrumbRef}>
               <button
                 onClick={() => setBreadcrumbOpen((v) => !v)}
-                className="flex cursor-pointer items-center gap-1 border-none bg-transparent p-0 font-medium text-brand-charcoal/70 transition-colors hover:text-brand-charcoal"
+                className="flex cursor-pointer items-center gap-1 border-none bg-transparent p-0 font-medium text-ink-secondary transition-colors hover:text-ink"
               >
                 后台登录（官网）
                 <ChevronDown
@@ -570,14 +563,14 @@ export default function LoginPage() {
                 />
               </button>
               {breadcrumbOpen && (
-                <div className="absolute bottom-full left-1/2 z-30 mb-2 flex -translate-x-1/2 flex-col gap-2 whitespace-nowrap rounded-xl border border-line bg-white p-3 text-xs shadow-popover">
+                <div className="absolute bottom-full left-1/2 z-30 mb-2 flex -translate-x-1/2 flex-col gap-2 whitespace-nowrap rounded-card border border-line bg-surface p-3 text-xs shadow-popover">
                   <div className="flex items-center gap-2">
                     <span className="select-none text-ink-muted">/</span>
                     <a
                       href="https://smart.nihplod.cn/admin"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-brand-charcoal/70 transition-colors hover:text-brand-primary"
+                      className="inline-flex items-center gap-1 font-medium text-ink-secondary transition-colors hover:text-brand-primary"
                       onClick={() => setBreadcrumbOpen(false)}
                     >
                       后台登录（AI 护肤顾问）
@@ -590,7 +583,7 @@ export default function LoginPage() {
                       href="https://ba.nihplod.cn/admin"
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 font-medium text-brand-charcoal/70 transition-colors hover:text-brand-primary"
+                      className="inline-flex items-center gap-1 font-medium text-ink-secondary transition-colors hover:text-brand-primary"
                       onClick={() => setBreadcrumbOpen(false)}
                     >
                       后台登录（授权管理）

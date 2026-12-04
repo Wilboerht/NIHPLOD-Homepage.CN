@@ -11,7 +11,7 @@ import { RequirePermission } from "@/components/admin/RequirePermission";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { SegmentedControl } from "@/components/admin/SegmentedControl";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
-import { DataTable, type Column } from "@/components/admin";
+import { DataTable, PageStack, type Column } from "@/components/admin";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
@@ -53,8 +53,8 @@ function QueueInfoHint() {
       >
         <Webhook className="h-4 w-4" aria-hidden="true" />
       </summary>
-      <div className="absolute left-0 top-full z-50 mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-xl border border-line bg-white p-3 text-xs leading-relaxed text-brand-charcoal/80 shadow-popover">
-        <p className="font-medium text-brand-charcoal">队列处理说明</p>
+      <div className="absolute left-0 top-full z-dropdown mt-2 w-[min(24rem,calc(100vw-2rem))] rounded-surface border border-line bg-surface p-3 text-xs leading-relaxed text-ink-secondary shadow-popover">
+        <p className="font-medium text-ink">队列处理说明</p>
         <p className="mt-1.5">
           重投会立即向目标地址发起一次投递（忽略退避时间）；失败则按指数退避安排下次自动重试。
         </p>
@@ -214,7 +214,7 @@ function AdminWebhookFailuresContent() {
       width: "200px",
       render: (_, item) => (
         <div className="min-w-0">
-          <p className="truncate font-medium text-brand-charcoal">{item.clientName || "—"}</p>
+          <p className="truncate font-medium text-ink">{item.clientName || "—"}</p>
           <p className="truncate font-mono text-xs text-ink-muted">{item.clientId}</p>
         </div>
       ),
@@ -225,7 +225,7 @@ function AdminWebhookFailuresContent() {
       width: "200px",
       render: (_, item) => (
         <div className="min-w-0">
-          <p className="truncate text-brand-charcoal/80">{item.userNickname || "未设置昵称"}</p>
+          <p className="truncate text-ink/80">{item.userNickname || "未设置昵称"}</p>
           <p className="truncate font-mono text-xs text-ink-muted">
             {item.userPhone || item.userId}
           </p>
@@ -244,7 +244,7 @@ function AdminWebhookFailuresContent() {
       title: "下次重试",
       width: "160px",
       render: (value) => (
-        <span className="text-xs text-brand-charcoal/70">{formatDateTime(String(value))}</span>
+        <span className="text-xs text-ink-secondary">{formatDateTime(String(value))}</span>
       ),
     },
     {
@@ -252,7 +252,7 @@ function AdminWebhookFailuresContent() {
       title: "首次失败",
       width: "160px",
       render: (value) => (
-        <span className="text-xs text-brand-charcoal/70">{formatDateTime(String(value))}</span>
+        <span className="text-xs text-ink-secondary">{formatDateTime(String(value))}</span>
       ),
     },
     {
@@ -291,9 +291,8 @@ function AdminWebhookFailuresContent() {
               重投
             </Button>
             <Button
-              variant="outline"
+              variant="danger-outline"
               size="sm"
-              className="text-status-danger-fg hover:bg-status-danger-soft"
               disabled={actioningId !== null}
               leftIcon={<Trash2 className="h-3.5 w-3.5" />}
               onClick={() => setDropTarget(item)}
@@ -308,7 +307,7 @@ function AdminWebhookFailuresContent() {
   ];
 
   return (
-    <div className="space-y-6">
+    <PageStack>
       <PageHeader
         title="通知失败队列"
         description="查看资料变更 Webhook 与 Backchannel Logout 的投递失败记录。"
@@ -339,7 +338,7 @@ function AdminWebhookFailuresContent() {
         }))}
       />
 
-            <DataTable
+      <DataTable
         columns={columns}
         data={items}
         loading={loading}
@@ -364,12 +363,12 @@ function AdminWebhookFailuresContent() {
           <div className="space-y-3">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate font-medium text-brand-charcoal">{item.clientName || "—"}</p>
+                <p className="truncate font-medium text-ink">{item.clientName || "—"}</p>
                 <p className="truncate font-mono text-xs text-ink-muted">{item.clientId}</p>
               </div>
               <span className="shrink-0 text-xs text-ink-muted">{item.attempts} 次</span>
             </div>
-            <div className="grid grid-cols-2 gap-2 text-xs text-brand-charcoal/70">
+            <div className="grid grid-cols-2 gap-2 text-xs text-ink-secondary">
               <span className="col-span-2 truncate">
                 用户：{item.userNickname || item.userPhone || item.userId}
               </span>
@@ -398,9 +397,8 @@ function AdminWebhookFailuresContent() {
                     重投
                   </Button>
                   <Button
-                    variant="outline"
+                    variant="danger-outline"
                     size="sm"
-                    className="text-status-danger-fg hover:bg-status-danger-soft"
                     disabled={actioningId !== null}
                     onClick={() => setDropTarget(item)}
                   >
@@ -415,7 +413,7 @@ function AdminWebhookFailuresContent() {
         )}
       />
 
-<ConfirmDialog
+      <ConfirmDialog
         open={!!retryTarget}
         onClose={() => setRetryTarget(null)}
         onConfirm={() => {
@@ -442,6 +440,6 @@ function AdminWebhookFailuresContent() {
         loading={actioningId === dropTarget?.id}
       />
       {totpModal}
-    </div>
+    </PageStack>
   );
 }

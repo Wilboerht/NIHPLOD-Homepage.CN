@@ -97,9 +97,7 @@ describe("BaCertificateSealField", () => {
 
     selectFile(new File(["x"], "seal.png", { type: "image/png" }));
 
-    await waitFor(() =>
-      expect(onChange).toHaveBeenCalledWith("/uploads/certificates/seal.png")
-    );
+    await waitFor(() => expect(onChange).toHaveBeenCalledWith("/uploads/certificates/seal.png"));
     expect(screen.getByText("自定义签章")).toBeInTheDocument();
     expect(screen.getByText("seal.png")).toBeInTheDocument();
   });
@@ -133,10 +131,7 @@ describe("BaCertificateSealField", () => {
   it("恢复默认签章会回传空字符串并回到默认态", () => {
     const onChange = vi.fn();
     render(
-      <ControlledSealField
-        initialValue="/uploads/certificates/seal.png"
-        onChange={onChange}
-      />
+      <ControlledSealField initialValue="/uploads/certificates/seal.png" onChange={onChange} />
     );
 
     fireEvent.click(screen.getByRole("button", { name: /恢复默认签章/ }));

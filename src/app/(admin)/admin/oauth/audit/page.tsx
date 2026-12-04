@@ -24,6 +24,7 @@ import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { PageStack } from "@/components/admin";
 
 interface AuditEntry {
   id: string;
@@ -223,9 +224,7 @@ function OAuthAuditPage() {
       title: "事件类型",
       width: "130px",
       render: (_value, entry) => (
-        <Badge variant={getEventBadgeVariant(entry.event)}>
-          {formatEventType(entry.event)}
-        </Badge>
+        <Badge variant={getEventBadgeVariant(entry.event)}>{formatEventType(entry.event)}</Badge>
       ),
     },
     {
@@ -233,9 +232,7 @@ function OAuthAuditPage() {
       title: "用户",
       width: "150px",
       render: (_value, entry) => (
-        <span className="font-mono text-sm text-brand-charcoal/80">
-          {entry.userPhone || "-"}
-        </span>
+        <span className="font-mono text-sm text-ink/80">{entry.userPhone || "-"}</span>
       ),
     },
     {
@@ -244,7 +241,7 @@ function OAuthAuditPage() {
       width: "220px",
       render: (_value, entry) => (
         <div className="min-w-0">
-          <p className="truncate text-brand-charcoal/80">{entry.clientName || "-"}</p>
+          <p className="truncate text-ink/80">{entry.clientName || "-"}</p>
           <p className="truncate font-mono text-xs text-ink-muted">{entry.clientId}</p>
         </div>
       ),
@@ -300,7 +297,7 @@ function OAuthAuditPage() {
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="SSO 审计日志"
         description="记录 SSO 系统所有关键事件，支持按事件类型、用户、Client 与时间范围追溯"
@@ -317,8 +314,12 @@ function OAuthAuditPage() {
                 {exporting ? "导出中..." : "导出 CSV（最多 5000 条）"}
               </Button>
             )}
-            <Button variant="outline" size="sm" onClick={fetchAudit}>
-              <RefreshCw className="mr-1.5 h-4 w-4" />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchAudit}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
               刷新
             </Button>
           </>
@@ -430,14 +431,10 @@ function OAuthAuditPage() {
         isFiltered={hasFilters}
         onClearFilters={handleReset}
         ariaLabel="SSO 审计日志"
-        pagination={
-          total > 0
-            ? { page, pageSize, total, onChange: setPage }
-            : undefined
-        }
+        pagination={total > 0 ? { page, pageSize, total, onChange: setPage } : undefined}
         expandedRow={(entry) =>
           expandedId === entry.id && entry.detail != null ? (
-            <pre className="max-h-40 overflow-x-auto rounded-lg border border-line bg-white p-3 text-xs text-brand-charcoal/70">
+            <pre className="max-h-40 overflow-x-auto rounded-control border border-line bg-surface p-3 text-xs text-ink-secondary">
               {JSON.stringify(entry.detail, null, 2)}
             </pre>
           ) : null
@@ -452,7 +449,7 @@ function OAuthAuditPage() {
                 {entry.success ? "成功" : "失败"}
               </Badge>
             </div>
-            <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-brand-charcoal/70">
+            <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-ink-secondary">
               <span className="col-span-2 truncate font-mono">用户：{entry.userPhone || "-"}</span>
               <span className="col-span-2 truncate">
                 Client：{entry.clientName || entry.clientId}
@@ -475,7 +472,7 @@ function OAuthAuditPage() {
                   />
                 </button>
                 {expandedId === entry.id && (
-                  <pre className="mt-2 max-h-40 overflow-x-auto rounded-lg border border-line bg-white p-3 text-xs text-brand-charcoal/70">
+                  <pre className="mt-2 max-h-40 overflow-x-auto rounded-control border border-line bg-surface p-3 text-xs text-ink-secondary">
                     {JSON.stringify(entry.detail, null, 2)}
                   </pre>
                 )}
@@ -485,7 +482,7 @@ function OAuthAuditPage() {
         )}
       />
       {totpModal}
-    </div>
+    </PageStack>
   );
 }
 

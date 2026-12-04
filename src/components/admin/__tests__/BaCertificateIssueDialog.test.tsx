@@ -139,9 +139,7 @@ describe("BaCertificateIssueDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "确认核发" }));
 
     await waitFor(() => expect(onConfirm).toHaveBeenCalledTimes(1));
-    expect(onConfirm.mock.calls[0][0].draft.sealImage).toBe(
-      "/uploads/certificates/custom.png"
-    );
+    expect(onConfirm.mock.calls[0][0].draft.sealImage).toBe("/uploads/certificates/custom.png");
   });
 
   it("上传后恢复默认会显式携带空 sealImage", async () => {
@@ -165,9 +163,7 @@ describe("BaCertificateIssueDialog", () => {
     renderDialog(onConfirm);
 
     fireEvent.click(screen.getByRole("button", { name: "确认核发" }));
-    await waitFor(() =>
-      expect(screen.getByRole("button", { name: "确认核发" })).toBeDisabled()
-    );
+    await waitFor(() => expect(screen.getByRole("button", { name: "确认核发" })).toBeDisabled());
 
     deferred.resolve("issued");
     await waitFor(() =>

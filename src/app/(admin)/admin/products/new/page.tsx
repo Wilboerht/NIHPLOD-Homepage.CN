@@ -9,6 +9,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { apiGet } from "@/lib/api-client";
 import { useToast } from "@/components/ui/Toast";
+import { PageStack } from "@/components/admin";
 
 interface Category {
   id: string;
@@ -38,7 +39,7 @@ function NewProductContent() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <div className="flex items-start gap-1 sm:gap-2">
         <IconButton
           href="/admin/products"
@@ -52,7 +53,7 @@ function NewProductContent() {
         </div>
       </div>
       <ProductForm mode="create" categories={categories} />
-    </div>
+    </PageStack>
   );
 }
 

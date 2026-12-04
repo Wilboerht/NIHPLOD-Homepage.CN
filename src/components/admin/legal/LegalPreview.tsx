@@ -13,7 +13,7 @@ interface LegalPreviewProps {
 export function LegalPreview({ open, onClose, content }: LegalPreviewProps) {
   return (
     <Modal open={open} onClose={onClose} title="预览" size="xl">
-      <div className="rounded-xl bg-[#fefcf8] px-4 py-6 sm:px-8 sm:py-10">
+      <div className="rounded-card bg-[#fefcf8] px-4 py-6 sm:px-8 sm:py-10">
         <PolicyDocument content={content} />
       </div>
     </Modal>

@@ -106,11 +106,7 @@ describe("管理端仪表盘组件", () => {
 
   it("DashboardModalCard 首屏展示预览，点击查看详情后打开完整内容", () => {
     render(
-      <DashboardModalCard
-        title="最近留言"
-        summary="未读 2 · 最近 3 条"
-        preview={<p>预览内容</p>}
-      >
+      <DashboardModalCard title="最近留言" summary="未读 2 · 最近 3 条" preview={<p>预览内容</p>}>
         <p>弹窗内容</p>
       </DashboardModalCard>
     );

@@ -40,6 +40,46 @@
 
 ## 共享组件使用约定
 
+### 页面骨架
+
+- 页面根容器统一使用 `PageStack`（`flex flex-col gap-6`），禁止再写 `space-y-*` / `gap-5` 等页级节奏。
+- 区块标题统一使用 `SectionHeading`：页面级分区 16px，弹窗/仪表盘子区块 14px；禁止用 12px 作为内容区块标题。
+- 新建页面必须同时使用 `PageHeader` + `PageStack`；认证页是唯一例外。
+
+### Alert
+
+- 页面/区块级提示统一使用 `Alert`（`tone` + `density` + `title/icon/action`），禁止手写 `border-status-*-line + bg-status-*-soft` 提示条。
+- 警告/错误默认 `role="alert"`；信息/成功默认 `role="status"`。
+- 需要保留原布局时使用 `bodyClassName`（如 `space-y-1`、`flex items-center gap-2`），不要再加一层手写容器。
+
+### StatusBadge
+
+- 状态文案与颜色统一由 `src/lib/admin-status.ts` 维护；页面使用 `<StatusBadge domain="..." status="..." />`，禁止再维护 `STATUS_META / STATUS_BADGES / statusConfig` 颜色映射。
+- 同状态不同业务叫法可传 `label` 覆盖文案，但颜色必须来自注册表。
+- `Badge` 只用于非状态标签；状态一律用 `StatusBadge`。
+
+### DescriptionList
+
+- 标签 + 值的详情信息统一使用 `DescriptionList` + `DescriptionItem`（支持 1–4 列、compact、mono）。
+- 禁止再手写 `rounded-control bg-surface-muted p-*` + `<p>label</p><p>value</p>` 的字段块。
+- 横向 key-value 行（如“用户 ID：xxx”右对齐）可保留 `flex justify-between`，但同一页面内必须一致。
+
+### Skeletons
+
+- 加载态统一使用 `PageSkeleton / StatsSkeleton / CardListSkeleton / DetailSkeleton / TableSkeleton / StatStripSkeleton`，底层是 `Skeleton`。
+- 禁止页面手写 `animate-pulse` 骨架；表格列表由 `DataTable` 自动渲染行骨架。
+
+### TableCheckbox / StaticTable
+
+- 表格批量勾选统一使用 `TableCheckbox`；表单勾选使用 `Checkbox`。
+- 只读静态表格（弹窗/详情/预览）使用 `StaticTable`；需要分页/排序/空态/移动端卡片的列表仍使用 `DataTable`。
+- 禁止在页面中直接写 `<table>`。
+
+### FormField
+
+- 原生 `Input/Select/Textarea/DatePicker` 优先使用内置 `label/hint/error`。
+- 单选卡片组、自定义 textarea、标签组等组合控件使用 `FormField` 包裹，避免手写 label 与控件失联。
+
 ### PanelCard
 
 - 页面级/区块级描边卡片统一使用 `PanelCard`，禁止新增 `rounded-card border border-line bg-white` 手写容器。
@@ -130,8 +170,8 @@
 
 ## 文字对比度
 
-- 管理端次级文字最低使用 `text-brand-charcoal/65`（白底对比度约 5.06:1），更弱层级用 `/70`。
-- 禁止在正文、表头、说明、占位符使用 `/25`、`/30`、`/40`、`/50`、`/60` 的 `text-brand-charcoal`；纯装饰图标除外。
+- 管理端主文字使用 `text-ink`，次级文字使用 `text-ink-secondary`，弱化信息使用 `text-ink-muted`；`text-brand-charcoal` 仅作为历史别名保留，新代码禁止使用。
+- 禁止在正文、表头、说明、占位符使用低透明度文字；纯装饰图标使用 `text-ink-faint`。
 
 ## Owner 治理与审批流
 
@@ -242,6 +282,22 @@
 - 反馈优先级：页面加载/筛选失败用内联错误；表单字段校验用字段错误；Toast 只报异步操作结果。
 - 长任务使用 `loading` → `update`，不要只靠按钮 spinner。
 
+
+## 自动化守卫
+
+CI 会执行：
+
+```bash
+npm run typecheck
+npm run lint
+npm run format:check:admin
+npm run check:admin-tokens -- --strict
+npm test
+npm run check:audit-coverage
+npm run build
+```
+
+`check:admin-tokens` 已覆盖：原生色板、任意字号、低对比度、状态提示条、手写卡片（页面级）、手写表格、原生 checkbox、手写状态胶囊、手动图标间距、12px 标题、`focus:ring-1`、`shadow-sm/lg/2xl`、`z-50`、`rounded-lg/xl`、`text-brand-charcoal`、`animate-pulse`、`bg-white/xx` 等。新增例外必须写进脚本 allowlist 并注明原因，不允许无理由整文件跳过。
 
 ## 验证
 

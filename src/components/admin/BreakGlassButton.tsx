@@ -10,6 +10,7 @@ import { useToast } from "@/components/ui/Toast";
 import { apiGet, ApiError } from "@/lib/api-client";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { cn } from "@/lib/utils";
+import { Alert } from "./Alert";
 
 interface BreakGlassData {
   configured: boolean;
@@ -91,7 +92,7 @@ export function BreakGlassButton() {
     <button
       type="button"
       onClick={() => copy(text, label)}
-      className="rounded p-1 text-ink-muted transition-colors hover:text-brand-charcoal"
+      className="rounded p-1 text-ink-muted transition-colors hover:text-ink"
       aria-label={`复制${label}`}
     >
       {copied === label ? (
@@ -149,46 +150,42 @@ export function BreakGlassButton() {
           </div>
 
           {error && (
-            <div className="rounded-lg border border-status-danger-line bg-status-danger-soft px-3 py-2 text-sm text-status-danger-strong">
+            <Alert tone="danger" density="md" icon={null} role="status">
               {error}
-            </div>
+            </Alert>
           )}
 
           {loading && !data && (
-            <div className="flex items-center justify-center rounded-xl border border-line py-12">
+            <div className="flex items-center justify-center rounded-card border border-line py-12">
               <Loader2 className="h-6 w-6 animate-spin text-ink-muted" />
             </div>
           )}
 
           {data && !data.configured && (
-            <div className="rounded-lg border border-status-warning-line bg-status-warning-soft px-3 py-2 text-sm text-status-warning-strong">
+            <Alert tone="warning" density="md" icon={null} role="status">
               测肤子站尚未配置 <code>ADVISOR_BREAK_GLASS_USERNAME</code> /
               <code>ADVISOR_BREAK_GLASS_PASSWORD</code> /
               <code>ADVISOR_BREAK_GLASS_TOTP_SECRET</code>。
-            </div>
+            </Alert>
           )}
 
           {data?.configured && (
-            <div className="space-y-4 rounded-xl border border-line bg-white p-4">
+            <div className="space-y-4 rounded-card border border-line bg-surface p-4">
               <div className="grid gap-4 md:grid-cols-2">
                 <div>
-                  <p className="text-xs font-medium text-ink-muted">
-                    用户名
-                  </p>
+                  <p className="text-xs font-medium text-ink-muted">用户名</p>
                   <div className="mt-1 flex items-center gap-2">
-                    <code className="break-all text-sm text-brand-charcoal">{data.username}</code>
+                    <code className="break-all text-sm text-ink">{data.username}</code>
                     {renderCopyButton(data.username || "", "用户名")}
                   </div>
                 </div>
 
                 <div>
-                  <p className="text-xs font-medium text-ink-muted">
-                    密码
-                  </p>
+                  <p className="text-xs font-medium text-ink-muted">密码</p>
                   <div className="mt-1 flex items-center gap-2">
                     <code
                       className={cn(
-                        "break-all text-sm text-brand-charcoal",
+                        "break-all text-sm text-ink",
                         !showPassword && "tracking-widest"
                       )}
                     >
@@ -197,7 +194,7 @@ export function BreakGlassButton() {
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
-                      className="rounded p-1 text-ink-muted transition-colors hover:text-brand-charcoal"
+                      className="rounded p-1 text-ink-muted transition-colors hover:text-ink"
                       aria-label={showPassword ? "隐藏密码" : "显示密码"}
                     >
                       {showPassword ? (
@@ -211,22 +208,17 @@ export function BreakGlassButton() {
                 </div>
 
                 <div>
-                  <p className="text-xs font-medium text-ink-muted">
-                    TOTP Secret
-                  </p>
+                  <p className="text-xs font-medium text-ink-muted">TOTP Secret</p>
                   <div className="mt-1 flex items-center gap-2">
                     <code
-                      className={cn(
-                        "break-all text-sm text-brand-charcoal",
-                        !showTotp && "tracking-widest"
-                      )}
+                      className={cn("break-all text-sm text-ink", !showTotp && "tracking-widest")}
                     >
                       {showTotp ? data.totpSecret : "????????????????"}
                     </code>
                     <button
                       type="button"
                       onClick={() => setShowTotp((v) => !v)}
-                      className="rounded p-1 text-ink-muted transition-colors hover:text-brand-charcoal"
+                      className="rounded p-1 text-ink-muted transition-colors hover:text-ink"
                       aria-label={showTotp ? "隐藏 TOTP Secret" : "显示 TOTP Secret"}
                     >
                       {showTotp ? (
@@ -240,13 +232,9 @@ export function BreakGlassButton() {
                 </div>
 
                 <div>
-                  <p className="text-xs font-medium text-ink-muted">
-                    otpauth 链接
-                  </p>
+                  <p className="text-xs font-medium text-ink-muted">otpauth 链接</p>
                   <div className="mt-1 flex items-center gap-2">
-                    <code className="break-all text-xs text-brand-charcoal/70">
-                      {data.otpauthUrl}
-                    </code>
+                    <code className="break-all text-xs text-ink-secondary">{data.otpauthUrl}</code>
                     {renderCopyButton(data.otpauthUrl || "", "otpauth 链接")}
                   </div>
                 </div>
@@ -254,7 +242,7 @@ export function BreakGlassButton() {
 
               <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
                 <div>
-                  <p className="text-sm font-medium text-brand-charcoal">应急账号二维码</p>
+                  <p className="text-sm font-medium text-ink">应急账号二维码</p>
                   <p className="mt-0.5 text-xs text-ink-muted">
                     包含 otpauth 链接（TOTP Secret），仅 owner 可见，请勿截图外传。
                   </p>
@@ -274,7 +262,7 @@ export function BreakGlassButton() {
               </div>
 
               {showQr && data.qrCode && (
-                <div className="flex justify-center rounded-xl border border-line bg-white p-4">
+                <div className="flex justify-center rounded-card border border-line bg-surface p-4">
                   <Image
                     src={data.qrCode}
                     alt="应急账号 TOTP 二维码"
@@ -286,9 +274,9 @@ export function BreakGlassButton() {
               )}
 
               {showQr && !data.qrCode && (
-                <p className="rounded-lg border border-status-danger-line bg-status-danger-soft px-3 py-2 text-xs text-status-danger-strong">
+                <Alert tone="danger" density="sm">
                   二维码生成失败，请使用上方 otpauth 链接手动导入。
-                </p>
+                </Alert>
               )}
 
               <p className="border-t border-line pt-3 text-xs leading-relaxed text-ink-muted">

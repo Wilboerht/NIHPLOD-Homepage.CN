@@ -12,6 +12,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { useToast } from "@/components/ui/Toast";
 import { apiGet, ApiError } from "@/lib/api-client";
 import { apiConsole } from "@/lib/logger";
+import { PageStack } from "@/components/admin";
 
 interface JobData {
   id: string;
@@ -76,11 +77,11 @@ function EditJobContent() {
         <div className="rounded-full bg-status-warning-soft p-4">
           <AlertTriangle className="h-8 w-8 text-status-warning-fg" />
         </div>
-        <h2 className="mt-4 text-base font-medium text-brand-charcoal">职位未找到</h2>
+        <h2 className="mt-4 text-base font-medium text-ink">职位未找到</h2>
         <p className="mt-1 text-sm text-ink-muted">该职位可能已被删除或不存在</p>
         <Link
           href="/admin/jobs"
-          className="mt-4 inline-flex items-center gap-2 rounded-lg bg-brand-primary px-4 py-2 text-sm font-medium text-white hover:bg-brand-primary/90"
+          className="mt-4 inline-flex items-center gap-2 rounded-control bg-brand-primary px-4 py-2 text-sm font-medium text-white hover:bg-brand-primary/90"
         >
           <ArrowLeft className="h-4 w-4" />
           返回职位列表
@@ -90,13 +91,9 @@ function EditJobContent() {
   }
 
   return (
-      <div className="flex flex-col gap-6">
+    <PageStack>
       <div className="flex items-start gap-1 sm:gap-2">
-        <IconButton
-          href={backHref}
-          label="返回职位列表"
-          className="-ml-2 -mt-2 shrink-0 sm:-mt-1"
-        >
+        <IconButton href={backHref} label="返回职位列表" className="-ml-2 -mt-2 shrink-0 sm:-mt-1">
           <ArrowLeft className="h-5 w-5" />
         </IconButton>
         <div className="min-w-0 flex-1">
@@ -122,7 +119,7 @@ function EditJobContent() {
           latitude: job.latitude,
         }}
       />
-    </div>
+    </PageStack>
   );
 }
 

@@ -22,6 +22,7 @@ import {
   XCircle,
   type LucideIcon,
 } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
@@ -57,6 +58,8 @@ import { receiptImageSrc } from "@/lib/spent-adjustment-meta";
 import { levelDisplay } from "@/lib/membership";
 import { SpentImportModal, ImportHistoryModal } from "./SpentImport";
 import { SpentOnBehalfModal } from "./SpentOnBehalf";
+import { Alert } from "@/components/admin";
+import { PageStack } from "@/components/admin";
 
 type AdjustmentStatus = "PENDING" | "APPROVED" | "REJECTED";
 type StatusFilter = "ALL" | AdjustmentStatus;
@@ -227,15 +230,7 @@ function AdminSpentAdjustmentsContent() {
     } finally {
       if (isLatest()) setLoading(false);
     }
-    }, [
-    page,
-    tab,
-    searchParam,
-    dateFrom,
-    dateTo,
-    canReadSpent,
-    takeLatestSpent,
-  ]);
+  }, [page, tab, searchParam, dateFrom, dateTo, canReadSpent, takeLatestSpent]);
 
   useEffect(() => {
     deferInEffect(fetchData);
@@ -398,26 +393,38 @@ function AdminSpentAdjustmentsContent() {
   // 仅 Excel 导入权限：不加载/渲染审核列表，只展示导入入口
   if (!canReadSpent) {
     return (
-      <div className="flex flex-col gap-6">
+      <PageStack>
         <PageHeader
           title="消费记录审核"
           description="当前账号无补录查看权限"
           actions={
             <>
               {canCreate && (
-                <Button variant="outline" size="sm" onClick={openOnBehalf}>
-                  <UserPlus className="mr-1.5 h-4 w-4" />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={openOnBehalf}
+                  leftIcon={<UserPlus className="h-4 w-4" />}
+                >
                   代客补录
                 </Button>
               )}
               {canImport && (
                 <>
-                  <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
-                    <History className="mr-1.5 h-4 w-4" />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setHistoryOpen(true)}
+                    leftIcon={<History className="h-4 w-4" />}
+                  >
                     导入历史
                   </Button>
-                  <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
-                    <FileSpreadsheet className="mr-1.5 h-4 w-4" />
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setImportOpen(true)}
+                    leftIcon={<FileSpreadsheet className="h-4 w-4" />}
+                  >
                     Excel 导入
                   </Button>
                 </>
@@ -449,7 +456,7 @@ function AdminSpentAdjustmentsContent() {
           />
         )}
         {totpModal}
-      </div>
+      </PageStack>
     );
   }
 
@@ -464,14 +471,12 @@ function AdminSpentAdjustmentsContent() {
             {(a.user.nickname || a.user.phone || "U").charAt(0)}
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm text-brand-charcoal/70">
-              {a.user.nickname || "未设置昵称"}
-            </p>
+            <p className="truncate text-sm text-ink-secondary">{a.user.nickname || "未设置昵称"}</p>
             <p className="truncate text-xs text-ink-muted">{a.user.phone}</p>
             {a.source === "ADMIN" && (
-              <span className="mt-1 inline-flex rounded-full bg-status-warning-soft px-1.5 py-0.5 text-xs text-status-warning-strong">
+              <Badge variant="warning" className="mt-1 inline-flex">
                 客服代填{a.createdByAdmin ? ` · ${a.createdByAdmin.name}` : ""}
-              </span>
+              </Badge>
             )}
           </div>
         </div>
@@ -481,14 +486,14 @@ function AdminSpentAdjustmentsContent() {
       key: "channelLabel",
       title: "渠道",
       width: "100px",
-      render: (_, a) => <span className="text-brand-charcoal/70">{a.channelLabel}</span>,
+      render: (_, a) => <span className="text-ink-secondary">{a.channelLabel}</span>,
     },
     {
       key: "orderNo",
       title: "订单号",
       width: "160px",
       render: (_, a) => (
-        <span className="block truncate font-mono text-brand-charcoal/70">{a.orderNo}</span>
+        <span className="block truncate font-mono text-ink-secondary">{a.orderNo}</span>
       ),
     },
     {
@@ -496,22 +501,20 @@ function AdminSpentAdjustmentsContent() {
       title: "申报金额",
       width: "110px",
       numeric: true,
-      render: (_, a) =>
-        a.amountClaimed != null ? `¥${a.amountClaimed.toLocaleString()}` : "-",
+      render: (_, a) => (a.amountClaimed != null ? `¥${a.amountClaimed.toLocaleString()}` : "-"),
     },
     {
       key: "reviewAmount",
       title: "核实金额",
       width: "110px",
       numeric: true,
-      render: (_, a) =>
-        a.reviewAmount != null ? `¥${a.reviewAmount.toLocaleString()}` : "-",
+      render: (_, a) => (a.reviewAmount != null ? `¥${a.reviewAmount.toLocaleString()}` : "-"),
     },
     {
       key: "purchasedAt",
       title: "消费日期",
       width: "110px",
-      render: (_, a) => <span className="text-brand-charcoal/70">{formatDate(a.purchasedAt)}</span>,
+      render: (_, a) => <span className="text-ink-secondary">{formatDate(a.purchasedAt)}</span>,
     },
     {
       key: "images",
@@ -519,7 +522,9 @@ function AdminSpentAdjustmentsContent() {
       width: "70px",
       align: "center",
       render: (_, a) => (
-        <span className="text-brand-charcoal/70">{a.images.length > 0 ? `${a.images.length} 张` : "-"}</span>
+        <span className="text-ink-secondary">
+          {a.images.length > 0 ? `${a.images.length} 张` : "-"}
+        </span>
       ),
     },
     {
@@ -571,27 +576,23 @@ function AdminSpentAdjustmentsContent() {
     <div>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="truncate text-sm font-medium text-brand-charcoal">
-            {a.user.nickname || "未设置昵称"}
-          </p>
+          <p className="truncate text-sm font-medium text-ink">{a.user.nickname || "未设置昵称"}</p>
           <p className="truncate text-xs text-ink-muted">
             {a.user.phone} · {a.channelLabel}
           </p>
         </div>
         <SpentStatusIcon status={a.status} showLabel />
       </div>
-      <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-brand-charcoal/70">
+      <div className="mt-3 grid grid-cols-2 gap-2 text-xs text-ink-secondary">
         {a.source === "ADMIN" && (
-          <span className="col-span-2 inline-flex w-fit items-center rounded-full bg-status-warning-soft px-2 py-0.5 text-xs text-status-warning-strong">
+          <Badge variant="warning" className="col-span-2 w-fit">
             客服代填{a.createdByAdmin ? ` · ${a.createdByAdmin.name}` : ""}
-          </span>
+          </Badge>
         )}
         <span className="col-span-2 truncate">
           订单：<span className="font-mono">{a.orderNo}</span>
         </span>
-        <span>
-          申报：{a.amountClaimed != null ? `¥${a.amountClaimed.toLocaleString()}` : "-"}
-        </span>
+        <span>申报：{a.amountClaimed != null ? `¥${a.amountClaimed.toLocaleString()}` : "-"}</span>
         <span>消费：{formatDate(a.purchasedAt)}</span>
         {a.status !== "PENDING" && (
           <>
@@ -624,26 +625,38 @@ function AdminSpentAdjustmentsContent() {
   const pagination = data?.pagination;
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="消费记录审核"
         description="审核用户提交的全渠道消费凭证，通过后按核实金额累加历史消费并自动重算会员等级"
         actions={
           <>
             {canCreate && (
-              <Button variant="outline" size="sm" onClick={openOnBehalf}>
-                <UserPlus className="mr-1.5 h-4 w-4" />
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={openOnBehalf}
+                leftIcon={<UserPlus className="h-4 w-4" />}
+              >
                 代客补录
               </Button>
             )}
             {canImport && (
               <>
-                <Button variant="outline" size="sm" onClick={() => setHistoryOpen(true)}>
-                  <History className="mr-1.5 h-4 w-4" />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setHistoryOpen(true)}
+                  leftIcon={<History className="h-4 w-4" />}
+                >
                   导入历史
                 </Button>
-                <Button variant="outline" size="sm" onClick={() => setImportOpen(true)}>
-                  <FileSpreadsheet className="mr-1.5 h-4 w-4" />
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setImportOpen(true)}
+                  leftIcon={<FileSpreadsheet className="h-4 w-4" />}
+                >
                   Excel 导入
                 </Button>
               </>
@@ -653,12 +666,16 @@ function AdminSpentAdjustmentsContent() {
               size="sm"
               loading={exporting}
               onClick={() => void exportCsv()}
+              leftIcon={<Download className="h-4 w-4" />}
             >
-              <Download className="mr-1.5 h-4 w-4" />
               导出 CSV
             </Button>
-            <Button variant="outline" size="sm" onClick={fetchData}>
-              <RefreshCw className="mr-1.5 h-4 w-4" />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchData}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
               刷新
             </Button>
           </>
@@ -721,15 +738,14 @@ function AdminSpentAdjustmentsContent() {
                 page: pagination.page,
                 pageSize: pagination.pageSize,
                 total: pagination.total,
-                onChange: (nextPage) =>
-                  update({ page: String(nextPage) }, { resetPage: false }),
+                onChange: (nextPage) => update({ page: String(nextPage) }, { resetPage: false }),
               }
             : undefined
         }
         mobileCard={renderApplicationMobileCard}
       />
 
-{/* 详情 / 审核弹窗 */}
+      {/* 详情 / 审核弹窗 */}
       <Modal
         open={!!detail}
         onClose={() => setDetail(null)}
@@ -788,8 +804,12 @@ function AdminSpentAdjustmentsContent() {
             </div>
           ) : detail?.status === "APPROVED" && canReview && isOwnerActor ? (
             <div className="flex justify-end">
-              <Button variant="outline" onClick={() => setUndoTarget(detail)} disabled={undoing}>
-                <Undo2 className="mr-1.5 h-4 w-4" />
+              <Button
+                variant="outline"
+                onClick={() => setUndoTarget(detail)}
+                disabled={undoing}
+                leftIcon={<Undo2 className="h-4 w-4" />}
+              >
                 撤销审核
               </Button>
             </div>
@@ -821,44 +841,44 @@ function AdminSpentAdjustmentsContent() {
         {detail && (
           <div className="space-y-4">
             {/* 申请信息 */}
-            <div className="space-y-3 rounded-lg bg-surface-muted p-4 text-sm">
+            <div className="space-y-3 rounded-control bg-surface-muted p-4 text-sm">
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <p className="text-xs text-ink-muted">用户</p>
-                  <p className="mt-0.5 text-brand-charcoal/70">
+                  <p className="mt-0.5 text-ink-secondary">
                     {detail.user.nickname || "-"}（{detail.user.phone}）
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-ink-muted">当前等级</p>
-                  <p className="mt-0.5 text-brand-charcoal/70">
+                  <p className="mt-0.5 text-ink-secondary">
                     {levelDisplay(detail.user.membershipLevel)}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-ink-muted">提交来源</p>
-                  <p className="mt-0.5 text-brand-charcoal/70">
+                  <p className="mt-0.5 text-ink-secondary">
                     {detail.sourceLabel}
                     {detail.createdByAdmin ? `（${detail.createdByAdmin.name}）` : ""}
                   </p>
                 </div>
                 <div>
                   <p className="text-xs text-ink-muted">渠道</p>
-                  <p className="mt-0.5 text-brand-charcoal/70">{detail.channelLabel}</p>
+                  <p className="mt-0.5 text-ink-secondary">{detail.channelLabel}</p>
                 </div>
                 <div>
                   <p className="text-xs text-ink-muted">订单号 / 小票号</p>
-                  <p className="mt-0.5 font-mono text-brand-charcoal/70">{detail.orderNo}</p>
+                  <p className="mt-0.5 font-mono text-ink-secondary">{detail.orderNo}</p>
                 </div>
                 {detail.dealerName && (
                   <div>
                     <p className="text-xs text-ink-muted">经销商名称</p>
-                    <p className="mt-0.5 text-brand-charcoal/70">{detail.dealerName}</p>
+                    <p className="mt-0.5 text-ink-secondary">{detail.dealerName}</p>
                   </div>
                 )}
                 <div>
                   <p className="text-xs text-ink-muted">申报金额</p>
-                  <p className="mt-0.5 text-brand-charcoal/70">
+                  <p className="mt-0.5 text-ink-secondary">
                     {detail.amountClaimed != null
                       ? `¥${detail.amountClaimed.toLocaleString()}`
                       : "-"}
@@ -866,13 +886,11 @@ function AdminSpentAdjustmentsContent() {
                 </div>
                 <div>
                   <p className="text-xs text-ink-muted">消费日期</p>
-                  <p className="mt-0.5 text-brand-charcoal/70">{formatDate(detail.purchasedAt)}</p>
+                  <p className="mt-0.5 text-ink-secondary">{formatDate(detail.purchasedAt)}</p>
                 </div>
                 <div>
                   <p className="text-xs text-ink-muted">提交时间</p>
-                  <p className="mt-0.5 text-brand-charcoal/70">
-                    {formatDateTime(detail.createdAt)}
-                  </p>
+                  <p className="mt-0.5 text-ink-secondary">{formatDateTime(detail.createdAt)}</p>
                 </div>
                 <div>
                   <p className="text-xs text-ink-muted">状态</p>
@@ -886,14 +904,14 @@ function AdminSpentAdjustmentsContent() {
                   <p className="text-xs text-ink-muted">
                     {detail.channel === "OTHER" ? "用户说明" : "用户备注"}
                   </p>
-                  <p className="mt-0.5 whitespace-pre-wrap text-brand-charcoal/70">{detail.note}</p>
+                  <p className="mt-0.5 whitespace-pre-wrap text-ink-secondary">{detail.note}</p>
                 </div>
               )}
               {detail.status !== "PENDING" && (
                 <div className="grid grid-cols-1 gap-3 border-t border-line-strong pt-3 sm:grid-cols-2">
                   <div>
                     <p className="text-xs text-ink-muted">核实金额</p>
-                    <p className="mt-0.5 text-brand-charcoal/70">
+                    <p className="mt-0.5 text-ink-secondary">
                       {detail.reviewAmount != null
                         ? `¥${detail.reviewAmount.toLocaleString()}`
                         : "-"}
@@ -901,13 +919,11 @@ function AdminSpentAdjustmentsContent() {
                   </div>
                   <div>
                     <p className="text-xs text-ink-muted">审核时间</p>
-                    <p className="mt-0.5 text-brand-charcoal/70">
-                      {formatDateTime(detail.reviewedAt)}
-                    </p>
+                    <p className="mt-0.5 text-ink-secondary">{formatDateTime(detail.reviewedAt)}</p>
                   </div>
                   <div>
                     <p className="text-xs text-ink-muted">审核人</p>
-                    <p className="mt-0.5 text-brand-charcoal/70">
+                    <p className="mt-0.5 text-ink-secondary">
                       {detail.reviewedBy
                         ? `${detail.reviewedBy.name}（${detail.reviewedBy.email}）`
                         : "-"}
@@ -916,7 +932,7 @@ function AdminSpentAdjustmentsContent() {
                   {detail.reviewNote && (
                     <div className="col-span-2">
                       <p className="text-xs text-ink-muted">审核备注</p>
-                      <p className="mt-0.5 whitespace-pre-wrap text-brand-charcoal/70">
+                      <p className="mt-0.5 whitespace-pre-wrap text-ink-secondary">
                         {detail.reviewNote}
                       </p>
                     </div>
@@ -924,7 +940,7 @@ function AdminSpentAdjustmentsContent() {
                 </div>
               )}
               {detail.undoneAt && (
-                <div className="rounded-lg border border-status-warning-line bg-status-warning-soft p-3 text-xs text-status-warning-strong">
+                <Alert tone="warning" density="sm" icon={null} role="status">
                   <p>
                     该申请曾于 {formatDateTime(detail.lastReviewedAt)} 审核，后于{" "}
                     {formatDateTime(detail.undoneAt)} 撤销。
@@ -939,14 +955,14 @@ function AdminSpentAdjustmentsContent() {
                   )}
                   <p className="mt-1">撤销原因：{detail.undoReason ?? "-"}</p>
                   <p className="mt-1 break-all">撤销人 ID：{detail.undoneById ?? "-"}</p>
-                </div>
+                </Alert>
               )}
             </div>
 
             {/* 凭证截图（登录已 TOTP，查看时不再重复 step-up） */}
             {detail.images.length > 0 && (
               <div className="mt-4">
-                <p className="mb-2 flex items-center gap-1.5 text-sm text-brand-charcoal/70">
+                <p className="mb-2 flex items-center gap-1.5 text-sm text-ink-secondary">
                   <ImageIcon className="h-4 w-4" />
                   凭证截图
                 </p>
@@ -957,7 +973,7 @@ function AdminSpentAdjustmentsContent() {
                       href={receiptImageSrc(url, "admin")}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="group relative block h-24 w-24 overflow-hidden rounded-lg border border-line-strong"
+                      className="group relative block h-24 w-24 overflow-hidden rounded-control border border-line-strong"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -987,10 +1003,10 @@ function AdminSpentAdjustmentsContent() {
                       setDecision("approve");
                       setReviewNoteError("");
                     }}
-                    className={`flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm transition-colors ${
+                    className={`flex items-center gap-1.5 rounded-control px-4 py-2 text-sm transition-colors ${
                       decision === "approve"
                         ? "bg-status-success-fg text-white"
-                        : "bg-surface-hover text-brand-charcoal/70 hover:bg-brand-charcoal/10"
+                        : "bg-surface-hover text-ink-secondary hover:bg-surface-active"
                     }`}
                   >
                     <CheckCircle2 className="h-4 w-4" />
@@ -1003,10 +1019,10 @@ function AdminSpentAdjustmentsContent() {
                       setDecision("reject");
                       setReviewAmountError("");
                     }}
-                    className={`flex items-center gap-1.5 rounded-lg px-4 py-2 text-sm transition-colors ${
+                    className={`flex items-center gap-1.5 rounded-control px-4 py-2 text-sm transition-colors ${
                       decision === "reject"
                         ? "bg-status-danger-fg text-white"
-                        : "bg-surface-hover text-brand-charcoal/70 hover:bg-brand-charcoal/10"
+                        : "bg-surface-hover text-ink-secondary hover:bg-surface-active"
                     }`}
                   >
                     <XCircle className="h-4 w-4" />
@@ -1114,7 +1130,7 @@ function AdminSpentAdjustmentsContent() {
 
       {/* 资金类操作二次验证 */}
       {totpModal}
-    </div>
+    </PageStack>
   );
 }
 

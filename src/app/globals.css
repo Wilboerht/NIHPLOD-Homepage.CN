@@ -527,16 +527,14 @@
   animation: skeleton-breathe 2.6s ease-in-out infinite;
 }
 
-/* 图片淡入动画 */
+/* 图片淡入动画：只改变透明度，避免覆盖调用方的 hover transform */
 @keyframes image-fade-in {
   from {
     opacity: 0;
-    transform: scale(1.02);
   }
 
   to {
     opacity: 1;
-    transform: scale(1);
   }
 }
 
@@ -655,8 +653,9 @@
     animation: none !important;
   }
 
-  /* 骨架屏加载 */
-  .animate-breathe {
+  /* 骨架屏与图片淡入 */
+  .animate-breathe,
+  .animate-image-load {
     animation: none !important;
   }
 

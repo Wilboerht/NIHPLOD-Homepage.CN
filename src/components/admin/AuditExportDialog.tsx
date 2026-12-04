@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { ApiError, apiGet, apiPost } from "@/lib/api-client";
 import { isTotpRequired, useTotpConfirm } from "@/hooks/useTotpConfirm";
 import { downloadFromUrl } from "@/lib/client-download";
+import { Alert } from "./Alert";
 
 interface ExportJob {
   id: string;
@@ -170,9 +171,9 @@ export function AuditExportDialog({
     <>
       <Modal open={open} onClose={handleClose} title="导出审计日志" size="md">
         <div className="space-y-4">
-          <div className="rounded-lg border border-status-warning-line bg-status-warning-soft p-3 text-xs text-status-warning-strong">
+          <Alert tone="warning" density="sm" icon={null} role="status">
             导出会生成独立文件，创建和下载都需要二次验证。文件 24 小时后失效。
-          </div>
+          </Alert>
           <Select
             label="格式"
             value={format}
@@ -183,7 +184,7 @@ export function AuditExportDialog({
             ]}
           />
           {job ? (
-            <div className="space-y-2 rounded-lg border border-line bg-surface-subtle p-3 text-sm">
+            <div className="space-y-2 rounded-control border border-line bg-surface-subtle p-3 text-sm">
               <div className="flex items-center gap-2">
                 {job.status === "SUCCEEDED" ? (
                   <FileJson className="h-4 w-4 text-status-success-fg" />
@@ -198,9 +199,7 @@ export function AuditExportDialog({
                 </span>
               </div>
               {job.sha256 && (
-                <p className="break-all font-mono text-xs text-ink-muted">
-                  sha256: {job.sha256}
-                </p>
+                <p className="break-all font-mono text-xs text-ink-muted">sha256: {job.sha256}</p>
               )}
               {job.error && <p className="text-xs text-status-danger-fg">{job.error}</p>}
               {job.status === "SUCCEEDED" && (
@@ -217,22 +216,23 @@ export function AuditExportDialog({
 
           {history.length > 0 && (
             <div className="space-y-2">
-              <p className="text-xs font-medium text-brand-charcoal/70">历史导出任务</p>
-              <div className="max-h-48 space-y-1 overflow-y-auto rounded-lg border border-line">
+              <p className="text-xs font-medium text-ink-secondary">历史导出任务</p>
+              <div className="max-h-48 space-y-1 overflow-y-auto rounded-control border border-line">
                 {history.map((item) => (
                   <div
                     key={item.id}
-                    className="flex items-center justify-between gap-2 border-b border-brand-charcoal/5 px-3 py-2 text-xs last:border-b-0"
+                    className="flex items-center justify-between gap-2 border-b border-line-subtle px-3 py-2 text-xs last:border-b-0"
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-brand-charcoal/75">
-                        {item.createdAt ? new Date(item.createdAt).toLocaleString("zh-CN") : item.id}
+                      <p className="truncate text-ink-secondary">
+                        {item.createdAt
+                          ? new Date(item.createdAt).toLocaleString("zh-CN")
+                          : item.id}
                         <span className="ml-2 text-ink-muted">{item.format}</span>
                       </p>
                       <p className="text-ink-muted">
                         {item.status}
-                        {item.status === "RUNNING" &&
-                          `（${item.processedRows}/${item.totalRows}）`}
+                        {item.status === "RUNNING" && `（${item.processedRows}/${item.totalRows}）`}
                       </p>
                     </div>
                     <Button

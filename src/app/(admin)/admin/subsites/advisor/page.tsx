@@ -1,4 +1,5 @@
 "use client";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, ExternalLink, Lock, RefreshCw } from "lucide-react";
@@ -17,6 +18,7 @@ import type {
   AdvisorDashboardPayload,
   AdvisorSubsiteDashboard,
 } from "@/types/advisor-dashboard";
+import { PageStack } from "@/components/admin";
 
 const DEGRADED_MESSAGES: Record<string, string> = {
   not_configured: "未配置测肤子站内部接口密钥",
@@ -83,44 +85,44 @@ function healthBadge(health: AdvisorAIHealth | null | undefined) {
 
 function PageSkeleton() {
   return (
-    <div className="space-y-3">
+    <PageStack className="gap-3">
       <PanelCard padding="sm">
         <div className="grid gap-4 xl:grid-cols-12">
           <div className="xl:col-span-7">
-            <div className="mb-2 h-3 w-16 animate-pulse rounded bg-surface-hover" />
+            <Skeleton className="mb-2 h-3 w-16 rounded bg-surface-hover" />
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
               {Array.from({ length: 4 }).map((_, index) => (
                 <div key={index} className="space-y-2">
-                  <div className="h-3 w-14 animate-pulse rounded bg-surface-hover" />
-                  <div className="h-6 w-20 animate-pulse rounded bg-surface-hover" />
+                  <Skeleton className="h-3 w-14 rounded bg-surface-hover" />
+                  <Skeleton className="h-6 w-20 rounded bg-surface-hover" />
                 </div>
               ))}
             </div>
           </div>
           <div className="border-t border-line pt-3 xl:col-span-5 xl:border-l xl:border-t-0 xl:pl-4 xl:pt-0">
-            <div className="mb-3 h-3 w-14 animate-pulse rounded bg-surface-hover" />
+            <Skeleton className="mb-3 h-3 w-14 rounded bg-surface-hover" />
             <div className="space-y-3">
               {Array.from({ length: 3 }).map((_, index) => (
-                <div key={index} className="h-5 animate-pulse rounded bg-surface-muted" />
+                <Skeleton key={index} className="h-5 rounded bg-surface-muted" />
               ))}
             </div>
           </div>
         </div>
         <div className="mt-3 border-t border-line pt-3">
-          <div className="h-5 w-full animate-pulse rounded bg-surface-muted" />
+          <Skeleton className="h-5 w-full rounded bg-surface-muted" />
         </div>
       </PanelCard>
       <PanelCard padding="sm">
         <div className="grid gap-4 lg:grid-cols-2">
           {Array.from({ length: 2 }).map((_, index) => (
             <div key={index} className="space-y-3">
-              <div className="h-3 w-20 animate-pulse rounded bg-surface-hover" />
-              <div className="h-24 animate-pulse rounded-lg bg-surface-muted" />
+              <Skeleton className="h-3 w-20 rounded bg-surface-hover" />
+              <Skeleton className="h-24 rounded-control bg-surface-muted" />
             </div>
           ))}
         </div>
       </PanelCard>
-    </div>
+    </PageStack>
   );
 }
 
@@ -142,7 +144,7 @@ function QuickLinks({ canOpenAdvisor }: { canOpenAdvisor: boolean }) {
           target="_blank"
           rel="noopener noreferrer"
           title={link.description}
-          className="group inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1.5 text-xs font-medium text-brand-charcoal/75 transition-colors hover:border-brand-primary/30 hover:bg-brand-primary/5 hover:text-brand-primary"
+          className="group inline-flex items-center gap-1.5 rounded-control border border-line px-2.5 py-1.5 text-sm font-medium text-ink-secondary transition-colors hover:border-brand-primary/30 hover:bg-brand-primary/5 hover:text-brand-primary"
         >
           {link.label}
           <ExternalLink className="h-3 w-3 text-ink-faint group-hover:text-brand-primary" />
@@ -165,13 +167,18 @@ function BudgetBar({
 }) {
   const configured = budget > 0;
   const width = configured ? Math.min(Math.max(percent, 0), 100) : 0;
-  const color = percent >= 100 ? "bg-status-danger-fg" : percent >= 80 ? "bg-status-warning-fg" : "bg-status-success-fg";
+  const color =
+    percent >= 100
+      ? "bg-status-danger-fg"
+      : percent >= 80
+        ? "bg-status-warning-fg"
+        : "bg-status-success-fg";
 
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2 text-xs">
         <span className="text-ink-muted">{label}</span>
-        <span className="font-mono tabular-nums text-brand-charcoal/80">
+        <span className="font-mono tabular-nums text-ink/80">
           ¥{usage.toFixed(2)}
           {configured ? ` / ¥${budget.toFixed(2)} · ${percent}%` : " · 未配置"}
         </span>
@@ -188,7 +195,7 @@ function AIHealthSummary({ health }: { health: AdvisorAIHealth | null }) {
     return (
       <div>
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-xs font-medium text-brand-charcoal">AI 健康</h2>
+          <h2 className="text-sm font-medium text-ink">AI 健康</h2>
           <Badge variant="secondary" size="sm">
             未知
           </Badge>
@@ -206,7 +213,7 @@ function AIHealthSummary({ health }: { health: AdvisorAIHealth | null }) {
   return (
     <div>
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-xs font-medium text-brand-charcoal">AI 健康</h2>
+        <h2 className="text-sm font-medium text-ink">AI 健康</h2>
         <Badge variant={badge.variant} size="sm">
           {badge.label}
         </Badge>
@@ -237,19 +244,14 @@ function AIHealthSummary({ health }: { health: AdvisorAIHealth | null }) {
             {activeCircuits.map((circuit) => {
               const blocked = circuit.isBlocked || circuit.state === "open";
               return (
-                <span
-                  key={circuit.service}
-                  className={`rounded-md px-1.5 py-0.5 text-xs ${
-                    blocked ? "bg-status-danger-soft text-status-danger-strong" : "bg-status-warning-soft text-status-warning-strong"
-                  }`}
-                >
+                <Badge key={circuit.service} variant={blocked ? "danger" : "warning"}>
                   {circuit.service}
                   {blocked
                     ? " 已熔断"
                     : circuit.failureCount > 0
                       ? ` 失败 ${circuit.failureCount} 次`
                       : " 半开"}
-                </span>
+                </Badge>
               );
             })}
           </div>
@@ -296,7 +298,7 @@ function SkinDistribution({ items }: { items: AdvisorSubsiteDashboard["skinTypeD
                   className="h-2 w-2 shrink-0 rounded-full"
                   style={{ backgroundColor: item.fill }}
                 />
-                <span className="truncate text-brand-charcoal/70">
+                <span className="truncate text-ink-secondary">
                   {SKIN_TYPE_LABELS[item.key] || item.name}
                 </span>
               </span>
@@ -371,12 +373,12 @@ function DashboardContent({
   const skinTotal = dashboard.skinTypeDistribution.reduce((sum, item) => sum + item.value, 0);
 
   return (
-    <div className="space-y-3">
+    <PageStack className="gap-3">
       <PanelCard padding="sm">
         <div className="grid gap-4 xl:grid-cols-12">
           <div className="xl:col-span-7">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h2 className="text-xs font-medium text-brand-charcoal">运行概览</h2>
+              <h2 className="text-sm font-medium text-ink">运行概览</h2>
               <span className="text-xs text-ink-faint">子站实时数据</span>
             </div>
             <StatStrip
@@ -411,10 +413,8 @@ function DashboardContent({
 
         <div className="mt-3 border-t border-line pt-3">
           <div className="mb-2 flex items-center justify-between gap-2">
-            <h2 className="text-xs font-medium text-brand-charcoal">子站后台</h2>
-            {canOpenAdvisor && (
-              <span className="text-xs text-ink-faint">新标签页打开</span>
-            )}
+            <h2 className="text-sm font-medium text-ink">子站后台</h2>
+            {canOpenAdvisor && <span className="text-xs text-ink-faint">新标签页打开</span>}
           </div>
           <QuickLinks canOpenAdvisor={canOpenAdvisor} />
         </div>
@@ -424,21 +424,21 @@ function DashboardContent({
         <div className="grid gap-4 lg:grid-cols-2">
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h2 className="text-xs font-medium text-brand-charcoal">肤质分布</h2>
+              <h2 className="text-sm font-medium text-ink">肤质分布</h2>
               <span className="text-xs text-ink-faint">共 {skinTotal} 条</span>
             </div>
             <SkinDistribution items={dashboard.skinTypeDistribution} />
           </section>
           <section className="border-t border-line pt-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
             <div className="mb-2 flex items-center justify-between gap-2">
-              <h2 className="text-xs font-medium text-brand-charcoal">近 7 日趋势</h2>
+              <h2 className="text-sm font-medium text-ink">近 7 日趋势</h2>
               <span className="text-xs text-ink-faint">开始 / 完成</span>
             </div>
             <WeeklyTrend items={dashboard.weeklyGrowth} />
           </section>
         </div>
       </PanelCard>
-    </div>
+    </PageStack>
   );
 }
 
@@ -461,14 +461,14 @@ function NoticePanel({
         <div className="flex items-start gap-2.5">
           <span className="mt-0.5 shrink-0">{icon}</span>
           <div>
-            <p className="text-sm font-medium text-brand-charcoal">{title}</p>
+            <p className="text-sm font-medium text-ink">{title}</p>
             <p className="mt-0.5 text-xs text-ink-muted">{description}</p>
           </div>
         </div>
         {action && <div className="shrink-0">{action}</div>}
       </div>
       <div className="mt-3 border-t border-line pt-3">
-        <h2 className="mb-2 text-xs font-medium text-brand-charcoal">子站后台</h2>
+        <h2 className="mb-2 text-sm font-medium text-ink">子站后台</h2>
         <QuickLinks canOpenAdvisor={canOpenAdvisor} />
       </div>
     </PanelCard>
@@ -489,7 +489,7 @@ function PageFrame({
   onRefresh?: () => void;
 }) {
   return (
-    <div className="space-y-4">
+    <PageStack className="gap-5">
       <PageHeader
         title="测肤子站"
         description="smart.nihplod.cn 的运行概览、分析摘要与后台入口"
@@ -515,7 +515,7 @@ function PageFrame({
         }
       />
       {children}
-    </div>
+    </PageStack>
   );
 }
 
@@ -648,10 +648,7 @@ export default function AdvisorSubsitePage() {
       onRefresh={reload}
     >
       <DashboardContent dashboard={payload.dashboard} canOpenAdvisor={canOpenAdvisor} />
-      <AdvisorAnalyticsSummary
-        canOpenAdvisor={canOpenAdvisor}
-        refreshKey={summaryRefreshKey}
-      />
+      <AdvisorAnalyticsSummary canOpenAdvisor={canOpenAdvisor} refreshKey={summaryRefreshKey} />
     </PageFrame>
   );
 }

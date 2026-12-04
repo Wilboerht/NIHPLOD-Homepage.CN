@@ -79,16 +79,14 @@ export function BaCertificateIssueDialog({
       }
     >
       <div className="space-y-4">
-        <div className="rounded-lg border border-brand-charcoal/10 bg-surface-subtle p-3 text-sm">
-          <p className="font-mono text-xs text-brand-charcoal/65">
-            {certificate.certNumber}
-          </p>
-          <p className="mt-1 font-medium text-brand-charcoal">{certificate.companyName}</p>
-          <p className="text-xs text-brand-charcoal/65">{certificate.shopName}</p>
-          <p className="mt-2 text-xs text-brand-charcoal/65">
+        <div className="rounded-control border border-brand-charcoal/10 bg-surface-subtle p-3 text-sm">
+          <p className="font-mono text-xs text-ink-muted">{certificate.certNumber}</p>
+          <p className="mt-1 font-medium text-ink">{certificate.companyName}</p>
+          <p className="text-xs text-ink-muted">{certificate.shopName}</p>
+          <p className="mt-2 text-xs text-ink-muted">
             {certificate.startDate} ~ {certificate.endDate}
           </p>
-          <div className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-brand-charcoal/75">
+          <div className="mt-2 max-h-40 overflow-y-auto whitespace-pre-wrap text-xs leading-relaxed text-ink-secondary">
             {certificate.scopeText}
           </div>
         </div>
@@ -105,9 +103,7 @@ export function BaCertificateIssueDialog({
           disabled={submitting}
         />
 
-        <p className="text-xs text-ink-muted">
-          如需修改证书信息，请关闭弹窗后使用「编辑待审」。
-        </p>
+        <p className="text-xs text-ink-muted">如需修改证书信息，请关闭弹窗后使用「编辑待审」。</p>
 
         {error && (
           <p className="text-sm text-status-danger-fg" role="alert">

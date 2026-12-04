@@ -181,11 +181,11 @@ export function ApprovalRequestDialog({
       closeOnBackdrop={false}
     >
       <div className="space-y-4">
-        <div className="rounded-lg bg-surface-muted px-3 py-2 text-xs text-brand-charcoal/70">
+        <div className="rounded-control bg-surface-muted px-3 py-2 text-xs text-ink-secondary">
           提交后由 owner 审批。达到阈值的资金操作、账号安全操作会在这里生成申请。
         </div>
         {lockPolicy ? (
-          <div className="rounded-lg bg-surface-muted px-3 py-2 text-sm font-medium text-brand-charcoal">
+          <div className="rounded-control bg-surface-muted px-3 py-2 text-sm font-medium text-ink">
             {policy.label}
           </div>
         ) : (

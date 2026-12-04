@@ -271,9 +271,9 @@ export function CategoryForm({ open, onClose, onSuccess, category }: CategoryFor
           />
 
           {/* 前台展示开关 */}
-          <div className="flex items-center justify-between rounded-lg border border-line-strong bg-surface-muted px-4 py-3">
+          <div className="flex items-center justify-between rounded-control border border-line-strong bg-surface-muted px-4 py-3">
             <div>
-              <label className="text-sm font-medium text-brand-charcoal/80">前台展示</label>
+              <label className="text-sm font-medium text-ink/80">前台展示</label>
               <p className="text-xs text-ink-muted">
                 关闭后该分类及其下已发布商品将从产品页、商品详情、指南和站点地图中隐藏
               </p>
@@ -290,7 +290,7 @@ export function CategoryForm({ open, onClose, onSuccess, category }: CategoryFor
             >
               <span
                 className={cn(
-                  "absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform",
+                  "absolute left-0.5 top-0.5 h-5 w-5 rounded-full bg-surface shadow transition-transform",
                   formData.visible && "translate-x-5"
                 )}
               />

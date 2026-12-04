@@ -1,12 +1,14 @@
 "use client";
 
 import { Fragment, ReactNode, useState, type HTMLAttributes } from "react";
-import { ArrowUpDown, ArrowUp, ArrowDown, Loader2 } from "lucide-react";
+import { ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react";
 import { Pagination } from "@/components/ui/Pagination";
-import { TableRowSkeleton } from "@/components/ui/Skeleton";
+import { Skeleton, TableRowSkeleton } from "@/components/ui/Skeleton";
 import { Button } from "@/components/ui/Button";
 import { Empty } from "@/components/ui/Empty";
+import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/utils";
+import { Alert } from "./Alert";
 
 // 列定义接口
 export interface Column<T> {
@@ -189,46 +191,49 @@ export function DataTable<T extends object>({
     <div
       aria-busy={loading}
       className={cn(
-        "relative overflow-hidden rounded-card border border-line bg-white",
+        "relative overflow-hidden rounded-card border border-line bg-surface",
         className
       )}
     >
       {error && data.length > 0 && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-2 border-b border-status-danger-line bg-status-danger-soft px-4 py-2 text-sm text-status-danger-strong"
+        <Alert
+          tone="danger"
+          density="sm"
+          className="rounded-none border-0 border-b px-4"
+          action={
+            onRetry ? (
+              <Button variant="outline" size="sm" onClick={onRetry}>
+                重试
+              </Button>
+            ) : undefined
+          }
         >
-          <span>{error}</span>
-          {onRetry && (
-            <Button variant="outline" size="sm" onClick={onRetry}>
-              重试
-            </Button>
-          )}
-        </div>
+          {error}
+        </Alert>
       )}
       {mobileCard && (
         <div className="md:hidden">
           {loading ? (
             <div className="space-y-2 p-3">
               {Array.from({ length: 3 }).map((_, index) => (
-                <div
-                  key={index}
-                  className="h-28 animate-pulse rounded-xl bg-surface-muted"
-                />
+                <Skeleton key={index} className="h-28 w-full rounded-control" />
               ))}
             </div>
           ) : showErrorState ? (
-            <div
-              role="alert"
-              className="flex flex-col items-center gap-3 px-4 py-12 text-center text-status-danger-fg"
+            <Alert
+              tone="danger"
+              density="sm"
+              className="m-3"
+              action={
+                onRetry ? (
+                  <Button variant="outline" size="sm" onClick={onRetry}>
+                    重试
+                  </Button>
+                ) : undefined
+              }
             >
-              <span>{error}</span>
-              {onRetry && (
-                <Button variant="outline" size="sm" onClick={onRetry}>
-                  重试
-                </Button>
-              )}
-            </div>
+              {error}
+            </Alert>
           ) : data.length === 0 ? (
             <Empty
               className="py-10"
@@ -266,16 +271,13 @@ export function DataTable<T extends object>({
         )}
       >
         <table
-          className={cn(
-            "w-full divide-y divide-line",
-            tableLayout === "fixed" && "table-fixed"
-          )}
+          className={cn("w-full divide-y divide-line", tableLayout === "fixed" && "table-fixed")}
           style={minWidth ? { minWidth } : undefined}
           aria-label={ariaLabel}
         >
           <thead
             className={cn(
-              "z-10 bg-surface-muted text-sm font-medium text-brand-charcoal",
+              "z-10 bg-surface-muted text-sm font-medium text-ink",
               stickyHeader && "sticky top-0 backdrop-blur"
             )}
           >
@@ -323,7 +325,7 @@ export function DataTable<T extends object>({
               })}
             </tr>
           </thead>
-          <tbody className="divide-y divide-line bg-white">
+          <tbody className="divide-y divide-line bg-surface">
             {loading ? (
               // 加载状态
               Array.from({ length: 5 }).map((_, i) => (
@@ -331,15 +333,20 @@ export function DataTable<T extends object>({
               ))
             ) : showErrorState ? (
               <tr>
-                <td colSpan={columns.length} className="px-4 py-12 text-center text-status-danger-fg">
-                  <div role="alert" className="flex flex-col items-center gap-3">
-                    <span>{error}</span>
-                    {onRetry && (
-                      <Button variant="outline" size="sm" onClick={onRetry}>
-                        重试
-                      </Button>
-                    )}
-                  </div>
+                <td colSpan={columns.length} className="px-4 py-12">
+                  <Alert
+                    tone="danger"
+                    className="mx-auto max-w-md"
+                    action={
+                      onRetry ? (
+                        <Button variant="outline" size="sm" onClick={onRetry}>
+                          重试
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    {error}
+                  </Alert>
                 </td>
               </tr>
             ) : data.length === 0 ? (
@@ -380,53 +387,53 @@ export function DataTable<T extends object>({
                     <tr
                       {...rowRestProps}
                       tabIndex={onRowClick ? 0 : undefined}
-                    onKeyDown={(e) => {
-                      rowOnKeyDown?.(e);
-                      if (
-                        !e.defaultPrevented &&
-                        (e.key === "Enter" || e.key === " ") &&
-                        onRowClick
-                      ) {
-                        e.preventDefault();
-                        onRowClick(record);
-                      }
-                    }}
-                    onClick={(e) => {
-                      rowOnClick?.(e);
-                      // 操作按钮/链接/表单控件不应同时触发行点击（否则会重复打开详情）
-                      const target = e.target as HTMLElement | null;
-                      if (target?.closest("button,a,input,select,textarea,label")) return;
-                      if (!e.defaultPrevented) onRowClick?.(record);
-                    }}
-                    className={cn(
-                      "transition-colors",
-                      rowClassName,
-                      onRowClick &&
-                        "cursor-pointer hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
-                    )}
-                  >
-                    {columns.map((column) => {
-                      const value = getCellValue(record, String(column.key));
-                      const columnAlign = column.align ?? (column.numeric ? "right" : "left");
-                      return (
-                        <td
-                          key={String(column.key)}
-                          className={cn(
-                            "whitespace-nowrap text-sm text-brand-charcoal",
-                            cellDensityCls,
-                            alignStyles[columnAlign],
-                            column.numeric && "tabular-nums"
-                          )}
-                        >
-                          {column.render
-                            ? column.render(value, record, rowIndex)
-                            : value !== undefined && value !== null
-                              ? String(value)
-                              : "-"}
-                        </td>
-                      );
-                    })}
-                  </tr>
+                      onKeyDown={(e) => {
+                        rowOnKeyDown?.(e);
+                        if (
+                          !e.defaultPrevented &&
+                          (e.key === "Enter" || e.key === " ") &&
+                          onRowClick
+                        ) {
+                          e.preventDefault();
+                          onRowClick(record);
+                        }
+                      }}
+                      onClick={(e) => {
+                        rowOnClick?.(e);
+                        // 操作按钮/链接/表单控件不应同时触发行点击（否则会重复打开详情）
+                        const target = e.target as HTMLElement | null;
+                        if (target?.closest("button,a,input,select,textarea,label")) return;
+                        if (!e.defaultPrevented) onRowClick?.(record);
+                      }}
+                      className={cn(
+                        "transition-colors",
+                        rowClassName,
+                        onRowClick &&
+                          "cursor-pointer hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary"
+                      )}
+                    >
+                      {columns.map((column) => {
+                        const value = getCellValue(record, String(column.key));
+                        const columnAlign = column.align ?? (column.numeric ? "right" : "left");
+                        return (
+                          <td
+                            key={String(column.key)}
+                            className={cn(
+                              "whitespace-nowrap text-sm text-ink",
+                              cellDensityCls,
+                              alignStyles[columnAlign],
+                              column.numeric && "tabular-nums"
+                            )}
+                          >
+                            {column.render
+                              ? column.render(value, record, rowIndex)
+                              : value !== undefined && value !== null
+                                ? String(value)
+                                : "-"}
+                          </td>
+                        );
+                      })}
+                    </tr>
                     {expanded && (
                       <tr className="bg-surface-subtle">
                         <td colSpan={columns.length} className="px-4 py-3">
@@ -459,11 +466,11 @@ export function DataTable<T extends object>({
       {loading && data.length > 0 && (
         <div
           className={cn(
-            "absolute inset-0 flex items-center justify-center bg-white/50",
+            "absolute inset-0 flex items-center justify-center bg-surface/60",
             pagination ? "bottom-[60px]" : "bottom-0"
           )}
         >
-          <Loader2 className="h-8 w-8 animate-spin text-brand-primary" />
+          <Spinner size="lg" />
         </div>
       )}
     </div>

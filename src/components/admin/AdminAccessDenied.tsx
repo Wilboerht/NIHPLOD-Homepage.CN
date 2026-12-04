@@ -1,4 +1,5 @@
 import { ShieldAlert } from "lucide-react";
+import { Empty } from "@/components/ui/Empty";
 import { PERMISSION_LABELS, type AdminPermission } from "@/lib/admin-permissions";
 
 interface AdminAccessDeniedProps {
@@ -27,10 +28,12 @@ export function AdminAccessDenied({
     (labels ? `该页面需要「${labels}」权限，请联系超级管理员开通` : "请联系超级管理员开通相应权限");
 
   return (
-    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3">
-      <ShieldAlert className="h-12 w-12 text-ink-muted" />
-              <p className="text-base font-medium text-brand-charcoal/70">无权访问</p>
-      <p className="text-sm text-ink-muted">{text}</p>
+    <div className="flex min-h-[60vh] items-center justify-center">
+      <Empty
+        icon={<ShieldAlert className="h-8 w-8 text-ink-muted" aria-hidden="true" />}
+        title="无权访问"
+        description={text}
+      />
     </div>
   );
 }

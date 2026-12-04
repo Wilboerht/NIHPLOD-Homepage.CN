@@ -66,10 +66,7 @@ export function TrendPanel({ days, series }: TrendPanelProps) {
           const today = item.values[item.values.length - 1] ?? 0;
           const max = Math.max(1, ...item.values);
           return (
-            <section
-              key={item.key}
-              className={cn("min-w-0", seriesIndex > 0 && dividerCls)}
-            >
+            <section key={item.key} className={cn("min-w-0", seriesIndex > 0 && dividerCls)}>
               <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
                 <h3 className="text-sm font-medium text-ink">{item.label}</h3>
                 <p className="text-xs tabular-nums text-ink-muted">

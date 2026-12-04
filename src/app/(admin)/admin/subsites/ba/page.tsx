@@ -27,7 +27,15 @@ import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
-import { PanelCard } from "@/components/admin/PanelCard";
+import {
+  DescriptionItem,
+  DescriptionList,
+  PageStack,
+  PanelCard,
+  StatsCard,
+  StatsSkeleton,
+  StatusBadge,
+} from "@/components/admin";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -38,13 +46,7 @@ import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { buildBaAdminLink } from "@/lib/ba-admin-link";
 import { AUDIT_ACTION_LABELS } from "@/lib/audit-labels";
 import type { BaDashboardPayload } from "@/types/ba-dashboard";
-
-const COMPLAINT_STATUS_LABELS: Record<string, string> = {
-  PENDING: "待处理",
-  INVESTIGATING: "调查中",
-  RESOLVED: "已解决",
-  REJECTED: "已驳回",
-};
+import { Alert } from "@/components/admin";
 
 function formatDateTime(value: string | null | undefined): string {
   if (!value) return "—";
@@ -73,10 +75,10 @@ function BaActionLink({
   external?: boolean;
 }) {
   const className = cn(
-    "inline-flex h-8 items-center gap-1.5 rounded-lg border px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2",
+    "inline-flex h-8 items-center gap-1.5 rounded-control border px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2",
     primary
       ? "border-brand-primary/30 font-medium text-brand-primary hover:bg-brand-primary/10"
-      : "border-line-strong text-brand-charcoal/80 hover:bg-surface-muted"
+      : "border-line-strong text-ink/80 hover:bg-surface-muted"
   );
 
   if (external) {
@@ -93,33 +95,6 @@ function BaActionLink({
       <Icon className="h-4 w-4" aria-hidden="true" />
       {children}
     </Link>
-  );
-}
-
-function StatCard({
-  label,
-  value,
-  hint,
-  icon,
-}: {
-  label: string;
-  value: number | string;
-  hint?: string;
-  icon: React.ReactNode;
-}) {
-  return (
-    <PanelCard padding="sm">
-      <div className="flex items-start justify-between gap-3">
-        <div>
-          <p className="text-xs font-medium text-ink-muted">{label}</p>
-          <p className="mt-1 text-2xl font-semibold tabular-nums text-brand-charcoal">
-            {value}
-          </p>
-          {hint && <p className="mt-1 text-xs text-ink-muted">{hint}</p>}
-        </div>
-        <span className="rounded-lg bg-brand-primary/10 p-2 text-brand-primary">{icon}</span>
-      </div>
-    </PanelCard>
   );
 }
 
@@ -209,13 +184,12 @@ function BaDashboardContent() {
   const canOpenWorkbench = can("ba:access") || can("ba:admin");
   const canViewAudit = can("ba:admin");
   const canManageAdmins = can("admins:read");
-  const emergencyAccount =
-    canManageEmergencyAccount ? (dashboard?.emergencyAccount ?? null) : null;
+  const emergencyAccount = canManageEmergencyAccount ? (dashboard?.emergencyAccount ?? null) : null;
   const recentComplaints = dashboard?.complaints.recent ?? [];
   const recentAudit = dashboard?.recentAudit ?? [];
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="BA 证书平台"
         description="品牌授权、证书与打假举报运营概览"
@@ -250,8 +224,14 @@ function BaDashboardContent() {
                 证书管理
               </BaActionLink>
             )}
-            <Button variant="outline" size="sm" onClick={load} disabled={loading}>
-              <RefreshCw className={loading ? "mr-1.5 h-4 w-4 animate-spin" : "mr-1.5 h-4 w-4"} />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={load}
+              disabled={loading}
+              loading={loading}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
               刷新
             </Button>
           </div>
@@ -276,7 +256,9 @@ function BaDashboardContent() {
       </div>
 
       {error && (
-        <PanelCard tone="danger" padding="sm">{error}</PanelCard>
+        <PanelCard tone="danger" padding="sm">
+          {error}
+        </PanelCard>
       )}
 
       {payload?.degraded && (
@@ -292,57 +274,51 @@ function BaDashboardContent() {
       )}
 
       {loading && !dashboard ? (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {Array.from({ length: 8 }).map((_, index) => (
-            <PanelCard key={index} padding="sm" className="h-24 animate-pulse bg-surface-muted">
-              <span className="sr-only">加载中</span>
-            </PanelCard>
-          ))}
-        </div>
+        <StatsSkeleton count={8} />
       ) : dashboard ? (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatCard
-              label="有效证书"
+            <StatsCard
+              title="有效证书"
               value={dashboard.certificates.valid}
-              hint={`累计 ${dashboard.certificates.total}`}
+              description={`累计 ${dashboard.certificates.total}`}
               icon={<FileCheck2 className="h-5 w-5" />}
             />
-            <StatCard
-              label="待审证书"
+            <StatsCard
+              title="待审证书"
               value={dashboard.certificates.pending}
               icon={<Clock className="h-5 w-5" />}
             />
-            <StatCard
-              label="30 天内到期"
+            <StatsCard
+              title="30 天内到期"
               value={dashboard.certificates.expiring30d}
               icon={<ShieldAlert className="h-5 w-5" />}
             />
             {canReadComplaints && (
-              <StatCard
-                label="待处理举报"
+              <StatsCard
+                title="待处理举报"
                 value={dashboard.complaints.pending}
-                hint={`调查中 ${dashboard.complaints.investigating}`}
+                description={`调查中 ${dashboard.complaints.investigating}`}
                 icon={<AlertTriangle className="h-5 w-5" />}
               />
             )}
           </div>
 
-          <div className="grid gap-4 lg:grid-cols-3">
-            <StatCard
-              label="经销商"
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            <StatsCard
+              title="经销商"
               value={dashboard.dealers.total}
               icon={<Building2 className="h-5 w-5" />}
             />
-            <StatCard
-              label="管理员"
+            <StatsCard
+              title="管理员"
               value={dashboard.admins.total}
-              hint={`SSO ${dashboard.admins.sso} / 本地 ${dashboard.admins.local}`}
+              description={`SSO ${dashboard.admins.sso} / 本地 ${dashboard.admins.local}`}
               icon={<Users className="h-5 w-5" />}
             />
             {canReadComplaints && (
-              <StatCard
-                label="本月已解决举报"
+              <StatsCard
+                title="本月已解决举报"
                 value={dashboard.complaints.resolvedThisMonth}
                 icon={<Award className="h-5 w-5" />}
               />
@@ -354,10 +330,10 @@ function BaDashboardContent() {
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-lg bg-brand-primary/10 p-2 text-brand-primary">
+                    <span className="rounded-control bg-brand-primary/10 p-2 text-brand-primary">
                       <KeyRound className="h-5 w-5" />
                     </span>
-                    <h2 className="text-sm font-medium text-brand-charcoal">应急账号</h2>
+                    <h2 className="text-sm font-medium text-ink">应急账号</h2>
                     <Badge variant={emergencyAccount.enabled ? "success" : "secondary"}>
                       {emergencyAccount.enabled ? "已启用" : "未启用"}
                     </Badge>
@@ -375,36 +351,32 @@ function BaDashboardContent() {
                       <Badge variant="warning">未创建</Badge>
                     )}
                   </div>
-                  <dl className="mt-3 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-4">
-                    <div>
-                      <dt className="text-xs text-ink-muted">用户名</dt>
-                      <dd className="mt-0.5 font-mono text-brand-charcoal">
-                        {emergencyAccount.username}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-ink-muted">密码</dt>
-                      <dd className="mt-0.5 font-mono text-brand-charcoal">••••••••</dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-ink-muted">最近登录</dt>
-                      <dd className="mt-0.5 text-brand-charcoal">
-                        {formatDateTime(emergencyAccount.lastLoginAt)}
-                      </dd>
-                    </div>
-                    <div>
-                      <dt className="text-xs text-ink-muted">BA 角色</dt>
-                      <dd className="mt-0.5 text-brand-charcoal">{emergencyAccount.role ?? "—"}</dd>
-                    </div>
-                  </dl>
+                  <DescriptionList columns={4} density="compact" className="mt-3">
+                    <DescriptionItem label="用户名" mono>
+                      {emergencyAccount.username}
+                    </DescriptionItem>
+                    <DescriptionItem label="密码" mono>
+                      ••••••••
+                    </DescriptionItem>
+                    <DescriptionItem label="最近登录">
+                      {formatDateTime(emergencyAccount.lastLoginAt)}
+                    </DescriptionItem>
+                    <DescriptionItem label="BA 角色">
+                      {emergencyAccount.role ?? "—"}
+                    </DescriptionItem>
+                  </DescriptionList>
                   <p className="mt-2 text-xs text-ink-muted">
                     密码只保存哈希，无法查看原密码；重置后新密码只显示一次，请立即保存。
                   </p>
                 </div>
                 <div className="flex shrink-0 flex-col items-start gap-2 lg:items-end">
                   {canManageEmergencyAccount && emergencyAccount.exists ? (
-                    <Button variant="outline" size="sm" onClick={() => setResetOpen(true)}>
-                      <KeyRound className="mr-1.5 h-4 w-4" />
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setResetOpen(true)}
+                      leftIcon={<KeyRound className="h-4 w-4" />}
+                    >
                       重置密码
                     </Button>
                   ) : (
@@ -421,7 +393,7 @@ function BaDashboardContent() {
 
           <div className="grid gap-4 lg:grid-cols-2">
             <PanelCard padding="sm">
-              <h2 className="text-sm font-medium text-brand-charcoal">最近举报</h2>
+              <h2 className="text-sm font-medium text-ink">最近举报</h2>
               {canReadComplaints ? (
                 recentComplaints.length > 0 ? (
                   <ul className="mt-3 divide-y divide-line-subtle">
@@ -439,9 +411,7 @@ function BaDashboardContent() {
                               {item.descriptionPreview}
                             </span>
                           </span>
-                          <Badge variant={item.status === "PENDING" ? "warning" : "secondary"}>
-                            {COMPLAINT_STATUS_LABELS[item.status] ?? item.status}
-                          </Badge>
+                          <StatusBadge domain="baComplaint" status={item.status} />
                         </a>
                       </li>
                     ))}
@@ -457,7 +427,7 @@ function BaDashboardContent() {
             </PanelCard>
 
             <PanelCard padding="sm">
-              <h2 className="text-sm font-medium text-brand-charcoal">最近审计</h2>
+              <h2 className="text-sm font-medium text-ink">最近审计</h2>
               {recentAudit.length > 0 ? (
                 <ul className="mt-3 divide-y divide-line-subtle">
                   {recentAudit.map((item) => (
@@ -465,7 +435,9 @@ function BaDashboardContent() {
                       key={item.id}
                       className="flex items-center justify-between gap-3 py-2.5 text-sm"
                     >
-                      <span className="min-w-0 truncate">{AUDIT_ACTION_LABELS[item.action] ?? item.action}</span>
+                      <span className="min-w-0 truncate">
+                        {AUDIT_ACTION_LABELS[item.action] ?? item.action}
+                      </span>
                       <span className="shrink-0 text-xs text-ink-muted">
                         {item.actorName || "系统"} · {formatDateTime(item.createdAt)}
                       </span>
@@ -522,27 +494,27 @@ function BaDashboardContent() {
         }
       >
         <div className="space-y-4">
-          <div className="rounded-lg border border-status-warning-line bg-status-warning-soft px-4 py-3 text-sm text-status-warning-strong">
+          <Alert tone="warning" density="md" icon={null} role="status">
             新密码只显示一次。关闭后无法再次查看，请立即保存到密码管理器。
-          </div>
+          </Alert>
           <div>
             <p className="text-xs font-medium text-ink-muted">用户名</p>
-            <code className="mt-1 block rounded-lg bg-surface-hover px-3 py-2.5 font-mono text-sm">
+            <code className="mt-1 block rounded-control bg-surface-hover px-3 py-2.5 font-mono text-sm">
               {resetResult?.username}
             </code>
           </div>
           <div>
             <p className="text-xs font-medium text-ink-muted">新密码</p>
             <div className="mt-1 flex items-center gap-2">
-              <code className="min-w-0 flex-1 break-all rounded-lg bg-surface-hover px-3 py-2.5 font-mono text-sm">
+              <code className="min-w-0 flex-1 break-all rounded-control bg-surface-hover px-3 py-2.5 font-mono text-sm">
                 {resetResult?.password}
               </code>
-              <Button variant="outline" size="sm" onClick={() => void handleCopyPassword()}>
-                {copied ? (
-                  <Check className="mr-1.5 h-4 w-4" />
-                ) : (
-                  <Copy className="mr-1.5 h-4 w-4" />
-                )}
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void handleCopyPassword()}
+                leftIcon={copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              >
                 {copied ? "已复制" : "复制"}
               </Button>
             </div>
@@ -551,7 +523,7 @@ function BaDashboardContent() {
       </Modal>
 
       {totpModal}
-    </div>
+    </PageStack>
   );
 }
 

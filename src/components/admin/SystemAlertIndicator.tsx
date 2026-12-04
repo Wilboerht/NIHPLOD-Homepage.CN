@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef } from "react";
 import { AlertTriangle, ChevronRight } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
 import { cn } from "@/lib/utils";
 
 export interface SystemAlert {
@@ -61,8 +62,8 @@ export function SystemAlertIndicator({ alerts, showLabel = false }: SystemAlertI
         className={cn(
           "flex cursor-pointer list-none items-center gap-2 text-status-warning-fg transition-colors hover:bg-status-warning-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 group-open:text-status-warning-fg [&::-webkit-details-marker]:hidden",
           showLabel
-            ? "min-h-11 rounded-lg px-2.5 py-2 text-sm lg:h-8 lg:min-h-0 lg:py-0"
-            : "h-11 w-11 justify-center rounded-lg sm:h-8 sm:w-8"
+            ? "min-h-11 rounded-control px-2.5 py-2 text-sm lg:h-8 lg:min-h-0 lg:py-0"
+            : "h-11 w-11 justify-center rounded-control sm:h-8 sm:w-8"
         )}
         aria-label={`系统告警，共 ${total} 项`}
         title={`系统告警，共 ${total} 项`}
@@ -71,16 +72,16 @@ export function SystemAlertIndicator({ alerts, showLabel = false }: SystemAlertI
         {showLabel && (
           <span className="flex min-w-0 flex-1 items-center justify-between gap-2">
             <span className="truncate">系统告警</span>
-            <span className="shrink-0 rounded-full bg-status-warning-soft px-1.5 py-0.5 text-xs font-medium tabular-nums text-status-warning-fg">
+            <Badge variant="warning" className="shrink-0 tabular-nums">
               {total}
-            </span>
+            </Badge>
           </span>
         )}
       </summary>
 
       <div
         className={cn(
-          "absolute left-0 z-dropdown w-64 overflow-hidden rounded-surface border border-status-warning-line bg-white p-1.5 shadow-popover",
+          "absolute left-0 z-dropdown w-64 overflow-hidden rounded-surface border border-status-warning-line bg-surface p-1.5 shadow-popover",
           showLabel ? "bottom-full mb-2" : "top-full mt-2"
         )}
       >
@@ -93,7 +94,7 @@ export function SystemAlertIndicator({ alerts, showLabel = false }: SystemAlertI
             <Link
               key={alert.key}
               href={alert.href}
-              className="flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-xs text-brand-charcoal/80 transition-colors hover:bg-status-warning-soft"
+              className="flex items-center justify-between gap-2 rounded-control px-2.5 py-2 text-xs text-ink/80 transition-colors hover:bg-status-warning-soft"
             >
               <span className="min-w-0 truncate">{alert.label}</span>
               <span className="flex shrink-0 items-center gap-1 font-semibold tabular-nums text-status-warning-fg">

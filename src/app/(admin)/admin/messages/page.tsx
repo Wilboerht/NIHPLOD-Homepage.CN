@@ -1,4 +1,5 @@
 "use client";
+import { TableCheckbox } from "@/components/admin";
 
 import { useEffect, useState, useCallback, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
@@ -29,6 +30,7 @@ import { IconButton } from "@/components/admin/IconButton";
 import { RecordAccountLinkControl } from "@/components/admin/RecordAccountLinkControl";
 import { BaComplaintsContent } from "@/components/admin/BaComplaintsContent";
 import { MessagesSourceTabs } from "@/components/admin/MessagesSourceTabs";
+import { PageStack } from "@/components/admin";
 
 interface Message {
   id: string;
@@ -385,25 +387,21 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
     messageColumns.push({
       key: "select",
       title: (
-        <input
-          type="checkbox"
+        <TableCheckbox
           checked={isAllSelected}
           ref={(el) => {
             if (el) el.indeterminate = isSelectionIndeterminate;
           }}
           onChange={(event) => handleSelectAll(event.target.checked)}
-          aria-label="全选本页留言"
-          className="h-4 w-4 rounded border-line-strong"
+          label="全选本页留言"
         />
       ),
       width: "48px",
       render: (_, message) => (
-        <input
-          type="checkbox"
+        <TableCheckbox
           checked={selection.isSelected(message)}
           onChange={() => selection.toggle(message)}
-          aria-label={`选择 ${message.name} 的留言`}
-          className="h-4 w-4 rounded border-line-strong"
+          label={`选择 ${message.name} 的留言`}
         />
       ),
     });
@@ -419,7 +417,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
             className={cn(
               "flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-medium",
               message.read
-                ? "bg-surface-hover text-brand-charcoal/70"
+                ? "bg-surface-hover text-ink-secondary"
                 : "bg-brand-primary/10 text-brand-primary"
             )}
           >
@@ -429,7 +427,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
             <p
               className={cn(
                 "truncate text-sm",
-                message.read ? "text-brand-charcoal/70" : "font-medium text-brand-charcoal"
+                message.read ? "text-ink-secondary" : "font-medium text-ink"
               )}
             >
               {message.name}
@@ -461,7 +459,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
           type="button"
           onClick={() => viewDetail(message)}
           aria-label={`查看 ${message.name} 的留言详情`}
-          className="block max-w-full truncate text-left text-sm text-brand-charcoal/70 hover:text-brand-charcoal"
+          className="block max-w-full truncate text-left text-sm text-ink-secondary hover:text-ink"
           title={message.content}
         >
           {message.content}
@@ -535,23 +533,21 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
   );
 
   const renderMessageMobileCard = (message: Message) => (
-    <div className={cn(!message.read && "rounded-lg bg-brand-primary/5")}>
+    <div className={cn(!message.read && "rounded-control bg-brand-primary/5")}>
       <div className="flex items-start gap-3">
         {canSelect && (
           <label className="-ml-2 flex h-11 w-9 flex-shrink-0 items-center justify-center">
-            <input
-              type="checkbox"
+            <TableCheckbox
               checked={selection.isSelected(message)}
               onChange={() => selection.toggle(message)}
-              aria-label={`选择 ${message.name} 的留言`}
-              className="h-4 w-4 rounded border-line-strong"
+              label={`选择 ${message.name} 的留言`}
             />
           </label>
         )}
         <div className="min-w-0 flex-1">
           <div className="flex items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="truncate text-sm font-medium text-brand-charcoal">{message.name}</p>
+              <p className="truncate text-sm font-medium text-ink">{message.name}</p>
               <p className="truncate text-xs text-ink-muted">{message.phone}</p>
             </div>
             <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">
@@ -576,7 +572,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
             aria-label={`查看 ${message.name} 的留言详情`}
             className="mt-3 block w-full text-left"
           >
-            <p className="line-clamp-2 text-sm text-brand-charcoal/70">{message.content}</p>
+            <p className="line-clamp-2 text-sm text-ink-secondary">{message.content}</p>
           </button>
           <div className="mt-3 flex items-center justify-between gap-2 border-t border-line pt-2">
             <span className="flex items-center gap-1 text-xs text-ink-muted">
@@ -616,7 +612,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
   );
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="留言管理"
         description={
@@ -630,8 +626,12 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
         actions={
           <>
             {sourceTabs}
-            <Button variant="outline" size="sm" onClick={fetchMessages}>
-              <RefreshCw className="mr-1.5 h-4 w-4" />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchMessages}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
               刷新
             </Button>
           </>
@@ -699,8 +699,8 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
 
       {/* 批量操作 */}
       {selection.selectedCount > 0 && (
-        <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-subtle px-3 py-2.5">
-          <span className="text-sm text-brand-charcoal/80">
+        <div className="flex flex-wrap items-center gap-3 rounded-control bg-surface-subtle px-3 py-2.5">
+          <span className="text-sm text-ink/80">
             已选 <strong>{selection.selectedCount}</strong> 项
           </span>
           <div className="flex flex-wrap gap-2">
@@ -741,7 +741,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
           <button
             type="button"
             onClick={selection.clear}
-            className="ml-auto text-sm text-ink-muted hover:text-brand-charcoal/80"
+            className="ml-auto text-sm text-ink-muted hover:text-ink/80"
           >
             取消选择
           </button>
@@ -820,14 +820,14 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
         {detailMessage && (
           <div className="space-y-4">
             {/* 发送者与基本信息 */}
-            <div className="space-y-3 rounded-lg bg-surface-muted p-4 text-sm">
+            <div className="space-y-3 rounded-control bg-surface-muted p-4 text-sm">
               <div className="flex items-start gap-3">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-primary/10 text-sm font-medium text-brand-primary">
                   {detailMessage.name.charAt(0).toUpperCase()}
                 </div>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-medium text-brand-charcoal">{detailMessage.name}</span>
+                    <span className="font-medium text-ink">{detailMessage.name}</span>
                     <Badge variant={detailMessage.read ? "default" : "warning"} size="sm">
                       {detailMessage.read ? "已读" : "未读"}
                     </Badge>
@@ -840,8 +840,12 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
                   <span className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-muted">
                     {revealedPhone ?? detailMessage.phone}
                     {canReadSensitivePhone && !phoneRevealed && (
-                      <Button variant="outline" size="sm" onClick={() => void revealPhone()}>
-                        <Eye className="mr-1 h-3.5 w-3.5" />
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => void revealPhone()}
+                        leftIcon={<Eye className="h-3.5 w-3.5" />}
+                      >
                         显示完整号码
                       </Button>
                     )}
@@ -874,7 +878,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
               <div className="grid grid-cols-1 gap-3 border-t border-line-strong pt-3 sm:grid-cols-2">
                 <div>
                   <p className="text-xs text-ink-muted">类型</p>
-                  <p className="mt-0.5 text-brand-charcoal/70">
+                  <p className="mt-0.5 text-ink-secondary">
                     {detailMessage.type
                       ? MESSAGE_TYPE_LABELS[detailMessage.type] || detailMessage.type
                       : "—"}
@@ -883,19 +887,19 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
                 {detailMessage.location && (
                   <div>
                     <p className="text-xs text-ink-muted">所在地</p>
-                    <p className="mt-0.5 text-brand-charcoal/70">{detailMessage.location}</p>
+                    <p className="mt-0.5 text-ink-secondary">{detailMessage.location}</p>
                   </div>
                 )}
                 <div>
                   <p className="text-xs text-ink-muted">提交时间</p>
-                  <p className="mt-0.5 text-brand-charcoal/70">
+                  <p className="mt-0.5 text-ink-secondary">
                     {new Date(detailMessage.createdAt).toLocaleString("zh-CN")}
                   </p>
                 </div>
                 {detailMessage.notedAt && (
                   <div className="sm:col-span-2">
                     <p className="text-xs text-ink-muted">上次备注</p>
-                    <p className="mt-0.5 text-brand-charcoal/70">
+                    <p className="mt-0.5 text-ink-secondary">
                       {new Date(detailMessage.notedAt).toLocaleString("zh-CN")}
                     </p>
                   </div>
@@ -904,9 +908,9 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
             </div>
 
             {/* 留言内容 */}
-            <div className="rounded-lg border border-line p-4">
+            <div className="rounded-control border border-line p-4">
               <p className="text-xs text-ink-muted">留言内容</p>
-              <p className="mt-1 whitespace-pre-wrap text-sm text-brand-charcoal/80">
+              <p className="mt-1 whitespace-pre-wrap text-sm text-ink/80">
                 {detailMessage.content}
               </p>
             </div>
@@ -914,7 +918,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
             {/* 内部备注区域（不会发送给用户） */}
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <h3 className="text-sm font-medium text-brand-charcoal">内部备注</h3>
+                <h3 className="text-sm font-medium text-ink">内部备注</h3>
                 {detailMessage.notedAt && (
                   <span className="text-xs text-ink-muted">
                     上次备注：{new Date(detailMessage.notedAt).toLocaleString("zh-CN")}
@@ -928,7 +932,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
                 maxLength={5000}
                 disabled={!canWriteMessages}
                 placeholder="仅供后台回访跟进，不会发送给用户"
-                className="w-full resize-y rounded-lg border border-line-strong bg-white px-3 py-2 text-sm text-brand-charcoal placeholder:text-ink-muted focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full resize-y rounded-control border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary disabled:cursor-not-allowed disabled:opacity-60"
               />
               {!canWriteMessages && (
                 <p className="text-xs text-ink-muted">只读查看（无备注权限）</p>
@@ -966,7 +970,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
       />
 
       {totpModal}
-    </div>
+    </PageStack>
   );
 }
 

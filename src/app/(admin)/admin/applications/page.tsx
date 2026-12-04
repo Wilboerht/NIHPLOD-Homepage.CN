@@ -47,9 +47,11 @@ import {
   ErrorState,
   IconButton,
   PageHeader,
+  PageStack,
   PanelCard,
   RequirePermission,
   SegmentedControl,
+  StatusBadge,
   type Column,
 } from "@/components/admin";
 import { RecordAccountLinkControl } from "@/components/admin/RecordAccountLinkControl";
@@ -162,8 +164,6 @@ const JOB_TYPE_LABELS: Record<string, string> = {
   intern: "实习",
 };
 
-const getStatusInfo = (status: string) => statusConfig[status] || statusConfig.pending;
-
 function formatFileSize(bytes?: number | null): string | null {
   if (!bytes || bytes <= 0) return null;
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -245,8 +245,11 @@ function AdminApplicationsContent() {
   const [editingNotes, setEditingNotes] = useState("");
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const detailIdRef = useRef<string | null>(null);
-  const { value: applicationParam, open: openApplicationUrl, close: closeApplicationUrl } =
-    useUrlDetail("application");
+  const {
+    value: applicationParam,
+    open: openApplicationUrl,
+    close: closeApplicationUrl,
+  } = useUrlDetail("application");
 
   // 删除确认
   const [deleteTarget, setDeleteTarget] = useState<Application | null>(null);
@@ -340,7 +343,7 @@ function AdminApplicationsContent() {
     } finally {
       if (isLatest()) setLoading(false);
     }
-    }, [
+  }, [
     page,
     searchParam,
     statusFilter,
@@ -376,10 +379,7 @@ function AdminApplicationsContent() {
       if (dateFrom) params.set("dateFrom", dateFrom);
       if (dateTo) params.set("dateTo", dateTo);
       const run = () =>
-        downloadFromUrl(
-          `/api/admin/applications/export?${params.toString()}`,
-          "candidates.csv"
-        );
+        downloadFromUrl(`/api/admin/applications/export?${params.toString()}`, "candidates.csv");
       try {
         await run();
       } catch (error) {
@@ -450,7 +450,7 @@ function AdminApplicationsContent() {
         data = await request();
       }
       setDetailApplication((prev) => (prev ? { ...prev, phone: data.phone } : prev));
-    markPhoneRevealed();
+      markPhoneRevealed();
     } catch (err) {
       showError(err instanceof Error ? err.message : "查看完整手机号失败");
     } finally {
@@ -583,10 +583,9 @@ function AdminApplicationsContent() {
   const updateInterviewResult = async (interviewId: string, result: string) => {
     if (!detailApplication) return;
     try {
-      await apiPatch(
-        `/api/admin/applications/${detailApplication.id}/interviews/${interviewId}`,
-        { result }
-      );
+      await apiPatch(`/api/admin/applications/${detailApplication.id}/interviews/${interviewId}`, {
+        result,
+      });
       success("面试结果已更新");
       await reloadDetailForInterview();
     } catch (error) {
@@ -672,7 +671,6 @@ function AdminApplicationsContent() {
     setDetailLoading(false);
   };
 
-
   // 查看详情：列表只返回脱敏字段，详情单独请求（同时触发 application_detail_view 审计）
   const viewDetail = async (application: Application) => {
     openApplicationUrl(application.id);
@@ -701,17 +699,17 @@ function AdminApplicationsContent() {
     }
   };
 
-    useEffect(() => {
-      if (!applicationParam) {
-        // eslint-disable-next-line react-hooks/set-state-in-effect
-        if (detailApplication) closeDetail();
-        return;
-      }
-      if (detailApplication?.id === applicationParam) return;
-      void viewDetail({ id: applicationParam } as Application);
-      // 仅在 URL 参数变化时触发；viewDetail 内部状态变化不应重新拉取
-      // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [applicationParam]);
+  useEffect(() => {
+    if (!applicationParam) {
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      if (detailApplication) closeDetail();
+      return;
+    }
+    if (detailApplication?.id === applicationParam) return;
+    void viewDetail({ id: applicationParam } as Application);
+    // 仅在 URL 参数变化时触发；viewDetail 内部状态变化不应重新拉取
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [applicationParam]);
 
   // 下载简历：优先 fetch+blob（能提示 409/401），OSS 跨域失败时回退新标签页
   const downloadResume = async (application: Application) => {
@@ -849,7 +847,7 @@ function AdminApplicationsContent() {
             {application.name.charAt(0)}
           </div>
           <div className="min-w-0">
-            <p className="truncate font-medium text-brand-charcoal">{application.name}</p>
+            <p className="truncate font-medium text-ink">{application.name}</p>
             <p className="truncate text-xs text-ink-muted">{application.phone}</p>
           </div>
         </div>
@@ -861,7 +859,7 @@ function AdminApplicationsContent() {
       width: "240px",
       render: (_, application) => (
         <div className="min-w-0">
-          <p className="truncate font-medium text-brand-charcoal/80" title={application.job.title}>
+          <p className="truncate font-medium text-ink/80" title={application.job.title}>
             {application.job.title}
           </p>
           <p className="truncate text-xs text-ink-muted" title={application.job.titleEn}>
@@ -889,8 +887,7 @@ function AdminApplicationsContent() {
       width: "100px",
       align: "center",
       render: (_, application) => {
-        const statusInfo = getStatusInfo(application.status);
-        return <Badge variant={statusInfo.color}>{statusInfo.label}</Badge>;
+        return <StatusBadge domain="application" status={application.status} />;
       },
     },
     {
@@ -950,7 +947,7 @@ function AdminApplicationsContent() {
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       {/* 头部 */}
       <PageHeader
         title="简历管理"
@@ -968,12 +965,9 @@ function AdminApplicationsContent() {
               ariaLabel="简历视图"
               value={viewMode}
               onChange={(next) =>
-                update(
-                  next === "board"
-                    ? { view: "board", status: null }
-                    : { view: null },
-                  { replace: true }
-                )
+                update(next === "board" ? { view: "board", status: null } : { view: null }, {
+                  replace: true,
+                })
               }
               options={[
                 { value: "list", label: "列表" },
@@ -1025,7 +1019,7 @@ function AdminApplicationsContent() {
                 "flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors",
                 folderFilter === "all"
                   ? "border-brand-primary bg-brand-primary text-white"
-                  : "border-line bg-white text-brand-charcoal/70 hover:border-brand-charcoal/25 hover:text-brand-charcoal"
+                  : "border-line bg-surface text-ink-secondary hover:border-brand-charcoal/25 hover:text-ink"
               )}
             >
               <Folder className="h-3.5 w-3.5" />
@@ -1037,7 +1031,7 @@ function AdminApplicationsContent() {
                 "flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors",
                 folderFilter === "uncategorized"
                   ? "border-brand-primary bg-brand-primary text-white"
-                  : "border-line bg-white text-brand-charcoal/70 hover:border-brand-charcoal/25 hover:text-brand-charcoal"
+                  : "border-line bg-surface text-ink-secondary hover:border-brand-charcoal/25 hover:text-ink"
               )}
             >
               <FileText className="h-3.5 w-3.5" />
@@ -1051,7 +1045,7 @@ function AdminApplicationsContent() {
                     "flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm transition-colors",
                     folderFilter === folder.id
                       ? "border-brand-primary bg-brand-primary text-white"
-                      : "border-line bg-white text-brand-charcoal/70 hover:border-brand-charcoal/25 hover:text-brand-charcoal"
+                      : "border-line bg-surface text-ink-secondary hover:border-brand-charcoal/25 hover:text-ink"
                   )}
                 >
                   {folder.name}
@@ -1059,7 +1053,7 @@ function AdminApplicationsContent() {
                     className={cn(
                       "rounded-full px-1.5 py-0.5 text-xs tabular-nums",
                       folderFilter === folder.id
-                        ? "bg-white/20 text-white"
+                        ? "bg-surface/20 text-white"
                         : "bg-surface-hover text-ink-muted"
                     )}
                   >
@@ -1075,7 +1069,7 @@ function AdminApplicationsContent() {
                           openFolderModal(folder);
                         }}
                         aria-label={`编辑分类 ${folder.name}`}
-                        className="rounded-full border border-line bg-white p-1 text-ink-muted shadow-sm transition-colors hover:text-brand-charcoal"
+                        className="rounded-full border border-line bg-surface p-1 text-ink-muted shadow-hairline transition-colors hover:text-ink"
                       >
                         <Edit2 className="h-3 w-3" />
                       </button>
@@ -1089,7 +1083,7 @@ function AdminApplicationsContent() {
                           setDeleteFolderTarget(folder);
                         }}
                         aria-label={`删除分类 ${folder.name}`}
-                        className="rounded-full border border-line bg-white p-1 text-ink-muted shadow-sm transition-colors hover:text-status-danger-fg"
+                        className="rounded-full border border-line bg-surface p-1 text-ink-muted shadow-hairline transition-colors hover:text-status-danger-fg"
                       >
                         <X className="h-3 w-3" />
                       </button>
@@ -1148,9 +1142,7 @@ function AdminApplicationsContent() {
               <DateRangeFilter
                 from={dateFrom}
                 to={dateTo}
-                onChange={({ from, to }) =>
-                  update({ dateFrom: from || null, dateTo: to || null })
-                }
+                onChange={({ from, to }) => update({ dateFrom: from || null, dateTo: to || null })}
               />
             </div>
           </div>
@@ -1174,109 +1166,103 @@ function AdminApplicationsContent() {
       )}
       {viewMode !== "board" &&
         (loadError ? (
-        <ErrorState
-          action={
-            <Button variant="outline" size="sm" onClick={fetchApplications}>
-              重试
-            </Button>
-          }
-        />
-      ) : (
-        <DataTable
-          columns={columns}
-          data={applications}
-          loading={loading}
-          rowKey="id"
-          tableLayout="fixed"
-          minWidth="1160px"
-          emptyText="暂无简历申请"
-          pagination={{
-            page,
-            pageSize: 20,
-            total,
-            onChange: (nextPage) => update({ page: String(nextPage) }, { resetPage: false }),
-          }}
-          rowProps={(application) => ({
-            className: cn(
-              "hover:bg-surface-muted",
-              application.status === "pending" &&
-                "!bg-brand-primary/5 hover:!bg-brand-primary/10"
-            ),
-          })}
-          mobileCard={(application) => {
-            const statusInfo = getStatusInfo(application.status);
-            return (
-              <div className="space-y-3">
-                <div className="flex items-start gap-3">
-                  <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-brand-primary/10 text-sm font-medium text-brand-primary">
-                    {application.name.charAt(0)}
-                  </div>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="truncate font-medium text-brand-charcoal">{application.name}</p>
-                      <Badge variant={statusInfo.color}>{statusInfo.label}</Badge>
+          <ErrorState
+            action={
+              <Button variant="outline" size="sm" onClick={fetchApplications}>
+                重试
+              </Button>
+            }
+          />
+        ) : (
+          <DataTable
+            columns={columns}
+            data={applications}
+            loading={loading}
+            rowKey="id"
+            tableLayout="fixed"
+            minWidth="1160px"
+            emptyText="暂无简历申请"
+            pagination={{
+              page,
+              pageSize: 20,
+              total,
+              onChange: (nextPage) => update({ page: String(nextPage) }, { resetPage: false }),
+            }}
+            rowProps={(application) => ({
+              className: cn(
+                "hover:bg-surface-muted",
+                application.status === "pending" && "!bg-brand-primary/5 hover:!bg-brand-primary/10"
+              ),
+            })}
+            mobileCard={(application) => {
+              return (
+                <PageStack className="gap-3">
+                  <div className="flex items-start gap-3">
+                    <div className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full bg-brand-primary/10 text-sm font-medium text-brand-primary">
+                      {application.name.charAt(0)}
                     </div>
-                    <p className="mt-0.5 truncate text-xs text-ink-muted">
-                      {application.phone}
-                    </p>
-                    <p className="mt-1 truncate text-sm text-brand-charcoal/80">
-                      {application.job.title}
-                    </p>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
-                      {application.folder && (
-                        <span className="inline-flex items-center gap-1 rounded bg-brand-charcoal/10 px-1.5 py-0.5">
-                          <Tag className="h-3 w-3" />
-                          {application.folder.name}
-                        </span>
-                      )}
-                      <span>最近处理 {formatDate(application.updatedAt)}</span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="truncate font-medium text-ink">{application.name}</p>
+                        <StatusBadge domain="application" status={application.status} />
+                      </div>
+                      <p className="mt-0.5 truncate text-xs text-ink-muted">{application.phone}</p>
+                      <p className="mt-1 truncate text-sm text-ink/80">{application.job.title}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                        {application.folder && (
+                          <span className="inline-flex items-center gap-1 rounded bg-surface-active px-1.5 py-0.5">
+                            <Tag className="h-3 w-3" />
+                            {application.folder.name}
+                          </span>
+                        )}
+                        <span>最近处理 {formatDate(application.updatedAt)}</span>
+                      </div>
                     </div>
                   </div>
-                </div>
-                <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
-                  <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
-                    <Clock className="h-3 w-3" />
-                    申请 {formatDate(application.createdAt)}
-                  </span>
-                  <div className="flex items-center justify-end gap-1">
-                    <Tooltip content="查看详情" side="top">
-                      <IconButton
-                        label={`查看 ${application.name} 的简历`}
-                        onClick={() => void viewDetail(application)}
-                      >
-                        <Eye className="h-4 w-4" />
-                      </IconButton>
-                    </Tooltip>
-                    <Tooltip
-                      content={application.hasResume ? "下载简历" : "简历文件不存在"}
-                      side="top"
-                    >
-                      <IconButton
-                        label={`下载 ${application.name} 的简历`}
-                        disabled={!application.hasResume || downloadingId === application.id}
-                        onClick={() => void downloadResume(application)}
-                      >
-                        <Download className="h-4 w-4" />
-                      </IconButton>
-                    </Tooltip>
-                    {canDelete && (
-                      <Tooltip content="删除" side="top">
+                  <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
+                    <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
+                      <Clock className="h-3 w-3" />
+                      申请 {formatDate(application.createdAt)}
+                    </span>
+                    <div className="flex items-center justify-end gap-1">
+                      <Tooltip content="查看详情" side="top">
                         <IconButton
-                          label={`删除 ${application.name} 的申请`}
-                          variant="danger"
-                          onClick={() => setDeleteTarget(application)}
+                          label={`查看 ${application.name} 的简历`}
+                          onClick={() => void viewDetail(application)}
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Eye className="h-4 w-4" />
                         </IconButton>
                       </Tooltip>
-                    )}
+                      <Tooltip
+                        content={application.hasResume ? "下载简历" : "简历文件不存在"}
+                        side="top"
+                      >
+                        <IconButton
+                          label={`下载 ${application.name} 的简历`}
+                          disabled={!application.hasResume || downloadingId === application.id}
+                          onClick={() => void downloadResume(application)}
+                        >
+                          <Download className="h-4 w-4" />
+                        </IconButton>
+                      </Tooltip>
+                      {canDelete && (
+                        <Tooltip content="删除" side="top">
+                          <IconButton
+                            label={`删除 ${application.name} 的申请`}
+                            variant="danger"
+                            onClick={() => setDeleteTarget(application)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                    </div>
                   </div>
-                </div>
-              </div>
-            );
-          }}
-        />
-      ))}
+                </PageStack>
+              );
+            }}
+          />
+        ))}
 
       {/* 分页（始终展示总数） */}
       {/* 详情抽屉 */}
@@ -1307,12 +1293,8 @@ function AdminApplicationsContent() {
               </div>
               <div className="flex-1">
                 <div className="flex items-center gap-3">
-                  <span className="text-base font-medium text-brand-charcoal">
-                    {detailApplication.name}
-                  </span>
-                  <Badge variant={statusConfig[detailApplication.status]?.color || "default"}>
-                    {statusConfig[detailApplication.status]?.label || "未知"}
-                  </Badge>
+                  <span className="text-base font-medium text-ink">{detailApplication.name}</span>
+                  <StatusBadge domain="application" status={detailApplication.status} />
                 </div>
                 <div className="mt-2 flex flex-wrap gap-4 text-sm text-ink-muted">
                   <span className="flex items-center gap-1">
@@ -1351,12 +1333,12 @@ function AdminApplicationsContent() {
             </div>
 
             {/* 应聘职位 */}
-            <div className="rounded-lg bg-surface-muted p-4">
+            <div className="rounded-control bg-surface-muted p-4">
               <div className="mb-2 flex items-center gap-2 text-sm text-ink-muted">
                 <Briefcase className="h-4 w-4" />
                 应聘职位
               </div>
-              <p className="font-medium text-brand-charcoal">{detailApplication.job.title}</p>
+              <p className="font-medium text-ink">{detailApplication.job.title}</p>
               <p className="text-sm text-ink-muted">{detailApplication.job.titleEn}</p>
               {(detailApplication.job.location || detailApplication.job.type) && (
                 <p className="mt-1 text-sm text-ink-muted">
@@ -1442,9 +1424,7 @@ function AdminApplicationsContent() {
 
             {/* 状态更新 */}
             <div>
-              <label className="mb-2 block text-sm font-medium text-brand-charcoal/80">
-                更新状态
-              </label>
+              <label className="mb-2 block text-sm font-medium text-ink/80">更新状态</label>
               <div className="flex flex-wrap gap-2">
                 {Object.entries(statusConfig).map(([key, config]) => (
                   <button
@@ -1455,7 +1435,7 @@ function AdminApplicationsContent() {
                       "rounded-full px-4 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed",
                       detailApplication.status === key
                         ? "bg-brand-primary text-white"
-                        : "bg-brand-charcoal/10 text-brand-charcoal/70 hover:bg-surface-hover disabled:opacity-60"
+                        : "bg-surface-active text-ink-secondary hover:bg-surface-hover disabled:opacity-60"
                     )}
                   >
                     {config.label}
@@ -1466,7 +1446,7 @@ function AdminApplicationsContent() {
 
             {/* 分类夹 */}
             <div>
-              <label className="mb-2 block text-sm font-medium text-brand-charcoal/80">分类</label>
+              <label className="mb-2 block text-sm font-medium text-ink/80">分类</label>
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() => updateApplicationFolder(detailApplication, null)}
@@ -1475,7 +1455,7 @@ function AdminApplicationsContent() {
                     "rounded-full px-4 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed",
                     !detailApplication.folderId
                       ? "bg-brand-charcoal text-white"
-                      : "bg-brand-charcoal/10 text-brand-charcoal/70 hover:bg-surface-hover disabled:opacity-60"
+                      : "bg-surface-active text-ink-secondary hover:bg-surface-hover disabled:opacity-60"
                   )}
                 >
                   未分类
@@ -1489,7 +1469,7 @@ function AdminApplicationsContent() {
                       "rounded-full px-4 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed",
                       detailApplication.folderId === folder.id
                         ? "bg-brand-primary text-white"
-                        : "bg-brand-charcoal/10 text-brand-charcoal/70 hover:bg-surface-hover disabled:opacity-60"
+                        : "bg-surface-active text-ink-secondary hover:bg-surface-hover disabled:opacity-60"
                     )}
                   >
                     {folder.name}
@@ -1501,7 +1481,7 @@ function AdminApplicationsContent() {
             {/* 评价与标签 */}
             <div className="space-y-3 border-t border-line pt-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-medium text-brand-charcoal">候选人评价</h3>
+                <h3 className="text-sm font-medium text-ink">候选人评价</h3>
                 <Button
                   size="sm"
                   variant="outline"
@@ -1522,7 +1502,10 @@ function AdminApplicationsContent() {
                   }
                   options={[
                     { value: "", label: "未评级" },
-                    ...[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${"★".repeat(n)}` })),
+                    ...[1, 2, 3, 4, 5].map((n) => ({
+                      value: String(n),
+                      label: `${"★".repeat(n)}`,
+                    })),
                   ]}
                 />
                 <Input
@@ -1549,8 +1532,16 @@ function AdminApplicationsContent() {
             {/* 面试安排 */}
             <div className="space-y-3 border-t border-line pt-3">
               <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-medium text-brand-charcoal">面试安排</h3>
-                <Button size="sm" variant="outline" disabled={!canWrite} onClick={() => { setInterviewTimeError(""); setInterviewOpen(true); }}>
+                <h3 className="text-sm font-medium text-ink">面试安排</h3>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={!canWrite}
+                  onClick={() => {
+                    setInterviewTimeError("");
+                    setInterviewOpen(true);
+                  }}
+                >
                   安排面试
                 </Button>
               </div>
@@ -1559,21 +1550,49 @@ function AdminApplicationsContent() {
               ) : (
                 <ul className="divide-y divide-line">
                   {(detailApplication.interviews ?? []).map((interview) => (
-                    <li key={interview.id} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
+                    <li
+                      key={interview.id}
+                      className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm"
+                    >
                       <div className="min-w-0">
-                        <p className="font-medium">{formatDate(interview.scheduledAt)} · {INTERVIEW_MODE_LABELS[interview.mode] ?? interview.mode}</p>
+                        <p className="font-medium">
+                          {formatDate(interview.scheduledAt)} ·{" "}
+                          {INTERVIEW_MODE_LABELS[interview.mode] ?? interview.mode}
+                        </p>
                         <p className="truncate text-xs text-ink-muted">
-                          {interview.interviewer || "未指定面试官"} {interview.locationOrLink ? ` · ${interview.locationOrLink}` : ""}
+                          {interview.interviewer || "未指定面试官"}{" "}
+                          {interview.locationOrLink ? ` · ${interview.locationOrLink}` : ""}
                         </p>
                       </div>
                       <div className="flex items-center gap-1">
-                        <Badge variant={interview.result === "PASSED" ? "success" : interview.result === "FAILED" ? "danger" : "secondary"}>
+                        <Badge
+                          variant={
+                            interview.result === "PASSED"
+                              ? "success"
+                              : interview.result === "FAILED"
+                                ? "danger"
+                                : "secondary"
+                          }
+                        >
                           {INTERVIEW_RESULT_LABELS[interview.result] ?? interview.result}
                         </Badge>
                         {canWrite && interview.result === "PENDING" && (
                           <>
-                            <Button size="sm" variant="ghost" onClick={() => void updateInterviewResult(interview.id, "PASSED")}>通过</Button>
-                            <Button size="sm" variant="ghost" className="text-status-danger-fg" onClick={() => void updateInterviewResult(interview.id, "FAILED")}>未通过</Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              onClick={() => void updateInterviewResult(interview.id, "PASSED")}
+                            >
+                              通过
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              className="text-status-danger-fg"
+                              onClick={() => void updateInterviewResult(interview.id, "FAILED")}
+                            >
+                              未通过
+                            </Button>
                           </>
                         )}
                       </div>
@@ -1585,19 +1604,20 @@ function AdminApplicationsContent() {
 
             {/* 时间线 */}
             <div className="space-y-2 border-t border-line pt-3">
-              <h3 className="text-sm font-medium text-brand-charcoal">操作时间线</h3>
+              <h3 className="text-sm font-medium text-ink">操作时间线</h3>
               {(detailApplication.events ?? []).length === 0 ? (
                 <p className="text-xs text-ink-muted">暂无记录</p>
               ) : (
                 <ul className="space-y-1.5 text-xs text-ink-muted">
                   {(detailApplication.events ?? []).slice(0, 20).map((event) => (
                     <li key={event.id}>
-                      <span className="font-medium text-brand-charcoal">
+                      <span className="font-medium text-ink">
                         {APPLICATION_EVENT_LABELS[event.type] ?? event.type}
                       </span>
                       {event.toStatus
                         ? ` · ${statusConfig[event.toStatus]?.label ?? event.toStatus}`
-                        : ""} · {formatDate(event.createdAt)}
+                        : ""}{" "}
+                      · {formatDate(event.createdAt)}
                     </li>
                   ))}
                 </ul>
@@ -1632,14 +1652,24 @@ function AdminApplicationsContent() {
 
       <Modal
         open={interviewOpen}
-        onClose={() => { if (!interviewSaving) setInterviewOpen(false); }}
+        onClose={() => {
+          if (!interviewSaving) setInterviewOpen(false);
+        }}
         title="安排面试"
         size="md"
         closeOnBackdrop={!interviewSaving}
         footer={
           <div className="flex justify-end gap-2">
-            <Button variant="outline" disabled={interviewSaving} onClick={() => setInterviewOpen(false)}>取消</Button>
-            <Button loading={interviewSaving} onClick={() => void createInterview()}>确认安排</Button>
+            <Button
+              variant="outline"
+              disabled={interviewSaving}
+              onClick={() => setInterviewOpen(false)}
+            >
+              取消
+            </Button>
+            <Button loading={interviewSaving} onClick={() => void createInterview()}>
+              确认安排
+            </Button>
           </div>
         }
       >
@@ -1655,12 +1685,51 @@ function AdminApplicationsContent() {
             error={interviewTimeError || undefined}
           />
           <div className="grid gap-3 sm:grid-cols-2">
-            <Input label="时长（分钟）" type="number" min={15} max={480} value={interviewForm.durationMinutes} onChange={(event) => setInterviewForm((prev) => ({ ...prev, durationMinutes: event.target.value }))} />
-            <Select label="方式" value={interviewForm.mode} onChange={(event) => setInterviewForm((prev) => ({ ...prev, mode: event.target.value }))} options={[{ value: "VIDEO", label: "视频" }, { value: "ONSITE", label: "现场" }, { value: "PHONE", label: "电话" }]} />
+            <Input
+              label="时长（分钟）"
+              type="number"
+              min={15}
+              max={480}
+              value={interviewForm.durationMinutes}
+              onChange={(event) =>
+                setInterviewForm((prev) => ({ ...prev, durationMinutes: event.target.value }))
+              }
+            />
+            <Select
+              label="方式"
+              value={interviewForm.mode}
+              onChange={(event) =>
+                setInterviewForm((prev) => ({ ...prev, mode: event.target.value }))
+              }
+              options={[
+                { value: "VIDEO", label: "视频" },
+                { value: "ONSITE", label: "现场" },
+                { value: "PHONE", label: "电话" },
+              ]}
+            />
           </div>
-          <Input label="面试官" value={interviewForm.interviewer} onChange={(event) => setInterviewForm((prev) => ({ ...prev, interviewer: event.target.value }))} />
-          <Input label="地点 / 会议链接" value={interviewForm.locationOrLink} onChange={(event) => setInterviewForm((prev) => ({ ...prev, locationOrLink: event.target.value }))} />
-          <Textarea label="面试备注" value={interviewForm.note} onChange={(event) => setInterviewForm((prev) => ({ ...prev, note: event.target.value }))} rows={3} />
+          <Input
+            label="面试官"
+            value={interviewForm.interviewer}
+            onChange={(event) =>
+              setInterviewForm((prev) => ({ ...prev, interviewer: event.target.value }))
+            }
+          />
+          <Input
+            label="地点 / 会议链接"
+            value={interviewForm.locationOrLink}
+            onChange={(event) =>
+              setInterviewForm((prev) => ({ ...prev, locationOrLink: event.target.value }))
+            }
+          />
+          <Textarea
+            label="面试备注"
+            value={interviewForm.note}
+            onChange={(event) =>
+              setInterviewForm((prev) => ({ ...prev, note: event.target.value }))
+            }
+            rows={3}
+          />
         </div>
       </Modal>
 
@@ -1736,7 +1805,7 @@ function AdminApplicationsContent() {
       />
 
       {totpModal}
-    </div>
+    </PageStack>
   );
 }
 

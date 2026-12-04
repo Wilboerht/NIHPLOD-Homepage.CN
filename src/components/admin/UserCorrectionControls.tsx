@@ -210,7 +210,7 @@ export function AddressCorrectionPanel({
         {addresses.map((address) => (
           <div key={address.id} className="py-3">
             <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-medium text-brand-charcoal">{address.recipient}</p>
+              <p className="text-sm font-medium text-ink">{address.recipient}</p>
               <span className="text-xs text-ink-muted">{address.phone}</span>
               {address.isDefault && <span className="text-xs text-brand-primary">默认地址</span>}
               <div className="ml-auto flex gap-2">
@@ -233,7 +233,7 @@ export function AddressCorrectionPanel({
                 </Button>
               </div>
             </div>
-            <p className="mt-1 text-xs text-brand-charcoal/70">
+            <p className="mt-1 text-xs text-ink-secondary">
               {address.region} {address.detail}
             </p>
           </div>
@@ -256,7 +256,7 @@ export function AddressCorrectionPanel({
           size="sm"
           closeOnBackdrop={false}
         >
-          <p className="mb-4 text-sm text-brand-charcoal/70">
+          <p className="mb-4 text-sm text-ink-secondary">
             删除后不可恢复；若删除默认地址，系统会自动顺延下一条。
           </p>
           <Textarea

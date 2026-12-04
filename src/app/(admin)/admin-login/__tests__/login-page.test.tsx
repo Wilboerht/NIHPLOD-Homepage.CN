@@ -60,9 +60,7 @@ describe("管理端登录页", () => {
   });
 
   it("可切换备用码输入，并只接受最少 6 位", async () => {
-    mockApiPost.mockRejectedValueOnce(
-      new ApiError("TOTP_REQUIRED", "请输入动态验证码", 401)
-    );
+    mockApiPost.mockRejectedValueOnce(new ApiError("TOTP_REQUIRED", "请输入动态验证码", 401));
     render(<LoginPage />);
 
     fillCredentials();

@@ -42,10 +42,23 @@ describe("ProductImage", () => {
     );
 
     expect(screen.getByTestId("product-image-skeleton")).toBeInTheDocument();
+    expect(screen.getByTestId("mock-image")).not.toHaveClass("animate-image-load");
 
     fireEvent.click(screen.getByTestId("mock-image"));
 
     expect(screen.queryByTestId("product-image-skeleton")).not.toBeInTheDocument();
+    expect(screen.getByTestId("mock-image")).toHaveClass("animate-image-load");
+  });
+
+  it("priority 图片不在 hydration 前隐藏，也不显示骨架", () => {
+    render(
+      <div className="relative">
+        <ProductImage src="/hero.webp" alt="首图" fill priority />
+      </div>
+    );
+
+    expect(screen.queryByTestId("product-image-skeleton")).not.toBeInTheDocument();
+    expect(screen.getByTestId("mock-image")).not.toHaveClass("opacity-0");
   });
 
   it("keeps a static placeholder and hides the broken image on error", () => {
@@ -59,6 +72,7 @@ describe("ProductImage", () => {
 
     const skeleton = screen.getByTestId("product-image-skeleton");
     expect(skeleton.className).not.toContain("animate-breathe");
+    expect(screen.getByRole("img", { name: "图片加载失败" })).toBe(skeleton);
     expect(screen.getByTestId("mock-image")).toHaveClass("opacity-0");
   });
 });

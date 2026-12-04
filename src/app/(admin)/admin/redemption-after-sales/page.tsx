@@ -6,7 +6,6 @@
  */
 import { useCallback, useEffect, useState } from "react";
 import { Download, MoreHorizontal, RefreshCw } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Dropdown, type DropdownItem } from "@/components/ui/Dropdown";
@@ -26,9 +25,11 @@ import {
   DataTable,
   DateRangeFilter,
   PageHeader,
+  PageStack,
   PanelCard,
   RequirePermission,
   SegmentedControl,
+  StatusBadge,
   type Column,
 } from "@/components/admin";
 import { ApprovalRequestAction } from "@/components/admin/ApprovalRequestAction";
@@ -120,7 +121,7 @@ const columns: Column<Item>[] = [
     width: "260px",
     render: (_, row) => (
       <div className="min-w-0">
-        <p className="truncate font-medium text-brand-charcoal">{row.productName}</p>
+        <p className="truncate font-medium text-ink">{row.productName}</p>
         <p className="truncate text-xs text-ink-muted">
           {row.user.nickname ?? row.user.phone} · {row.user.id}
         </p>
@@ -131,7 +132,13 @@ const columns: Column<Item>[] = [
     key: "status",
     title: "状态",
     width: "100px",
-    render: (_, row) => <Badge variant="warning">{STATUS_LABELS[row.status]}</Badge>,
+    render: (_, row) => (
+      <StatusBadge
+        domain="redemptionAfterSales"
+        status={row.status}
+        label={STATUS_LABELS[row.status]}
+      />
+    ),
   },
   {
     key: "points",
@@ -145,7 +152,7 @@ const columns: Column<Item>[] = [
     title: "售后原因",
     width: "240px",
     render: (_, row) => (
-      <span className="line-clamp-2 text-xs text-brand-charcoal/70">
+      <span className="line-clamp-2 text-xs text-ink-secondary">
         {row.afterSalesReason ?? row.afterSalesReviewNote ?? "-"}
       </span>
     ),
@@ -337,9 +344,7 @@ function AfterSalesContent() {
           onClick: () => openAction("refund", item),
         });
       }
-      if (
-        ["AFTER_SALES_REQUESTED", "AFTER_SALES_APPROVED", "RETURNING"].includes(item.status)
-      ) {
+      if (["AFTER_SALES_REQUESTED", "AFTER_SALES_APPROVED", "RETURNING"].includes(item.status)) {
         items.push({
           label: "关闭售后",
           danger: true,
@@ -364,7 +369,7 @@ function AfterSalesContent() {
         {items.length > 0 && (
           <Dropdown
             trigger={
-              <span className="inline-flex h-11 min-w-11 items-center justify-center rounded-lg px-2 text-sm text-brand-charcoal/65 transition-colors hover:bg-surface-hover hover:text-brand-charcoal sm:h-8 sm:min-w-8">
+              <span className="inline-flex h-11 min-w-11 items-center justify-center rounded-control px-2 text-sm text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink sm:h-8 sm:min-w-8">
                 <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
                 <span className="sr-only">更多操作</span>
               </span>
@@ -386,7 +391,7 @@ function AfterSalesContent() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="兑换售后"
         description="审核售后、确认退货、执行退分；所有操作写审计，退分需 TOTP。"
@@ -472,8 +477,7 @@ function AfterSalesContent() {
                 page: data.pagination.page,
                 pageSize: data.pagination.pageSize,
                 total: data.pagination.total,
-                onChange: (nextPage) =>
-                  update({ page: String(nextPage) }, { resetPage: false }),
+                onChange: (nextPage) => update({ page: String(nextPage) }, { resetPage: false }),
               }
             : undefined
         }
@@ -481,7 +485,11 @@ function AfterSalesContent() {
           <div className="space-y-2 text-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium">{item.productName}</span>
-              <Badge variant="warning">{STATUS_LABELS[item.status]}</Badge>
+              <StatusBadge
+                domain="redemptionAfterSales"
+                status={item.status}
+                label={STATUS_LABELS[item.status]}
+              />
             </div>
             <p className="text-xs text-ink-muted">
               {item.user.nickname ?? item.user.phone} · {formatDateTimeNumeric(item.createdAt)}
@@ -504,7 +512,7 @@ function AfterSalesContent() {
       >
         {action && (
           <div className="space-y-4">
-            <div className="rounded-lg bg-surface-muted px-3 py-2 text-sm text-brand-charcoal/70">
+            <div className="rounded-control bg-surface-muted px-3 py-2 text-sm text-ink-secondary">
               {action.item.productName} · {action.item.points} 积分
               {action.kind === "refund" ? " · 确认后积分将退回用户" : ""}
             </div>
@@ -563,7 +571,7 @@ function AfterSalesContent() {
       </Modal>
       <RedemptionTimelineModal redemptionId={timelineId} onClose={() => setTimelineId(null)} />
       {totpModal}
-    </div>
+    </PageStack>
   );
 }
 

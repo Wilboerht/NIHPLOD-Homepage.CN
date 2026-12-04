@@ -64,7 +64,7 @@ export function PendingQueue({ items, className }: PendingQueueProps) {
     return (
       <div
         className={cn(
-          "flex flex-wrap items-center gap-2 rounded-card border border-line bg-white px-4 py-3 text-sm text-status-success-fg",
+          "flex flex-wrap items-center gap-2 rounded-card border border-line bg-surface px-4 py-3 text-sm text-status-success-fg",
           className
         )}
       >
@@ -102,7 +102,7 @@ export function PendingQueue({ items, className }: PendingQueueProps) {
               href={item.href}
               aria-label={`${item.label} ${item.count} 项`}
               className={cn(
-                "group flex min-h-[80px] min-w-0 items-center gap-3 bg-white p-4 transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/40",
+                "group flex min-h-[80px] min-w-0 items-center gap-3 bg-surface p-4 transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/40",
                 spanLast && "sm:col-span-2 xl:col-span-1"
               )}
             >

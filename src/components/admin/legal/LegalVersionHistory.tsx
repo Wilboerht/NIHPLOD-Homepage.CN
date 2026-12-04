@@ -1,9 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { History, Loader2 } from "lucide-react";
+import { History } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
+import { Spinner } from "@/components/ui/Spinner";
 import { Badge } from "@/components/ui/Badge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Select } from "@/components/ui/Select";
@@ -219,8 +220,8 @@ export function LegalVersionHistory({
           </p>
 
           {versions.length > 0 ? (
-            <div className="rounded-xl border border-line bg-surface-subtle p-3">
-              <p className="text-xs font-medium text-brand-charcoal/70">对比任意两个版本</p>
+            <div className="rounded-card border border-line bg-surface-subtle p-3">
+              <p className="text-xs font-medium text-ink-secondary">对比任意两个版本</p>
               <div className="mt-2 flex flex-wrap items-end gap-2">
                 <div className="text-xs text-ink-muted">
                   基准
@@ -254,8 +255,8 @@ export function LegalVersionHistory({
           ) : null}
 
           {loading ? (
-            <div className="flex items-center justify-center py-10 text-ink-muted">
-              <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+            <div className="flex items-center justify-center gap-2 py-10 text-ink-muted">
+              <Spinner size="sm" />
               加载中...
             </div>
           ) : loadError ? (
@@ -274,9 +275,9 @@ export function LegalVersionHistory({
           ) : (
             <div className="space-y-2">
               {versions.map((version) => (
-                <div key={version.id} className="rounded-xl border border-line bg-white p-3">
+                <div key={version.id} className="rounded-card border border-line bg-surface p-3">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-sm font-medium text-brand-charcoal">
+                    <span className="font-mono text-sm font-medium text-ink">
                       v{version.version}
                     </span>
                     {version.isCurrentPublished ? (

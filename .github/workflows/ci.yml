@@ -18,6 +18,8 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npm run lint
+      - run: npm run format:check:admin
+      - run: npm run check:admin-tokens -- --strict
       - run: npm test
       - run: npm run check:audit-coverage
       - run: npm run build

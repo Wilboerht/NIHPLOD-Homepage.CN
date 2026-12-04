@@ -1,10 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getCurrentAdminSession } from "@/lib/auth";
 import { getAdminSsoClient, resolveClientRole } from "@/lib/admin-sso-clients";
-import {
-  createAdminSsoCode,
-  isTotpSatisfied,
-} from "@/lib/admin-sso";
+import { createAdminSsoCode, isTotpSatisfied } from "@/lib/admin-sso";
 import { prisma } from "@/lib/prisma";
 import { beginAuditLog, createAuditLog, finishAuditLog } from "@/lib/audit";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
@@ -65,8 +62,7 @@ export async function GET(request: NextRequest) {
     return badRequest("Admin SSO is disabled or invalid client_id");
   }
 
-  const deniedAction =
-    client.roleResolver === "ba" ? "ba_admin_sso_denied" : "admin_sso_denied";
+  const deniedAction = client.roleResolver === "ba" ? "ba_admin_sso_denied" : "admin_sso_denied";
   const authorizeAction =
     client.roleResolver === "ba" ? "ba_admin_sso_authorize" : "admin_sso_authorize";
 

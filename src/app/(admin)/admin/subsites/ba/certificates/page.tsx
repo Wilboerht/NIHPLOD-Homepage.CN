@@ -10,13 +10,19 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import { PanelCard } from "@/components/admin/PanelCard";
-import { DataTable, RequirePermission, type Column } from "@/components/admin";
+import {
+  DataTable,
+  PageStack,
+  RequirePermission,
+  StatusBadge,
+  type Column,
+} from "@/components/admin";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { BaCertificateSealField } from "@/components/admin/BaCertificateSealField";
 import {
   BaCertificateIssueDialog,
   type BaCertificateIssueResult,
 } from "@/components/admin/BaCertificateIssueDialog";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
@@ -43,15 +49,6 @@ const STATUS_LABELS: Record<string, string> = {
   REJECTED: "已拒绝",
 };
 
-const STATUS_VARIANTS: Record<string, "success" | "warning" | "danger" | "secondary"> = {
-  PENDING: "warning",
-  ISSUED: "success",
-  UPCOMING: "warning",
-  EXPIRED: "secondary",
-  REVOKED: "danger",
-  REJECTED: "danger",
-};
-
 const EMPTY_DRAFT: BaCertificateDraft = {
   companyName: "",
   shopName: "",
@@ -76,14 +73,23 @@ function CertificatesContent() {
   const { get, getNumber, update } = useListQuery();
   const page = getNumber("page", 1);
   const statusParam = get("status", "ALL");
-  const status = ["ALL", "PENDING", "ISSUED", "UPCOMING", "EXPIRED", "REVOKED", "REJECTED"].includes(
-    statusParam
-  )
+  const status = [
+    "ALL",
+    "PENDING",
+    "ISSUED",
+    "UPCOMING",
+    "EXPIRED",
+    "REVOKED",
+    "REJECTED",
+  ].includes(statusParam)
     ? statusParam
     : "ALL";
   const search = get("search");
-  const { value: certificateParam, open: openCertificateUrl, close: closeCertificateUrl } =
-    useUrlDetail("certificate");
+  const {
+    value: certificateParam,
+    open: openCertificateUrl,
+    close: closeCertificateUrl,
+  } = useUrlDetail("certificate");
   const [items, setItems] = useState<BaCertificateListItem[]>([]);
   const [meta, setMeta] = useState<BaCertificateMeta | null>(null);
   const [total, setTotal] = useState(0);
@@ -447,7 +453,7 @@ function CertificatesContent() {
       width: "220px",
       render: (_, item) => (
         <div className="min-w-0">
-          <p className="truncate font-medium text-brand-charcoal">{item.companyName}</p>
+          <p className="truncate font-medium text-ink">{item.companyName}</p>
           <p className="truncate text-xs text-ink-muted">{item.shopName}</p>
         </div>
       ),
@@ -459,10 +465,7 @@ function CertificatesContent() {
       render: (_, item) => {
         const platforms = extractBaScopePlatforms(item.scopeText, meta?.channels ?? []);
         return (
-          <span
-            className="block truncate text-xs text-brand-charcoal/70"
-            title={item.scopeText}
-          >
+          <span className="block truncate text-xs text-ink-secondary" title={item.scopeText}>
             {platforms.length > 0 ? platforms.join("、") : "—"}
           </span>
         );
@@ -473,9 +476,11 @@ function CertificatesContent() {
       title: "状态",
       width: "100px",
       render: (_, item) => (
-        <Badge variant={STATUS_VARIANTS[item.displayStatus] ?? "secondary"}>
-          {STATUS_LABELS[item.displayStatus] ?? item.displayStatus}
-        </Badge>
+        <StatusBadge
+          domain="baCertificate"
+          status={item.displayStatus}
+          label={STATUS_LABELS[item.displayStatus]}
+        />
       ),
     },
     {
@@ -483,7 +488,7 @@ function CertificatesContent() {
       title: "有效期",
       width: "160px",
       render: (_, item) => (
-        <span className="text-xs text-brand-charcoal/70">
+        <span className="text-xs text-ink-secondary">
           {item.startDate} ~ {item.endDate}
         </span>
       ),
@@ -493,7 +498,7 @@ function CertificatesContent() {
       title: "操作人",
       width: "110px",
       render: (_, item) => (
-        <span className="text-xs text-brand-charcoal/70">{item.auditorName ?? "-"}</span>
+        <span className="text-xs text-ink-secondary">{item.auditorName ?? "-"}</span>
       ),
     },
     {
@@ -513,8 +518,8 @@ function CertificatesContent() {
                 variant="ghost"
                 size="sm"
                 onClick={() => void downloadCertificate(item.id, "png", item.certNumber)}
+                leftIcon={<Download className="h-3.5 w-3.5" />}
               >
-                <Download className="mr-1 h-3.5 w-3.5" />
                 PNG
               </Button>
             )}
@@ -526,69 +531,81 @@ function CertificatesContent() {
   const renderCertificateMobileCard = (item: BaCertificateListItem) => {
     const platforms = extractBaScopePlatforms(item.scopeText, meta?.channels ?? []);
     return (
-    <div>
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate font-mono text-xs text-ink-muted">{item.certNumber}</p>
-          <p className="mt-1 truncate font-medium text-brand-charcoal">{item.companyName}</p>
-          <p className="truncate text-xs text-ink-muted">{item.shopName}</p>
+      <div>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0">
+            <p className="truncate font-mono text-xs text-ink-muted">{item.certNumber}</p>
+            <p className="mt-1 truncate font-medium text-ink">{item.companyName}</p>
+            <p className="truncate text-xs text-ink-muted">{item.shopName}</p>
+          </div>
+          <StatusBadge
+            domain="baCertificate"
+            status={item.displayStatus}
+            label={STATUS_LABELS[item.displayStatus]}
+          />
         </div>
-        <Badge variant={STATUS_VARIANTS[item.displayStatus] ?? "secondary"}>
-          {STATUS_LABELS[item.displayStatus] ?? item.displayStatus}
-        </Badge>
+        <p className="mt-2 truncate text-xs text-ink-secondary" title={item.scopeText}>
+          {platforms.length > 0 ? platforms.join("、") : "—"}
+        </p>
+        <p className="mt-2 text-xs text-ink-muted">
+          {item.startDate} ~ {item.endDate}
+        </p>
+        <div className="mt-2 flex justify-end gap-1 border-t border-line pt-2">
+          <Button variant="ghost" size="sm" onClick={() => void openDetail(item.id)}>
+            详情
+          </Button>
+          {item.allowedActions.downloadPng &&
+            item.artifact.pngReady &&
+            can("ba:certificates:download") && (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => void downloadCertificate(item.id, "png", item.certNumber)}
+                leftIcon={<Download className="h-3.5 w-3.5" />}
+              >
+                PNG
+              </Button>
+            )}
+        </div>
       </div>
-      <p
-        className="mt-2 truncate text-xs text-brand-charcoal/70"
-        title={item.scopeText}
-      >
-        {platforms.length > 0 ? platforms.join("、") : "—"}
-      </p>
-      <p className="mt-2 text-xs text-ink-muted">
-        {item.startDate} ~ {item.endDate}
-      </p>
-      <div className="mt-2 flex justify-end gap-1 border-t border-line pt-2">
-        <Button variant="ghost" size="sm" onClick={() => void openDetail(item.id)}>
-          详情
-        </Button>
-        {item.allowedActions.downloadPng &&
-          item.artifact.pngReady &&
-          can("ba:certificates:download") && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => void downloadCertificate(item.id, "png", item.certNumber)}
-            >
-              <Download className="mr-1 h-3.5 w-3.5" />
-              PNG
-            </Button>
-          )}
-      </div>
-    </div>
     );
   };
 
   const today = useMemo(() => dateToday(), []);
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="BA 证书管理"
         description="品牌授权证书查看、核发、吊销与下载；业务状态由 BA 子站执行。"
         actions={
           <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={load} disabled={loading}>
-              <RefreshCw className="mr-1.5 h-4 w-4" />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={load}
+              disabled={loading}
+              loading={loading}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
               刷新
             </Button>
             {canSubmit && (
-              <Button variant="outline" size="sm" onClick={() => openCreate("submit")}>
-                <Plus className="mr-1.5 h-4 w-4" />
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => openCreate("submit")}
+                leftIcon={<Plus className="h-4 w-4" />}
+              >
                 提报证书
               </Button>
             )}
             {canIssue && (
-              <Button size="sm" onClick={() => openCreate("issue")}>
-                <FileCheck2 className="mr-1.5 h-4 w-4" />
+              <Button
+                size="sm"
+                onClick={() => openCreate("issue")}
+                leftIcon={<FileCheck2 className="h-4 w-4" />}
+              >
                 直接核发
               </Button>
             )}
@@ -629,7 +646,6 @@ function CertificatesContent() {
           </div>
           <span className="text-xs text-ink-muted">共 {total} 条</span>
         </div>
-
       </PanelCard>
 
       <DataTable
@@ -725,12 +741,12 @@ function CertificatesContent() {
             </div>
           </div>
           <div className="space-y-3">
-            <label className="text-sm font-medium text-brand-charcoal">授权范围</label>
+            <label className="text-sm font-medium text-ink">授权范围</label>
             <textarea
               value={draft.scopeText}
               onChange={(event) => updateDraft("scopeText", event.target.value)}
               rows={10}
-              className="w-full rounded-lg border border-line-strong p-3 text-sm outline-none focus:border-brand-primary"
+              className="w-full rounded-control border border-line-strong p-3 text-sm outline-none focus:border-brand-primary"
             />
           </div>
         </div>
@@ -745,7 +761,7 @@ function CertificatesContent() {
           </p>
         )}
         {previewUrl && (
-          <div className="mt-4 overflow-hidden rounded-lg border border-line bg-white p-2">
+          <div className="mt-4 overflow-hidden rounded-control border border-line bg-surface p-2">
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src={previewUrl}
@@ -846,15 +862,15 @@ function CertificatesContent() {
             <div className="grid gap-3 sm:grid-cols-2">
               {Array.from({ length: 6 }).map((_, index) => (
                 <div key={index} className="space-y-2">
-                  <div className="h-3 w-16 animate-pulse rounded bg-surface-muted" />
-                  <div className="h-4 w-32 animate-pulse rounded bg-surface-muted" />
+                  <Skeleton className="h-3 w-16" />
+                  <Skeleton className="h-4 w-32" />
                 </div>
               ))}
             </div>
-            <div className="h-20 animate-pulse rounded-lg bg-surface-muted" />
+            <Skeleton className="h-20 w-full rounded-control" />
             <div className="space-y-2">
               {Array.from({ length: 3 }).map((_, index) => (
-                <div key={index} className="h-16 animate-pulse rounded-lg bg-surface-muted" />
+                <Skeleton key={index} className="h-16 w-full rounded-control" />
               ))}
             </div>
           </div>
@@ -865,10 +881,11 @@ function CertificatesContent() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <div className="text-xs text-ink-muted">状态</div>
-                  <Badge variant={STATUS_VARIANTS[detail.certificate.displayStatus] ?? "secondary"}>
-                    {STATUS_LABELS[detail.certificate.displayStatus] ??
-                      detail.certificate.displayStatus}
-                  </Badge>
+                  <StatusBadge
+                    domain="baCertificate"
+                    status={detail.certificate.displayStatus}
+                    label={STATUS_LABELS[detail.certificate.displayStatus]}
+                  />
                 </div>
                 <div>
                   <div className="text-xs text-ink-muted">有效期</div>
@@ -890,14 +907,16 @@ function CertificatesContent() {
                     <span>
                       {phoneReveal.revealed && detail.certificate.phone
                         ? detail.certificate.phone
-                        : detail.certificate.phoneMasked ?? "-"}
+                        : (detail.certificate.phoneMasked ?? "-")}
                     </span>
                     {detail.certificate.phone && (
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
-                        onClick={() => (phoneReveal.revealed ? phoneReveal.hide() : phoneReveal.reveal())}
+                        onClick={() =>
+                          phoneReveal.revealed ? phoneReveal.hide() : phoneReveal.reveal()
+                        }
                       >
                         {phoneReveal.revealed
                           ? `隐藏（${phoneReveal.remainingSeconds}s）`
@@ -924,13 +943,10 @@ function CertificatesContent() {
                     <p className="text-xs text-ink-muted">暂无记录</p>
                   ) : (
                     detail.timeline.map((item) => (
-                      <div
-                        key={item.id}
-                        className="rounded-lg border border-line p-3 text-xs"
-                      >
+                      <div key={item.id} className="rounded-control border border-line p-3 text-xs">
                         <div className="font-medium">{item.action}</div>
                         {item.comment && (
-                          <div className="mt-1 text-brand-charcoal/70">{item.comment}</div>
+                          <div className="mt-1 text-ink-secondary">{item.comment}</div>
                         )}
                         {item.reason && (
                           <div className="mt-1 text-ink-muted">原因：{item.reason}</div>
@@ -946,10 +962,10 @@ function CertificatesContent() {
               </div>
             </div>
             <div className="space-y-3">
-              {(detail.certificate.displayStatus === "PENDING" ||
-                detail.certificate.displayStatus === "REJECTED" ||
-                (detail.certificate.artifact.pngReady && can("ba:certificates:download"))) ? (
-                <div className="overflow-hidden rounded-lg border border-line bg-white">
+              {detail.certificate.displayStatus === "PENDING" ||
+              detail.certificate.displayStatus === "REJECTED" ||
+              (detail.certificate.artifact.pngReady && can("ba:certificates:download")) ? (
+                <div className="overflow-hidden rounded-control border border-line bg-surface">
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
                     src={`/api/admin/subsites/ba/certificates/${detail.certificate.id}/preview`}
@@ -961,42 +977,46 @@ function CertificatesContent() {
                   />
                 </div>
               ) : (
-                <div className="rounded-lg border border-line bg-surface-subtle p-4 text-xs text-ink-muted">
+                <div className="rounded-control border border-line bg-surface-subtle p-4 text-xs text-ink-muted">
                   证书文件尚未生成，或当前账号没有下载权限。
                 </div>
               )}
-              {detail.certificate.allowedActions.downloadPng && detail.certificate.artifact.pngReady && can("ba:certificates:download") && (
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  onClick={() =>
-                    void downloadCertificate(
-                      detail.certificate.id,
-                      "png",
-                      detail.certificate.certNumber
-                    )
-                  }
-                >
-                  <Download className="mr-2 h-4 w-4" />
-                  下载 PNG
-                </Button>
-              )}
-              {detail.certificate.allowedActions.downloadPdf && detail.certificate.artifact.pdfReady && can("ba:certificates:download") && (
-                <Button
-                  variant="outline"
-                  className="w-full"
-                  onClick={() =>
-                    void downloadCertificate(
-                      detail.certificate.id,
-                      "pdf",
-                      detail.certificate.certNumber
-                    )
-                  }
-                >
-                  <Download className="mr-2 h-4 w-4" />
-                  下载 PDF
-                </Button>
-              )}
+              {detail.certificate.allowedActions.downloadPng &&
+                detail.certificate.artifact.pngReady &&
+                can("ba:certificates:download") && (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() =>
+                      void downloadCertificate(
+                        detail.certificate.id,
+                        "png",
+                        detail.certificate.certNumber
+                      )
+                    }
+                    leftIcon={<Download className="h-4 w-4" />}
+                  >
+                    下载 PNG
+                  </Button>
+                )}
+              {detail.certificate.allowedActions.downloadPdf &&
+                detail.certificate.artifact.pdfReady &&
+                can("ba:certificates:download") && (
+                  <Button
+                    variant="outline"
+                    className="w-full"
+                    onClick={() =>
+                      void downloadCertificate(
+                        detail.certificate.id,
+                        "pdf",
+                        detail.certificate.certNumber
+                      )
+                    }
+                    leftIcon={<Download className="h-4 w-4" />}
+                  >
+                    下载 PDF
+                  </Button>
+                )}
             </div>
           </div>
         )}
@@ -1014,7 +1034,7 @@ function CertificatesContent() {
       />
 
       {totpModal}
-    </div>
+    </PageStack>
   );
 }
 
@@ -1025,4 +1045,3 @@ export default function BaCertificatesPage() {
     </RequirePermission>
   );
 }
-

@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiConsole } from "@/lib/logger";
+import { Alert } from "./Alert";
 import imageCompression from "browser-image-compression";
 
 interface ImageItem {
@@ -232,20 +233,18 @@ export function ImageUploader({
 
   return (
     <div className={className}>
-      {label && (
-        <label className="mb-1.5 block text-sm font-medium text-brand-charcoal/80">{label}</label>
-      )}
+      {label && <label className="mb-1.5 block text-sm font-medium text-ink/80">{label}</label>}
 
       {/* 错误提示 */}
       {uploadErrors.length > 0 && (
-        <div className="mb-3 rounded-lg bg-status-danger-soft p-3">
+        <Alert tone="danger" className="mb-3" bodyClassName="space-y-1">
           {uploadErrors.map((err, i) => (
-            <div key={i} className="flex items-center gap-2 text-sm text-status-danger-fg">
+            <div key={i} className="flex items-center gap-2">
               <AlertCircle className="h-4 w-4 flex-shrink-0" />
               <span>{err}</span>
             </div>
           ))}
-        </div>
+        </Alert>
       )}
 
       {/* 图片列表 */}
@@ -259,7 +258,7 @@ export function ImageUploader({
               onDragOver={(e) => handleDragOver(e, index)}
               onDragEnd={handleDragEnd}
               className={cn(
-                "group relative aspect-square overflow-hidden rounded-lg border-2 bg-brand-charcoal/10",
+                "group relative aspect-square overflow-hidden rounded-control border-2 bg-surface-active",
                 dragOverIndex === index ? "border-brand-primary" : "border-transparent"
               )}
             >
@@ -331,7 +330,7 @@ export function ImageUploader({
           onDrop={handleDrop}
           onClick={() => inputRef.current?.click()}
           className={cn(
-            "flex cursor-pointer flex-col items-center justify-center rounded-lg border-2 border-dashed p-8 transition-colors",
+            "flex cursor-pointer flex-col items-center justify-center rounded-control border-2 border-dashed p-8 transition-colors",
             dragActive
               ? "border-brand-primary bg-brand-primary/5"
               : error
@@ -351,7 +350,7 @@ export function ImageUploader({
             }}
             className="hidden"
           />
-          <div className="mb-3 rounded-full bg-brand-charcoal/10 p-3">
+          <div className="mb-3 rounded-full bg-surface-active p-3">
             {isCompressing ? (
               <Loader2 className="h-6 w-6 animate-spin text-brand-primary" />
             ) : dragActive ? (
@@ -360,12 +359,10 @@ export function ImageUploader({
               <ImageIcon className="h-6 w-6 text-ink-muted" />
             )}
           </div>
-          <p className="mb-1 text-sm font-medium text-brand-charcoal/80">
+          <p className="mb-1 text-sm font-medium text-ink/80">
             {isCompressing ? "正在处理图片..." : dragActive ? "释放以上传" : "点击或拖拽上传图片"}
           </p>
-          <p className="text-xs text-ink-muted">
-            支持 JPG, PNG, WebP，单个文件最大 {maxSize}MB
-          </p>
+          <p className="text-xs text-ink-muted">支持 JPG, PNG, WebP，单个文件最大 {maxSize}MB</p>
           <p className="mt-1 text-xs text-ink-muted">
             已上传 {value.length}/{maxImages} 张
           </p>

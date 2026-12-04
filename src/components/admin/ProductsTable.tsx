@@ -1,4 +1,5 @@
 "use client";
+import { TableCheckbox } from "./TableCheckbox";
 
 import { useState, useMemo, useCallback } from "react";
 import Image from "next/image";
@@ -185,26 +186,22 @@ export function ProductsTable({
     const selectColumn: Column<ProductItem> = {
       key: "select",
       title: (
-        <input
-          type="checkbox"
+        <TableCheckbox
           checked={selection.isAllSelected(products)}
           ref={(el) => {
             if (el) el.indeterminate = selection.isIndeterminate(products);
           }}
           onChange={handleSelectAll}
-          aria-label="全选本页产品"
-          className="h-4 w-4 rounded border-line-strong text-brand-primary focus:ring-brand-primary"
+          label="全选本页产品"
         />
       ),
       width: "48px",
       align: "center",
       render: (_, record) => (
-        <input
-          type="checkbox"
+        <TableCheckbox
           checked={selection.isSelected(record)}
           onChange={() => selection.toggle(record)}
-          aria-label={`选择 ${record.name}`}
-          className="h-4 w-4 rounded border-line-strong text-brand-primary focus:ring-brand-primary"
+          label={`选择 ${record.name}`}
         />
       ),
     };
@@ -216,7 +213,7 @@ export function ProductsTable({
         width: "80px",
         align: "center",
         render: (_, record) => (
-          <div className="h-12 w-12 overflow-hidden rounded-lg bg-brand-charcoal/10">
+          <div className="h-12 w-12 overflow-hidden rounded-control bg-surface-active">
             {record.image ? (
               <Image
                 src={record.image.url}
@@ -240,7 +237,7 @@ export function ProductsTable({
         sortable: true,
         render: (_, record) => (
           <div className="min-w-0">
-            <p className="truncate font-medium text-brand-charcoal" title={record.name}>
+            <p className="truncate font-medium text-ink" title={record.name}>
               {record.name}
             </p>
             <p className="truncate text-xs text-ink-muted" title={record.nameEn}>
@@ -275,9 +272,7 @@ export function ProductsTable({
         align: "right",
         width: "88px",
         sortable: true,
-        render: (_, record) => (
-          <span className="text-sm text-ink-muted">{record.order}</span>
-        ),
+        render: (_, record) => <span className="text-sm text-ink-muted">{record.order}</span>,
       },
       {
         key: "published",
@@ -365,8 +360,8 @@ export function ProductsTable({
     <div className="flex flex-col gap-4">
       {/* 批量操作栏 */}
       {selection.selectedCount > 0 && (
-        <div className="flex items-center gap-4 rounded-lg bg-brand-primary/5 px-4 py-3">
-          <span className="text-sm text-brand-charcoal/80">
+        <div className="flex items-center gap-4 rounded-control bg-brand-primary/5 px-4 py-3">
+          <span className="text-sm text-ink/80">
             已选择 <strong>{selection.selectedCount}</strong> 项
           </span>
           <div className="flex gap-2">
@@ -405,7 +400,7 @@ export function ProductsTable({
           </div>
           <button
             onClick={selection.clear}
-            className="ml-auto text-sm text-ink-muted hover:text-brand-charcoal/80"
+            className="ml-auto text-sm text-ink-muted hover:text-ink/80"
           >
             取消选择
           </button>
@@ -426,16 +421,14 @@ export function ProductsTable({
             <div className="flex items-start gap-3">
               {canSelect && (
                 <label className="-ml-2 flex h-11 w-9 flex-shrink-0 items-center justify-center">
-                  <input
-                    type="checkbox"
+                  <TableCheckbox
                     checked={selection.isSelected(record)}
                     onChange={() => selection.toggle(record)}
-                    aria-label={`选择 ${record.name}`}
-                    className="h-4 w-4 rounded border-line-strong text-brand-primary focus:ring-brand-primary"
+                    label={`选择 ${record.name}`}
                   />
                 </label>
               )}
-              <div className="h-12 w-12 flex-shrink-0 overflow-hidden rounded-lg bg-brand-charcoal/10">
+              <div className="h-12 w-12 flex-shrink-0 overflow-hidden rounded-control bg-surface-active">
                 {record.image ? (
                   <Image
                     src={record.image.url}
@@ -451,7 +444,7 @@ export function ProductsTable({
                 )}
               </div>
               <div className="min-w-0 flex-1">
-                <p className="truncate font-medium text-brand-charcoal">{record.name}</p>
+                <p className="truncate font-medium text-ink">{record.name}</p>
                 <p className="truncate text-xs text-ink-muted">{record.nameEn}</p>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5">
                   <Badge variant="secondary" className="max-w-full">
@@ -478,7 +471,7 @@ export function ProductsTable({
 
             <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
               <div className="flex items-center gap-3 text-xs text-ink-muted">
-                <span className="font-medium text-brand-charcoal">{formatPrice(record.price)}</span>
+                <span className="font-medium text-ink">{formatPrice(record.price)}</span>
                 <span>排序 {record.order}</span>
               </div>
               <div className="flex items-center justify-end gap-1">

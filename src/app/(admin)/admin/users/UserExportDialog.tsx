@@ -2,7 +2,9 @@
 
 import { useMemo, useState } from "react";
 import { Download } from "lucide-react";
+import { Alert } from "@/components/admin";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Modal } from "@/components/ui/Modal";
 import {
   ADVISOR_EXPORT_GROUPS,
@@ -45,8 +47,7 @@ function defaultGroups(canReadAdvisor: boolean, canReadAdvisorReport: boolean): 
   return DEFAULT_USER_EXPORT_GROUPS.filter(
     (group) =>
       (canReadAdvisor || !ADVISOR_EXPORT_GROUPS.includes(group)) &&
-      (canReadAdvisorReport ||
-        (group !== "advisorFullAnalysis" && group !== "advisorDiary"))
+      (canReadAdvisorReport || (group !== "advisorFullAnalysis" && group !== "advisorDiary"))
   );
 }
 
@@ -62,21 +63,21 @@ function GroupCheckbox({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <label className="flex cursor-pointer items-start gap-2 rounded-lg px-2 py-1.5 text-sm text-brand-charcoal transition-colors hover:bg-surface-muted">
-      <input
-        type="checkbox"
+    <div className="rounded-control px-2 py-1.5 transition-colors hover:bg-surface-muted">
+      <Checkbox
         checked={checked}
         disabled={disabled}
-        onChange={(event) => onChange(event.target.checked)}
-        className="mt-0.5 h-4 w-4 rounded border-line-strong text-brand-primary focus:ring-brand-primary disabled:opacity-60"
+        onChange={onChange}
+        label={
+          <>
+            {USER_EXPORT_GROUP_LABELS[group]}
+            {group === "advisorFullAnalysis" && (
+              <span className="ml-1 text-xs font-normal text-ink-muted">默认关闭，体积较大</span>
+            )}
+          </>
+        }
       />
-      <span>
-        {USER_EXPORT_GROUP_LABELS[group]}
-        {group === "advisorFullAnalysis" && (
-          <span className="ml-1 text-xs text-ink-muted">默认关闭，体积较大</span>
-        )}
-      </span>
-    </label>
+    </div>
   );
 }
 
@@ -122,8 +123,7 @@ export function UserExportDialog({
     const advisorGroups = canReadAdvisor
       ? ADVISOR_GROUPS.filter(
           (group) =>
-            group !== "advisorFullAnalysis" &&
-            (canReadAdvisorReport || group !== "advisorDiary")
+            group !== "advisorFullAnalysis" && (canReadAdvisorReport || group !== "advisorDiary")
         )
       : [];
     setSelected(new Set([...BUSINESS_GROUPS, ...advisorGroups]));
@@ -172,20 +172,14 @@ export function UserExportDialog({
       }
     >
       <div className="space-y-5">
-        <div
-          className={
-            canReadSensitive
-              ? "rounded-lg border border-status-warning-line bg-status-warning-soft px-3 py-2 text-xs text-status-warning-strong"
-              : "rounded-lg bg-surface-muted px-3 py-2 text-xs text-brand-charcoal/70"
-          }
-        >
+        <Alert tone={canReadSensitive ? "warning" : "neutral"} density="sm">
           {canReadSensitive
             ? "当前账号可导出完整手机号、微信标识、收货信息、订单号等敏感字段，导出会写入审计日志。"
             : "敏感字段将自动脱敏；如需导出明文，请申请 users:sensitive:read 权限。"}
-        </div>
+        </Alert>
 
         <section>
-          <h3 className="mb-1 text-sm font-medium text-brand-charcoal">账号与身份</h3>
+          <h3 className="mb-1 text-sm font-medium text-ink">账号与身份</h3>
           <div className="grid gap-0.5 sm:grid-cols-2">
             <GroupCheckbox group="profile" checked disabled onChange={() => undefined} />
             {(["identities", "logins", "deletions"] as UserExportGroup[]).map((group) => (
@@ -201,7 +195,7 @@ export function UserExportDialog({
         </section>
 
         <section>
-          <h3 className="mb-1 text-sm font-medium text-brand-charcoal">资产与交易</h3>
+          <h3 className="mb-1 text-sm font-medium text-ink">资产与交易</h3>
           <div className="grid gap-0.5 sm:grid-cols-2">
             {(["points", "redemptions", "spent", "growth"] as UserExportGroup[]).map((group) => (
               <GroupCheckbox
@@ -216,7 +210,7 @@ export function UserExportDialog({
         </section>
 
         <section>
-          <h3 className="mb-1 text-sm font-medium text-brand-charcoal">联系方式</h3>
+          <h3 className="mb-1 text-sm font-medium text-ink">联系方式</h3>
           <div className="grid gap-0.5 sm:grid-cols-2">
             <GroupCheckbox
               group="addresses"
@@ -230,7 +224,7 @@ export function UserExportDialog({
         {canReadAdvisor && (
           <section>
             <div className="mb-1 flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-medium text-brand-charcoal">测肤子站</h3>
+              <h3 className="text-sm font-medium text-ink">测肤子站</h3>
               <span className="text-xs text-ink-muted">逐用户拉取；人数较多时耗时较长</span>
             </div>
             <div className="grid gap-0.5 sm:grid-cols-2">
@@ -249,9 +243,9 @@ export function UserExportDialog({
               ))}
             </div>
             {advisorSelected && total > 200 && (
-              <p className="mt-2 rounded-lg border border-status-warning-line bg-status-warning-soft px-3 py-2 text-xs text-status-warning-strong">
+              <Alert tone="warning" density="sm" className="mt-2">
                 当前匹配用户较多，测肤子站档案将逐用户调用，导出可能持续较长时间。可取消测肤子站分组以加快导出。
-              </p>
+              </Alert>
             )}
           </section>
         )}

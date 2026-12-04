@@ -26,6 +26,8 @@ import {
   StatStrip,
   type Column,
 } from "@/components/admin";
+import { Alert } from "@/components/admin";
+import { PageStack } from "@/components/admin";
 
 function getCellValue<T extends object>(record: T, key: string): unknown {
   const keys = key.split(".");
@@ -55,7 +57,7 @@ function ReconciliationMobileCard<T extends object>({
         return (
           <div key={String(column.key)} className="flex items-start justify-between gap-3">
             <dt className="shrink-0 text-xs text-ink-muted">{column.title}</dt>
-            <dd className="min-w-0 break-words text-right text-brand-charcoal">
+            <dd className="min-w-0 break-words text-right text-ink">
               {column.render
                 ? column.render(value, record, index)
                 : value !== undefined && value !== null
@@ -347,9 +349,7 @@ const redemptionLinkColumns: Column<PointRedemptionLinkIssue>[] = [
     title: "发生时间",
     width: "170px",
     render: (_, row) => (
-      <span className="text-xs text-ink-muted">
-        {formatDateTimeSeconds(row.happenedAt)}
-      </span>
+      <span className="text-xs text-ink-muted">{formatDateTimeSeconds(row.happenedAt)}</span>
     ),
   },
 ];
@@ -381,7 +381,9 @@ const totalMismatchColumns: Column<SpentTotalMismatch>[] = [
     width: "110px",
     align: "right",
     render: (_, row) => (
-      <span className={row.diff === 0 ? "" : "font-medium text-status-danger-fg"}>{signed(row.diff)}</span>
+      <span className={row.diff === 0 ? "" : "font-medium text-status-danger-fg"}>
+        {signed(row.diff)}
+      </span>
     ),
   },
   {
@@ -597,9 +599,7 @@ const conflictColumns: Column<SpentOrderConflictItem>[] = [
         .filter(Boolean)
         .sort()
         .at(-1);
-      return (
-        <span className="text-xs text-ink-muted">{formatDateTimeSeconds(latest)}</span>
-      );
+      return <span className="text-xs text-ink-muted">{formatDateTimeSeconds(latest)}</span>;
     },
   },
 ];
@@ -669,7 +669,7 @@ function ReconciliationContent() {
   }, [load]);
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="对账中心"
         description="只读巡检：积分余额与流水、兑换退分、累计消费、退款占用和跨来源订单冲突"
@@ -718,7 +718,13 @@ function ReconciliationContent() {
       {data && <SummaryCard data={data} />}
 
       {data?.summary.hasIssues && (
-        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-status-warning-line bg-status-warning-soft p-3 text-xs text-status-warning-strong">
+        <Alert
+          tone="warning"
+          density="sm"
+          icon={null}
+          role="status"
+          bodyClassName="flex flex-wrap items-center gap-2"
+        >
           <span className="font-medium">处理入口：</span>
           {data.summary.pointIssueCount > 0 && (
             <>
@@ -738,13 +744,13 @@ function ReconciliationContent() {
               消费审核与导入历史
             </Link>
           )}
-        </div>
+        </Alert>
       )}
 
       {loadError && data && (
-        <div className="rounded-xl border border-status-warning-line bg-status-warning-soft p-3 text-xs text-status-warning-strong">
+        <Alert tone="warning" density="sm" icon={null} role="status">
           刷新失败，当前展示的是上一次巡检结果。请稍后重试。
-        </div>
+        </Alert>
       )}
 
       {loadError && !data ? (
@@ -764,14 +770,14 @@ function ReconciliationContent() {
       ) : (
         <>
           {data.summary.truncated && (
-            <div className="rounded-xl border border-status-warning-line bg-status-warning-soft p-3 text-xs text-status-warning-strong">
+            <Alert tone="warning" density="sm" icon={null} role="status">
               异常数量超过单类展示上限，以下列表只展示前 {data.scope.limit}{" "}
               条；请缩小范围或直接运行脚本获取完整结果。
-            </div>
+            </Alert>
           )}
 
           <section className="flex flex-col gap-3">
-            <h2 className="text-sm font-medium text-brand-charcoal">积分账本</h2>
+            <h2 className="text-sm font-medium text-ink">积分账本</h2>
 
             <CollapsiblePanel
               title="余额与流水不变量"
@@ -814,7 +820,7 @@ function ReconciliationContent() {
           </section>
 
           <section className="flex flex-col gap-3">
-            <h2 className="text-sm font-medium text-brand-charcoal">消费账本</h2>
+            <h2 className="text-sm font-medium text-ink">消费账本</h2>
 
             <CollapsiblePanel
               title="累计消费与同步流水"
@@ -928,7 +934,7 @@ function ReconciliationContent() {
           </p>
         </>
       )}
-    </div>
+    </PageStack>
   );
 }
 

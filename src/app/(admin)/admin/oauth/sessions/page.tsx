@@ -2,16 +2,7 @@
 
 import { useEffect, useState, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import {
-  LogOut,
-  Trash2,
-  Key,
-  ShieldCheck,
-  Eye,
-  ExternalLink,
-  RefreshCw,
-  X,
-} from "lucide-react";
+import { LogOut, Trash2, Key, ShieldCheck, Eye, ExternalLink, RefreshCw, X } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -28,6 +19,7 @@ import {
 } from "@/lib/format";
 import {
   AdminSearchInput,
+  Alert,
   RequirePermission,
   DataTable,
   PanelCard,
@@ -41,6 +33,7 @@ import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
+import { PageStack } from "@/components/admin";
 
 function maskForList(phone: string | null): string {
   if (!phone || phone.length < 7) return phone || "";
@@ -316,9 +309,7 @@ function OAuthSessionsPage() {
       width: "190px",
       render: (_value, session) => (
         <div className="min-w-0">
-          <p className="truncate font-medium text-brand-charcoal/80">
-            {session.nickname || "未设置昵称"}
-          </p>
+          <p className="truncate font-medium text-ink/80">{session.nickname || "未设置昵称"}</p>
           <p className="truncate font-mono text-xs text-ink-muted">
             {maskForList(session.phone) || session.userId}
           </p>
@@ -331,7 +322,7 @@ function OAuthSessionsPage() {
       width: "220px",
       render: (_value, session) => (
         <div className="min-w-0">
-          <p className="truncate text-brand-charcoal/80">{session.clientName || "-"}</p>
+          <p className="truncate text-ink/80">{session.clientName || "-"}</p>
           <p className="truncate font-mono text-xs text-ink-muted">{session.clientId}</p>
         </div>
       ),
@@ -376,7 +367,7 @@ function OAuthSessionsPage() {
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="SSO 会话管理"
         description="查看全站活跃 SSO 会话与 Refresh Token，可终止单个用户或全部会话"
@@ -392,8 +383,12 @@ function OAuthSessionsPage() {
                 按用户终止
               </Button>
             )}
-            <Button variant="outline" size="sm" onClick={fetchSessions}>
-              <RefreshCw className="mr-1.5 h-4 w-4" />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchSessions}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
               刷新
             </Button>
             {canWrite && (
@@ -478,9 +473,9 @@ function OAuthSessionsPage() {
       </PanelCard>
 
       {searchTruncated && (
-        <p className="rounded-lg border border-status-warning-line bg-status-warning-soft px-4 py-2 text-sm text-status-warning-strong">
+        <Alert tone="warning" density="sm">
           匹配结果过多，仅统计前 500 个用户/客户端，请使用更精确的搜索关键词。
-        </p>
+        </Alert>
       )}
 
       {/* 移动端卡片 */}
@@ -496,16 +491,12 @@ function OAuthSessionsPage() {
         isFiltered={hasFilters}
         onClearFilters={handleReset}
         ariaLabel="SSO 会话列表"
-        pagination={
-          total > 0 ? { page, pageSize, total, onChange: setPage } : undefined
-        }
+        pagination={total > 0 ? { page, pageSize, total, onChange: setPage } : undefined}
         mobileCard={(session) => (
           <div>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
-                <p className="truncate font-medium text-brand-charcoal">
-                  {session.nickname || "未设置昵称"}
-                </p>
+                <p className="truncate font-medium text-ink">{session.nickname || "未设置昵称"}</p>
                 <p className="truncate font-mono text-xs text-ink-muted">
                   {maskForList(session.phone) || session.userId}
                 </p>
@@ -541,9 +532,7 @@ function OAuthSessionsPage() {
                 </Badge>
               ))}
               {session.scopes.length > 3 && (
-                <span className="text-xs text-ink-muted">
-                  +{session.scopes.length - 3}
-                </span>
+                <span className="text-xs text-ink-muted">+{session.scopes.length - 3}</span>
               )}
             </div>
             <p className="mt-1.5 truncate text-xs text-ink-muted">
@@ -676,8 +665,8 @@ function OAuthSessionsPage() {
         {detailSession && (
           <div className="space-y-6">
             <div className="space-y-4">
-              <div className="rounded-lg bg-surface-muted p-4">
-                <h3 className="mb-3 text-sm font-medium text-brand-charcoal">用户信息</h3>
+              <div className="rounded-control bg-surface-muted p-4">
+                <h3 className="mb-3 text-sm font-medium text-ink">用户信息</h3>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
                     <span className="text-ink-muted">用户 ID</span>
@@ -699,8 +688,8 @@ function OAuthSessionsPage() {
                 </div>
               </div>
 
-              <div className="rounded-lg bg-surface-muted p-4">
-                <h3 className="mb-3 text-sm font-medium text-brand-charcoal">Client 信息</h3>
+              <div className="rounded-control bg-surface-muted p-4">
+                <h3 className="mb-3 text-sm font-medium text-ink">Client 信息</h3>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
                     <span className="text-ink-muted">Client ID</span>
@@ -714,7 +703,7 @@ function OAuthSessionsPage() {
               </div>
 
               <div>
-                <h3 className="mb-2 text-sm font-medium text-brand-charcoal">权限范围（Scopes）</h3>
+                <h3 className="mb-2 text-sm font-medium text-ink">权限范围（Scopes）</h3>
                 <div className="flex flex-wrap gap-2">
                   {detailSession.scopes.map((s) => (
                     <Badge key={s} variant="secondary">
@@ -724,8 +713,8 @@ function OAuthSessionsPage() {
                 </div>
               </div>
 
-              <div className="rounded-lg bg-surface-muted p-4">
-                <h3 className="mb-3 text-sm font-medium text-brand-charcoal">时间信息</h3>
+              <div className="rounded-control bg-surface-muted p-4">
+                <h3 className="mb-3 text-sm font-medium text-ink">时间信息</h3>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
                     <span className="text-ink-muted">创建时间</span>
@@ -787,7 +776,7 @@ function OAuthSessionsPage() {
         )}
       </Modal>
       {totpModal}
-    </div>
+    </PageStack>
   );
 }
 

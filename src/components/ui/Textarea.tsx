@@ -20,10 +20,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
     return (
       <div className="w-full">
         {label && (
-          <label
-            htmlFor={textareaId}
-            className="mb-1.5 block text-sm font-medium text-brand-charcoal/80"
-          >
+          <label htmlFor={textareaId} className="mb-1.5 block text-sm font-medium text-ink/80">
             {label}
             {required && (
               <span className="ml-0.5 text-status-danger-fg" aria-hidden="true">
@@ -40,7 +37,7 @@ export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(
           aria-invalid={error ? true : undefined}
           aria-describedby={describedBy}
           className={cn(
-            "min-h-[var(--textarea-min-h,auto)] w-full rounded-lg border bg-white px-[var(--control-px,1rem)] py-[var(--textarea-py,0.625rem)] text-[length:var(--control-font-size,inherit)] leading-[var(--control-leading,1.6)] text-brand-charcoal transition-colors",
+            "min-h-[var(--textarea-min-h,auto)] w-full rounded-control border bg-surface px-[var(--control-px,1rem)] py-[var(--textarea-py,0.625rem)] text-[length:var(--control-font-size,inherit)] leading-[var(--control-leading,1.6)] text-ink transition-colors",
             "placeholder:text-ink-muted",
             "focus:outline-none focus:ring-2",
             error

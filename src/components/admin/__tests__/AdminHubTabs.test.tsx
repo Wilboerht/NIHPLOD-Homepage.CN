@@ -19,10 +19,7 @@ describe("AdminHubTabs", () => {
   it("嵌套路由只高亮最具体的页签", () => {
     render(<AdminHubTabs section="ba" />);
 
-    expect(screen.getByRole("link", { name: "证书管理" })).toHaveAttribute(
-      "aria-current",
-      "page"
-    );
+    expect(screen.getByRole("link", { name: "证书管理" })).toHaveAttribute("aria-current", "page");
     expect(screen.getByRole("link", { name: "平台概览" })).not.toHaveAttribute("aria-current");
   });
 });

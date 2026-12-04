@@ -19,6 +19,7 @@ import {
   type Column,
 } from "@/components/admin";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
+import { PageStack } from "@/components/admin";
 
 interface AnchorItem {
   id: string;
@@ -153,9 +154,7 @@ function IntegrityContent() {
       title: "摘要",
       width: "180px",
       render: (_, item) => (
-        <span className="font-mono text-xs text-ink-muted">
-          {item.digest.slice(0, 16)}…
-        </span>
+        <span className="font-mono text-xs text-ink-muted">{item.digest.slice(0, 16)}…</span>
       ),
     },
     {
@@ -207,7 +206,7 @@ function IntegrityContent() {
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="审计完整性"
         description="审计日志哈希链、每日锚点与本地归档校验"
@@ -245,9 +244,7 @@ function IntegrityContent() {
           items={[
             {
               label: "最新管理审计锚点",
-              value: (
-                <span className="font-mono">{data?.latest.audit?.day ?? "-"}</span>
-              ),
+              value: <span className="font-mono">{data?.latest.audit?.day ?? "-"}</span>,
               description: data?.latest.audit ? `${data.latest.audit.count} 条` : "暂无",
             },
             {
@@ -330,7 +327,7 @@ function IntegrityContent() {
           加载中...
         </div>
       )}
-    </div>
+    </PageStack>
   );
 }
 

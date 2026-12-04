@@ -1,14 +1,8 @@
 "use client";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import {
-  Activity,
-  AlertTriangle,
-  BarChart3,
-  ExternalLink,
-  Filter,
-  RefreshCw,
-} from "lucide-react";
+import { Activity, AlertTriangle, BarChart3, ExternalLink, Filter, RefreshCw } from "lucide-react";
 import { apiGet } from "@/lib/api-client";
 import { buildAdvisorAdminLink } from "@/lib/advisor-admin-link";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
@@ -21,6 +15,7 @@ import type {
   AdvisorFunnelSummary,
   AdvisorReportQualitySummary,
 } from "@/types/advisor-analytics";
+import { Alert } from "../Alert";
 
 const DEGRADED_MESSAGES: Record<string, string> = {
   not_configured: "未配置测肤子站内部接口密钥",
@@ -30,9 +25,7 @@ const DEGRADED_MESSAGES: Record<string, string> = {
 };
 
 function requestAnalytics(): Promise<AdvisorAnalyticsPayload> {
-  return apiGet<AdvisorAnalyticsPayload>(
-    "/api/admin/subsites/advisor/analytics"
-  );
+  return apiGet<AdvisorAnalyticsPayload>("/api/admin/subsites/advisor/analytics");
 }
 
 function formatDateTime(value: string | null | undefined): string {
@@ -90,15 +83,13 @@ function SummaryCard({
   onRetry: () => void;
 }) {
   return (
-    <div className="flex flex-col rounded-xl border border-line bg-surface-subtle p-3 sm:p-4">
+    <div className="flex flex-col rounded-card border border-line bg-surface-subtle p-3 sm:p-4">
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-brand-primary/10 text-brand-primary">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-brand-primary/10 text-brand-primary">
             {icon}
           </span>
-          <h3 className="truncate text-sm font-medium text-brand-charcoal">
-            {title}
-          </h3>
+          <h3 className="truncate text-sm font-medium text-ink">{title}</h3>
         </div>
         <Badge variant="secondary" size="sm">
           {period}
@@ -106,7 +97,7 @@ function SummaryCard({
       </div>
 
       {unavailable ? (
-        <div className="mt-4 flex flex-1 flex-col items-start justify-center gap-2 rounded-lg bg-surface-muted px-3 py-4">
+        <div className="mt-4 flex flex-1 flex-col items-start justify-center gap-2 rounded-control bg-surface-muted px-3 py-4">
           <p className="flex items-center gap-1.5 text-xs text-ink-muted">
             <AlertTriangle className="h-3.5 w-3.5 text-status-warning-fg" />
             暂不可用
@@ -120,13 +111,11 @@ function SummaryCard({
           {metrics.map((metric) => (
             <div key={metric.label} className="min-w-0">
               <dt className="truncate text-xs text-ink-muted">{metric.label}</dt>
-              <dd className="mt-0.5 text-lg font-semibold tabular-nums tracking-tight text-brand-charcoal">
+              <dd className="mt-0.5 text-lg font-semibold tabular-nums tracking-tight text-ink">
                 {metric.value}
               </dd>
               {metric.description && (
-                <dd className="truncate text-xs text-ink-faint">
-                  {metric.description}
-                </dd>
+                <dd className="truncate text-xs text-ink-faint">{metric.description}</dd>
               )}
             </div>
           ))}
@@ -145,9 +134,7 @@ function SummaryCard({
             <ExternalLink className="h-3.5 w-3.5" />
           </a>
         ) : (
-          <span className="text-xs text-ink-faint">
-            需要测肤子站访问权限查看详情
-          </span>
+          <span className="text-xs text-ink-faint">需要测肤子站访问权限查看详情</span>
         )}
       </div>
     </div>
@@ -158,23 +145,20 @@ function SummarySkeleton() {
   return (
     <div className="grid gap-3 lg:grid-cols-3">
       {Array.from({ length: 3 }).map((_, index) => (
-        <div
-          key={index}
-          className="rounded-xl border border-line bg-surface-subtle p-4"
-        >
+        <div key={index} className="rounded-card border border-line bg-surface-subtle p-4">
           <div className="flex items-center justify-between gap-2">
-            <div className="h-4 w-24 animate-pulse rounded bg-surface-hover" />
-            <div className="h-4 w-14 animate-pulse rounded bg-surface-hover" />
+            <Skeleton className="h-4 w-24 rounded bg-surface-hover" />
+            <Skeleton className="h-4 w-14 rounded bg-surface-hover" />
           </div>
           <div className="mt-4 grid grid-cols-2 gap-3">
             {Array.from({ length: 4 }).map((__, metricIndex) => (
               <div key={metricIndex} className="space-y-1.5">
-                <div className="h-2.5 w-12 animate-pulse rounded bg-surface-hover" />
-                <div className="h-5 w-16 animate-pulse rounded bg-surface-hover" />
+                <Skeleton className="h-2.5 w-12 rounded bg-surface-hover" />
+                <Skeleton className="h-5 w-16 rounded bg-surface-hover" />
               </div>
             ))}
           </div>
-          <div className="mt-4 h-4 w-20 animate-pulse rounded bg-surface-muted" />
+          <Skeleton className="mt-4 h-4 w-20 rounded bg-surface-muted" />
         </div>
       ))}
     </div>
@@ -206,9 +190,7 @@ function buildFunnelMetrics(summary: AdvisorFunnelSummary): SummaryMetric[] {
   ];
 }
 
-function buildReportQualityMetrics(
-  summary: AdvisorReportQualitySummary
-): SummaryMetric[] {
+function buildReportQualityMetrics(summary: AdvisorReportQualitySummary): SummaryMetric[] {
   return [
     {
       label: "报告总数",
@@ -285,11 +267,7 @@ export function AdvisorAnalyticsSummary({
       .catch((err) => {
         if (!isLatest()) return;
         setPayload(null);
-        setError(
-          err instanceof Error
-            ? err.message
-            : "加载分析摘要失败，请稍后重试"
-        );
+        setError(err instanceof Error ? err.message : "加载分析摘要失败，请稍后重试");
       })
       .finally(() => {
         if (isLatest()) setLoading(false);
@@ -325,13 +303,17 @@ export function AdvisorAnalyticsSummary({
       {loading ? (
         <SummarySkeleton />
       ) : error || degradedMessage || !analytics ? (
-        <div className="flex flex-col items-start gap-3 rounded-xl border border-status-warning-line bg-status-warning-soft px-4 py-4 sm:flex-row sm:items-center sm:justify-between">
+        <Alert
+          tone="warning"
+          density="md"
+          icon={null}
+          role="status"
+          bodyClassName="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between"
+        >
           <div className="flex items-start gap-2.5">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-warning-fg" />
             <div>
-              <p className="text-sm font-medium text-brand-charcoal">
-                分析摘要暂不可用
-              </p>
+              <p className="text-sm font-medium text-ink">分析摘要暂不可用</p>
               <p className="mt-0.5 text-xs text-ink-muted">
                 {error || degradedMessage || "测肤子站暂未返回数据"}
               </p>
@@ -345,7 +327,7 @@ export function AdvisorAnalyticsSummary({
           >
             重试
           </Button>
-        </div>
+        </Alert>
       ) : (
         <div className="grid gap-3 lg:grid-cols-3">
           <SummaryCard

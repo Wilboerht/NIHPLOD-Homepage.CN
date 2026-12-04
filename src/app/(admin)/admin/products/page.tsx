@@ -8,6 +8,7 @@ import {
   AdminSearchInput,
   ErrorState,
   PageHeader,
+  PageStack,
   PanelCard,
   ProductsTable,
   RequirePermission,
@@ -242,7 +243,7 @@ function AdminProductsContent() {
 
   return (
     <RequirePermission permission="products:read">
-      <div className="flex flex-col gap-6">
+      <PageStack>
         {/* 页面头部 */}
         <PageHeader
           title="产品管理"
@@ -346,7 +347,7 @@ function AdminProductsContent() {
           loading={syncing}
         />
         {totpModal}
-      </div>
+      </PageStack>
     </RequirePermission>
   );
 }

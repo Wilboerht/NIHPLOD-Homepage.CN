@@ -1,4 +1,5 @@
 "use client";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 import { useState, useEffect, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
@@ -42,9 +43,7 @@ const RichTextEditor = dynamic(
   () => import("@/components/ui/RichTextEditor").then((m) => m.RichTextEditor),
   {
     ssr: false,
-    loading: () => (
-      <div className="h-[260px] animate-pulse rounded-lg bg-surface-muted" aria-hidden />
-    ),
+    loading: () => <Skeleton className="h-[260px] rounded-control bg-surface-muted" aria-hidden />,
   }
 );
 
@@ -721,13 +720,11 @@ export function ProductForm({ mode, initialData, categories }: ProductFormProps)
                 return (
                   <div
                     key={option.value}
-                    className="rounded-xl border border-line bg-surface-subtle p-3"
+                    className="rounded-card border border-line bg-surface-subtle p-3"
                   >
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[8.5rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
                       <div className="flex items-center justify-between gap-2 sm:col-span-2 lg:col-span-1 lg:flex-col lg:items-start lg:justify-start lg:pt-6">
-                        <span className="text-sm font-medium text-brand-charcoal">
-                          {option.label}
-                        </span>
+                        <span className="text-sm font-medium text-ink">{option.label}</span>
                         <div className="flex items-center gap-2">
                           {configured && (
                             <Badge variant="secondary" className="text-xs">
@@ -790,7 +787,7 @@ export function ProductForm({ mode, initialData, categories }: ProductFormProps)
             <div className="mt-4 border-t border-line pt-4">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
-                  <h3 className="text-sm font-medium text-brand-charcoal">其他平台（保留）</h3>
+                  <h3 className="text-sm font-medium text-ink">其他平台（保留）</h3>
                   <p className="mt-0.5 text-xs text-ink-muted">
                     仅官网展示，不进入小程序固定四类。
                   </p>
@@ -806,7 +803,7 @@ export function ProductForm({ mode, initialData, categories }: ProductFormProps)
                 </Button>
               </div>
               {otherPurchaseLinks.length === 0 ? (
-                <p className="rounded-lg border border-dashed border-line-strong px-3 py-2 text-xs text-ink-muted">
+                <p className="rounded-control border border-dashed border-line-strong px-3 py-2 text-xs text-ink-muted">
                   暂无其他平台链接
                 </p>
               ) : (
@@ -818,7 +815,7 @@ export function ProductForm({ mode, initialData, categories }: ProductFormProps)
                     return (
                       <div
                         key={link.clientKey ?? `purchase-link-${index}`}
-                        className="grid gap-3 rounded-xl border border-line bg-surface-subtle p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-start"
+                        className="grid gap-3 rounded-card border border-line bg-surface-subtle p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-start"
                       >
                         <Input
                           label="平台名称"
@@ -877,7 +874,9 @@ export function ProductForm({ mode, initialData, categories }: ProductFormProps)
                 : "保存草稿仅后台可见；保存并发布后用户可以从前台访问。"
             }
           >
-            {isDirty && <p className="text-xs font-medium text-status-warning-fg">有未保存的更改</p>}
+            {isDirty && (
+              <p className="text-xs font-medium text-status-warning-fg">有未保存的更改</p>
+            )}
             <div className="mt-3 flex flex-col gap-2">
               <Button
                 type="button"

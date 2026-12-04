@@ -37,10 +37,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
     return (
       <div className="w-full">
         {label && (
-          <label
-            htmlFor={selectId}
-            className="mb-1.5 block text-sm font-medium text-brand-charcoal/80"
-          >
+          <label htmlFor={selectId} className="mb-1.5 block text-sm font-medium text-ink/80">
             {label}
             {required && (
               <span className="ml-0.5 text-status-danger-fg" aria-hidden="true">
@@ -57,7 +54,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(
             aria-invalid={error ? true : undefined}
             aria-describedby={describedBy}
             className={cn(
-              "w-full appearance-none rounded-lg border border-line-strong bg-white text-brand-charcoal transition-colors",
+              "w-full appearance-none rounded-control border border-line-strong bg-surface text-ink transition-colors",
               "focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20",
               "disabled:cursor-not-allowed disabled:bg-surface-muted disabled:text-ink-muted",
               size === "sm"

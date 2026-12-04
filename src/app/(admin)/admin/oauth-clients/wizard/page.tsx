@@ -14,6 +14,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { InlineError } from "@/components/admin/ErrorState";
 import { Input } from "@/components/ui/Input";
@@ -25,9 +26,7 @@ import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { cn } from "@/lib/utils";
 import {
-  AlertTriangle,
   Check,
-  CheckCircle2,
   Copy,
   ArrowRight,
   ArrowLeft,
@@ -36,6 +35,8 @@ import {
   Eye,
   EyeOff,
 } from "lucide-react";
+import { Alert } from "@/components/admin";
+import { PageStack } from "@/components/admin";
 
 const STEP_TITLES = ["应用信息", "数据权限", "确认创建", "接入凭据", "连接测试"] as const;
 
@@ -329,7 +330,7 @@ const userRes = await fetch("${baseUrl}/api/oauth/userinfo", {
 const user = await userRes.json();`;
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="SSO 接入向导"
         description="按步骤完成应用信息、权限、凭据与连接测试"
@@ -391,8 +392,12 @@ const user = await userRes.json();`;
 
       {/* Step 1: App Info */}
       {step === 1 && (
-        <div className="rounded-card border border-line bg-white p-4 sm:p-5">
-          <h2 ref={stepHeadingRef} tabIndex={-1} className="mb-4 text-base font-medium outline-none">
+        <div className="rounded-card border border-line bg-surface p-4 sm:p-5">
+          <h2
+            ref={stepHeadingRef}
+            tabIndex={-1}
+            className="mb-4 text-base font-medium outline-none"
+          >
             ① 填写应用信息
           </h2>
           <div className="max-w-md space-y-4">
@@ -422,12 +427,10 @@ const user = await userRes.json();`;
               hint="用户授权后，主站将把授权码发送到此 URL。"
             />
             <div>
-              <label className="mb-2 block text-sm font-medium text-brand-charcoal/70">
-                应用类型
-              </label>
+              <label className="mb-2 block text-sm font-medium text-ink-secondary">应用类型</label>
               <div className="space-y-2">
                 <label
-                  className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${!isPublic ? "border-brand-primary bg-brand-primary/5" : "border-line-strong hover:border-brand-charcoal/30"}`}
+                  className={`flex cursor-pointer items-start gap-3 rounded-control border p-3 transition-colors ${!isPublic ? "border-brand-primary bg-brand-primary/5" : "border-line-strong hover:border-brand-charcoal/30"}`}
                 >
                   <input
                     type="radio"
@@ -437,14 +440,14 @@ const user = await userRes.json();`;
                     className="mt-0.5"
                   />
                   <div>
-                    <p className="text-sm font-medium text-brand-charcoal">Confidential Client</p>
+                    <p className="text-sm font-medium text-ink">Confidential Client</p>
                     <p className="text-xs text-ink-muted">
                       Next.js / 服务端应用，后端保密 client_secret
                     </p>
                   </div>
                 </label>
                 <label
-                  className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${isPublic ? "border-brand-primary bg-brand-primary/5" : "border-line-strong hover:border-brand-charcoal/30"}`}
+                  className={`flex cursor-pointer items-start gap-3 rounded-control border p-3 transition-colors ${isPublic ? "border-brand-primary bg-brand-primary/5" : "border-line-strong hover:border-brand-charcoal/30"}`}
                 >
                   <input
                     type="radio"
@@ -454,7 +457,7 @@ const user = await userRes.json();`;
                     className="mt-0.5"
                   />
                   <div>
-                    <p className="text-sm font-medium text-brand-charcoal">Public Client</p>
+                    <p className="text-sm font-medium text-ink">Public Client</p>
                     <p className="text-xs text-ink-muted">
                       SPA / 移动端 / 桌面端，不传输 client_secret，必须使用 PKCE
                     </p>
@@ -479,8 +482,12 @@ const user = await userRes.json();`;
 
       {/* Step 2: Select Scopes */}
       {step === 2 && (
-        <div className="rounded-card border border-line bg-white p-4 sm:p-5">
-          <h2 ref={stepHeadingRef} tabIndex={-1} className="mb-4 text-base font-medium outline-none">
+        <div className="rounded-card border border-line bg-surface p-4 sm:p-5">
+          <h2
+            ref={stepHeadingRef}
+            tabIndex={-1}
+            className="mb-4 text-base font-medium outline-none"
+          >
             ② 选择数据权限
           </h2>
           <p className="mb-4 text-sm text-ink-muted">
@@ -499,7 +506,7 @@ const user = await userRes.json();`;
             {availableScopes.map((s) => (
               <label
                 key={s.value}
-                className={`flex cursor-pointer items-start gap-3 rounded-lg border p-3 transition-colors ${
+                className={`flex cursor-pointer items-start gap-3 rounded-control border p-3 transition-colors ${
                   selectedScopes.includes(s.value)
                     ? "border-brand-primary bg-brand-primary/5"
                     : "border-line-strong hover:border-brand-charcoal/30"
@@ -513,7 +520,7 @@ const user = await userRes.json();`;
                   className="mt-0.5"
                 />
                 <div>
-                  <span className="text-sm font-medium text-brand-charcoal">{s.label}</span>
+                  <span className="text-sm font-medium text-ink">{s.label}</span>
                   <span className="ml-2 font-mono text-xs text-ink-muted">{s.value}</span>
                   <p className="mt-0.5 text-xs text-ink-muted">{s.desc}</p>
                 </div>
@@ -537,25 +544,29 @@ const user = await userRes.json();`;
 
       {/* Step 3: Confirm */}
       {step === 3 && (
-        <div className="rounded-card border border-line bg-white p-4 sm:p-5">
-          <h2 ref={stepHeadingRef} tabIndex={-1} className="mb-4 text-base font-medium outline-none">
+        <div className="rounded-card border border-line bg-surface p-4 sm:p-5">
+          <h2
+            ref={stepHeadingRef}
+            tabIndex={-1}
+            className="mb-4 text-base font-medium outline-none"
+          >
             ③ 确认并创建
           </h2>
-          <div className="mb-6 max-w-md rounded-lg bg-surface-muted p-4">
+          <div className="mb-6 max-w-md rounded-control bg-surface-muted p-4">
             <div className="space-y-2 text-sm">
               <div>
                 <span className="text-ink-muted">应用名称：</span>
-                <span className="font-medium text-brand-charcoal">{appName}</span>
+                <span className="font-medium text-ink">{appName}</span>
               </div>
               <div>
                 <span className="text-ink-muted">应用类型：</span>
-                <span className="font-medium text-brand-charcoal">
+                <span className="font-medium text-ink">
                   {isPublic ? "Public Client" : "Confidential Client"}
                 </span>
               </div>
               <div>
                 <span className="text-ink-muted">回调 URL：</span>
-                <span className="font-mono text-xs text-brand-charcoal">{redirectUri}</span>
+                <span className="font-mono text-xs text-ink">{redirectUri}</span>
               </div>
               <div>
                 <span className="text-ink-muted">权限范围：</span>
@@ -591,13 +602,17 @@ const user = await userRes.json();`;
 
       {/* Step 4: Show Credentials + Code */}
       {step === 4 && (
-        <div className="rounded-card border border-line bg-white p-4 sm:p-5">
-          <h2 ref={stepHeadingRef} tabIndex={-1} className="mb-4 text-base font-medium outline-none">
+        <div className="rounded-card border border-line bg-surface p-4 sm:p-5">
+          <h2
+            ref={stepHeadingRef}
+            tabIndex={-1}
+            className="mb-4 text-base font-medium outline-none"
+          >
             ④ 接入凭据与代码
           </h2>
 
           {/* Credentials */}
-          <div className="mb-6 rounded-lg border border-status-success-line bg-status-success-soft p-4">
+          <Alert tone="success" density="md" icon={null} role="status" className="mb-6">
             <p className="mb-2 text-sm font-medium text-status-success-strong">
               请立即复制并安全保存 Client Secret！
             </p>
@@ -606,7 +621,7 @@ const user = await userRes.json();`;
             </p>
             <div className="space-y-2 text-sm">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-brand-charcoal/70">Client ID：</span>
+                <span className="text-ink-secondary">Client ID：</span>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <code className="rounded bg-status-success-soft px-2 py-1 font-mono text-xs">
                     {result.clientId}
@@ -614,14 +629,14 @@ const user = await userRes.json();`;
                   <button
                     onClick={() => copyCode(result.clientId || "")}
                     aria-label="复制 Client ID"
-                    className="text-ink-muted hover:text-brand-charcoal/70"
+                    className="text-ink-muted hover:text-ink-secondary"
                   >
                     <Copy className="h-4 w-4" />
                   </button>
                 </div>
               </div>
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-brand-charcoal/70">Client Secret：</span>
+                <span className="text-ink-secondary">Client Secret：</span>
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <code className="max-w-full break-all rounded bg-status-success-soft px-2 py-1 font-mono text-xs sm:max-w-[280px]">
                     {showSecret ? result.plainSecret : "••••••••••••••••••••"}
@@ -629,28 +644,28 @@ const user = await userRes.json();`;
                   <button
                     onClick={() => setShowSecret((v) => !v)}
                     aria-label={showSecret ? "隐藏密钥" : "显示密钥"}
-                    className="text-ink-muted hover:text-brand-charcoal/70"
+                    className="text-ink-muted hover:text-ink-secondary"
                   >
                     {showSecret ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
                   <button
                     onClick={() => copyCode(result.plainSecret || "")}
                     aria-label="复制密钥"
-                    className="text-ink-muted hover:text-brand-charcoal/70"
+                    className="text-ink-muted hover:text-ink-secondary"
                   >
                     <Copy className="h-4 w-4" />
                   </button>
                 </div>
               </div>
             </div>
-          </div>
+          </Alert>
 
           {/* Code Snippets */}
-          <h3 className="text-sm mb-3 font-medium">接入代码片段</h3>
+          <h3 className="mb-3 text-sm font-medium">接入代码片段</h3>
 
           <div className="mb-4">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm font-medium text-brand-charcoal/70">Node.js</span>
+              <span className="text-sm font-medium text-ink-secondary">Node.js</span>
               <button
                 onClick={() => copyCode(nodeCode)}
                 className="flex items-center gap-1 text-xs text-brand-primary hover:underline"
@@ -658,14 +673,14 @@ const user = await userRes.json();`;
                 <Copy className="h-3 w-3" /> 复制
               </button>
             </div>
-            <pre className="max-h-60 overflow-x-auto rounded-lg bg-gray-900 p-4 text-xs text-gray-100">
+            <pre className="max-h-60 overflow-x-auto rounded-control bg-gray-900 p-4 text-xs text-gray-100">
               {nodeCode}
             </pre>
           </div>
 
           <div className="mb-6">
             <div className="mb-2 flex items-center justify-between">
-              <span className="text-sm font-medium text-brand-charcoal/70">React / 通用 HTTP</span>
+              <span className="text-sm font-medium text-ink-secondary">React / 通用 HTTP</span>
               <button
                 onClick={() => copyCode(reactCode)}
                 className="flex items-center gap-1 text-xs text-brand-primary hover:underline"
@@ -673,27 +688,19 @@ const user = await userRes.json();`;
                 <Copy className="h-3 w-3" /> 复制
               </button>
             </div>
-            <pre className="max-h-80 overflow-x-auto rounded-lg bg-gray-900 p-4 text-xs text-gray-100">
+            <pre className="max-h-80 overflow-x-auto rounded-control bg-gray-900 p-4 text-xs text-gray-100">
               {reactCode}
             </pre>
           </div>
 
-          <div className="mb-6 rounded-lg border border-status-warning-line bg-status-warning-soft p-4">
-            <label className="flex cursor-pointer items-start gap-3">
-              <input
-                type="checkbox"
-                checked={secretSaved}
-                onChange={(e) => setSecretSaved(e.target.checked)}
-                className="mt-0.5"
-              />
-              <div>
-                <p className="text-sm font-medium text-status-warning-strong">我已安全保存 Client Secret</p>
-                <p className="mt-0.5 text-xs text-status-warning-fg">
-                  Secret 仅显示一次，关闭页面后无法再次查看。未完成保存前请勿继续。
-                </p>
-              </div>
-            </label>
-          </div>
+          <Alert tone="warning" density="md" icon={null} role="status" className="mb-6">
+            <Checkbox
+              checked={secretSaved}
+              onChange={setSecretSaved}
+              label="我已安全保存 Client Secret"
+              description="Secret 仅显示一次，关闭页面后无法再次查看。未完成保存前请勿继续。"
+            />
+          </Alert>
 
           <div className="flex justify-between">
             <Button
@@ -713,13 +720,15 @@ const user = await userRes.json();`;
 
       {/* Step 5: Connection Test */}
       {step === 5 && (
-        <div className="rounded-card border border-line bg-white p-4 sm:p-5">
-          <h2 ref={stepHeadingRef} tabIndex={-1} className="mb-4 text-base font-medium outline-none">
+        <div className="rounded-card border border-line bg-surface p-4 sm:p-5">
+          <h2
+            ref={stepHeadingRef}
+            tabIndex={-1}
+            className="mb-4 text-base font-medium outline-none"
+          >
             ⑤ 在线连接测试
           </h2>
-          <p className="mb-4 text-sm text-ink-muted">
-            模拟完整 SSO 流程，验证配置是否正确。
-          </p>
+          <p className="mb-4 text-sm text-ink-muted">模拟完整 SSO 流程，验证配置是否正确。</p>
 
           <div className="mb-4">
             <Button
@@ -735,31 +744,21 @@ const user = await userRes.json();`;
           {testError ? <InlineError message={testError} className="mb-4" /> : null}
 
           {testResult && (
-            <div
-              className={`rounded-lg p-4 ${testResult.steps.every((s) => s.status === "passed") ? "border border-status-success-line bg-status-success-soft" : "border border-status-warning-line bg-status-warning-soft"}`}
+            <Alert
+              tone={testResult.steps.every((s) => s.status === "passed") ? "success" : "warning"}
+              title={
+                testResult.steps.every((s) => s.status === "passed")
+                  ? "连接测试全部通过"
+                  : "测试未完全通过"
+              }
             >
-              <p
-                className={`mb-2 flex items-center gap-2 text-sm font-medium ${testResult.steps.every((s) => s.status === "passed") ? "text-status-success-strong" : "text-status-warning-strong"}`}
-              >
-                {testResult.steps.every((s) => s.status === "passed") ? (
-                  <>
-                    <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-                    连接测试全部通过
-                  </>
-                ) : (
-                  <>
-                    <AlertTriangle className="h-4 w-4" aria-hidden="true" />
-                    测试未完全通过
-                  </>
-                )}
-              </p>
               {testResult.summary && (
-                <p className="mb-2 text-xs text-brand-charcoal/70">{testResult.summary}</p>
+                <p className="mb-2 text-xs text-ink-secondary">{testResult.summary}</p>
               )}
-              <pre className="max-h-60 overflow-x-auto rounded bg-white/50 p-3 text-xs text-brand-charcoal/70">
+              <pre className="max-h-60 overflow-x-auto rounded-control bg-surface/60 p-3 text-xs text-ink-secondary">
                 {JSON.stringify(testResult.steps, null, 2)}
               </pre>
-            </div>
+            </Alert>
           )}
 
           <div className="mt-6 flex justify-between">
@@ -775,6 +774,6 @@ const user = await userRes.json();`;
         </div>
       )}
       {totpModal}
-    </div>
+    </PageStack>
   );
 }

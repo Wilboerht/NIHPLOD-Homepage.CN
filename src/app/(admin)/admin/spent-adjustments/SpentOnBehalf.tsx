@@ -332,13 +332,13 @@ export function SpentOnBehalfModal({
       <div className="space-y-5">
         {/* 目标用户 */}
         <section>
-          <p className="mb-2 text-xs font-medium text-brand-charcoal/70">
+          <p className="mb-2 text-xs font-medium text-ink-secondary">
             目标用户 <span className="text-status-danger-fg">*</span>
           </p>
           {selectedUser ? (
-            <div className="flex items-center justify-between gap-3 rounded-lg border border-line-strong bg-surface-subtle px-3 py-2.5">
+            <div className="flex items-center justify-between gap-3 rounded-control border border-line-strong bg-surface-subtle px-3 py-2.5">
               <div className="min-w-0">
-                <p className="truncate text-sm text-brand-charcoal">
+                <p className="truncate text-sm text-ink">
                   {selectedUser.nickname || "未设置昵称"}
                   <span className="ml-2 text-xs text-ink-muted">{selectedUser.phone}</span>
                 </p>
@@ -386,7 +386,7 @@ export function SpentOnBehalfModal({
                 <p className="text-xs text-ink-muted">未找到用户，请核对手机号或用户 ID</p>
               )}
               {searchResults.length > 0 && (
-                <div className="max-h-56 divide-y divide-line overflow-y-auto rounded-lg border border-line-strong">
+                <div className="max-h-56 divide-y divide-line overflow-y-auto rounded-control border border-line-strong">
                   {searchResults.map((user) => (
                     <button
                       key={user.id}
@@ -395,7 +395,7 @@ export function SpentOnBehalfModal({
                       className="flex w-full items-center justify-between gap-3 px-3 py-2.5 text-left transition-colors hover:bg-surface-muted"
                     >
                       <span className="min-w-0">
-                        <span className="block truncate text-sm text-brand-charcoal/80">
+                        <span className="block truncate text-sm text-ink/80">
                           {user.nickname || "未设置昵称"}
                           <span className="ml-2 text-xs text-ink-muted">{user.phone}</span>
                         </span>
@@ -423,7 +423,7 @@ export function SpentOnBehalfModal({
         {/* 补录信息 */}
         <section className="space-y-4">
           <div>
-            <p className="mb-2 text-xs font-medium text-brand-charcoal/70">
+            <p className="mb-2 text-xs font-medium text-ink-secondary">
               购买渠道 <span className="text-status-danger-fg">*</span>
             </p>
             <div className="flex flex-wrap gap-2">
@@ -438,7 +438,7 @@ export function SpentOnBehalfModal({
                     className={`inline-flex items-center gap-1 rounded-full border px-3 py-1.5 text-xs transition-colors ${
                       active
                         ? "border-brand-primary/40 bg-brand-primary/10 font-medium text-brand-primary"
-                        : "border-line-strong text-brand-charcoal/70 hover:border-brand-charcoal/30"
+                        : "border-line-strong text-ink-secondary hover:border-brand-charcoal/30"
                     }`}
                   >
                     {active && <Check className="h-3 w-3" />}
@@ -490,7 +490,7 @@ export function SpentOnBehalfModal({
 
           <section>
             <div className="mb-2 flex items-center justify-between">
-              <p className="text-xs font-medium text-brand-charcoal/70">
+              <p className="text-xs font-medium text-ink-secondary">
                 凭证截图 <span className="font-normal text-ink-muted">（选填）</span>
               </p>
               <span className="text-xs text-ink-muted">
@@ -501,7 +501,7 @@ export function SpentOnBehalfModal({
               {images.map((url, index) => (
                 <div
                   key={url}
-                  className="group relative h-20 w-20 overflow-hidden rounded-lg border border-line-strong"
+                  className="group relative h-20 w-20 overflow-hidden rounded-control border border-line-strong"
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   <img
@@ -524,7 +524,7 @@ export function SpentOnBehalfModal({
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
                   disabled={uploading || !selectedUser}
-                  className="flex h-20 w-40 flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-brand-charcoal/25 text-ink-muted transition-colors hover:border-brand-charcoal/40 hover:text-brand-charcoal disabled:cursor-not-allowed disabled:opacity-50"
+                  className="flex h-20 w-40 flex-col items-center justify-center gap-1.5 rounded-control border border-dashed border-brand-charcoal/25 text-ink-muted transition-colors hover:border-brand-charcoal/40 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
                 >
                   {uploading ? (
                     <Spinner className="h-5 w-5 text-ink-muted" />

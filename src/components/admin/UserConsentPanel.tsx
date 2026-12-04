@@ -1,4 +1,5 @@
 "use client";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 import { useCallback, useEffect, useState } from "react";
 import { deferInEffect } from "@/hooks/deferInEffect";
@@ -6,6 +7,7 @@ import { AlertTriangle, RefreshCw, ShieldCheck } from "lucide-react";
 import { apiGet, ApiError } from "@/lib/api-client";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Alert } from "./Alert";
 import { Empty } from "@/components/ui/Empty";
 import { cn } from "@/lib/utils";
 import type {
@@ -110,14 +112,14 @@ function DocumentItem({
   status: ConsentDocumentStatus;
 }) {
   return (
-        <div className="rounded-lg border border-line bg-surface-muted px-3 py-2.5">
+    <div className="rounded-control border border-line bg-surface-muted px-3 py-2.5">
       <div className="flex items-center justify-between gap-2">
         <span className="text-xs text-ink-muted">{DOCUMENT_LABELS[document]}</span>
         <Badge variant={DOCUMENT_STATE_VARIANTS[status.state]} size="sm">
           {DOCUMENT_STATE_LABELS[status.state]}
         </Badge>
       </div>
-      <div className="mt-1.5 text-xs text-brand-charcoal">
+      <div className="mt-1.5 text-xs text-ink">
         {status.documentVersion != null
           ? `v${status.documentVersion} · ${status.version ?? "-"}`
           : status.version
@@ -140,7 +142,7 @@ function ProjectCard({ project }: { project: ConsentProjectStatus }) {
   return (
     <section className="space-y-3 border-t border-line pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-sm font-medium text-brand-charcoal">
+        <h3 className="flex items-center gap-2 text-sm font-medium text-ink">
           <ShieldCheck className="h-4 w-4 text-ink-faint" />
           {project.label}
         </h3>
@@ -170,7 +172,7 @@ function ProjectCard({ project }: { project: ConsentProjectStatus }) {
       </div>
 
       {project.events.length > 0 ? (
-        <details className="mt-3 rounded-lg border border-line bg-surface-subtle">
+        <details className="mt-3 rounded-control border border-line bg-surface-subtle">
           <summary className="cursor-pointer list-none px-3 py-2 text-xs text-ink-muted">
             查看最近授权记录（{project.events.length}）
           </summary>
@@ -200,21 +202,18 @@ function ProjectCard({ project }: { project: ConsentProjectStatus }) {
 function PanelSkeleton() {
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-line bg-white p-4">
+      <div className="rounded-card border border-line bg-surface p-4">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
             <div key={index} className="space-y-2">
-              <div className="h-3 w-16 animate-pulse rounded bg-surface-hover" />
-              <div className="h-6 w-20 animate-pulse rounded bg-surface-hover" />
+              <Skeleton className="h-3 w-16 rounded bg-surface-hover" />
+              <Skeleton className="h-6 w-20 rounded bg-surface-hover" />
             </div>
           ))}
         </div>
       </div>
       {Array.from({ length: 3 }).map((_, index) => (
-        <div
-          key={index}
-          className="h-32 animate-pulse rounded-xl border border-line bg-surface-muted"
-        />
+        <Skeleton key={index} className="h-32 rounded-card border border-line bg-surface-muted" />
       ))}
     </div>
   );
@@ -250,8 +249,12 @@ export function UserConsentPanel({ userId }: { userId: string }) {
         title="授权状态加载失败"
         description={error}
         action={
-          <Button variant="secondary" size="sm" onClick={() => void load()}>
-            <RefreshCw className="mr-1.5 h-3.5 w-3.5" />
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => void load()}
+            leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+          >
             重试
           </Button>
         }
@@ -267,13 +270,13 @@ export function UserConsentPanel({ userId }: { userId: string }) {
     <div className="space-y-4">
       <section className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-medium text-brand-charcoal">授权总览</h3>
+          <h3 className="text-sm font-medium text-ink">授权总览</h3>
           <Button variant="ghost" size="sm" onClick={() => void load()} disabled={loading}>
             <RefreshCw className={cn("mr-1.5 h-3.5 w-3.5", loading && "animate-spin")} />
             刷新
           </Button>
         </div>
-        <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-brand-charcoal">
+        <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink">
           <span>
             当前版本：隐私 <strong>v{overview.currentVersions.main.privacy}</strong>
             {" / "}
@@ -291,17 +294,17 @@ export function UserConsentPanel({ userId }: { userId: string }) {
         </div>
 
         {overview.warnings.length > 0 ? (
-          <ul className="mt-3 space-y-1.5 rounded-lg border border-status-warning-line bg-status-warning-soft px-3 py-2.5">
+          <Alert tone="warning" density="sm" className="mt-3" bodyClassName="space-y-1.5">
             {overview.warnings.map((warning) => (
-              <li
+              <div
                 key={warning}
                 className="flex items-start gap-2 text-xs text-status-warning-strong"
               >
                 <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
                 <span>{warning}</span>
-              </li>
+              </div>
             ))}
-          </ul>
+          </Alert>
         ) : (
           <p className="mt-3 text-xs text-ink-muted">未发现当前版本授权缺口。</p>
         )}

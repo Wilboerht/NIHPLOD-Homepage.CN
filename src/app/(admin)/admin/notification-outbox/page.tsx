@@ -22,9 +22,12 @@ import {
   AdminHubTabs,
   DataTable,
   PageHeader,
+  PageSkeleton,
+  PageStack,
   PanelCard,
   RequirePermission,
   StatStrip,
+  StatusBadge,
   type Column,
 } from "@/components/admin";
 
@@ -58,17 +61,6 @@ interface ListData {
   counts: Partial<Record<NotificationStatus, number>>;
 }
 
-const STATUS_META: Record<
-  NotificationStatus,
-  { label: string; variant: "success" | "danger" | "warning" | "secondary" | "primary" }
-> = {
-  PENDING: { label: "待发送", variant: "warning" },
-  SENDING: { label: "发送中", variant: "primary" },
-  SENT: { label: "已发送", variant: "success" },
-  DEAD: { label: "死信", variant: "danger" },
-  SKIPPED: { label: "已跳过", variant: "secondary" },
-};
-
 const CHANNEL_LABELS: Record<NotificationChannel, string> = {
   SMS: "短信",
   WECHAT_TEMPLATE: "微信模板",
@@ -89,10 +81,8 @@ const columns: Column<OutboxItem>[] = [
     width: "220px",
     render: (_, row) => (
       <div className="min-w-0">
-        <p className="truncate text-sm text-brand-charcoal">{row.eventType}</p>
-        <p className="truncate font-mono text-xs text-ink-muted">
-          {row.templateKey ?? "-"}
-        </p>
+        <p className="truncate text-sm text-ink">{row.eventType}</p>
+        <p className="truncate font-mono text-xs text-ink-muted">{row.templateKey ?? "-"}</p>
       </div>
     ),
   },
@@ -100,9 +90,7 @@ const columns: Column<OutboxItem>[] = [
     key: "status",
     title: "状态",
     width: "100px",
-    render: (_, row) => (
-      <Badge variant={STATUS_META[row.status].variant}>{STATUS_META[row.status].label}</Badge>
-    ),
+    render: (_, row) => <StatusBadge domain="notification" status={row.status} />,
   },
   {
     key: "attempts",
@@ -118,9 +106,7 @@ const columns: Column<OutboxItem>[] = [
     render: (_, row) => (
       <div className="min-w-0">
         <p className="truncate font-mono text-xs">{row.userId ?? "-"}</p>
-        <p className="truncate font-mono text-xs text-ink-muted">
-          {row.idempotencyKey}
-        </p>
+        <p className="truncate font-mono text-xs text-ink-muted">{row.idempotencyKey}</p>
       </div>
     ),
   },
@@ -237,7 +223,7 @@ function NotificationOutboxContent() {
   const counts = data?.counts ?? {};
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="事务通知队列"
         description="短信、微信模板、小程序与 WeCom 通知的事务性发件箱；失败自动重试，死信可人工处理。"
@@ -365,16 +351,12 @@ function NotificationOutboxContent() {
           <div className="space-y-2 text-sm">
             <div className="flex items-center justify-between gap-2">
               <span className="font-medium">{row.eventType}</span>
-              <Badge variant={STATUS_META[row.status].variant}>
-                {STATUS_META[row.status].label}
-              </Badge>
+              <StatusBadge domain="notification" status={row.status} />
             </div>
             <p className="text-xs text-ink-muted">
               {CHANNEL_LABELS[row.channel]} · {row.attempts}/{row.maxAttempts} 次
             </p>
-            <p className="break-all font-mono text-xs text-ink-muted">
-              {row.idempotencyKey}
-            </p>
+            <p className="break-all font-mono text-xs text-ink-muted">{row.idempotencyKey}</p>
             {row.lastError && <p className="text-xs text-status-danger-fg">{row.lastError}</p>}
             <div className="flex justify-end gap-1 pt-1">
               <Button
@@ -417,16 +399,14 @@ function NotificationOutboxContent() {
         loading={acting}
       />
       {totpModal}
-    </div>
+    </PageStack>
   );
 }
 
 export default function NotificationOutboxPage() {
   return (
     <RequirePermission permission="notifications:read">
-      <Suspense
-        fallback={<div className="py-12 text-center text-sm text-ink-muted">加载中…</div>}
-      >
+      <Suspense fallback={<PageSkeleton />}>
         <NotificationOutboxContent />
       </Suspense>
     </RequirePermission>

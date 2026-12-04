@@ -1011,7 +1011,9 @@ export function PointsMallPanel() {
                                 <img
                                   src={g.image}
                                   alt=""
-                                  className="h-12 w-12 shrink-0 rounded-lg border border-stone-200/60 object-cover"
+                                  loading="lazy"
+                                  decoding="async"
+                                  className="h-12 w-12 shrink-0 rounded-lg border border-stone-200/60 bg-brand-beige/30 object-cover"
                                 />
                               )}
                               <div className="min-w-0">

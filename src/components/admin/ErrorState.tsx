@@ -2,6 +2,7 @@ import type { ReactNode } from "react";
 import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
+import { Alert } from "./Alert";
 import { PanelCard } from "./PanelCard";
 
 interface ErrorStateProps {
@@ -35,7 +36,7 @@ export function ErrorState({
           {icon ?? <AlertTriangle className="h-6 w-6" aria-hidden="true" />}
         </div>
         <div>
-          <p className="text-sm font-medium text-brand-charcoal/70">{title}</p>
+          <p className="text-base font-medium text-ink">{title}</p>
           {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
         </div>
         {action && <div className="mt-1">{action}</div>}
@@ -61,25 +62,24 @@ export function InlineError({
   className,
 }: InlineErrorProps) {
   return (
-    <div
-      role="alert"
-      className={cn(
-        "flex flex-wrap items-center gap-2 rounded-lg border border-status-danger-line bg-status-danger-soft px-3 py-2 text-sm text-status-danger-strong",
-        className
-      )}
+    <Alert
+      tone="danger"
+      density="sm"
+      className={cn("items-center", className)}
+      action={
+        onRetry ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onRetry}
+            leftIcon={<RefreshCw className="h-4 w-4" />}
+          >
+            {retryLabel}
+          </Button>
+        ) : undefined
+      }
     >
-      <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
-      <span className="min-w-0 flex-1">{message}</span>
-      {onRetry && (
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={onRetry}
-          leftIcon={<RefreshCw className="h-4 w-4" />}
-        >
-          {retryLabel}
-        </Button>
-      )}
-    </div>
+      {message}
+    </Alert>
   );
 }

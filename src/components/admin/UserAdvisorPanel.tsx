@@ -1,4 +1,5 @@
 "use client";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import {
@@ -16,13 +17,13 @@ import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Alert } from "./Alert";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Empty } from "@/components/ui/Empty";
 import { useToast } from "@/components/ui/Toast";
 import { StatStrip } from "@/components/admin/StatStrip";
 import { AdvisorReports } from "@/components/admin/users/AdvisorReports";
 import { UserDiaryAdminPanel } from "@/components/admin/UserDiaryAdminPanel";
-import { cn } from "@/lib/utils";
 import type { AdvisorOverviewPayload, AdvisorUserOverview } from "@/types/advisor-user";
 
 const SKIN_STATE_LABELS: Record<string, string> = {
@@ -80,20 +81,20 @@ function requestOverview(userId: string): Promise<AdvisorOverviewPayload> {
 function PanelSkeleton() {
   return (
     <div className="space-y-4">
-      <div className="rounded-xl border border-line bg-white p-4">
+      <div className="rounded-card border border-line bg-surface p-4">
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
             <div key={index} className="space-y-2">
-              <div className="h-3 w-16 animate-pulse rounded bg-surface-hover" />
-              <div className="h-6 w-20 animate-pulse rounded bg-surface-hover" />
+              <Skeleton className="h-3 w-16 rounded bg-surface-hover" />
+              <Skeleton className="h-6 w-20 rounded bg-surface-hover" />
             </div>
           ))}
         </div>
       </div>
-      <div className="rounded-xl border border-line bg-white p-4">
+      <div className="rounded-card border border-line bg-surface p-4">
         <div className="space-y-3">
           {Array.from({ length: 4 }).map((_, index) => (
-            <div key={index} className="h-10 animate-pulse rounded-lg bg-surface-muted" />
+            <Skeleton key={index} className="h-10 rounded-control bg-surface-muted" />
           ))}
         </div>
       </div>
@@ -163,19 +164,19 @@ function OverviewContent({
       </section>
 
       <section className="space-y-3 border-b border-line pb-4">
-        <h3 className="text-sm font-medium text-brand-charcoal">账号与配额</h3>
+        <h3 className="text-sm font-medium text-ink">账号与配额</h3>
         <dl className="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-xs text-ink-muted">子站首次登录</dt>
-            <dd className="mt-1 text-brand-charcoal">{formatDateTime(account.createdAt)}</dd>
+            <dd className="mt-1 text-ink">{formatDateTime(account.createdAt)}</dd>
           </div>
           <div>
             <dt className="text-xs text-ink-muted">最后活跃</dt>
-            <dd className="mt-1 text-brand-charcoal">{formatDateTime(account.lastActiveAt)}</dd>
+            <dd className="mt-1 text-ink">{formatDateTime(account.lastActiveAt)}</dd>
           </div>
           <div>
             <dt className="text-xs text-ink-muted">累计测肤</dt>
-            <dd className="mt-1 text-brand-charcoal">
+            <dd className="mt-1 text-ink">
               {counts.sessions} 次
               <span className="ml-2 text-xs text-ink-muted">
                 完成 {counts.completedSessions} 次
@@ -184,34 +185,27 @@ function OverviewContent({
           </div>
           <div>
             <dt className="text-xs text-ink-muted">日记记录</dt>
-            <dd className="mt-1 text-brand-charcoal">{counts.diaryEntries} 条</dd>
+            <dd className="mt-1 text-ink">{counts.diaryEntries} 条</dd>
           </div>
         </dl>
-        <div
-          className={cn(
-            "mt-4 rounded-lg px-3 py-2 text-xs",
-            customLimit
-              ? "border border-status-warning-line bg-status-warning-soft text-status-warning-strong"
-              : "bg-surface-muted text-brand-charcoal/70"
-          )}
-        >
+        <Alert tone={customLimit ? "warning" : "neutral"} density="sm" className="mt-4">
           {customLimit
             ? `管理员已自定义每日测肤上限为 ${account.dailyTestLimit} 次（该设置会解除终身次数限制）`
             : `每日上限与会员等级默认配额一致（${dailyLimitText}），未做单独自定义`}
-        </div>
+        </Alert>
         {actions && <div className="mt-4 border-t border-line pt-4">{actions}</div>}
       </section>
 
       {canReadReport ? (
         <AdvisorReports userId={userId} />
       ) : (
-        <div className="rounded-lg bg-surface-subtle px-3 py-2.5 text-xs text-ink-muted">
+        <div className="rounded-control bg-surface-subtle px-3 py-2.5 text-xs text-ink-muted">
           需要完整报告权限（advisor:report:read）才能查看报告正文；当前仅展示账号、配额和摘要。
         </div>
       )}
 
-      <details className="rounded-lg bg-surface-subtle">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-sm text-brand-charcoal">
+      <details className="rounded-control bg-surface-subtle">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-sm text-ink">
           <span className="inline-flex items-center gap-2">
             <CalendarDays className="h-4 w-4 text-ink-faint" />
             最近护肤日记
@@ -231,7 +225,7 @@ function OverviewContent({
                   className="flex flex-wrap items-center justify-between gap-2 py-2"
                 >
                   <div className="flex items-center gap-2">
-                    <span className="text-xs text-brand-charcoal">{formatDay(entry.date)}</span>
+                    <span className="text-xs text-ink">{formatDay(entry.date)}</span>
                     <Badge variant="secondary" size="sm">
                       {SKIN_STATE_LABELS[entry.skinState] || entry.skinState}
                     </Badge>
@@ -240,7 +234,7 @@ function OverviewContent({
                     {entry.tags.map((tag) => (
                       <span
                         key={tag}
-                        className="rounded-full bg-surface-muted px-2 py-0.5 text-xs text-brand-charcoal/70"
+                        className="rounded-full bg-surface-muted px-2 py-0.5 text-xs text-ink-secondary"
                       >
                         {tag}
                       </span>
@@ -254,7 +248,7 @@ function OverviewContent({
       </details>
 
       {canOpenAdvisor && (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-subtle px-3 py-2.5">
+        <div className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface-subtle px-3 py-2.5">
           <p className="text-xs text-ink-muted">
             需要调整配额、查看推荐规则或子站其他后台功能时，前往测肤子站。
           </p>
@@ -475,10 +469,8 @@ export function UserAdvisorPanel({ userId, mainStatus }: { userId: string; mainS
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-medium text-brand-charcoal">每日测肤上限</p>
-            <p className="mt-0.5 text-xs text-ink-muted">
-              0–9999 次；设置 10 次即恢复会员默认配额
-            </p>
+            <p className="text-sm font-medium text-ink">每日测肤上限</p>
+            <p className="mt-0.5 text-xs text-ink-muted">0–9999 次；设置 10 次即恢复会员默认配额</p>
           </div>
           {limitEditing ? (
             <div className="flex items-center gap-2">
@@ -494,7 +486,7 @@ export function UserAdvisorPanel({ userId, mainStatus }: { userId: string; mainS
                   );
                 }}
                 aria-label="每日测肤上限"
-                className="w-24 rounded-lg border border-line-strong px-2 py-1.5 text-center text-sm tabular-nums focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary/20"
+                className="w-24 rounded-control border border-line-strong px-2 py-1.5 text-center text-sm tabular-nums focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
               />
               <Button size="sm" onClick={saveLimit} loading={savingLimit}>
                 保存
@@ -510,7 +502,7 @@ export function UserAdvisorPanel({ userId, mainStatus }: { userId: string; mainS
             </div>
           ) : (
             <div className="flex items-center gap-3">
-              <span className="font-mono text-xl font-semibold tabular-nums text-brand-charcoal">
+              <span className="font-mono text-xl font-semibold tabular-nums text-ink">
                 {account.dailyTestLimit}
               </span>
               <Button size="sm" variant="outline" onClick={startEditLimit}>
@@ -522,7 +514,7 @@ export function UserAdvisorPanel({ userId, mainStatus }: { userId: string; mainS
 
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-3">
           <div>
-            <p className="text-sm font-medium text-brand-charcoal">子站账号状态</p>
+            <p className="text-sm font-medium text-ink">子站账号状态</p>
             <p className="mt-0.5 text-xs text-ink-muted">
               {account.role === "disabled"
                 ? "用户当前无法在测肤子站测肤或查看历史。"
@@ -546,10 +538,10 @@ export function UserAdvisorPanel({ userId, mainStatus }: { userId: string; mainS
         </div>
 
         {!mainActive && (
-          <p className="rounded-lg border border-status-warning-line bg-status-warning-soft px-3 py-2 text-xs text-status-warning-strong">
+          <Alert tone="warning" density="sm">
             主站账号当前状态为「{MAIN_STATUS_LABELS[mainStatus] || mainStatus}
             」，主站状态变化会同步禁用子站账号；主站恢复正常后才能手动启用。
-          </p>
+          </Alert>
         )}
       </div>
     ) : undefined;
@@ -559,7 +551,7 @@ export function UserAdvisorPanel({ userId, mainStatus }: { userId: string; mainS
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Activity className="h-4 w-4 text-ink-muted" />
-          <h3 className="text-sm font-medium text-brand-charcoal">测肤子站（smart.nihplod.cn）</h3>
+          <h3 className="text-sm font-medium text-ink">测肤子站（smart.nihplod.cn）</h3>
         </div>
         <Button size="sm" variant="ghost" onClick={reload}>
           刷新

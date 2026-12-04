@@ -18,6 +18,7 @@ import { PanelCard } from "@/components/admin/PanelCard";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Textarea } from "@/components/ui/Textarea";
+import { Spinner } from "@/components/ui/Spinner";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError, apiDelete, apiGet, apiPost, apiPut, getApiErrorMessage } from "@/lib/api-client";
@@ -50,6 +51,7 @@ import type {
   LegalDocumentSlug,
   LegalMateriality,
 } from "@/types/legal";
+import { Alert } from "../Alert";
 
 interface LegalDocumentEditorProps {
   slug: LegalDocumentSlug;
@@ -353,8 +355,8 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
 
   if (loading) {
     return (
-      <div className="flex min-h-[50vh] items-center justify-center text-ink-muted">
-        <RefreshCw className="mr-2 h-4 w-4 animate-spin" />
+      <div className="flex min-h-[50vh] items-center justify-center gap-2 text-ink-muted">
+        <Spinner size="sm" />
         加载中...
       </div>
     );
@@ -364,9 +366,9 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
     return (
       <div className="space-y-4">
         <PageHeader title="法务文档" />
-        <div className="rounded-xl border border-status-danger-line bg-status-danger-soft p-4 text-sm text-status-danger-strong">
+        <Alert tone="danger" density="md" icon={null} role="status">
           {loadError ?? "文档不存在"}
-        </div>
+        </Alert>
         <Button
           variant="outline"
           onClick={() => void loadDocument()}
@@ -404,7 +406,7 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
       <nav aria-label="面包屑" className="flex flex-wrap items-center gap-1 text-xs text-ink-muted">
         <Link
           href="/admin/legal"
-          className="transition-colors hover:text-brand-charcoal"
+          className="transition-colors hover:text-ink"
           onClick={(event) => {
             if (!confirmClose()) event.preventDefault();
           }}
@@ -412,7 +414,7 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
           法务文档
         </Link>
         <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-        <span className="text-brand-charcoal/75">{document.title}</span>
+        <span className="text-ink-secondary">{document.title}</span>
       </nav>
 
       <PageHeader
@@ -430,7 +432,7 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
         }
       />
 
-      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-30 -mx-4 border-y border-line bg-brand-cream/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-0 lg:rounded-xl lg:border lg:px-4 lg:py-3">
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-30 -mx-4 border-y border-line bg-brand-cream/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-0 lg:rounded-card lg:border lg:px-4 lg:py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <LegalStatusPills document={document} isDirty={isDirty} />
           <div className="flex flex-wrap items-center gap-2">
@@ -481,9 +483,12 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
       </div>
 
       {formError ? (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center gap-3 rounded-xl border border-status-danger-line bg-status-danger-soft px-4 py-3 text-sm text-status-danger-strong"
+        <Alert
+          tone="danger"
+          density="md"
+          icon={null}
+          role="status"
+          bodyClassName="flex flex-wrap items-center gap-3"
         >
           <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0 flex-1">{formError}</span>
@@ -499,11 +504,11 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
           >
             定位到首个问题
           </Button>
-        </div>
+        </Alert>
       ) : null}
 
       {canWrite && localDraft ? (
-        <div className="rounded-xl border border-status-warning-line bg-status-warning-soft p-4 text-sm text-status-warning-strong">
+        <Alert tone="warning" density="md" icon={null} role="status">
           <p className="font-medium">检测到本浏览器中未提交的法务草稿</p>
           <p className="mt-1 text-xs leading-5 text-status-warning-strong">
             保存于{" "}
@@ -518,18 +523,18 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
               忽略本地修改
             </Button>
           </div>
-        </div>
+        </Alert>
       ) : null}
 
       {document.contentSource === "default" ? (
-        <div className="rounded-xl border border-status-info-line bg-status-info-soft p-4 text-sm text-status-info-strong">
+        <Alert tone="info" density="md" icon={null} role="status">
           <p className="flex items-start gap-2">
             <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
             {document.publishedVersion > 0
               ? "线上已发布内容校验失败，当前展示代码内置默认内容；请检查后重新发布。"
               : "当前展示代码内置默认内容。首次发布会生成 v1，并把公开页的“最近更新”更新为发布当天。"}
           </p>
-        </div>
+        </Alert>
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -562,7 +567,7 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
           <section className="space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="text-base font-medium text-brand-charcoal">章节</h2>
+                <h2 className="text-base font-medium text-ink">章节</h2>
                 <p className="text-xs text-ink-muted">
                   共 {content.sections.length} 章
                   {invalidSectionCount > 0

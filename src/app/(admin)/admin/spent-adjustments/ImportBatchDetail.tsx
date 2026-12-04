@@ -1,4 +1,6 @@
 "use client";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { StaticTable, StatusBadge } from "@/components/admin";
 
 import { useEffect, useState } from "react";
 import { AlertTriangle, Download } from "lucide-react";
@@ -55,20 +57,6 @@ interface DetailPayload {
 }
 
 const PAGE_SIZE = 20;
-
-const STATUS_LABELS: Record<RowStatus, string> = {
-  PENDING: "处理中断",
-  SUCCESS: "成功",
-  DUPLICATE: "重复跳过",
-  ERROR: "失败",
-};
-
-const STATUS_VARIANTS: Record<RowStatus, "success" | "warning" | "danger" | "secondary"> = {
-  PENDING: "secondary",
-  SUCCESS: "success",
-  DUPLICATE: "warning",
-  ERROR: "danger",
-};
 
 const BATCH_STATUS_LABELS: Record<BatchSummary["status"], string> = {
   PROCESSING: "处理中",
@@ -200,8 +188,8 @@ export function ImportBatchDetailModal({
     >
       {loading ? (
         <div className="space-y-3">
-          <div className="h-20 animate-pulse rounded-xl bg-surface-muted" />
-          <div className="h-64 animate-pulse rounded-xl bg-surface-muted" />
+          <Skeleton className="h-20 rounded-card bg-surface-muted" />
+          <Skeleton className="h-64 rounded-card bg-surface-muted" />
         </div>
       ) : loadError ? (
         <div className="flex flex-col items-center gap-3 py-10 text-center">
@@ -213,9 +201,9 @@ export function ImportBatchDetailModal({
         </div>
       ) : !payload || !batch ? null : (
         <div className="space-y-4">
-          <div className="rounded-xl border border-line bg-surface-subtle p-3">
+          <div className="rounded-card border border-line bg-surface-subtle p-3">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="min-w-0 truncate text-sm font-medium text-brand-charcoal">
+              <span className="min-w-0 truncate text-sm font-medium text-ink">
                 {batch.fileName}
               </span>
               <Badge
@@ -236,9 +224,7 @@ export function ImportBatchDetailModal({
                     : BATCH_STATUS_LABELS[batch.status]}
               </Badge>
               <span className="text-xs text-ink-muted">{batch.adminName}</span>
-              <span className="text-xs text-ink-faint">
-                {formatDateTime(batch.createdAt)}
-              </span>
+              <span className="text-xs text-ink-faint">{formatDateTime(batch.createdAt)}</span>
             </div>
             <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs text-ink-muted sm:grid-cols-5">
               <span>总数 {batch.totalRows}</span>
@@ -247,9 +233,7 @@ export function ImportBatchDetailModal({
               <span>失败 {batch.errorRows}</span>
               <span>净入账 ¥{batch.totalAmount.toLocaleString()}</span>
             </div>
-            {batch.reason && (
-              <p className="mt-2 text-xs text-ink-muted">原因：{batch.reason}</p>
-            )}
+            {batch.reason && <p className="mt-2 text-xs text-ink-muted">原因：{batch.reason}</p>}
             {batch.lastError && (
               <p className="mt-1 text-xs text-status-danger-fg">批次错误：{batch.lastError}</p>
             )}
@@ -287,8 +271,8 @@ export function ImportBatchDetailModal({
             </Button>
           </div>
 
-          <div className="overflow-x-auto rounded-lg border border-line">
-            <table className="w-full min-w-[1000px] text-left text-xs">
+          <div className="overflow-x-auto rounded-control border border-line">
+            <StaticTable minWidth="1000px" ariaLabel="导入批次明细">
               <thead className="bg-surface-muted text-ink-muted">
                 <tr>
                   <th className="px-3 py-2 font-medium">Excel 行</th>
@@ -315,10 +299,10 @@ export function ImportBatchDetailModal({
                       <td className="whitespace-nowrap px-3 py-2 text-ink-muted">
                         {row.rowIndex ?? "—"}
                       </td>
-                      <td className="whitespace-nowrap px-3 py-2 font-mono text-brand-charcoal/70">
+                      <td className="whitespace-nowrap px-3 py-2 font-mono text-ink-secondary">
                         {row.phone || "—"}
                       </td>
-                      <td className="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-brand-charcoal/75">
+                      <td className="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-ink-secondary">
                         ¥{row.amount.toLocaleString()}
                       </td>
                       <td className="whitespace-nowrap px-3 py-2 text-ink-muted">
@@ -339,12 +323,10 @@ export function ImportBatchDetailModal({
                             已冲正
                           </Badge>
                         ) : (
-                          <Badge variant={STATUS_VARIANTS[row.status]} size="sm">
-                            {STATUS_LABELS[row.status]}
-                          </Badge>
+                          <StatusBadge domain="spentImportRow" status={row.status} />
                         )}
                       </td>
-                      <td className="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-brand-charcoal/70">
+                      <td className="whitespace-nowrap px-3 py-2 font-mono tabular-nums text-ink-secondary">
                         {row.appliedDelta == null ? "—" : `¥${row.appliedDelta.toLocaleString()}`}
                       </td>
                       <td
@@ -357,7 +339,7 @@ export function ImportBatchDetailModal({
                   ))
                 )}
               </tbody>
-            </table>
+            </StaticTable>
           </div>
 
           {payload.pagination.totalPages > 1 && (

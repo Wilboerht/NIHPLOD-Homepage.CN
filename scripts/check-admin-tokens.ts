@@ -45,7 +45,16 @@ interface Finding {
   rule: string;
 }
 
-const RULES: { name: string; pattern: RegExp }[] = [
+interface Rule {
+  name: string;
+  pattern: RegExp;
+  /** admin = 只检查管理端页面/组件，不检查共享 C 端 UI */
+  scope?: "admin";
+  /** pageOnly = 只检查 page.tsx 页面级文件 */
+  pageOnly?: boolean;
+}
+
+const RULES: Rule[] = [
   {
     name: "raw-palette",
     pattern:
@@ -96,6 +105,83 @@ const RULES: { name: string; pattern: RegExp }[] = [
     pattern:
       /\b(?:border|bg|ring|divide|outline)-(?:line(?:-subtle|-strong)?|surface-(?:subtle|muted|hover|active))\/\d+\b|\btext-ink-(?:muted|faint)\/\d+\b/g,
   },
+  {
+    name: "raw-card",
+    scope: "admin",
+    pageOnly: true,
+    pattern: /\brounded-card\b.*\bborder\b.*\bbg-surface(?:-subtle)?\b/g,
+  },
+  {
+    name: "hand-rolled-status-banner",
+    scope: "admin",
+    pattern:
+      /\bborder-status-[a-z]+-line\b.*\bbg-status-[a-z]+-soft\b|\bbg-status-[a-z]+-soft\b.*\bborder-status-[a-z]+-line\b/g,
+  },
+  {
+    name: "focus-ring-1",
+    scope: "admin",
+    pattern: /\bfocus(?:-within)?:ring-1\b/g,
+  },
+  {
+    name: "raw-shadow",
+    scope: "admin",
+    pattern: /\bshadow-(?:sm|lg|2xl)\b/g,
+  },
+  {
+    name: "raw-z-index",
+    scope: "admin",
+    pattern: /\bz-(?:50|\[\d+\])\b/g,
+  },
+  {
+    name: "raw-table",
+    scope: "admin",
+    pattern: /<table\b/g,
+  },
+  {
+    name: "raw-checkbox",
+    scope: "admin",
+    pattern: /type="checkbox"/g,
+  },
+  {
+    name: "manual-icon-spacing",
+    scope: "admin",
+    pattern: /<[A-Z][A-Za-z0-9]* className="mr-[^"]*[hH]-[34][^"]*"/g,
+  },
+  {
+    name: "heading-xs",
+    scope: "admin",
+    pattern: /<h[1-6][^>]*className="[^"]*text-xs/g,
+  },
+  {
+    name: "hand-rolled-status-pill",
+    scope: "admin",
+    pattern: /\brounded-full (?:px-2\.5|px-2|px-1\.5) py-0\.5 text-xs\b/g,
+  },
+  {
+    name: "legacy-text-token",
+    scope: "admin",
+    pattern: /\btext-brand-charcoal\b/g,
+  },
+  {
+    name: "legacy-radius",
+    scope: "admin",
+    pattern: /\brounded-(?:lg|xl)\b/g,
+  },
+  {
+    name: "arbitrary-pulse",
+    scope: "admin",
+    pattern: /\banimate-pulse\b/g,
+  },
+  {
+    name: "arbitrary-white-alpha",
+    scope: "admin",
+    pattern: /\bbg-white\/\d+\b/g,
+  },
+  {
+    name: "status-token-alpha",
+    scope: "admin",
+    pattern: /\bbg-status-[a-z]+-(?:soft|strong)\/\d+\b/g,
+  },
 ];
 
 /** 组件自身的实现或有意保留的语义化开关/决策按钮 */
@@ -110,6 +196,39 @@ const RULE_FILE_ALLOWLIST: Record<string, string[]> = {
   "hand-rolled-spinner": [],
   // 密码/TOTP 掩码使用等宽间距是功能性表达
   "decorative-tracking": ["BreakGlassButton.tsx"],
+  // 文档允许的页面级自定义卡片：审批可点击卡片、法务内容卡、向导步骤卡、登录页
+  "raw-card": [
+    "approvals/page.tsx",
+    "legal/page.tsx",
+    "oauth-clients/wizard/page.tsx",
+    "admin-login/page.tsx",
+    "admin-login/totp-recovery/page.tsx",
+  ],
+  // 带复选框的高风险确认卡（label 包裹）是表单决策卡，不是提示条
+  "hand-rolled-status-banner": [
+    "account-deletions/page.tsx",
+    "users/page.tsx",
+    // 组件内部 tone 映射 / 上传区错误态
+    "Alert.tsx",
+    "PanelCard.tsx",
+    "ImageUploader.tsx",
+  ],
+  // 只读表格实现本身
+  "raw-table": ["DataTable.tsx", "StaticTable.tsx"],
+  // 表单决策卡/权限勾选沿用原生 input，批量选择已统一 TableCheckbox
+  "raw-checkbox": [
+    "TableCheckbox.tsx",
+    "account-deletions/page.tsx",
+    "admins/page.tsx",
+    "approvals/page.tsx",
+    "oauth-clients/wizard/page.tsx",
+    "users/page.tsx",
+  ],
+  // 文件夹筛选 chip 的计数胶囊
+  "hand-rolled-status-pill": ["applications/page.tsx"],
+  // 共享组件内部的卡片/浮层实现
+  "raw-shadow": ["Modal.tsx"],
+  "raw-z-index": ["Modal.tsx"],
 };
 
 function walk(dir: string): string[] {
@@ -135,6 +254,8 @@ for (const file of files) {
   const relativeFile = path.relative(ROOT, file).replace(/\\/g, "/");
   lines.forEach((line, index) => {
     for (const rule of RULES) {
+      if (rule.scope === "admin" && relativeFile.includes("/components/ui/")) continue;
+      if (rule.pageOnly && !relativeFile.endsWith("/page.tsx")) continue;
       const allowlist = RULE_FILE_ALLOWLIST[rule.name] ?? [];
       if (allowlist.some((suffix) => relativeFile.endsWith(suffix))) continue;
       rule.pattern.lastIndex = 0;

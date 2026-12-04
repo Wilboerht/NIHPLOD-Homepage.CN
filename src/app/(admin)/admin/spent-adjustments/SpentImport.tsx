@@ -7,6 +7,8 @@
  */
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Download, Undo2, Upload } from "lucide-react";
+import { Alert, StaticTable } from "@/components/admin";
+import { Badge } from "@/components/ui/Badge";
 import { Spinner } from "@/components/ui/Spinner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -288,16 +290,22 @@ export function SpentImportModal({ open, onClose }: { open: boolean; onClose: ()
               <Button
                 variant="outline"
                 onClick={() =>
-                  void downloadFromUrl("/api/admin/spent-import/template", "spent-import-template.xlsx").catch(
-                    (error) => showError(error instanceof Error ? error.message : "模板下载失败")
+                  void downloadFromUrl(
+                    "/api/admin/spent-import/template",
+                    "spent-import-template.xlsx"
+                  ).catch((error) =>
+                    showError(error instanceof Error ? error.message : "模板下载失败")
                   )
                 }
+                leftIcon={<Download className="h-4 w-4" />}
               >
-                <Download className="mr-1.5 h-4 w-4" />
                 下载模板
               </Button>
-              <Button onClick={() => fileInputRef.current?.click()} loading={uploading}>
-                <Upload className="mr-1.5 h-4 w-4" />
+              <Button
+                onClick={() => fileInputRef.current?.click()}
+                loading={uploading}
+                leftIcon={<Upload className="h-4 w-4" />}
+              >
                 选择文件上传
               </Button>
             </div>
@@ -308,8 +316,8 @@ export function SpentImportModal({ open, onClose }: { open: boolean; onClose: ()
               className="hidden"
               onChange={(e) => handleFileSelected(e.target.files?.[0] ?? null)}
             />
-            <div className="mt-6 rounded-lg bg-surface-muted p-4 text-xs text-ink-muted">
-              <p className="font-medium text-brand-charcoal/70">模板列说明</p>
+            <div className="mt-6 rounded-control bg-surface-muted p-4 text-xs text-ink-muted">
+              <p className="font-medium text-ink-secondary">模板列说明</p>
               <ul className="mt-2 space-y-1">
                 <li>手机号（必填）：11 位大陆手机号，须已注册官网账户</li>
                 <li>金额（元，必填）：非零整数，正数累加消费、负数冲正（退款）</li>
@@ -324,13 +332,13 @@ export function SpentImportModal({ open, onClose }: { open: boolean; onClose: ()
 
         {step === "preview" && preview && (
           <div>
-            <div className="flex flex-wrap items-center gap-3 rounded-lg bg-surface-muted p-3 text-sm">
-              <span className="truncate text-brand-charcoal/70">{preview.fileName}</span>
+            <div className="flex flex-wrap items-center gap-3 rounded-control bg-surface-muted p-3 text-sm">
+              <span className="truncate text-ink-secondary">{preview.fileName}</span>
               <span className="text-ink-muted">
                 共 {preview.rows.length} 行 · 可导入 {preview.okCount} 行 · 错误{" "}
                 {preview.errorCount} 行
               </span>
-              <span className="text-brand-charcoal/70">
+              <span className="text-ink-secondary">
                 合计金额{" "}
                 <span className="font-medium">¥{preview.totalAmount.toLocaleString()}</span>
               </span>
@@ -349,8 +357,8 @@ export function SpentImportModal({ open, onClose }: { open: boolean; onClose: ()
               />
             </div>
 
-            <div className="mt-4 overflow-x-auto rounded-lg border">
-              <table className="w-full min-w-[620px] text-sm">
+            <div className="mt-4 overflow-x-auto rounded-control border">
+              <StaticTable minWidth="620px" ariaLabel="导入数据预览">
                 <thead className="sticky top-0 bg-surface-muted text-left text-xs text-ink-muted">
                   <tr>
                     <th className="px-3 py-2 font-medium">行</th>
@@ -367,33 +375,29 @@ export function SpentImportModal({ open, onClose }: { open: boolean; onClose: ()
                   {preview.rows.map((r) => (
                     <tr key={r.rowIndex}>
                       <td className="px-3 py-2 text-ink-muted">{r.rowIndex}</td>
-                      <td className="px-3 py-2 text-brand-charcoal/70">{r.maskedPhone ?? "-"}</td>
-                      <td className="px-3 py-2 text-brand-charcoal/70">
+                      <td className="px-3 py-2 text-ink-secondary">{r.maskedPhone ?? "-"}</td>
+                      <td className="px-3 py-2 text-ink-secondary">
                         {r.amount != null ? `¥${r.amount.toLocaleString()}` : "-"}
                       </td>
-                      <td className="px-3 py-2 text-brand-charcoal/70">{r.channelLabel ?? "-"}</td>
-                      <td className="px-3 py-2 text-brand-charcoal/70">{r.purchasedAt ?? "-"}</td>
-                      <td className="max-w-[140px] truncate px-3 py-2 font-mono text-brand-charcoal/70">
+                      <td className="px-3 py-2 text-ink-secondary">{r.channelLabel ?? "-"}</td>
+                      <td className="px-3 py-2 text-ink-secondary">{r.purchasedAt ?? "-"}</td>
+                      <td className="max-w-[140px] truncate px-3 py-2 font-mono text-ink-secondary">
                         {r.orderNo ?? "-"}
                       </td>
-                      <td className="max-w-[160px] truncate px-3 py-2 text-brand-charcoal/70">
+                      <td className="max-w-[160px] truncate px-3 py-2 text-ink-secondary">
                         {r.note ?? "-"}
                       </td>
                       <td className="px-3 py-2">
                         {r.status === "ok" ? (
-                          <span className="rounded-full bg-status-success-soft px-2 py-0.5 text-xs text-status-success-strong">
-                            可导入
-                          </span>
+                          <Badge variant="success">可导入</Badge>
                         ) : (
-                          <span className="rounded-full bg-status-danger-soft px-2 py-0.5 text-xs text-status-danger-fg">
-                            {r.error}
-                          </span>
+                          <Badge variant="danger">{r.error}</Badge>
                         )}
                       </td>
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </StaticTable>
             </div>
           </div>
         )}
@@ -401,20 +405,20 @@ export function SpentImportModal({ open, onClose }: { open: boolean; onClose: ()
         {step === "result" && result && (
           <div>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-              <div className="rounded-lg bg-surface-muted p-4 text-center">
-                <p className="text-2xl font-medium text-brand-charcoal">{result.successRows}</p>
+              <div className="rounded-control bg-surface-muted p-4 text-center">
+                <p className="text-2xl font-medium text-ink">{result.successRows}</p>
                 <p className="mt-1 text-xs text-ink-muted">成功入账</p>
               </div>
-              <div className="rounded-lg bg-surface-muted p-4 text-center">
-                <p className="text-2xl font-medium text-brand-charcoal">{result.duplicateRows}</p>
+              <div className="rounded-control bg-surface-muted p-4 text-center">
+                <p className="text-2xl font-medium text-ink">{result.duplicateRows}</p>
                 <p className="mt-1 text-xs text-ink-muted">重复跳过</p>
               </div>
-              <div className="rounded-lg bg-surface-muted p-4 text-center">
-                <p className="text-2xl font-medium text-brand-charcoal">{result.errorRows}</p>
+              <div className="rounded-control bg-surface-muted p-4 text-center">
+                <p className="text-2xl font-medium text-ink">{result.errorRows}</p>
                 <p className="mt-1 text-xs text-ink-muted">失败</p>
               </div>
-              <div className="rounded-lg bg-surface-muted p-4 text-center">
-                <p className="text-2xl font-medium text-brand-charcoal">
+              <div className="rounded-control bg-surface-muted p-4 text-center">
+                <p className="text-2xl font-medium text-ink">
                   ¥{result.totalAmount.toLocaleString()}
                 </p>
                 <p className="mt-1 text-xs text-ink-muted">净入账金额</p>
@@ -430,7 +434,7 @@ export function SpentImportModal({ open, onClose }: { open: boolean; onClose: ()
             {needsAttentionRows.length > 0 && (
               <div className="mt-4">
                 <div className="mb-2 flex items-center justify-between">
-                  <h3 className="text-sm font-medium text-brand-charcoal/70">
+                  <h3 className="text-sm font-medium text-ink-secondary">
                     需修正的行（{needsAttentionRows.length}）
                   </h3>
                   <Button
@@ -447,8 +451,8 @@ export function SpentImportModal({ open, onClose }: { open: boolean; onClose: ()
                     导出失败行 CSV
                   </Button>
                 </div>
-                <div className="overflow-x-auto rounded-lg border">
-                  <table className="w-full min-w-[620px] text-sm">
+                <div className="overflow-x-auto rounded-control border">
+                  <StaticTable minWidth="620px" ariaLabel="导入数据预览">
                     <thead className="sticky top-0 bg-surface-muted text-left text-xs text-ink-muted">
                       <tr>
                         <th className="px-3 py-2 font-medium">Excel 行号</th>
@@ -461,31 +465,25 @@ export function SpentImportModal({ open, onClose }: { open: boolean; onClose: ()
                     <tbody className="divide-y">
                       {needsAttentionRows.map((row) => (
                         <tr key={row.rowIndex}>
-                          <td className="whitespace-nowrap px-3 py-2 text-brand-charcoal/70">
+                          <td className="whitespace-nowrap px-3 py-2 text-ink-secondary">
                             第 {row.rowIndex} 行
                           </td>
-                          <td className="px-3 py-2 font-mono text-xs text-brand-charcoal/70">
+                          <td className="px-3 py-2 font-mono text-xs text-ink-secondary">
                             {row.phone || "-"}
                           </td>
-                          <td className="px-3 py-2 text-brand-charcoal/70">{row.amount}</td>
+                          <td className="px-3 py-2 text-ink-secondary">{row.amount}</td>
                           <td className="px-3 py-2">
                             {row.status === "DUPLICATE" ? (
-                              <span className="rounded-full bg-status-warning-soft px-2 py-0.5 text-xs text-status-warning-strong">
-                                重复跳过
-                              </span>
+                              <Badge variant="warning">重复跳过</Badge>
                             ) : (
-                              <span className="rounded-full bg-status-danger-soft px-2 py-0.5 text-xs text-status-danger-fg">
-                                失败
-                              </span>
+                              <Badge variant="danger">失败</Badge>
                             )}
                           </td>
-                          <td className="px-3 py-2 text-xs text-ink-muted">
-                            {row.error || "-"}
-                          </td>
+                          <td className="px-3 py-2 text-xs text-ink-muted">{row.error || "-"}</td>
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </StaticTable>
                 </div>
               </div>
             )}
@@ -654,9 +652,9 @@ export function ImportHistoryModal({ open, onClose }: { open: boolean; onClose: 
         closeOnBackdrop={false}
         closeGuard={() => !undoing}
       >
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-surface-subtle px-3 py-2.5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-control border border-line bg-surface-subtle px-3 py-2.5">
           <div>
-            <p className="text-xs font-medium text-brand-charcoal">跨来源订单对账</p>
+            <p className="text-xs font-medium text-ink">跨来源订单对账</p>
             <p className="mt-0.5 text-xs text-ink-muted">
               检查最近 90 天导入成功与已通过补录的重复订单号
             </p>
@@ -667,13 +665,13 @@ export function ImportHistoryModal({ open, onClose }: { open: boolean; onClose: 
         </div>
 
         {conflictError && (
-          <p className="mb-3 rounded-lg border border-status-danger-line bg-status-danger-soft px-3 py-2 text-xs text-status-danger-fg">
+          <Alert tone="danger" density="sm" className="mb-3">
             {conflictError}
-          </p>
+          </Alert>
         )}
 
         {conflicts && (
-          <div className="mb-3 rounded-lg border border-line">
+          <div className="mb-3 rounded-control border border-line">
             {conflicts.count === 0 ? (
               <p className="px-3 py-2.5 text-xs text-status-success-strong">
                 未发现导入、补录或商城同步的重复订单
@@ -697,7 +695,7 @@ export function ImportHistoryModal({ open, onClose }: { open: boolean; onClose: 
                         className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-xs"
                       >
                         <div className="min-w-0">
-                          <p className="font-mono text-brand-charcoal/75">{item.orderNo}</p>
+                          <p className="font-mono text-ink-secondary">{item.orderNo}</p>
                           <p className="mt-0.5 text-xs text-ink-muted">
                             来源：
                             {(item.sources ?? [])
@@ -728,7 +726,7 @@ export function ImportHistoryModal({ open, onClose }: { open: boolean; onClose: 
           </div>
         )}
 
-        <div className="overflow-x-auto rounded-lg border">
+        <div className="overflow-x-auto rounded-control border">
           {loading ? (
             <div className="flex items-center justify-center py-12">
               <Spinner className="text-ink-muted" />
@@ -743,7 +741,7 @@ export function ImportHistoryModal({ open, onClose }: { open: boolean; onClose: 
           ) : batches.length === 0 ? (
             <p className="py-12 text-center text-sm text-ink-muted">暂无导入记录</p>
           ) : (
-            <table className="w-full min-w-[620px] text-sm">
+            <StaticTable minWidth="620px" ariaLabel="导入数据预览">
               <thead className="sticky top-0 bg-surface-muted text-left text-xs text-ink-muted">
                 <tr>
                   <th className="px-3 py-2 font-medium">文件名</th>
@@ -757,42 +755,37 @@ export function ImportHistoryModal({ open, onClose }: { open: boolean; onClose: 
               <tbody className="divide-y">
                 {batches.map((b) => (
                   <tr key={b.id} className={b.undoneAt ? "opacity-60" : ""}>
-                    <td className="max-w-[240px] px-3 py-2 text-brand-charcoal/70">
+                    <td className="max-w-[240px] px-3 py-2 text-ink-secondary">
                       <p className="truncate" title={b.fileName}>
                         {b.fileName}
                       </p>
                       {b.reason && (
-                        <p
-                          className="mt-0.5 truncate text-xs text-ink-muted"
-                          title={b.reason}
-                        >
+                        <p className="mt-0.5 truncate text-xs text-ink-muted" title={b.reason}>
                           原因：{b.reason}
                         </p>
                       )}
                       {b.undoneAt ? (
-                        <span className="mt-0.5 inline-block rounded-full bg-brand-charcoal/10 px-2 py-0.5 text-xs text-brand-charcoal/70">
+                        <Badge variant="neutral" className="mt-0.5">
                           已撤销
-                        </span>
+                        </Badge>
                       ) : b.status === "FAILED" ? (
-                        <span className="mt-0.5 inline-block rounded-full bg-status-danger-soft px-2 py-0.5 text-xs text-status-danger-fg">
+                        <Badge variant="danger" className="mt-0.5">
                           未入账
-                        </span>
+                        </Badge>
                       ) : b.status === "PROCESSING" ? (
-                        <span className="mt-0.5 inline-block rounded-full bg-status-warning-soft px-2 py-0.5 text-xs text-status-warning-strong">
+                        <Badge variant="warning" className="mt-0.5">
                           处理中
-                        </span>
+                        </Badge>
                       ) : null}
                     </td>
-                    <td className="px-3 py-2 text-brand-charcoal/70">
+                    <td className="px-3 py-2 text-ink-secondary">
                       {b.totalRows} / {b.successRows} / {b.duplicateRows} / {b.errorRows}
                     </td>
-                    <td className="px-3 py-2 text-brand-charcoal/70">
+                    <td className="px-3 py-2 text-ink-secondary">
                       ¥{b.totalAmount.toLocaleString()}
                     </td>
-                    <td className="px-3 py-2 text-brand-charcoal/70">{b.adminName}</td>
-                    <td className="px-3 py-2 text-ink-muted">
-                      {formatDateTime(b.createdAt)}
-                    </td>
+                    <td className="px-3 py-2 text-ink-secondary">{b.adminName}</td>
+                    <td className="px-3 py-2 text-ink-muted">{formatDateTime(b.createdAt)}</td>
                     <td className="px-3 py-2">
                       <div className="flex justify-end gap-1">
                         <Button variant="ghost" size="sm" onClick={() => setDetailBatchId(b.id)}>
@@ -804,8 +797,8 @@ export function ImportHistoryModal({ open, onClose }: { open: boolean; onClose: 
                             size="sm"
                             onClick={() => setUndoTarget(b)}
                             disabled={undoing}
+                            leftIcon={<Undo2 className="h-3.5 w-3.5" />}
                           >
-                            <Undo2 className="mr-1 h-3.5 w-3.5" />
                             撤销
                           </Button>
                         )}
@@ -814,7 +807,7 @@ export function ImportHistoryModal({ open, onClose }: { open: boolean; onClose: 
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </StaticTable>
           )}
         </div>
 

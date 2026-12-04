@@ -76,10 +76,10 @@ export function LegalPublishDialog({
   return (
     <Modal open={open} onClose={onClose} title="发布新版本" size="lg" closeOnBackdrop={!loading}>
       <div className="space-y-5">
-        <div className="rounded-xl border border-line bg-surface-subtle p-4 text-sm text-brand-charcoal/70">
+        <div className="rounded-card border border-line bg-surface-subtle p-4 text-sm text-ink-secondary">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-ink-muted">版本</span>
-            <strong className="font-semibold text-brand-charcoal">
+            <strong className="font-semibold text-ink">
               {nextVersion > 1 ? `v${nextVersion - 1} → ` : "首次发布 → "}v{nextVersion}
             </strong>
           </div>

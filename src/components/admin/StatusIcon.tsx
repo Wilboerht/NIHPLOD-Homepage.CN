@@ -29,7 +29,11 @@ export function AdminStatusIcon({ status, showLabel = false, className }: AdminS
       )}
     >
       <Icon className="h-4 w-4 flex-shrink-0" aria-hidden="true" />
-      {showLabel ? <span className="text-xs">{shortLabel}</span> : <span className="sr-only">{label}</span>}
+      {showLabel ? (
+        <span className="text-xs">{shortLabel}</span>
+      ) : (
+        <span className="sr-only">{label}</span>
+      )}
     </span>
   );
 }

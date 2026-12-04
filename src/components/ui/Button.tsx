@@ -5,7 +5,15 @@ import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  variant?: "primary" | "secondary" | "outline" | "ghost" | "danger";
+  variant?:
+    | "primary"
+    | "secondary"
+    | "outline"
+    | "ghost"
+    | "danger"
+    | "danger-outline"
+    | "warning-outline"
+    | "link";
   size?: "sm" | "md" | "lg";
   loading?: boolean;
   leftIcon?: ReactNode;
@@ -31,15 +39,20 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     ref
   ) => {
     const baseStyles =
-      "inline-flex items-center justify-center gap-[var(--btn-gap,0.5rem)] rounded-lg font-medium tracking-[var(--btn-tracking,0.025em)] transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100";
+      "inline-flex items-center justify-center gap-[var(--btn-gap,0.5rem)] rounded-control font-medium tracking-[var(--btn-tracking,0.025em)] transition-all active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 disabled:opacity-50 disabled:cursor-not-allowed disabled:active:scale-100";
 
     const variantStyles = {
       primary: "bg-brand-primary text-white hover:bg-brand-primary/90",
-      secondary: "bg-brand-charcoal/10 text-brand-charcoal hover:bg-brand-charcoal/15",
-      outline:
-        "border border-line-strong text-brand-charcoal/80 bg-white hover:bg-surface-muted",
-      ghost: "text-brand-charcoal/80 hover:bg-surface-hover",
-      danger: "bg-status-danger-fg text-white hover:bg-status-danger-strong focus:ring-status-danger-fg",
+      secondary: "bg-brand-charcoal/10 text-ink hover:bg-brand-charcoal/15",
+      outline: "border border-line-strong bg-surface text-ink/80 hover:bg-surface-muted",
+      ghost: "text-ink/80 hover:bg-surface-hover hover:text-ink",
+      danger:
+        "bg-status-danger-fg text-white hover:bg-status-danger-strong focus-visible:ring-status-danger-fg/40",
+      "danger-outline":
+        "border border-status-danger-line bg-surface text-status-danger-fg hover:bg-status-danger-soft focus-visible:ring-status-danger-fg/40",
+      "warning-outline":
+        "border border-status-warning-line bg-surface text-status-warning-strong hover:bg-status-warning-soft focus-visible:ring-status-warning-fg/40",
+      link: "text-brand-primary underline-offset-2 hover:underline",
     };
 
     const sizeStyles = {

@@ -28,7 +28,10 @@ import { apiConsole } from "@/lib/logger";
 import { cn } from "@/lib/utils";
 import { useAdminSession } from "@/contexts/AdminSessionContext";
 import { useToast } from "@/components/ui/Toast";
+import { Button } from "@/components/ui/Button";
 import { Dropdown } from "@/components/ui/Dropdown";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { Spinner } from "@/components/ui/Spinner";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useScrollLock } from "@/hooks/useScrollLock";
 import { IconButton } from "./IconButton";
@@ -204,8 +207,8 @@ export function AdminShell({ children }: { children: ReactNode }) {
 
   if (redirecting) {
     return (
-      <div className="admin-theme flex min-h-dvh flex-col items-center justify-center gap-3 bg-white">
-        <Loader2 className="h-8 w-8 animate-spin text-brand-primary" />
+      <div className="admin-theme flex min-h-dvh flex-col items-center justify-center gap-3 bg-surface">
+        <Spinner size="lg" label="登录已过期，正在跳转" />
         <p className="text-sm text-ink-muted">登录已过期，正在跳转...</p>
       </div>
     );
@@ -214,25 +217,16 @@ export function AdminShell({ children }: { children: ReactNode }) {
   // 会话加载失败时保留明确的重试入口，避免侧边栏权限为空导致导航全部消失。
   if (!loading && error) {
     return (
-      <div className="admin-theme flex min-h-dvh flex-col items-center justify-center gap-4 bg-white px-6 text-center">
-        <p className="text-base font-medium text-brand-charcoal">后台会话加载失败</p>
+      <div className="admin-theme flex min-h-dvh flex-col items-center justify-center gap-4 bg-surface px-6 text-center">
+        <p className="text-base font-medium text-ink">后台会话加载失败</p>
         <p className="max-w-md text-sm text-ink-muted">
           可能是网络异常或服务暂时不可用。请重试；若持续失败，请重新登录。
         </p>
         <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={refresh}
-            className="rounded-lg bg-brand-primary px-4 py-2 text-sm text-white hover:bg-brand-primary/90"
-          >
-            重试
-          </button>
-          <Link
-            href="/admin-login?reauth=1"
-            className="rounded-lg border border-line-strong px-4 py-2 text-sm text-brand-charcoal hover:bg-brand-charcoal/5"
-          >
+          <Button onClick={refresh}>重试</Button>
+          <Button variant="outline" onClick={() => router.push("/admin-login?reauth=1")}>
             重新登录
-          </Link>
+          </Button>
         </div>
       </div>
     );
@@ -264,7 +258,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const pageTitle = breadcrumbs[breadcrumbs.length - 1]?.title ?? "管理面板";
 
   return (
-    <div className="admin-theme min-h-dvh bg-white lg:bg-surface-subtle">
+    <div className="admin-theme min-h-dvh bg-surface lg:bg-surface-subtle">
       <a href="#admin-main" className="skip-link">
         跳到主内容
       </a>
@@ -295,12 +289,12 @@ export function AdminShell({ children }: { children: ReactNode }) {
       <header
         inert={drawerOpen || undefined}
         aria-hidden={drawerOpen || undefined}
-        className="sticky top-0 z-nav flex min-h-[calc(4rem_+_env(safe-area-inset-top,0px))] items-center gap-3 border-b border-line bg-white/80 px-4 pt-[env(safe-area-inset-top,0px)] backdrop-blur lg:hidden"
+        className="sticky top-0 z-nav flex min-h-[calc(4rem_+_env(safe-area-inset-top,0px))] items-center gap-3 border-b border-line bg-surface/80 px-4 pt-[env(safe-area-inset-top,0px)] backdrop-blur lg:hidden"
       >
         <IconButton label="打开导航菜单" onClick={() => setDrawerOpen(true)} className="-ml-2">
           <Menu className="h-5 w-5" />
         </IconButton>
-        <span className="text-sm font-medium text-brand-charcoal">{pageTitle}</span>
+        <span className="text-sm font-medium text-ink">{pageTitle}</span>
       </header>
 
       {/* 移动端抽屉 */}
@@ -352,7 +346,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
         className={cn(
           "outline-none",
           "flex min-h-dvh flex-col px-4 pb-[calc(1.5rem_+_env(safe-area-inset-bottom,0px))] pt-6 transition-[margin] duration-slow sm:px-6",
-          "lg:my-2 lg:mr-2 lg:min-h-[calc(100dvh-1rem)] lg:rounded-xl lg:border lg:border-line lg:bg-white lg:px-8 lg:pb-8 lg:pt-[calc(1.5rem_+_env(safe-area-inset-top,0px))] lg:shadow-hairline",
+          "lg:my-2 lg:mr-2 lg:min-h-[calc(100dvh-1rem)] lg:rounded-card lg:border lg:border-line lg:bg-surface lg:px-8 lg:pb-8 lg:pt-[calc(1.5rem_+_env(safe-area-inset-top,0px))] lg:shadow-hairline",
           collapsed ? "lg:ml-[calc(3rem+0.5rem)]" : "lg:ml-[calc(16rem+0.5rem)]"
         )}
       >
@@ -443,11 +437,8 @@ function SidebarContent({
 
   const itemCls =
     "flex min-h-11 items-center gap-2 rounded-md p-2 text-sm transition-colors duration-fast focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 lg:h-8 lg:min-h-0 lg:py-0";
-  const activeCls = cn(itemCls, "bg-surface-muted font-medium text-brand-charcoal");
-  const inactiveCls = cn(
-    itemCls,
-    "text-brand-charcoal/80 hover:bg-surface-muted hover:text-brand-charcoal"
-  );
+  const activeCls = cn(itemCls, "bg-surface-muted font-medium text-ink");
+  const inactiveCls = cn(itemCls, "text-ink/80 hover:bg-surface-muted hover:text-ink");
   const visibleGroups = permissions ? getVisibleNavGroups(permissions) : [];
 
   return (
@@ -464,7 +455,7 @@ function SidebarContent({
           onClick={onNavigate}
           aria-label={collapsed ? "NIHPLOD 控制中台，返回仪表盘" : undefined}
           title={collapsed ? "NIHPLOD 控制中台" : undefined}
-          className="flex items-center gap-2.5 rounded-control text-sm tracking-tight text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40"
+          className="flex items-center gap-2.5 rounded-control text-sm tracking-tight text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40"
         >
           {collapsed ? (
             <span className="flex h-8 w-8 items-center justify-center rounded-md bg-brand-primary text-sm font-semibold text-white">
@@ -498,11 +489,12 @@ function SidebarContent({
           // 权限加载中：显示骨架屏，避免权限菜单闪烁
           <div className="flex flex-col gap-0.5">
             {Array.from({ length: 8 }).map((_, i) => (
-              <div key={`skeleton-${i}`} className="flex items-center gap-2 rounded-lg px-3 py-2">
-                <div className="h-4 w-4 flex-shrink-0 animate-pulse rounded bg-brand-charcoal/10" />
-                {!collapsed && (
-                  <div className="h-4 flex-1 animate-pulse rounded bg-brand-charcoal/10" />
-                )}
+              <div
+                key={`skeleton-${i}`}
+                className="flex items-center gap-2 rounded-control px-3 py-2"
+              >
+                <Skeleton className="h-4 w-4 flex-shrink-0" />
+                {!collapsed && <Skeleton className="h-4 flex-1" />}
               </div>
             ))}
           </div>
@@ -548,9 +540,7 @@ function SidebarContent({
                     )}
                   >
                     <Icon className="h-4 w-4 flex-shrink-0" />
-                    {!collapsed && (
-                      <span className="min-w-0 flex-1 truncate">{item.title}</span>
-                    )}
+                    {!collapsed && <span className="min-w-0 flex-1 truncate">{item.title}</span>}
                     {!collapsed && hasPending && (
                       <span
                         className="ml-1.5 h-2 w-2 flex-shrink-0 rounded-full bg-status-danger-fg"
@@ -608,18 +598,18 @@ function SidebarContent({
                 {!collapsed && (
                   <>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-sm font-medium text-brand-charcoal">
+                      <span className="block truncate text-sm font-medium text-ink">
                         {displayName}
                       </span>
                       <span className="block truncate text-xs text-ink-muted">{roleLabel}</span>
                     </span>
                     {loggingOut ? (
-                      <Loader2 className="h-4 w-4 shrink-0 animate-spin text-ink-muted" aria-hidden="true" />
-                    ) : (
-                      <ChevronUp
-                        className="h-4 w-4 shrink-0 text-ink-muted"
+                      <Loader2
+                        className="h-4 w-4 shrink-0 animate-spin text-ink-muted"
                         aria-hidden="true"
                       />
+                    ) : (
+                      <ChevronUp className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
                     )}
                   </>
                 )}
@@ -630,7 +620,7 @@ function SidebarContent({
                 divider: true,
                 label: (
                   <span className="block">
-                    <span className="block truncate text-sm font-medium text-brand-charcoal">
+                    <span className="block truncate text-sm font-medium text-ink">
                       {displayName}
                     </span>
                     <span className="mt-0.5 block truncate text-xs text-ink-muted">
@@ -688,7 +678,7 @@ function SidebarContent({
               aria-label={collapsed ? "展开侧边栏" : "折叠菜单"}
               aria-expanded={!collapsed}
               title={collapsed ? "展开侧边栏" : "折叠侧边栏"}
-              className="flex h-8 w-8 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 max-sm:min-h-11 max-sm:min-w-11"
+              className="flex h-8 w-8 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 max-sm:min-h-11 max-sm:min-w-11"
             >
               {collapsed ? (
                 <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />

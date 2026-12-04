@@ -116,7 +116,7 @@ export function CategoriesTable({
           <div className="min-w-0">
             <Link
               href={`/admin/products?categoryId=${record.id}`}
-              className="group inline-flex max-w-full items-center gap-1.5 font-medium text-brand-charcoal transition-colors hover:text-brand-primary"
+              className="group inline-flex max-w-full items-center gap-1.5 font-medium text-ink transition-colors hover:text-brand-primary"
               title="查看该分类下的产品"
             >
               <span className="truncate">{record.name}</span>
@@ -134,7 +134,7 @@ export function CategoriesTable({
         width: "200px",
         render: (_, record) => (
           <code
-            className="inline-block max-w-full truncate rounded bg-brand-charcoal/10 px-2 py-1 align-middle text-xs text-brand-charcoal/70"
+            className="inline-block max-w-full truncate rounded bg-surface-active px-2 py-1 align-middle text-xs text-ink-secondary"
             title={record.slug}
           >
             {record.slug}
@@ -170,9 +170,7 @@ export function CategoriesTable({
         title: "排序",
         width: "60px",
         align: "right",
-        render: (_, record) => (
-          <span className="text-sm text-ink-muted">{record.order}</span>
-        ),
+        render: (_, record) => <span className="text-sm text-ink-muted">{record.order}</span>,
       },
       {
         key: "actions",
@@ -286,7 +284,7 @@ export function CategoriesTable({
             <div className="min-w-0 flex-1">
               <Link
                 href={`/admin/products?categoryId=${record.id}`}
-                className="group inline-flex max-w-full items-center gap-1.5 font-medium text-brand-charcoal transition-colors hover:text-brand-primary"
+                className="group inline-flex max-w-full items-center gap-1.5 font-medium text-ink transition-colors hover:text-brand-primary"
                 title="查看该分类下的产品"
               >
                 <span className="truncate">{record.name}</span>
@@ -302,7 +300,7 @@ export function CategoriesTable({
                   disabled={!canWrite || togglingId === record.id}
                   onToggle={onToggleVisible}
                 />
-                <code className="rounded bg-brand-charcoal/10 px-2 py-0.5 text-xs text-brand-charcoal/70">
+                <code className="rounded bg-surface-active px-2 py-0.5 text-xs text-ink-secondary">
                   {record.slug}
                 </code>
               </div>

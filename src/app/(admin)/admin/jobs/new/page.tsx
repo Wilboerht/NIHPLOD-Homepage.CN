@@ -5,10 +5,11 @@ import { JobForm } from "@/components/admin/JobForm";
 import { IconButton } from "@/components/admin/IconButton";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { RequirePermission } from "@/components/admin/RequirePermission";
+import { PageStack } from "@/components/admin";
 
 function NewJobContent() {
   return (
-      <div className="flex flex-col gap-6">
+    <PageStack>
       <div className="flex items-start gap-1 sm:gap-2">
         <IconButton
           href="/admin/jobs"
@@ -24,7 +25,7 @@ function NewJobContent() {
 
       {/* 职位表单 */}
       <JobForm />
-    </div>
+    </PageStack>
   );
 }
 

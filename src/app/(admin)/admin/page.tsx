@@ -21,6 +21,7 @@ import {
   StatStrip,
   ErrorState,
   PageHeader,
+  PanelCard,
   DashboardModalCard,
   PendingQueue,
   SystemAlertIndicator,
@@ -41,11 +42,9 @@ import { getAdminStats, getSsoStats } from "@/lib/admin-stats";
 import { getOwnerGovernanceData, getSecurityMonitorData } from "@/lib/admin-dashboard-governance";
 import { apiConsole } from "@/lib/logger";
 import { hasAdminPermission } from "@/lib/admin-permissions";
-import {
-  RecentMessagesList,
-  RecentMessagesPreview,
-} from "@/components/admin/RecentMessagesList";
+import { RecentMessagesList, RecentMessagesPreview } from "@/components/admin/RecentMessagesList";
 import { DashboardStatsRefresh } from "@/components/admin/DashboardStatsRefresh";
+import { PageStack } from "@/components/admin";
 
 export default async function AdminDashboard() {
   // 服务端验证管理员身份，未登录直接重定向
@@ -60,7 +59,7 @@ export default async function AdminDashboard() {
     return (
       <div className="flex min-h-[50vh] flex-col items-center justify-center gap-2">
         <Shield className="h-10 w-10 text-ink-muted" />
-        <p className="text-base font-medium text-brand-charcoal/70">无权访问仪表盘</p>
+        <p className="text-base font-medium text-ink-secondary">无权访问仪表盘</p>
         <p className="text-sm text-ink-muted">请联系超级管理员开通 dashboard:read 权限</p>
       </div>
     );
@@ -195,10 +194,7 @@ export default async function AdminDashboard() {
       href: "/admin/cron-tasks",
     });
   }
-  if (
-    stats?.pendingApprovalsExpiringSoon !== undefined &&
-    stats.pendingApprovalsExpiringSoon > 0
-  ) {
+  if (stats?.pendingApprovalsExpiringSoon !== undefined && stats.pendingApprovalsExpiringSoon > 0) {
     systemAlerts.push({
       key: "approvals-expiring",
       label: "审批即将过期",
@@ -218,8 +214,7 @@ export default async function AdminDashboard() {
         stats.newUsersToday && stats.newUsersToday > 0
           ? `今日 +${stats.newUsersToday.toLocaleString("zh-CN")}`
           : "今日 0",
-      descriptionTone:
-        stats.newUsersToday && stats.newUsersToday > 0 ? "positive" : "muted",
+      descriptionTone: stats.newUsersToday && stats.newUsersToday > 0 ? "positive" : "muted",
       href: "/admin/users",
     });
   }
@@ -232,8 +227,7 @@ export default async function AdminDashboard() {
         stats.messagesToday && stats.messagesToday > 0
           ? `今日 +${stats.messagesToday.toLocaleString("zh-CN")}`
           : "今日 0",
-      descriptionTone:
-        stats.messagesToday && stats.messagesToday > 0 ? "positive" : "muted",
+      descriptionTone: stats.messagesToday && stats.messagesToday > 0 ? "positive" : "muted",
       href: "/admin/messages",
     });
   }
@@ -261,9 +255,7 @@ export default async function AdminDashboard() {
             : "本周 0"
           : "已发布职位",
       descriptionTone:
-        stats.newApplicationsThisWeek && stats.newApplicationsThisWeek > 0
-          ? "positive"
-          : "muted",
+        stats.newApplicationsThisWeek && stats.newApplicationsThisWeek > 0 ? "positive" : "muted",
       href: "/admin/jobs",
     });
   }
@@ -336,7 +328,7 @@ export default async function AdminDashboard() {
     : null;
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="仪表盘"
         description={
@@ -360,7 +352,7 @@ export default async function AdminDashboard() {
           action={
             <a
               href="/admin"
-              className="inline-flex h-8 max-sm:min-h-11 items-center justify-center rounded-lg bg-brand-primary px-4 text-sm font-medium text-white transition-colors hover:bg-brand-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+              className="inline-flex h-8 items-center justify-center rounded-control bg-brand-primary px-4 text-sm font-medium text-white transition-colors hover:bg-brand-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 max-sm:min-h-11"
             >
               重新加载
             </a>
@@ -449,12 +441,14 @@ export default async function AdminDashboard() {
         !showRecentMessages &&
         !ssoStats &&
         systemAlerts.length === 0 && (
-          <Empty
-            className="rounded-card border border-line bg-white py-12"
-            title="暂无可查看的统计"
-            description="请联系超级管理员分配权限"
-          />
+          <PanelCard padding="none">
+            <Empty
+              className="py-12"
+              title="暂无可查看的统计"
+              description="请联系超级管理员分配权限"
+            />
+          </PanelCard>
         )}
-    </div>
+    </PageStack>
   );
 }

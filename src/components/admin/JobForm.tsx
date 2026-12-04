@@ -1,4 +1,5 @@
 "use client";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 import { useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
@@ -23,9 +24,7 @@ const RichTextEditor = dynamic(
   () => import("@/components/ui/RichTextEditor").then((m) => m.RichTextEditor),
   {
     ssr: false,
-    loading: () => (
-      <div className="h-[260px] animate-pulse rounded-lg bg-surface-muted" aria-hidden />
-    ),
+    loading: () => <Skeleton className="h-[260px] rounded-control bg-surface-muted" aria-hidden />,
   }
 );
 

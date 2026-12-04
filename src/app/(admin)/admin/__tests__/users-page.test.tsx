@@ -90,7 +90,12 @@ function mockUsers(items = [user], total = 1) {
     if (url === "/api/admin/users") {
       return Promise.resolve({
         users: items,
-        pagination: { page: 1, pageSize: 20, total, totalPages: Math.max(1, Math.ceil(total / 20)) },
+        pagination: {
+          page: 1,
+          pageSize: 20,
+          total,
+          totalPages: Math.max(1, Math.ceil(total / 20)),
+        },
       });
     }
     return Promise.resolve({});

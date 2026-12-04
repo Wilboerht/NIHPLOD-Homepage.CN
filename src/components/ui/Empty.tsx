@@ -41,7 +41,7 @@ export function Empty({ title = "暂无数据", description, icon, action, class
         {icon || <Inbox className="h-8 w-8 text-ink-muted" />}
       </div>
       <div>
-        <p className="text-base font-medium text-brand-charcoal/70">{title}</p>
+        <p className="text-base font-medium text-ink">{title}</p>
         {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
       </div>
       {action && <div className="mt-2">{action}</div>}

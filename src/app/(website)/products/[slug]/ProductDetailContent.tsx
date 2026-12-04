@@ -373,7 +373,7 @@ export function ProductDetailContent({ product, faqs }: ProductDetailContentProp
           type="button"
           onClick={() => setCurrentImageIndex(index)}
           className={cn(
-            "relative flex-shrink-0 overflow-hidden rounded-lg transition-all",
+            "relative flex-shrink-0 overflow-hidden rounded-lg bg-brand-beige/30 transition-all",
             orientation === "vertical" ? "h-20 w-16" : "h-16 w-12",
             currentImageIndex === index
               ? "ring-[1.5px] ring-brand-charcoal"

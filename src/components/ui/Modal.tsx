@@ -411,8 +411,8 @@ export function Modal({
                 floatingDrawer
                   ? "bg-transparent p-0 sm:p-3"
                   : cn(
-                      "bg-white",
-                      isAdminTheme ? "border-l border-line shadow-lg" : "shadow-modal"
+                      "bg-surface",
+                      isAdminTheme ? "border-l border-line shadow-popover" : "shadow-modal"
                     ),
                 sizeStyles[size]
               )}
@@ -420,10 +420,10 @@ export function Modal({
               {floatingDrawer ? (
                 <div
                   className={cn(
-                    "relative flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-white",
+                    "relative flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-surface",
                     "max-sm:rounded-none max-sm:border-0 max-sm:shadow-none",
                     "sm:rounded-surface sm:border sm:border-line",
-                    isAdminTheme ? "sm:shadow-lg" : "sm:shadow-modal"
+                    isAdminTheme ? "sm:shadow-popover" : "sm:shadow-modal"
                   )}
                 >
                   {header}
@@ -452,7 +452,7 @@ export function Modal({
                 ease: [0.4, 0, 0.2, 1],
               }}
               className={cn(
-                "relative z-10 w-full rounded-xl bg-white",
+                "relative z-10 w-full rounded-card bg-surface",
                 isAdminTheme ? "shadow-hairline ring-1 ring-line" : "shadow-modal",
                 "flex max-h-[calc(100dvh-2rem-env(safe-area-inset-top,0px))] flex-col sm:max-h-[calc(100dvh-3rem-env(safe-area-inset-top,0px))] md:max-h-[calc(100dvh-4rem-env(safe-area-inset-top,0px))]",
                 mobileFullScreen && "max-sm:h-dvh max-sm:max-h-dvh max-sm:rounded-none",

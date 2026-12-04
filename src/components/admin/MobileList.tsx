@@ -1,3 +1,4 @@
+import { Skeleton } from "@/components/ui/Skeleton";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
 
@@ -30,7 +31,7 @@ export function MobileList({
     return (
       <div className={cn("space-y-2 md:hidden", className)}>
         {Array.from({ length: skeletonCount }).map((_, index) => (
-          <div key={index} className="h-28 animate-pulse rounded-card bg-surface-muted" />
+          <Skeleton key={index} className="h-28 rounded-card bg-surface-muted" />
         ))}
       </div>
     );
@@ -40,7 +41,7 @@ export function MobileList({
     return (
       <div
         className={cn(
-          "rounded-card border border-line bg-white px-4 py-10 text-center text-sm text-ink-muted md:hidden",
+          "rounded-card border border-line bg-surface px-4 py-10 text-center text-sm text-ink-muted md:hidden",
           className
         )}
       >
@@ -53,7 +54,7 @@ export function MobileList({
     return (
       <div
         className={cn(
-          "rounded-card border border-line bg-white px-4 py-10 text-center text-sm text-ink-muted md:hidden",
+          "rounded-card border border-line bg-surface px-4 py-10 text-center text-sm text-ink-muted md:hidden",
           className
         )}
       >
@@ -65,7 +66,7 @@ export function MobileList({
   return (
     <div
       className={cn(
-        "divide-y divide-line overflow-visible rounded-card border border-line bg-white md:hidden",
+        "divide-y divide-line overflow-visible rounded-card border border-line bg-surface md:hidden",
         className
       )}
     >

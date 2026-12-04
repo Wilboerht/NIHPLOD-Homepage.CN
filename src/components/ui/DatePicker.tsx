@@ -43,7 +43,7 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
     return (
       <div className="w-full">
         {label && (
-          <label htmlFor={dateId} className="mb-1.5 block text-sm font-medium text-brand-charcoal/80">
+          <label htmlFor={dateId} className="mb-1.5 block text-sm font-medium text-ink/80">
             {label}
             {required && (
               <span className="ml-0.5 text-status-danger-fg" aria-hidden="true">
@@ -66,11 +66,11 @@ export const DatePicker = forwardRef<HTMLInputElement, DatePickerProps>(
             aria-invalid={error ? true : undefined}
             aria-describedby={describedBy}
             className={cn(
-              "h-[var(--control-h,auto)] w-full rounded-lg border bg-white px-[var(--control-px,1rem)] py-[var(--control-py,0.625rem)] pr-10 text-[length:var(--control-font-size,inherit)] leading-[var(--control-leading,1.6)] text-brand-charcoal transition-colors",
-              "focus:outline-none focus:ring-1",
+              "h-[var(--control-h,auto)] w-full rounded-control border bg-surface px-[var(--control-px,1rem)] py-[var(--control-py,0.625rem)] pr-10 text-[length:var(--control-font-size,inherit)] leading-[var(--control-leading,1.6)] text-ink transition-colors",
+              "focus:outline-none focus:ring-2",
               error
-                ? "border-status-danger-fg focus:border-status-danger-fg focus:ring-status-danger-fg"
-                : "border-line-strong focus:border-brand-primary focus:ring-brand-primary",
+                ? "border-status-danger-fg focus:border-status-danger-fg focus:ring-status-danger-fg/25"
+                : "border-line-strong focus:border-brand-primary focus:ring-brand-primary/20",
               "disabled:cursor-not-allowed disabled:bg-surface-muted disabled:opacity-50",
               "dark:[color-scheme:light]",
               !value && "text-transparent", // 隐藏浏览器默认日期格式，显示自定义占位

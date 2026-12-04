@@ -6,6 +6,7 @@ import { ShieldCheck } from "lucide-react";
 import { apiPost, ApiError, getApiErrorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Alert } from "./Alert";
 
 interface Props {
   clientId: string;
@@ -82,33 +83,31 @@ export function SsoStepUpForm({
 
   return (
     <div className="flex min-h-dvh items-center justify-center bg-brand-cream px-4 py-8">
-      <div className="w-full max-w-md rounded-card border border-line bg-white p-6 shadow-sm sm:p-8">
+      <div className="w-full max-w-md rounded-card border border-line bg-surface p-6 sm:p-8">
         <div className="flex items-start gap-3">
-          <span className="rounded-xl bg-brand-primary/10 p-2.5 text-brand-primary">
+          <span className="rounded-card bg-brand-primary/10 p-2.5 text-brand-primary">
             <ShieldCheck className="h-5 w-5" />
           </span>
           <div>
-            <h1 className="text-lg font-semibold text-brand-charcoal">高风险操作验证</h1>
+            <h1 className="text-lg font-semibold text-ink">高风险操作验证</h1>
             <p className="mt-1 text-sm text-ink-muted">
               {clientName} · {actionLabel}
             </p>
           </div>
         </div>
 
-        <div className="mt-5 rounded-xl border border-status-warning-line bg-status-warning-soft px-4 py-3 text-xs leading-relaxed text-status-warning-strong">
+        <Alert tone="warning" density="sm" icon={null} role="status" className="mt-5">
           这是一次性、短时有效的操作授权，仅对当前证书有效。完成后页面会自动返回 {clientName}。
-        </div>
+        </Alert>
 
-        <div className="mt-3 rounded-lg border border-line bg-surface-muted px-3 py-2 text-xs text-ink-muted">
+        <div className="mt-3 rounded-control border border-line bg-surface-muted px-3 py-2 text-xs text-ink-muted">
           <span className="font-medium">操作对象：</span>
           <code className="break-all font-mono">
             {resourceId === "new" ? "新证书（核发后生成）" : resourceId}
           </code>
         </div>
 
-        <label className="mt-5 block text-sm font-medium text-brand-charcoal">
-          身份验证器验证码
-        </label>
+        <label className="mt-5 block text-sm font-medium text-ink">身份验证器验证码</label>
         <Input
           className="mt-2"
           inputMode="numeric"

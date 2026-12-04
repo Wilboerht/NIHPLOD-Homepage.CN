@@ -16,11 +16,7 @@ interface LegalSectionOutlineProps {
   onSelect: (id: string) => void;
 }
 
-export function LegalSectionOutline({
-  sections,
-  stateById,
-  onSelect,
-}: LegalSectionOutlineProps) {
+export function LegalSectionOutline({ sections, stateById, onSelect }: LegalSectionOutlineProps) {
   const invalidCount = sections.filter((section) => stateById[section.id]?.invalid).length;
 
   return (
@@ -32,11 +28,7 @@ export function LegalSectionOutline({
           章节目录
         </span>
       }
-      action={
-        <span className="text-xs tabular-nums text-ink-faint">
-          {sections.length} 章
-        </span>
-      }
+      action={<span className="text-xs tabular-nums text-ink-faint">{sections.length} 章</span>}
     >
       {invalidCount > 0 ? (
         <p className="mb-2 text-xs text-status-warning-strong">{invalidCount} 个章节待完善</p>
@@ -49,7 +41,7 @@ export function LegalSectionOutline({
               <button
                 type="button"
                 onClick={() => onSelect(section.id)}
-                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-xs text-ink-muted transition-colors hover:bg-surface-muted hover:text-brand-charcoal focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-xs text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus:outline-none focus:ring-2 focus:ring-brand-primary"
               >
                 <span
                   className={cn(

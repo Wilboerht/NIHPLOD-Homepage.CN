@@ -145,7 +145,7 @@ export function ProductsShell({
   useEffect(() => {
     if (!pending) return;
 
-    const timer = window.setTimeout(() => setSlowPending(true), 8000);
+    const timer = window.setTimeout(() => setSlowPending(true), 3000);
     return () => window.clearTimeout(timer);
   }, [pending]);
 

@@ -42,10 +42,8 @@ export function SegmentedControl<T extends string>({
       role="group"
       aria-label={ariaLabel}
       className={cn(
-        "flex min-h-11 flex-wrap items-center gap-1 bg-surface-muted p-1",
-        size === "sm"
-          ? "rounded-lg sm:h-7 sm:min-h-0 sm:p-[3px]"
-          : "rounded-xl sm:h-8 sm:min-h-0 sm:rounded-lg sm:p-[3px]",
+        "flex min-h-11 flex-wrap items-center gap-1 rounded-control bg-surface-muted p-1",
+        size === "sm" ? "sm:h-8 sm:min-h-0 sm:p-[3px]" : "sm:h-8 sm:min-h-0 sm:p-[3px]",
         className
       )}
     >
@@ -59,11 +57,11 @@ export function SegmentedControl<T extends string>({
             aria-pressed={active}
             onClick={() => onChange(option.value)}
             className={cn(
-              "flex items-center gap-1.5 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40",
+              "flex items-center gap-1.5 rounded-control transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40",
               sizeCls[size],
               active
-                ? "bg-white font-medium text-brand-charcoal shadow-sm"
-                : "text-ink-muted hover:bg-white/70 hover:text-brand-charcoal",
+                ? "bg-surface font-medium text-ink shadow-hairline"
+                : "text-ink-muted hover:bg-surface/70 hover:text-ink",
               option.disabled && "cursor-not-allowed opacity-50"
             )}
           >

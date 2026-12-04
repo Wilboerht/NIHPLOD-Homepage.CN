@@ -1,4 +1,6 @@
 "use client";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { StaticTable } from "./StaticTable";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
@@ -35,6 +37,7 @@ import type {
   BaComplaintListData,
   BaComplaintStatus,
 } from "@/lib/ba-complaints";
+import { Alert } from "./Alert";
 
 const STATUS_LABELS: Record<BaComplaintStatus, string> = {
   PENDING: "待处理",
@@ -43,15 +46,13 @@ const STATUS_LABELS: Record<BaComplaintStatus, string> = {
   REJECTED: "已驳回",
 };
 
-const STATUS_VARIANTS: Record<
-  BaComplaintStatus,
-  "warning" | "primary" | "success" | "secondary"
-> = {
-  PENDING: "warning",
-  INVESTIGATING: "primary",
-  RESOLVED: "success",
-  REJECTED: "secondary",
-};
+const STATUS_VARIANTS: Record<BaComplaintStatus, "warning" | "primary" | "success" | "secondary"> =
+  {
+    PENDING: "warning",
+    INVESTIGATING: "primary",
+    RESOLVED: "success",
+    REJECTED: "secondary",
+  };
 
 const STATUS_OPTIONS = [
   { value: "ALL", label: "全部状态" },
@@ -93,7 +94,7 @@ function DetailRow({ label, children }: { label: string; children: ReactNode }) 
   return (
     <div className="grid gap-1 text-sm sm:grid-cols-[7rem_1fr]">
       <span className="text-ink-muted">{label}</span>
-      <div className="min-w-0 text-brand-charcoal">{children}</div>
+      <div className="min-w-0 text-ink">{children}</div>
     </div>
   );
 }
@@ -168,8 +169,8 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
 
   const loadDetail = useCallback(
     async (id: string) => {
-    const isLatest = takeLatestDetail();
-    setDetailLoading(true);
+      const isLatest = takeLatestDetail();
+      setDetailLoading(true);
       setDetailError(null);
       try {
         const response = await apiGet<BaComplaintDetailData & { sensitive: boolean }>(
@@ -296,8 +297,13 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
         actions={
           <>
             {sourceTabs}
-            <Button variant="outline" size="sm" onClick={loadList} loading={loading}>
-              <RefreshCw className="mr-1.5 h-4 w-4" />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={loadList}
+              loading={loading}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
               刷新
             </Button>
           </>
@@ -337,7 +343,7 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
                 setPage(1);
               }}
             >
-              <X className="mr-1 h-4 w-4" />
+              <X className="h-4 w-4" />
               清除筛选
             </Button>
           )}
@@ -350,7 +356,7 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
         {loading ? (
           <div className="space-y-3 p-4">
             {Array.from({ length: 5 }).map((_, index) => (
-              <div key={index} className="h-12 animate-pulse rounded-lg bg-surface-muted" />
+              <Skeleton key={index} className="h-12 rounded-control bg-surface-muted" />
             ))}
           </div>
         ) : items.length === 0 ? (
@@ -360,7 +366,7 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[760px] text-sm">
+            <StaticTable minWidth="760px" ariaLabel="BA 举报列表">
               <thead>
                 <tr className="border-b border-line bg-surface-subtle text-left text-xs text-ink-muted">
                   <th className="px-4 py-3 font-medium">举报编号</th>
@@ -376,13 +382,13 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
                 {items.map((item) => (
                   <tr
                     key={item.id}
-                    className="border-b border-brand-charcoal/5 last:border-0 hover:bg-surface-subtle"
+                    className="border-b border-line-subtle last:border-0 hover:bg-surface-subtle"
                   >
                     <td className="px-4 py-3 font-mono text-xs text-ink-muted">
                       {item.id.slice(0, 8)}
                     </td>
                     <td className="max-w-[10rem] truncate px-4 py-3">{item.channel || "—"}</td>
-                    <td className="max-w-[18rem] truncate px-4 py-3 text-brand-charcoal/75">
+                    <td className="max-w-[18rem] truncate px-4 py-3 text-ink-secondary">
                       {item.descriptionPreview}
                     </td>
                     <td className="px-4 py-3">
@@ -403,7 +409,7 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </StaticTable>
           </div>
         )}
       </PanelCard>
@@ -442,13 +448,13 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
         {detailLoading ? (
           <div className="space-y-3 py-4">
             {Array.from({ length: 6 }).map((_, index) => (
-              <div key={index} className="h-4 animate-pulse rounded bg-surface-hover" />
+              <Skeleton key={index} className="h-4 rounded bg-surface-hover" />
             ))}
           </div>
         ) : detailError ? (
-          <div className="rounded-xl border border-status-danger-line bg-status-danger-soft p-4 text-sm text-status-danger-strong">
+          <Alert tone="danger" density="md" icon={null} role="status">
             {detailError}
-          </div>
+          </Alert>
         ) : detail ? (
           <div className="space-y-6">
             <div className="flex flex-wrap items-center gap-2">
@@ -464,7 +470,7 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
               </span>
             </div>
 
-            <div className="space-y-3 rounded-xl border border-line p-4">
+            <div className="space-y-3 rounded-card border border-line p-4">
               <DetailRow label="举报内容">
                 <p className="whitespace-pre-wrap break-words">{detail.complaint.description}</p>
               </DetailRow>
@@ -490,9 +496,11 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
                       size="sm"
                       onClick={() => sensitiveReveal.reveal()}
                     >
-                      查看完整联系方式（{sensitiveReveal.remainingSeconds > 0
+                      查看完整联系方式（
+                      {sensitiveReveal.remainingSeconds > 0
                         ? `${sensitiveReveal.remainingSeconds}s`
-                        : "敏感信息"}）
+                        : "敏感信息"}
+                      ）
                     </Button>
                   )
                 ) : (
@@ -506,7 +514,7 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center gap-2 text-sm font-medium text-brand-charcoal">
+              <div className="flex items-center gap-2 text-sm font-medium text-ink">
                 <ImageIcon className="h-4 w-4" />
                 证据图片（{detail.complaint.evidenceCount}）
               </div>
@@ -518,7 +526,7 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
                       href={image.url}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="block overflow-hidden rounded-lg border border-line"
+                      className="block overflow-hidden rounded-control border border-line"
                     >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       <img
@@ -543,14 +551,14 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
             </div>
 
             <div className="space-y-2">
-              <label className="text-sm font-medium text-brand-charcoal">审核备注</label>
+              <label className="text-sm font-medium text-ink">审核备注</label>
               <textarea
                 value={reviewNote}
                 onChange={(event) => setReviewNote(event.target.value)}
                 rows={3}
                 maxLength={2000}
                 disabled={!canWrite || Boolean(actionLoading)}
-                className="w-full rounded-xl border border-line-strong bg-white p-3 text-sm outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/10 disabled:bg-surface-muted"
+                className="w-full rounded-card border border-line-strong bg-surface p-3 text-sm outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/10 disabled:bg-surface-muted"
                 placeholder="内部审核备注（不会直接发送给举报人）"
               />
               {canWrite && (
@@ -586,13 +594,13 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
             </div>
 
             <div className="space-y-2">
-              <p className="text-sm font-medium text-brand-charcoal">状态历史</p>
+              <p className="text-sm font-medium text-ink">状态历史</p>
               {auditLogs.length > 0 ? (
                 <ul className="space-y-2 border-l-2 border-line pl-3">
                   {auditLogs.map((log) => (
                     <li key={log.id} className="text-sm">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium text-brand-charcoal">{log.action}</span>
+                        <span className="font-medium text-ink">{log.action}</span>
                         <span className="text-xs text-ink-muted">
                           {log.actorName || "系统"} · {formatDateTime(log.createdAt)}
                         </span>
@@ -618,7 +626,7 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
                   onClick={() => setDeleteOpen(true)}
                   disabled={Boolean(actionLoading)}
                 >
-                  <Trash2 className="mr-1 h-4 w-4" />
+                  <Trash2 className="h-4 w-4" />
                   删除举报
                 </Button>
               </div>

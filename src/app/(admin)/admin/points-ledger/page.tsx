@@ -24,6 +24,7 @@ import {
   StatStrip,
   type Column,
 } from "@/components/admin";
+import { PageStack } from "@/components/admin";
 
 interface LedgerItem {
   id: string;
@@ -66,9 +67,7 @@ const columns: Column<LedgerItem>[] = [
     width: "220px",
     render: (_, row) => (
       <div className="min-w-0">
-        <p className="truncate text-sm font-medium text-brand-charcoal">
-          {row.user.nickname || "未设置昵称"}
-        </p>
+        <p className="truncate text-sm font-medium text-ink">{row.user.nickname || "未设置昵称"}</p>
         <p className="truncate font-mono text-xs text-ink-muted">{row.user.phone}</p>
         <p className="truncate font-mono text-xs text-ink-muted">{row.user.id}</p>
       </div>
@@ -104,7 +103,7 @@ const columns: Column<LedgerItem>[] = [
     width: "90px",
     align: "right",
     render: (_, row) => (
-      <span className="tabular-nums text-brand-charcoal/75">
+      <span className="tabular-nums text-ink-secondary">
         {row.remaining === null ? "—" : row.remaining.toLocaleString("zh-CN")}
       </span>
     ),
@@ -114,7 +113,7 @@ const columns: Column<LedgerItem>[] = [
     title: "Reference",
     width: "220px",
     render: (_, row) => (
-      <span className="break-all font-mono text-xs text-brand-charcoal/70">{row.reference}</span>
+      <span className="break-all font-mono text-xs text-ink-secondary">{row.reference}</span>
     ),
   },
   {
@@ -219,7 +218,7 @@ function PointsLedgerContent() {
     });
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="全局积分流水"
         description="财务只读：可用积分、发放/消耗与过期情况；导出默认脱敏并写审计。"
@@ -296,16 +295,10 @@ function PointsLedgerContent() {
           <DateRangeFilter
             from={dateFrom}
             to={dateTo}
-            onChange={({ from, to }) =>
-              update({ dateFrom: from || null, dateTo: to || null })
-            }
+            onChange={({ from, to }) => update({ dateFrom: from || null, dateTo: to || null })}
           />
           {hasFilters && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={clearFilters}
-            >
+            <Button variant="ghost" size="sm" onClick={clearFilters}>
               清除筛选
             </Button>
           )}
@@ -342,7 +335,9 @@ function PointsLedgerContent() {
               <span className="font-medium">{row.typeLabel}</span>
               <span
                 className={
-                  row.amount >= 0 ? "font-semibold text-status-success-fg" : "font-semibold text-status-danger-fg"
+                  row.amount >= 0
+                    ? "font-semibold text-status-success-fg"
+                    : "font-semibold text-status-danger-fg"
                 }
               >
                 {row.amount > 0 ? "+" : ""}
@@ -357,7 +352,7 @@ function PointsLedgerContent() {
           </div>
         )}
       />
-    </div>
+    </PageStack>
   );
 }
 

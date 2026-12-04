@@ -25,9 +25,11 @@ import { formatDateTimeNumeric as formatDateTime } from "@/lib/format";
 import Link from "next/link";
 import {
   AdminSearchInput,
+  PageStack,
   RequirePermission,
   DataTable,
   PanelCard,
+  StatusBadge,
   type Column,
 } from "@/components/admin";
 import { ApprovalRequestAction } from "@/components/admin/ApprovalRequestAction";
@@ -38,6 +40,7 @@ import { SegmentedControl } from "@/components/admin/SegmentedControl";
 import { DateRangeFilter } from "@/components/admin/DateRangeFilter";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { Alert } from "@/components/admin";
 
 interface RedeemableProductItem {
   id: string;
@@ -72,20 +75,6 @@ interface RedemptionItem {
 }
 
 type StatusTab = "PENDING" | "FULFILLED" | "CANCELLED" | "ALL";
-
-const STATUS_BADGE: Record<string, string> = {
-  PENDING: "bg-status-warning-soft text-status-warning-strong",
-  FULFILLED: "bg-status-success-soft text-status-success-strong",
-  COMPLETED: "bg-status-success-soft text-status-success-strong",
-  AFTER_SALES_REQUESTED: "bg-status-warning-soft text-status-warning-strong",
-  AFTER_SALES_APPROVED: "bg-status-warning-soft text-status-warning-strong",
-  AFTER_SALES_REJECTED: "bg-status-danger-soft text-status-danger-strong",
-  RETURNING: "bg-status-info-soft text-status-info-strong",
-  RETURNED: "bg-status-info-soft text-status-info-strong",
-  REFUNDED: "bg-status-success-soft text-status-success-strong",
-  AFTER_SALES_CLOSED: "bg-surface-hover text-ink-muted",
-  CANCELLED: "bg-surface-hover text-ink-muted",
-};
 
 const STATUS_LABELS: Record<string, string> = {
   PENDING: "待履约",
@@ -133,7 +122,7 @@ function AdminPointGiftsContent() {
   const tab: StatusTab = ["PENDING", "FULFILLED", "CANCELLED", "ALL"].includes(tabParam)
     ? (tabParam as StatusTab)
     : "PENDING";
-    const redemptionSearchParam = get("search");
+  const redemptionSearchParam = get("search");
   const redemptionDateFrom = get("dateFrom");
   const redemptionDateTo = get("dateTo");
 
@@ -379,10 +368,13 @@ function AdminPointGiftsContent() {
   // 完整收件信息限时展示：5 分钟后自动回到脱敏列表
   useEffect(() => {
     if (!piiRevealed) return;
-    const timer = window.setTimeout(() => {
-      updatePiiRevealed(false);
-      void fetchRedemptions();
-    }, 5 * 60 * 1000);
+    const timer = window.setTimeout(
+      () => {
+        updatePiiRevealed(false);
+        void fetchRedemptions();
+      },
+      5 * 60 * 1000
+    );
     return () => window.clearTimeout(timer);
   }, [fetchRedemptions, piiRevealed, updatePiiRevealed]);
 
@@ -634,14 +626,17 @@ function AdminPointGiftsContent() {
 
   if (!canGiftRead && !canRedeemRead) {
     return (
-      <div className="flex flex-col gap-6">
+      <PageStack>
         <PageHeader title="积分兑换" description="当前账号没有兑换履约或礼品设置权限。" />
         <AdminHubTabs section="points" />
-        <PanelCard padding="lg" className="text-sm text-brand-charcoal/70">
+        <PanelCard padding="lg" className="text-sm text-ink-secondary">
           <p>请通过上方页签进入有权限的积分功能；若无可用页签，请联系超级管理员授权。</p>
           <div className="mt-3 flex flex-wrap gap-3">
             {canAdmin("redemptions:after-sales") && (
-              <Link className="text-brand-primary hover:underline" href="/admin/redemption-after-sales">
+              <Link
+                className="text-brand-primary hover:underline"
+                href="/admin/redemption-after-sales"
+              >
                 前往兑换售后
               </Link>
             )}
@@ -652,23 +647,17 @@ function AdminPointGiftsContent() {
             )}
           </div>
         </PanelCard>
-      </div>
+      </PageStack>
     );
   }
 
   const renderProductBadges = (product: RedeemableProductItem) => (
     <div className="flex flex-wrap items-center gap-1.5">
-      <Badge
-        className={
-          product.pointRedeemable
-            ? "bg-status-warning-soft text-status-warning-strong"
-            : "bg-surface-hover text-ink-muted"
-        }
-      >
+      <Badge variant={product.pointRedeemable ? "warning" : "neutral"}>
         {product.pointRedeemable ? "可兑换" : "未设置"}
       </Badge>
       {product.pointRedeemable && product.redeemStock === 0 && (
-        <Badge className="bg-status-danger-soft text-status-danger-fg">已兑完</Badge>
+        <Badge variant="danger">已兑完</Badge>
       )}
     </div>
   );
@@ -702,7 +691,7 @@ function AdminPointGiftsContent() {
       </div>
     ) : (
       <div className="flex items-center gap-2">
-        <span className="text-brand-charcoal/70">
+        <span className="text-ink-secondary">
           库存：{product.redeemStock === null ? "不限量" : product.redeemStock}
         </span>
         {canGiftWrite && (
@@ -725,7 +714,7 @@ function AdminPointGiftsContent() {
 
   const renderProductLimit = (product: RedeemableProductItem) => (
     <div className="flex items-center gap-2">
-      <span className="text-brand-charcoal/70">{redeemLimitLabel(product)}</span>
+      <span className="text-ink-secondary">{redeemLimitLabel(product)}</span>
       {canGiftWrite && (
         <Button variant="outline" size="sm" onClick={() => openLimitEdit(product)}>
           编辑限购
@@ -739,10 +728,7 @@ function AdminPointGiftsContent() {
       <Button
         variant="outline"
         size="sm"
-        disabled={
-          togglingId === product.id ||
-          (!product.pointRedeemable && !product.published)
-        }
+        disabled={togglingId === product.id || (!product.pointRedeemable && !product.published)}
         onClick={() => handleToggle(product)}
       >
         {togglingId === product.id
@@ -761,7 +747,7 @@ function AdminPointGiftsContent() {
       title: "产品",
       width: "180px",
       render: (_value, product) => (
-        <span className="text-sm text-brand-charcoal/70">{product.name}</span>
+        <span className="text-sm text-ink-secondary">{product.name}</span>
       ),
     },
     {
@@ -778,9 +764,7 @@ function AdminPointGiftsContent() {
       width: "100px",
       numeric: true,
       render: (_value, product) => (
-        <span className="text-sm text-brand-charcoal/70">
-          ¥{product.priceYuan.toLocaleString()}
-        </span>
+        <span className="text-sm text-ink-secondary">¥{product.priceYuan.toLocaleString()}</span>
       ),
     },
     {
@@ -788,13 +772,7 @@ function AdminPointGiftsContent() {
       title: "发布状态",
       width: "90px",
       render: (_value, product) => (
-        <Badge
-          className={
-            product.published
-              ? "bg-status-success-soft text-status-success-strong"
-              : "bg-surface-hover text-ink-muted"
-          }
-        >
+        <Badge variant={product.published ? "success" : "secondary"}>
           {product.published ? "已发布" : "草稿"}
         </Badge>
       ),
@@ -829,7 +807,7 @@ function AdminPointGiftsContent() {
     <>
       {redemption.recipient && redemption.address ? (
         <>
-          <p className="text-sm text-brand-charcoal/70">
+          <p className="text-sm text-ink-secondary">
             {redemption.recipient}
             {redemption.phone && (
               <span className="ml-2 text-xs text-ink-muted">{redemption.phone}</span>
@@ -897,11 +875,7 @@ function AdminPointGiftsContent() {
         </>
       ) : redemption.status === "FULFILLED" ? (
         canFulfill ? (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => openFulfillModal(redemption)}
-          >
+          <Button variant="outline" size="sm" onClick={() => openFulfillModal(redemption)}>
             {redemption.waybillNo ? "修改运单号" : "补录运单号"}
           </Button>
         ) : null
@@ -940,9 +914,7 @@ function AdminPointGiftsContent() {
       width: "150px",
       render: (_value, redemption) => (
         <div>
-          <p className="text-sm text-brand-charcoal/70">
-            {redemption.user.nickname || "未设置昵称"}
-          </p>
+          <p className="text-sm text-ink-secondary">{redemption.user.nickname || "未设置昵称"}</p>
           <p className="text-xs text-ink-muted">{redemption.user.phone}</p>
         </div>
       ),
@@ -952,7 +924,7 @@ function AdminPointGiftsContent() {
       title: "产品",
       width: "160px",
       render: (_value, redemption) => (
-        <span className="text-sm text-brand-charcoal/70">{redemption.productName}</span>
+        <span className="text-sm text-ink-secondary">{redemption.productName}</span>
       ),
     },
     {
@@ -961,7 +933,7 @@ function AdminPointGiftsContent() {
       width: "130px",
       numeric: true,
       render: (_value, redemption) => (
-        <span className="text-sm text-brand-charcoal/70">
+        <span className="text-sm text-ink-secondary">
           ¥{redemption.priceYuan.toLocaleString()} / {redemption.points.toLocaleString()} 分
         </span>
       ),
@@ -977,11 +949,11 @@ function AdminPointGiftsContent() {
       title: "状态",
       width: "90px",
       render: (_value, redemption) => (
-        <span
-          className={`rounded-full px-2 py-0.5 text-xs ${STATUS_BADGE[redemption.status]}`}
-        >
-          {STATUS_LABELS[redemption.status]}
-        </span>
+        <StatusBadge
+          domain="redemption"
+          status={redemption.status}
+          label={STATUS_LABELS[redemption.status]}
+        />
       ),
     },
     {
@@ -1001,7 +973,7 @@ function AdminPointGiftsContent() {
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="积分兑换"
         description={
@@ -1011,40 +983,40 @@ function AdminPointGiftsContent() {
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-        {view === "redemptions" && canFulfill && !piiRevealed && (
-          <Button variant="outline" size="sm" loading={revealingPii} onClick={handleRevealPii}>
-            验证并显示完整收件信息
-          </Button>
-        )}
-        {view === "redemptions" && canFulfill && piiRevealed && (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              updatePiiRevealed(false);
-              void fetchRedemptions();
-            }}
-          >
-            隐藏完整收件信息
-          </Button>
-        )}
-        {view === "redemptions" && canRedeemRead && (
-          <Button
-            variant="outline"
-            size="sm"
-            loading={exporting}
-            onClick={() => void handleExport()}
-          >
-            <Download className="mr-1.5 h-4 w-4" />
-            导出 CSV
-          </Button>
-        )}
+            {view === "redemptions" && canFulfill && !piiRevealed && (
+              <Button variant="outline" size="sm" loading={revealingPii} onClick={handleRevealPii}>
+                验证并显示完整收件信息
+              </Button>
+            )}
+            {view === "redemptions" && canFulfill && piiRevealed && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  updatePiiRevealed(false);
+                  void fetchRedemptions();
+                }}
+              >
+                隐藏完整收件信息
+              </Button>
+            )}
+            {view === "redemptions" && canRedeemRead && (
+              <Button
+                variant="outline"
+                size="sm"
+                loading={exporting}
+                leftIcon={<Download className="h-4 w-4" />}
+                onClick={() => void handleExport()}
+              >
+                导出 CSV
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"
+              leftIcon={<RefreshCw className="h-4 w-4" />}
               onClick={view === "redemptions" ? fetchRedemptions : fetchProducts}
             >
-              <RefreshCw className="mr-1.5 h-4 w-4" />
               刷新
             </Button>
           </div>
@@ -1062,9 +1034,7 @@ function AdminPointGiftsContent() {
               value={view}
               onChange={(next) =>
                 update(
-                  next === "redemptions"
-                    ? { view: "redemptions", page: null }
-                    : { view: "gifts" },
+                  next === "redemptions" ? { view: "redemptions", page: null } : { view: "gifts" },
                   { replace: true, resetPage: false }
                 )
               }
@@ -1074,7 +1044,7 @@ function AdminPointGiftsContent() {
               ]}
             />
           ) : (
-            <h2 className="px-1 text-sm font-medium text-brand-charcoal">
+            <h2 className="px-1 text-sm font-medium text-ink">
               {view === "redemptions" ? "兑换履约" : "礼品设置"}
             </h2>
           )}
@@ -1152,9 +1122,7 @@ function AdminPointGiftsContent() {
           minWidth="1000px"
           emptyText="暂无匹配产品"
           isFiltered={Boolean(searchParam) || redeemableFilter !== "all"}
-          onClearFilters={() =>
-            updateProductQuery({ productSearch: null, redeemable: "all" })
-          }
+          onClearFilters={() => updateProductQuery({ productSearch: null, redeemable: "all" })}
           ariaLabel="积分可兑产品列表"
           pagination={
             productTotal > 0
@@ -1170,16 +1138,8 @@ function AdminPointGiftsContent() {
           mobileCard={(product) => (
             <div>
               <div className="flex items-start justify-between gap-3">
-                <p className="min-w-0 truncate font-medium text-brand-charcoal">
-                  {product.name}
-                </p>
-                <Badge
-                  className={
-                    product.published
-                      ? "bg-status-success-soft text-status-success-strong"
-                      : "bg-surface-hover text-ink-muted"
-                  }
-                >
+                <p className="min-w-0 truncate font-medium text-ink">{product.name}</p>
+                <Badge variant={product.published ? "success" : "secondary"}>
                   {product.published ? "已发布" : "草稿"}
                 </Badge>
               </div>
@@ -1231,8 +1191,7 @@ function AdminPointGiftsContent() {
                   page,
                   pageSize: 10,
                   total: redemptionsTotal,
-                  onChange: (nextPage) =>
-                    update({ page: String(nextPage) }, { resetPage: false }),
+                  onChange: (nextPage) => update({ page: String(nextPage) }, { resetPage: false }),
                 }
               : undefined
           }
@@ -1240,29 +1199,23 @@ function AdminPointGiftsContent() {
             <div className="space-y-2">
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="truncate font-medium text-brand-charcoal">
+                  <p className="truncate font-medium text-ink">
                     {redemption.user.nickname || "未设置昵称"}
                   </p>
-                  <p className="truncate text-xs text-ink-muted">
-                    {redemption.user.phone}
-                  </p>
+                  <p className="truncate text-xs text-ink-muted">{redemption.user.phone}</p>
                 </div>
-                <span
-                  className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${STATUS_BADGE[redemption.status]}`}
-                >
-                  {STATUS_LABELS[redemption.status]}
-                </span>
+                <StatusBadge
+                  domain="redemption"
+                  status={redemption.status}
+                  label={STATUS_LABELS[redemption.status]}
+                  className="shrink-0"
+                />
               </div>
-              <p className="truncate text-sm text-brand-charcoal/70">
-                {redemption.productName}
-              </p>
+              <p className="truncate text-sm text-ink-secondary">{redemption.productName}</p>
               <p className="text-xs text-ink-muted">
-                ¥{redemption.priceYuan.toLocaleString()} /{" "}
-                {redemption.points.toLocaleString()} 分
+                ¥{redemption.priceYuan.toLocaleString()} / {redemption.points.toLocaleString()} 分
               </p>
-              <div className="text-xs text-ink-muted">
-                {renderRedemptionShipping(redemption)}
-              </div>
+              <div className="text-xs text-ink-muted">{renderRedemptionShipping(redemption)}</div>
               <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
                 <span className="text-xs text-ink-muted">
                   {redemption.status === "FULFILLED" && redemption.fulfilledAt
@@ -1305,11 +1258,11 @@ function AdminPointGiftsContent() {
         {limitTarget && (
           <div className="space-y-4">
             {limitTarget.priceYuan === 0 && (
-              <div className="rounded-lg border border-status-warning-line bg-status-warning-soft px-4 py-3 text-xs text-status-warning-strong">
+              <Alert tone="warning" density="sm" icon={null} role="status">
                 该商品价格为 0 元。若同时不限库存、不限购，用户可用最低 1 积分无限兑换，请确认配置。
-              </div>
+              </Alert>
             )}
-            <div className="rounded-lg bg-surface-muted px-3 py-2 text-sm text-brand-charcoal/70">
+            <div className="rounded-control bg-surface-muted px-3 py-2 text-sm text-ink-secondary">
               {limitTarget.name}
             </div>
             <Select
@@ -1400,7 +1353,7 @@ function AdminPointGiftsContent() {
         }
       >
         {fulfillTarget && (
-          <div className="rounded-lg bg-surface-muted px-3 py-2 text-xs text-ink-muted">
+          <div className="rounded-control bg-surface-muted px-3 py-2 text-xs text-ink-muted">
             <p className="truncate">{fulfillTarget.redemption.productName}</p>
             <p className="mt-0.5">
               {fulfillTarget.redemption.recipient ?? "未填写收货人"}
@@ -1457,7 +1410,7 @@ function AdminPointGiftsContent() {
 
       {/* 资金类操作二次验证 */}
       {totpModal}
-    </div>
+    </PageStack>
   );
 }
 

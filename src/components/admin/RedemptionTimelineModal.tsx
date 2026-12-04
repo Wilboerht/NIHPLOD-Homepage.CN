@@ -112,12 +112,12 @@ export function RedemptionTimelineModal({
         </div>
       ) : data ? (
         <div className="space-y-5">
-          <div className="rounded-lg bg-surface-muted p-4">
+          <div className="rounded-control bg-surface-muted p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-medium text-brand-charcoal">{data.productName}</p>
+              <p className="font-medium text-ink">{data.productName}</p>
               <Badge>{STATUS_LABELS[data.status] ?? data.status}</Badge>
             </div>
-            <p className="mt-2 text-sm text-brand-charcoal/70">
+            <p className="mt-2 text-sm text-ink-secondary">
               ¥{Number(data.priceYuan).toLocaleString()} · {data.points.toLocaleString()} 积分
             </p>
             <p className="mt-1 break-all text-xs text-ink-muted">兑换单号：{data.id}</p>
@@ -136,7 +136,7 @@ export function RedemptionTimelineModal({
 
           {data.afterSalesImages.length > 0 && (
             <div>
-              <h3 className="mb-2 text-sm font-medium text-brand-charcoal">售后凭证</h3>
+              <h3 className="mb-2 text-sm font-medium text-ink">售后凭证</h3>
               <div className="flex flex-wrap gap-2">
                 {data.afterSalesImages.map((image, index) => (
                   <a
@@ -149,7 +149,7 @@ export function RedemptionTimelineModal({
                     <img
                       src={receiptImageSrc(image, "admin")}
                       alt={`售后凭证 ${index + 1}`}
-                      className="h-24 w-24 rounded-lg border border-line-strong object-cover"
+                      className="h-24 w-24 rounded-control border border-line-strong object-cover"
                     />
                   </a>
                 ))}
@@ -158,17 +158,15 @@ export function RedemptionTimelineModal({
           )}
 
           <div>
-            <h3 className="mb-3 text-sm font-medium text-brand-charcoal">处理时间线</h3>
+            <h3 className="mb-3 text-sm font-medium text-ink">处理时间线</h3>
             {data.events.length === 0 ? (
-              <p className="text-xs text-ink-muted">
-                暂无历史事件（可能为功能上线前的历史单）
-              </p>
+              <p className="text-xs text-ink-muted">暂无历史事件（可能为功能上线前的历史单）</p>
             ) : (
               <ol className="space-y-3">
                 {data.events.map((event) => (
                   <li key={event.id} className="border-l-2 border-line-strong pl-3 text-sm">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="font-medium text-brand-charcoal">{eventLabel(event)}</span>
+                      <span className="font-medium text-ink">{eventLabel(event)}</span>
                       <time className="text-xs text-ink-muted">
                         {formatDateTimeSeconds(event.createdAt)}
                       </time>
@@ -178,7 +176,7 @@ export function RedemptionTimelineModal({
                       {event.reasonCode ? ` · ${event.reasonCode}` : ""}
                     </p>
                     {event.reasonText && (
-                      <p className="mt-1 whitespace-pre-wrap text-xs text-brand-charcoal/70">
+                      <p className="mt-1 whitespace-pre-wrap text-xs text-ink-secondary">
                         {event.reasonText}
                       </p>
                     )}

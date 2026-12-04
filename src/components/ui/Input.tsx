@@ -22,10 +22,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="w-full">
         {label && (
-          <label
-            htmlFor={inputId}
-            className="mb-1.5 block text-sm font-medium text-brand-charcoal/80"
-          >
+          <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-ink/80">
             {label}
             {required && (
               <span className="ml-0.5 text-status-danger-fg" aria-hidden="true">
@@ -43,7 +40,7 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
             aria-invalid={error ? true : undefined}
             aria-describedby={describedBy}
             className={cn(
-              "h-[var(--control-h,auto)] w-full rounded-lg border bg-white px-[var(--control-px,1rem)] py-[var(--control-py,0.625rem)] text-[length:var(--control-font-size,inherit)] leading-[var(--control-leading,1.6)] text-brand-charcoal transition-colors",
+              "h-[var(--control-h,auto)] w-full rounded-control border bg-surface px-[var(--control-px,1rem)] py-[var(--control-py,0.625rem)] text-[length:var(--control-font-size,inherit)] leading-[var(--control-leading,1.6)] text-ink transition-colors",
               "placeholder:text-ink-muted",
               "focus:outline-none focus:ring-2",
               error

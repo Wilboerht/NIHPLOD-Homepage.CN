@@ -1,4 +1,6 @@
 "use client";
+import { TableCheckbox } from "@/components/admin";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 /**
  * 用户管理页面
@@ -61,8 +63,11 @@ import { useUrlDetail } from "@/hooks/useUrlDetail";
 import {
   AdminSearchInput,
   DataTable,
+  DetailSkeleton,
+  PageStack,
   PanelCard,
   RequirePermission,
+  StatusBadge,
   type Column,
 } from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -76,11 +81,7 @@ import {
   type ApprovalInitialValues,
 } from "@/components/admin/ApprovalRequestDialog";
 import type { ApprovalPolicyKey } from "@/lib/admin-approval-policy";
-import {
-  SPENT_CHANNEL_LABELS,
-  SPENT_SOURCE_LABELS,
-  SPENT_STATUS_LABELS,
-} from "@/lib/spent-adjustment-meta";
+import { SPENT_CHANNEL_LABELS, SPENT_SOURCE_LABELS } from "@/lib/spent-adjustment-meta";
 import type { UserExportGroup } from "@/lib/user-export";
 import { UserExportDialog } from "./UserExportDialog";
 import {
@@ -89,6 +90,7 @@ import {
   RedemptionCorrectionActions,
 } from "@/components/admin/UserCorrectionControls";
 import { UserAccountSecurityTools } from "@/components/admin/UserAccountSecurityTools";
+import { Alert } from "@/components/admin";
 
 type UserStatus = "ACTIVE" | "SUSPENDED" | "BANNED" | "DELETED";
 
@@ -192,7 +194,7 @@ function DetailField({
   return (
     <div className={cn("min-w-0", className)}>
       <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className="mt-1 text-sm text-brand-charcoal">{children}</dd>
+      <dd className="mt-1 text-sm text-ink">{children}</dd>
     </div>
   );
 }
@@ -215,51 +217,13 @@ function DetailRow({
       )}
     >
       <dt className="text-xs leading-5 text-ink-muted">{label}</dt>
-      <dd className="min-w-0 text-sm leading-5 text-brand-charcoal">{children}</dd>
+      <dd className="min-w-0 text-sm leading-5 text-ink">{children}</dd>
     </div>
   );
 }
 
 function UserDetailSkeleton() {
-  return (
-    <div className="space-y-4">
-      <div className="-mx-4 -mt-2 flex items-center gap-3 border-b border-line bg-surface-subtle px-4 py-3 sm:-mx-5 sm:px-5 sm:py-4">
-        <div className="h-12 w-12 shrink-0 animate-pulse rounded-full bg-surface-hover" />
-        <div className="flex-1 space-y-2">
-          <div className="flex gap-2">
-            <div className="h-5 w-16 animate-pulse rounded-full bg-surface-hover" />
-            <div className="h-5 w-16 animate-pulse rounded-full bg-surface-hover" />
-          </div>
-          <div className="h-3 w-48 animate-pulse rounded bg-surface-hover" />
-        </div>
-      </div>
-      <div className="flex flex-col gap-4 lg:flex-row">
-        <div className="flex shrink-0 gap-1 overflow-hidden border-b border-line pb-2 lg:w-44 lg:flex-col lg:border-b-0 lg:border-r lg:pb-0 lg:pr-3">
-          {Array.from({ length: DETAIL_TABS.length }).map((_, index) => (
-            <div
-              key={index}
-              className="h-8 w-20 shrink-0 animate-pulse rounded-lg bg-surface-hover lg:w-full"
-            />
-          ))}
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="min-w-0">
-            <div className="border-b border-line pb-2">
-              <div className="h-4 w-20 animate-pulse rounded bg-surface-hover" />
-            </div>
-            <div className="grid gap-4 pt-3 sm:grid-cols-2 lg:grid-cols-4">
-              {Array.from({ length: 8 }).map((_, index) => (
-                <div key={index} className="space-y-2">
-                  <div className="h-3 w-16 animate-pulse rounded bg-surface-hover" />
-                  <div className="h-4 w-24 animate-pulse rounded bg-surface-hover" />
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  );
+  return <DetailSkeleton tabs={DETAIL_TABS.length} fields={8} />;
 }
 
 interface DeletePreflight {
@@ -421,40 +385,6 @@ const POINT_TYPE_LABELS: Record<string, string> = {
   REDEEM_REFUND: "兑换撤销退分",
   EXPIRE: "积分过期",
   ADJUST: "人工调整",
-};
-
-const REDEMPTION_STATUS_LABELS: Record<string, string> = {
-  PENDING: "待履约",
-  FULFILLED: "已履约",
-  COMPLETED: "已完成",
-  CANCELLED: "已取消",
-  AFTER_SALES_REQUESTED: "售后待审核",
-  AFTER_SALES_APPROVED: "售后待寄回",
-  AFTER_SALES_REJECTED: "售后已驳回",
-  RETURNING: "退货中",
-  RETURNED: "待退款",
-  REFUNDED: "已退款",
-  AFTER_SALES_CLOSED: "售后已关闭",
-};
-
-const REDEMPTION_STATUS_BADGES: Record<string, string> = {
-  PENDING: "bg-status-warning-soft text-status-warning-strong",
-  FULFILLED: "bg-status-success-soft text-status-success-strong",
-  COMPLETED: "bg-status-success-soft text-status-success-strong",
-  CANCELLED: "bg-status-neutral-soft text-status-neutral-fg",
-  AFTER_SALES_REQUESTED: "bg-status-warning-soft text-status-warning-strong",
-  AFTER_SALES_APPROVED: "bg-status-info-soft text-status-info-strong",
-  AFTER_SALES_REJECTED: "bg-status-danger-soft text-status-danger-fg",
-  RETURNING: "bg-status-info-soft text-status-info-strong",
-  RETURNED: "bg-status-info-soft text-status-info-strong",
-  REFUNDED: "bg-status-success-soft text-status-success-strong",
-  AFTER_SALES_CLOSED: "bg-status-neutral-soft text-status-neutral-fg",
-};
-
-const ADJUSTMENT_STATUS_BADGES: Record<string, string> = {
-  PENDING: "bg-status-warning-soft text-status-warning-strong",
-  APPROVED: "bg-status-success-soft text-status-success-strong",
-  REJECTED: "bg-status-danger-soft text-status-danger-fg",
 };
 
 // 外部身份平台标签（与后端 ExternalIdentity.provider 枚举一一对应；未知 provider 原样显示）
@@ -1294,25 +1224,21 @@ function AdminUsersContent() {
     userColumns.push({
       key: "select",
       title: (
-        <input
-          type="checkbox"
+        <TableCheckbox
           checked={isAllSelected}
           ref={(el) => {
             if (el) el.indeterminate = isSelectionIndeterminate;
           }}
           onChange={(event) => handleSelectAll(event.target.checked)}
-          className="h-4 w-4 rounded border-line-strong"
-          aria-label="全选"
+          label="全选"
         />
       ),
       width: "48px",
       render: (_, user) => (
-        <input
-          type="checkbox"
+        <TableCheckbox
           checked={selectedIds.has(user.id)}
           onChange={() => userSelection.toggle(user)}
-          className="h-4 w-4 rounded border-line-strong"
-          aria-label={`选择 ${user.nickname || user.phone || user.id}`}
+          label={`选择 ${user.nickname || user.phone || user.id}`}
         />
       ),
     });
@@ -1341,9 +1267,7 @@ function AdminUsersContent() {
       width: "120px",
       render: (_, user) =>
         user.membershipLevel && membershipLevelMap[user.membershipLevel] ? (
-          <Badge variant={membershipLevelMap[user.membershipLevel].variant}>
-            {membershipLevelMap[user.membershipLevel].label}
-          </Badge>
+          <StatusBadge domain="membershipLevel" status={user.membershipLevel} />
         ) : (
           <span className="text-ink-muted">—</span>
         ),
@@ -1389,9 +1313,7 @@ function AdminUsersContent() {
               size="sm"
               className="text-status-danger-fg hover:bg-status-danger-soft hover:text-status-danger-fg"
               aria-label={`删除 ${user.nickname || user.phone || "用户"}`}
-              onClick={() =>
-                requestDeleteUser(user.id, user.nickname || user.phone || user.id)
-              }
+              onClick={() => requestDeleteUser(user.id, user.nickname || user.phone || user.id)}
             >
               <Trash2 className="h-4 w-4" />
             </Button>
@@ -1406,29 +1328,21 @@ function AdminUsersContent() {
       <div className="flex items-start gap-3">
         {canWriteUsers && isOwnerActor && (
           <label className="-ml-2 flex h-11 w-9 flex-shrink-0 items-center justify-center">
-            <input
-              type="checkbox"
+            <TableCheckbox
               checked={selectedIds.has(user.id)}
               onChange={() => userSelection.toggle(user)}
-              className="h-4 w-4 rounded border-line-strong"
-              aria-label={`选择 ${user.nickname || user.phone || user.id}`}
+              label={`选择 ${user.nickname || user.phone || user.id}`}
             />
           </label>
         )}
         <UserAvatar src={user.avatar} name={user.nickname} size="md" />
         <div className="min-w-0 flex-1">
-          <p className="truncate font-medium text-brand-charcoal">
-            {user.nickname || "未设置"}
-          </p>
+          <p className="truncate font-medium text-ink">{user.nickname || "未设置"}</p>
           <p className="truncate text-xs text-ink-muted">{user.phone || "未绑定手机号"}</p>
           <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
-            <Badge variant={userStatusMap[user.status].variant}>
-              {userStatusMap[user.status].label}
-            </Badge>
+            <StatusBadge domain="userStatus" status={user.status} />
             {user.membershipLevel && membershipLevelMap[user.membershipLevel] && (
-              <Badge variant={membershipLevelMap[user.membershipLevel].variant}>
-                {membershipLevelMap[user.membershipLevel].label}
-              </Badge>
+              <StatusBadge domain="membershipLevel" status={user.membershipLevel} />
             )}
           </div>
         </div>
@@ -1452,9 +1366,7 @@ function AdminUsersContent() {
               size="sm"
               className="text-status-danger-fg hover:bg-status-danger-soft hover:text-status-danger-fg"
               aria-label={`删除 ${user.nickname || user.phone || "用户"}`}
-              onClick={() =>
-                requestDeleteUser(user.id, user.nickname || user.phone || user.id)
-              }
+              onClick={() => requestDeleteUser(user.id, user.nickname || user.phone || user.id)}
             >
               <Trash2 className="h-4 w-4" />
             </Button>
@@ -1465,7 +1377,7 @@ function AdminUsersContent() {
   );
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="用户管理"
         description="管理注册用户"
@@ -1556,10 +1468,8 @@ function AdminUsersContent() {
 
       {/* 批量操作独立一行，避免勾选后把筛选器挤到第二行 */}
       {canWriteUsers && isOwnerActor && selectedIds.size > 0 && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-surface-subtle px-3 py-2.5">
-          <span className="mr-1 text-sm font-medium text-brand-charcoal">
-            已选 {selectedCount} 项
-          </span>
+        <div className="flex flex-wrap items-center gap-2 rounded-control border border-line bg-surface-subtle px-3 py-2.5">
+          <span className="mr-1 text-sm font-medium text-ink">已选 {selectedCount} 项</span>
           <Button
             size="sm"
             variant="outline"
@@ -1656,15 +1566,10 @@ function AdminUsersContent() {
                 <UserAvatar src={detailUser.avatar} name={detailUser.nickname} size="md" />
                 <div className="min-w-0 flex-1 space-y-2">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant={userStatusMap[detailUser.status].variant}>
-                      {userStatusMap[detailUser.status].label}
-                    </Badge>
-                    {detailUser.membershipLevel &&
-                      membershipLevelMap[detailUser.membershipLevel] && (
-                        <Badge variant={membershipLevelMap[detailUser.membershipLevel].variant}>
-                          {membershipLevelMap[detailUser.membershipLevel].label}
-                        </Badge>
-                      )}
+                    <StatusBadge domain="userStatus" status={detailUser.status} />
+                    {detailUser.membershipLevel && (
+                      <StatusBadge domain="membershipLevel" status={detailUser.membershipLevel} />
+                    )}
                   </div>
                   <div className="grid gap-x-6 gap-y-1.5 text-xs text-ink-muted sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
                     <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
@@ -1718,7 +1623,7 @@ function AdminUsersContent() {
                           type="button"
                           aria-label="复制用户 ID"
                           onClick={() => void copyText(detailUser.id, "用户 ID")}
-                          className="inline-flex shrink-0 rounded p-1 text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-charcoal/80"
+                          className="inline-flex shrink-0 rounded p-1 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink/80"
                         >
                           <Copy className="h-3.5 w-3.5" />
                         </button>
@@ -1743,7 +1648,7 @@ function AdminUsersContent() {
                   {detailMoreItems.length > 0 && (
                     <Dropdown
                       trigger={
-                        <span className="inline-flex h-8 max-sm:min-h-11 items-center gap-2 rounded-lg border border-line-strong bg-white px-3 text-sm font-medium text-brand-charcoal/80 transition-colors hover:bg-surface-muted">
+                        <span className="inline-flex h-8 items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-sm font-medium text-ink/80 transition-colors hover:bg-surface-muted max-sm:min-h-11">
                           更多操作
                           <MoreHorizontal className="h-4 w-4" />
                         </span>
@@ -1778,10 +1683,10 @@ function AdminUsersContent() {
                         onClick={() => setActiveDetailTab(tab.key)}
                         onKeyDown={(event) => handleDetailTabKeyDown(event, visibleDetailTabs)}
                         className={cn(
-                          "flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/40 lg:h-8 lg:min-h-0 lg:py-0",
+                          "flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/40 lg:h-8 lg:min-h-0 lg:py-0",
                           active
-                            ? "bg-surface-muted font-medium text-brand-charcoal"
-                            : "text-ink-muted hover:bg-surface-subtle hover:text-brand-charcoal"
+                            ? "bg-surface-muted font-medium text-ink"
+                            : "text-ink-muted hover:bg-surface-subtle hover:text-ink"
                         )}
                       >
                         <Icon className="h-4 w-4" />
@@ -1929,7 +1834,7 @@ function AdminUsersContent() {
                           {detailUser.wechatUnionId ? (
                             <div className="flex min-w-0 items-center gap-1.5">
                               <code
-                                className="min-w-0 truncate font-mono text-xs text-brand-charcoal/70"
+                                className="min-w-0 truncate font-mono text-xs text-ink-secondary"
                                 title={detailUser.wechatUnionId}
                               >
                                 {detailUser.wechatUnionId}
@@ -1941,7 +1846,7 @@ function AdminUsersContent() {
                                   onClick={() =>
                                     void copyText(detailUser.wechatUnionId ?? "", "微信 UnionID")
                                   }
-                                  className="inline-flex shrink-0 rounded p-1 text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-charcoal/80"
+                                  className="inline-flex shrink-0 rounded p-1 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink/80"
                                 >
                                   <Copy className="h-3.5 w-3.5" />
                                 </button>
@@ -1969,7 +1874,7 @@ function AdminUsersContent() {
                                       {providerLabelMap[identity.provider] || identity.provider}
                                     </Badge>
                                     {identityLabel && (
-                                      <span className="max-w-[12rem] truncate text-brand-charcoal/70">
+                                      <span className="max-w-[12rem] truncate text-ink-secondary">
                                         {identityLabel}
                                       </span>
                                     )}
@@ -2056,7 +1961,7 @@ function AdminUsersContent() {
                     <div className="flex flex-col gap-3 border-b border-line pb-4 sm:flex-row sm:items-center sm:justify-between">
                       <div>
                         <p className="text-xs text-ink-muted">可用积分</p>
-                        <p className="mt-1 text-3xl font-semibold tabular-nums text-brand-charcoal">
+                        <p className="mt-1 text-3xl font-semibold tabular-nums text-ink">
                           {detailPoints ? detailPoints.available.toLocaleString() : "—"}
                         </p>
                         {detailPoints && detailPoints.redemptionTotal > 0 && (
@@ -2084,9 +1989,9 @@ function AdminUsersContent() {
                       {ledgerLoading ? (
                         <div className="space-y-2 py-3">
                           {Array.from({ length: 3 }).map((_, index) => (
-                            <div
+                            <Skeleton
                               key={index}
-                              className="h-10 animate-pulse rounded-lg bg-surface-muted"
+                              className="h-10 rounded-control bg-surface-muted"
                             />
                           ))}
                         </div>
@@ -2113,7 +2018,9 @@ function AdminUsersContent() {
                                 <span
                                   className={cn(
                                     "text-sm font-medium tabular-nums",
-                                    item.amount > 0 ? "text-status-success-fg" : "text-status-danger-fg"
+                                    item.amount > 0
+                                      ? "text-status-success-fg"
+                                      : "text-status-danger-fg"
                                   )}
                                 >
                                   {item.amount > 0 ? `+${item.amount}` : item.amount}
@@ -2173,20 +2080,18 @@ function AdminUsersContent() {
                             <div key={r.id} className="py-3">
                               <div className="flex items-center justify-between gap-3">
                                 <div className="flex min-w-0 items-center gap-2">
-                                  <p className="truncate text-sm font-medium text-brand-charcoal">
+                                  <p className="truncate text-sm font-medium text-ink">
                                     {r.productName}
                                   </p>
                                   <span className="shrink-0 text-xs text-ink-muted">
                                     {r.points.toLocaleString()} 分
                                   </span>
                                 </div>
-                                <span
-                                  className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${
-                                    REDEMPTION_STATUS_BADGES[r.status]
-                                  }`}
-                                >
-                                  {REDEMPTION_STATUS_LABELS[r.status]}
-                                </span>
+                                <StatusBadge
+                                  domain="redemption"
+                                  status={r.status}
+                                  className="shrink-0"
+                                />
                               </div>
                               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
                                 <span>{formatDate(r.createdAt)}</span>
@@ -2239,11 +2144,11 @@ function AdminUsersContent() {
                       <div className="divide-y divide-line">
                         {detailAddresses.map((a) => (
                           <div key={a.id} className="py-3">
-                            <p className="text-sm font-medium text-brand-charcoal">
+                            <p className="text-sm font-medium text-ink">
                               {a.recipient}{" "}
                               <span className="text-xs text-ink-muted">{a.phone}</span>
                             </p>
-                            <p className="mt-1 text-xs text-brand-charcoal/70">
+                            <p className="mt-1 text-xs text-ink-secondary">
                               {a.region} {a.detail}
                             </p>
                           </div>
@@ -2276,28 +2181,24 @@ function AdminUsersContent() {
                           <div key={a.id} className="py-3">
                             <div className="flex items-center justify-between gap-3">
                               <div className="flex min-w-0 items-center gap-2">
-                                <p className="truncate font-mono text-sm text-brand-charcoal">
-                                  {a.orderNo}
-                                </p>
+                                <p className="truncate font-mono text-sm text-ink">{a.orderNo}</p>
                                 <span className="shrink-0 text-xs text-ink-muted">
                                   {SPENT_CHANNEL_LABELS[
                                     a.channel as keyof typeof SPENT_CHANNEL_LABELS
                                   ] ?? a.channel}
                                 </span>
                                 {a.source === "ADMIN" && (
-                                  <span className="shrink-0 rounded-full bg-status-warning-soft px-1.5 py-0.5 text-xs text-status-warning-strong">
+                                  <Badge variant="warning" className="shrink-0 text-xs">
                                     {SPENT_SOURCE_LABELS.ADMIN}
                                     {a.createdByAdminName ? ` · ${a.createdByAdminName}` : ""}
-                                  </span>
+                                  </Badge>
                                 )}
                               </div>
-                              <span
-                                className={`shrink-0 rounded-full px-2 py-0.5 text-xs ${
-                                  ADJUSTMENT_STATUS_BADGES[a.status]
-                                }`}
-                              >
-                                {SPENT_STATUS_LABELS[a.status]}
-                              </span>
+                              <StatusBadge
+                                domain="spentApplication"
+                                status={a.status}
+                                className="shrink-0"
+                              />
                             </div>
                             <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
                               <span>{formatDate(a.createdAt)}</span>
@@ -2311,7 +2212,9 @@ function AdminUsersContent() {
                               )}
                             </div>
                             {a.status === "REJECTED" && a.reviewNote && (
-                              <p className="mt-1 text-xs text-status-danger-fg">驳回原因：{a.reviewNote}</p>
+                              <p className="mt-1 text-xs text-status-danger-fg">
+                                驳回原因：{a.reviewNote}
+                              </p>
                             )}
                           </div>
                         ))}
@@ -2328,9 +2231,10 @@ function AdminUsersContent() {
                         <DetailField label="会员等级">
                           {detailUser.membershipLevel &&
                           membershipLevelMap[detailUser.membershipLevel] ? (
-                            <Badge variant={membershipLevelMap[detailUser.membershipLevel].variant}>
-                              {membershipLevelMap[detailUser.membershipLevel].label}
-                            </Badge>
+                            <StatusBadge
+                              domain="membershipLevel"
+                              status={detailUser.membershipLevel}
+                            />
                           ) : (
                             <span className="text-ink-muted">未设置</span>
                           )}
@@ -2378,17 +2282,9 @@ function AdminUsersContent() {
                               className="flex flex-wrap items-center justify-between gap-2 py-3"
                             >
                               <div className="flex flex-wrap items-center gap-2 text-sm">
-                                <Badge
-                                  variant={membershipLevelMap[c.fromLevel]?.variant ?? "secondary"}
-                                >
-                                  {membershipLevelMap[c.fromLevel]?.label ?? c.fromLevel}
-                                </Badge>
+                                <StatusBadge domain="membershipLevel" status={c.fromLevel} />
                                 <span className="text-ink-muted">→</span>
-                                <Badge
-                                  variant={membershipLevelMap[c.toLevel]?.variant ?? "secondary"}
-                                >
-                                  {membershipLevelMap[c.toLevel]?.label ?? c.toLevel}
-                                </Badge>
+                                <StatusBadge domain="membershipLevel" status={c.toLevel} />
                                 {c.note && (
                                   <span
                                     className="max-w-[16rem] truncate text-xs text-ink-muted"
@@ -2453,7 +2349,7 @@ function AdminUsersContent() {
                                         a.success ? "bg-status-success-fg" : "bg-status-danger-fg"
                                       }`}
                                     />
-                                    <span className="text-sm text-brand-charcoal/80">
+                                    <span className="text-sm text-ink/80">
                                       {LOGIN_TYPE_LABELS[a.type] || a.type}
                                     </span>
                                     {!a.success && (
@@ -2525,7 +2421,7 @@ function AdminUsersContent() {
         }
       >
         <div className="space-y-4">
-          <p className="text-sm text-brand-charcoal/70">
+          <p className="text-sm text-ink-secondary">
             正数为增加（6
             个月有效期，可参与兑礼与过期清理），负数为扣减（直接冲减可用积分，可为负）。
             操作将写入审计日志，请填写可追溯的原因。
@@ -2540,7 +2436,7 @@ function AdminUsersContent() {
             placeholder="如 100 或 -50"
           />
           <div>
-            <label className="mb-1 block text-sm font-medium text-brand-charcoal/80">
+            <label className="mb-1 block text-sm font-medium text-ink/80">
               调整原因<span className="ml-0.5 text-status-danger-fg">*</span>
             </label>
             <textarea
@@ -2549,7 +2445,7 @@ function AdminUsersContent() {
               rows={3}
               maxLength={200}
               placeholder="如：客服补偿 / 退款冲正 / 活动奖励"
-              className="w-full resize-y rounded-lg border border-line-strong bg-white px-3 py-2 text-sm text-brand-charcoal placeholder:text-ink-muted focus:border-brand-primary focus:outline-none focus:ring-1 focus:ring-brand-primary"
+              className="w-full resize-y rounded-control border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
             />
           </div>
         </div>
@@ -2591,7 +2487,7 @@ function AdminUsersContent() {
         }
       >
         <div className="space-y-4">
-          <p className="text-sm text-brand-charcoal/70">
+          <p className="text-sm text-ink-secondary">
             生日用于生日积分发放（每年一次）。保存后会自动锁定；留空保存将清除生日并解锁，
             用户可自行重新设置。操作将写入审计日志。
           </p>
@@ -2667,12 +2563,12 @@ function AdminUsersContent() {
         }
       >
         <div className="space-y-4">
-          <p className="text-sm text-brand-charcoal/70">
+          <p className="text-sm text-ink-secondary">
             请立即通过安全渠道将临时密码告知用户，关闭本窗口后无法再次查看。
             用户所有会话已被强制下线。临时密码 24 小时内有效，首次登录后必须修改密码。
           </p>
-          <div className="flex items-center gap-2 rounded-lg bg-surface-muted px-4 py-3">
-            <code className="flex-1 select-all break-all font-mono text-sm text-brand-charcoal">
+          <div className="flex items-center gap-2 rounded-control bg-surface-muted px-4 py-3">
+            <code className="flex-1 select-all break-all font-mono text-sm text-ink">
               {tempPassword}
             </code>
             <Button
@@ -2692,7 +2588,7 @@ function AdminUsersContent() {
               复制
             </Button>
           </div>
-          <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-status-warning-line bg-status-warning-soft p-4">
+          <label className="flex cursor-pointer items-start gap-3 rounded-control border border-status-warning-line bg-status-warning-soft p-4">
             <input
               type="checkbox"
               checked={tempPasswordSaved}
@@ -2783,19 +2679,25 @@ function AdminUsersContent() {
         loading={deleteLoading}
       >
         {deletePreflightError ? (
-          <div className="rounded-lg bg-status-danger-soft p-3 text-xs text-status-danger-fg">
+          <Alert
+            tone="danger"
+            density="sm"
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() =>
+                  deleteTarget && requestDeleteUser(deleteTarget.id, deleteTarget.label)
+                }
+              >
+                重试预检
+              </Button>
+            }
+          >
             资产预检失败，不能执行删除。
-            <Button
-              className="ml-2"
-              variant="ghost"
-              size="sm"
-              onClick={() => deleteTarget && requestDeleteUser(deleteTarget.id, deleteTarget.label)}
-            >
-              重试预检
-            </Button>
-          </div>
+          </Alert>
         ) : deletePreflight ? (
-          <div className="space-y-1 rounded-lg border border-status-warning-line bg-status-warning-soft p-3 text-xs text-status-warning-strong">
+          <Alert tone="warning" density="sm" icon={null} role="status" bodyClassName="space-y-1">
             <p>
               剩余积分 {deletePreflight.pointsAvailable}；待履约{" "}
               {deletePreflight.pendingRedemptions} 笔；进行中售后 {deletePreflight.activeAfterSales}{" "}
@@ -2813,7 +2715,7 @@ function AdminUsersContent() {
                 份；这些记录不会在账号注销时自动删除。
               </p>
             )}
-          </div>
+          </Alert>
         ) : (
           <p className="text-xs text-ink-muted">正在核对积分、兑换、售后和关联数据...</p>
         )}
@@ -2848,7 +2750,7 @@ function AdminUsersContent() {
         />
       )}
       {totpModal}
-    </div>
+    </PageStack>
   );
 }
 

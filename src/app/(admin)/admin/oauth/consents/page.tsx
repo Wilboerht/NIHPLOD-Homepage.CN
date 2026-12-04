@@ -1,4 +1,5 @@
 "use client";
+import { TableCheckbox } from "@/components/admin";
 
 import { useEffect, useState, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
@@ -13,6 +14,7 @@ import { apiGet, apiPost, ApiError } from "@/lib/api-client";
 import { formatDateTime as formatDate } from "@/lib/format";
 import {
   AdminSearchInput,
+  Alert,
   RequirePermission,
   DataTable,
   PanelCard,
@@ -27,6 +29,7 @@ import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
+import { PageStack } from "@/components/admin";
 
 function maskPhone(phone: string): string {
   return phone.replace(/(\d{3})\d{4}(\d{4})/, "$1****$2");
@@ -81,11 +84,11 @@ function OAuthConsentsPage() {
   const [statusFilter, setStatusFilter] = useState(() => searchParams.get("status") || "");
 
   // 已生效的查询值：输入防抖由 AdminSearchInput 统一处理
-  const [debouncedPhone, setDebouncedPhone] = useState(
-    () => (searchParams.get("search") || "").trim()
+  const [debouncedPhone, setDebouncedPhone] = useState(() =>
+    (searchParams.get("search") || "").trim()
   );
-  const [debouncedClientId, setDebouncedClientId] = useState(
-    () => (searchParams.get("clientId") || "").trim()
+  const [debouncedClientId, setDebouncedClientId] = useState(() =>
+    (searchParams.get("clientId") || "").trim()
   );
 
   // 勾选状态：翻页/筛选/搜索变化时自动清空
@@ -222,9 +225,7 @@ function OAuthConsentsPage() {
         revokedCount += res.revokedClients ?? 0;
       }
 
-      toast.success(
-        `已撤销 ${byUser.size} 位用户在 ${revokedCount} 个客户端的授权`
-      );
+      toast.success(`已撤销 ${byUser.size} 位用户在 ${revokedCount} 个客户端的授权`);
       selection.clear();
       setShowBatchRevoke(false);
       fetchConsents();
@@ -240,10 +241,7 @@ function OAuthConsentsPage() {
   const renderAction = (consent: Consent) => {
     if (consent.status !== "active") {
       return (
-        <span
-          className="text-xs text-ink-muted"
-          title="用户下次访问该 Client 时需要重新授权"
-        >
+        <span className="text-xs text-ink-muted" title="用户下次访问该 Client 时需要重新授权">
           需重新授权
         </span>
       );
@@ -278,23 +276,19 @@ function OAuthConsentsPage() {
           {
             key: "select",
             title: (
-              <input
-                type="checkbox"
+              <TableCheckbox
                 checked={selection.isAllSelected(activeConsents)}
                 onChange={(event) => selection.toggleAll(activeConsents, event.target.checked)}
-                aria-label="全选已授权记录"
-                className="h-4 w-4 rounded border-line-strong"
+                label="全选已授权记录"
               />
             ),
             width: "44px",
             render: (_value: unknown, consent: Consent) =>
               consent.status === "active" ? (
-                <input
-                  type="checkbox"
+                <TableCheckbox
                   checked={selection.isSelected(consent)}
                   onChange={() => selection.toggle(consent)}
-                  aria-label={`选择 ${consent.phone || consent.userId} 的授权`}
-                  className="h-4 w-4 rounded border-line-strong"
+                  label={`选择 ${consent.phone || consent.userId} 的授权`}
                 />
               ) : null,
           },
@@ -320,7 +314,7 @@ function OAuthConsentsPage() {
       title: "用户昵称",
       width: "130px",
       render: (_value, consent) => (
-        <span className="text-sm text-brand-charcoal/80">{consent.nickname || "-"}</span>
+        <span className="text-sm text-ink/80">{consent.nickname || "-"}</span>
       ),
     },
     {
@@ -388,20 +382,22 @@ function OAuthConsentsPage() {
       title: "操作",
       width: "110px",
       align: "right",
-      render: (_value, consent) => (
-        <div className="text-right">{renderAction(consent)}</div>
-      ),
+      render: (_value, consent) => <div className="text-right">{renderAction(consent)}</div>,
     },
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="SSO 用户授权管理"
         description="查看并撤销用户对 SSO 应用的授权记录"
         actions={
-          <Button variant="outline" size="sm" onClick={fetchConsents}>
-            <RefreshCw className="mr-1.5 h-4 w-4" />
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={fetchConsents}
+            leftIcon={<RefreshCw className="h-4 w-4" />}
+          >
             刷新
           </Button>
         }
@@ -460,15 +456,15 @@ function OAuthConsentsPage() {
       </PanelCard>
 
       {searchTruncated && (
-        <p className="rounded-lg border border-status-warning-line bg-status-warning-soft px-4 py-2 text-sm text-status-warning-strong">
+        <Alert tone="warning" density="sm">
           匹配结果过多，仅统计前 500 个用户/客户端，请使用更精确的搜索条件。
-        </p>
+        </Alert>
       )}
 
       {/* 批量操作栏 */}
       {canWrite && selection.selectedCount > 0 && (
-              <div className="flex flex-wrap items-center gap-3 rounded-lg border border-line bg-surface-subtle px-3 py-2.5">
-          <span className="text-sm font-medium text-brand-charcoal">
+        <div className="flex flex-wrap items-center gap-3 rounded-control border border-line bg-surface-subtle px-3 py-2.5">
+          <span className="text-sm font-medium text-ink">
             已选择 {selection.selectedCount} 条授权
           </span>
           <Button
@@ -481,7 +477,7 @@ function OAuthConsentsPage() {
           </Button>
           <button
             onClick={selection.clear}
-            className="ml-auto text-sm text-ink-muted hover:text-brand-charcoal/80"
+            className="ml-auto text-sm text-ink-muted hover:text-ink/80"
           >
             取消选择
           </button>
@@ -501,20 +497,16 @@ function OAuthConsentsPage() {
         isFiltered={hasFilters}
         onClearFilters={handleReset}
         ariaLabel="OAuth 授权记录"
-        pagination={
-          total > 0 ? { page, pageSize, total, onChange: setPage } : undefined
-        }
+        pagination={total > 0 ? { page, pageSize, total, onChange: setPage } : undefined}
         mobileCard={(consent) => (
           <div>
             <div className="flex items-start gap-2">
               {canWrite && consent.status === "active" && (
                 <label className="-ml-2 flex h-11 w-9 flex-shrink-0 items-center justify-center">
-                  <input
-                    type="checkbox"
+                  <TableCheckbox
                     checked={selection.isSelected(consent)}
                     onChange={() => selection.toggle(consent)}
-                    aria-label={`选择 ${consent.phone || consent.userId} 的授权`}
-                    className="h-4 w-4 rounded border-line-strong"
+                    label={`选择 ${consent.phone || consent.userId} 的授权`}
                   />
                 </label>
               )}
@@ -528,7 +520,7 @@ function OAuthConsentsPage() {
                       {consent.phone ? maskPhone(consent.phone) : consent.userId}
                     </Link>
                     {consent.nickname && (
-                      <p className="mt-0.5 truncate text-xs text-brand-charcoal/70">
+                      <p className="mt-0.5 truncate text-xs text-ink-secondary">
                         昵称：{consent.nickname}
                       </p>
                     )}
@@ -547,9 +539,7 @@ function OAuthConsentsPage() {
                     </Badge>
                   ))}
                   {consent.scopes.length > 3 && (
-                    <span className="text-xs text-ink-muted">
-                      +{consent.scopes.length - 3}
-                    </span>
+                    <span className="text-xs text-ink-muted">+{consent.scopes.length - 3}</span>
                   )}
                 </div>
               </div>
@@ -590,7 +580,7 @@ function OAuthConsentsPage() {
         loading={batchRevoking}
       />
       {totpModal}
-    </div>
+    </PageStack>
   );
 }
 

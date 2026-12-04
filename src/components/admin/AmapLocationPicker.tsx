@@ -111,10 +111,7 @@ export function AmapLocationPicker({
 
   return (
     <div ref={wrapperRef} className="relative">
-      <label
-        htmlFor="amap-location-input"
-        className="mb-1.5 block text-sm font-medium text-brand-charcoal/80"
-      >
+      <label htmlFor="amap-location-input" className="mb-1.5 block text-sm font-medium text-ink/80">
         工作地点 <span className="text-status-danger-fg">*</span>
       </label>
       <div className="relative">
@@ -154,10 +151,10 @@ export function AmapLocationPicker({
             }
           }}
           autoComplete="off"
-          className={`h-10 w-full rounded-lg border pl-9 pr-9 text-sm outline-none transition-colors focus:ring-1 ${
+          className={`h-[var(--control-h,2.5rem)] w-full rounded-control border pl-9 pr-9 text-sm outline-none transition-colors focus:ring-2 ${
             error
-              ? "border-status-danger-fg focus:border-status-danger-fg focus:ring-status-danger-fg"
-              : "border-line-strong focus:border-brand-primary focus:ring-brand-primary"
+              ? "border-status-danger-fg focus:border-status-danger-fg focus:ring-status-danger-fg/25"
+              : "border-line-strong focus:border-brand-primary focus:ring-brand-primary/20"
           }`}
         />
         {loading && (
@@ -176,7 +173,7 @@ export function AmapLocationPicker({
         <ul
           id="amap-suggestion-list"
           role="listbox"
-          className="absolute z-50 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-line-strong bg-white shadow-popover"
+          className="absolute z-dropdown mt-1 max-h-64 w-full overflow-y-auto rounded-surface border border-line-strong bg-surface shadow-popover"
         >
           {suggestions.map((tip, index) => (
             <li
@@ -193,7 +190,7 @@ export function AmapLocationPicker({
                 index === selectedIndex ? "bg-brand-primary/10" : "hover:bg-surface-muted"
               }`}
             >
-              <div className="flex items-center gap-2 text-sm font-medium text-brand-charcoal">
+              <div className="flex items-center gap-2 text-sm font-medium text-ink">
                 <Search className="h-3.5 w-3.5 text-ink-muted" />
                 {tip.name}
               </div>

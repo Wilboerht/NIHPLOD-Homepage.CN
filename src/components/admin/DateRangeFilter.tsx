@@ -72,10 +72,10 @@ export function DateRangeFilter({
     <details ref={detailsRef} className={cn("relative", className)}>
       <summary
         className={cn(
-          "flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-lg border px-2.5 text-sm transition-colors [&::-webkit-details-marker]:hidden",
+          "flex h-8 cursor-pointer list-none items-center gap-1.5 rounded-control border px-2.5 text-sm transition-colors [&::-webkit-details-marker]:hidden",
           active
             ? "border-brand-primary/40 bg-brand-primary/5 text-brand-primary"
-            : "border-line-strong bg-white text-brand-charcoal/75 hover:border-brand-charcoal/35"
+            : "border-line-strong bg-surface text-ink-secondary hover:border-brand-charcoal/35"
         )}
         aria-label={label}
         aria-disabled={disabled}
@@ -99,16 +99,14 @@ export function DateRangeFilter({
           </button>
         )}
       </summary>
-      <div className="absolute left-0 top-full z-50 mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-surface border border-line bg-white p-3 shadow-popover">
+      <div className="absolute left-0 top-full z-dropdown mt-2 w-[min(18rem,calc(100vw-2rem))] rounded-surface border border-line bg-surface p-3 shadow-popover">
         <div className="mb-3 flex flex-wrap gap-1.5">
           {DATE_PRESETS.map((preset) => (
             <button
               key={preset.label}
               type="button"
-              onClick={() =>
-                "month" in preset ? applyMonth() : applyPreset(preset.days)
-              }
-              className="rounded-full border border-line px-2.5 py-1 text-xs text-brand-charcoal/70 transition-colors hover:border-brand-primary/30 hover:text-brand-primary"
+              onClick={() => ("month" in preset ? applyMonth() : applyPreset(preset.days))}
+              className="rounded-full border border-line px-2.5 py-1 text-xs text-ink-secondary transition-colors hover:border-brand-primary/30 hover:text-brand-primary"
             >
               {preset.label}
             </button>

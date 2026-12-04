@@ -1,4 +1,5 @@
 "use client";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 /**
  * SSO 统计概览页
@@ -27,6 +28,7 @@ import {
   AdminHubTabs,
   ErrorState,
   PageHeader,
+  PageStack,
   PanelCard,
   RequirePermission,
   StatStrip,
@@ -65,9 +67,9 @@ function StatSkeleton({ count, className }: { count: number; className?: string 
     <div className={cn("grid gap-x-4 gap-y-4", className)}>
       {Array.from({ length: count }).map((_, index) => (
         <div key={index} className="space-y-2">
-          <div className="h-3 w-20 animate-pulse rounded bg-brand-charcoal/10" />
-          <div className="h-6 w-16 animate-pulse rounded bg-brand-charcoal/10" />
-          <div className="h-2.5 w-24 animate-pulse rounded bg-brand-charcoal/10" />
+          <Skeleton className="h-3 w-20 rounded bg-surface-active" />
+          <Skeleton className="h-6 w-16 rounded bg-surface-active" />
+          <Skeleton className="h-2.5 w-24 rounded bg-surface-active" />
         </div>
       ))}
     </div>
@@ -170,7 +172,7 @@ function OAuthStatsContent() {
 
   return (
     <RequirePermission permission="sso:read">
-      <div className="flex flex-col gap-5">
+      <PageStack>
         <PageHeader
           title="SSO 统计概览"
           description="子项目接入与授权情况总览"
@@ -252,10 +254,7 @@ function OAuthStatsContent() {
               {loading ? (
                 <div className="space-y-3">
                   {[0, 1, 2, 3].map((index) => (
-                    <div
-                      key={index}
-                      className="h-6 animate-pulse rounded bg-surface-muted"
-                    />
+                    <Skeleton key={index} className="h-6 rounded bg-surface-muted" />
                   ))}
                 </div>
               ) : !stats || Object.keys(stats.eventsByType).length === 0 ? (
@@ -266,7 +265,7 @@ function OAuthStatsContent() {
                     .sort((a, b) => b[1] - a[1])
                     .map(([type, count]) => (
                       <div key={type} className="flex items-center gap-3">
-                        <div className="flex w-28 shrink-0 items-center gap-1.5 text-xs text-brand-charcoal/70 sm:w-32">
+                        <div className="flex w-28 shrink-0 items-center gap-1.5 text-xs text-ink-secondary sm:w-32">
                           <Activity className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
                           <span className="truncate">{EVENT_LABELS[type] || type}</span>
                         </div>
@@ -276,7 +275,7 @@ function OAuthStatsContent() {
                             style={{ width: `${(count / maxEventCount) * 100}%` }}
                           />
                         </div>
-                        <span className="w-12 shrink-0 text-right text-xs tabular-nums text-brand-charcoal/70">
+                        <span className="w-12 shrink-0 text-right text-xs tabular-nums text-ink-secondary">
                           {formatCount(count)}
                         </span>
                       </div>
@@ -286,7 +285,7 @@ function OAuthStatsContent() {
             </PanelCard>
           </>
         )}
-      </div>
+      </PageStack>
     </RequirePermission>
   );
 }

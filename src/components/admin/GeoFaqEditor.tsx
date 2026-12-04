@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { FormSection } from "@/components/admin/FormSection";
 import { cn } from "@/lib/utils";
+import { Alert } from "./Alert";
 import {
   MAX_GEO_FAQS,
   MAX_GEO_FAQ_ANSWER_LENGTH,
@@ -60,13 +61,13 @@ export function GeoFaqEditor({ value, onChange, errors }: GeoFaqEditorProps) {
       }
     >
       {errors.geoFaqs && (
-        <p role="alert" className="mb-3 rounded-lg bg-status-danger-soft px-3 py-2 text-sm text-status-danger-fg">
+        <Alert tone="danger" density="sm" className="mb-3">
           {errors.geoFaqs}
-        </p>
+        </Alert>
       )}
 
       {faqs.length === 0 ? (
-        <div className="flex flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-line-strong bg-surface-subtle py-6 text-center">
+        <div className="flex flex-col items-center justify-center gap-1 rounded-card border border-dashed border-line-strong bg-surface-subtle py-6 text-center">
           <MessageSquareText className="h-6 w-6 text-ink-faint" />
           <p className="text-sm text-ink-muted">尚未添加 GEO 问答</p>
           <p className="text-xs text-ink-muted">前台将使用规则生成的兜底问答</p>
@@ -77,10 +78,7 @@ export function GeoFaqEditor({ value, onChange, errors }: GeoFaqEditorProps) {
             const questionError = errors[`geoFaqs.${index}.question`];
             const answerError = errors[`geoFaqs.${index}.answer`];
             return (
-              <div
-                key={index}
-                className="rounded-xl border border-line bg-surface-subtle p-3"
-              >
+              <div key={index} className="rounded-card border border-line bg-surface-subtle p-3">
                 <div className="flex items-start gap-2">
                   <span className="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded bg-brand-primary text-xs font-bold text-white">
                     Q
@@ -90,7 +88,7 @@ export function GeoFaqEditor({ value, onChange, errors }: GeoFaqEditorProps) {
                       aria-label={`问题 ${index + 1}`}
                       placeholder="输入问题，如：这款产品适合敏感肌吗？"
                       className={cn(
-                        "bg-transparent px-1 py-0.5 text-sm font-medium focus:bg-white focus:ring-1 focus:ring-brand-primary/40",
+                        "bg-transparent px-1 py-0.5 text-sm font-medium focus:bg-surface focus:ring-2 focus:ring-brand-primary/40",
                         questionError ? "border-status-danger-fg" : "border-none"
                       )}
                       value={faq.question}
@@ -120,7 +118,7 @@ export function GeoFaqEditor({ value, onChange, errors }: GeoFaqEditorProps) {
                       aria-label={`回答 ${index + 1}`}
                       placeholder="输入简洁、可被 AI 引用的回答"
                       className={cn(
-                        "h-auto resize-none bg-transparent px-1 py-0.5 text-sm focus:bg-white focus:ring-1 focus:ring-brand-primary/40",
+                        "h-auto resize-none bg-transparent px-1 py-0.5 text-sm focus:bg-surface focus:ring-2 focus:ring-brand-primary/40",
                         answerError ? "border-status-danger-fg" : "border-none"
                       )}
                       rows={2}
@@ -140,9 +138,7 @@ export function GeoFaqEditor({ value, onChange, errors }: GeoFaqEditorProps) {
         </div>
       )}
 
-      {atLimit && (
-        <p className="mt-3 text-xs text-ink-muted">最多添加 {MAX_GEO_FAQS} 组问答</p>
-      )}
+      {atLimit && <p className="mt-3 text-xs text-ink-muted">最多添加 {MAX_GEO_FAQS} 组问答</p>}
     </FormSection>
   );
 }

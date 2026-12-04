@@ -3,12 +3,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Copy, Download, Eye, FileJson, RefreshCw, X } from "lucide-react";
-import { Badge } from "@/components/ui/Badge";
+import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { DatePicker } from "@/components/ui/DatePicker";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Modal } from "@/components/ui/Modal";
+import { Spinner } from "@/components/ui/Spinner";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { apiGet } from "@/lib/api-client";
 import {
@@ -17,6 +17,7 @@ import {
   getAuditActionLabel,
 } from "@/lib/audit-labels";
 import { AUDIT_CATEGORIES, AUDIT_RISK_LEVELS } from "@/lib/audit-registry";
+import { getStatusLabel } from "@/lib/admin-status";
 import { formatDateTimeSeconds as formatDate } from "@/lib/format";
 import { apiConsole } from "@/lib/logger";
 import { useToast } from "@/components/ui/Toast";
@@ -29,11 +30,16 @@ import {
   AdminHubTabs,
   AdminSearchInput,
   DataTable,
+  DateRangeFilter,
+  DescriptionItem,
+  DescriptionList,
   ErrorState,
   IconButton,
   PageHeader,
+  PageStack,
   PanelCard,
   RequirePermission,
+  StatusBadge,
   type Column,
 } from "@/components/admin";
 
@@ -101,49 +107,29 @@ const HIDDEN_FILTER_ACTIONS = new Set([
   "point_gift_create",
 ]);
 
-const ACTION_COLORS: Record<string, string> = {
-  login: "bg-brand-charcoal/10 text-brand-charcoal/80",
-  logout: "bg-brand-charcoal/10 text-brand-charcoal/80",
-  create_admin: "bg-status-success-soft text-status-success-strong",
-  create_product: "bg-status-success-soft text-status-success-strong",
-  create_category: "bg-status-success-soft text-status-success-strong",
-  create_job: "bg-status-success-soft text-status-success-strong",
-  batch_product: "bg-status-success-soft text-status-success-strong",
-  batch_job: "bg-status-success-soft text-status-success-strong",
-  batch_message: "bg-status-success-soft text-status-success-strong",
-  update_admin: "bg-status-info-soft text-status-info-strong",
-  update_product: "bg-status-info-soft text-status-info-strong",
-  update_category: "bg-status-info-soft text-status-info-strong",
-  update_job: "bg-status-info-soft text-status-info-strong",
-  update_application: "bg-status-info-soft text-status-info-strong",
-  update_message: "bg-status-info-soft text-status-info-strong",
-  delete_admin: "bg-status-danger-soft text-status-danger-strong",
-  delete_product: "bg-status-danger-soft text-status-danger-strong",
-  delete_category: "bg-status-danger-soft text-status-danger-strong",
-  delete_job: "bg-status-danger-soft text-status-danger-strong",
-  delete_application: "bg-status-danger-soft text-status-danger-strong",
-  delete_message: "bg-status-danger-soft text-status-danger-strong",
-  run_cron_task: "bg-status-info-soft text-status-info-strong",
-};
-
-const OUTCOME_META: Record<
-  string,
-  { label: string; variant: "success" | "danger" | "warning" | "primary" }
-> = {
-  SUCCESS: { label: "成功", variant: "success" },
-  FAILURE: { label: "失败", variant: "danger" },
-  PENDING: { label: "进行中", variant: "warning" },
-  PARTIAL: { label: "部分成功", variant: "primary" },
-};
-
-const RISK_META: Record<
-  string,
-  { label: string; variant: "success" | "danger" | "warning" | "primary" | "secondary" }
-> = {
-  LOW: { label: "低", variant: "secondary" },
-  MEDIUM: { label: "中", variant: "warning" },
-  HIGH: { label: "高", variant: "danger" },
-  CRITICAL: { label: "严重", variant: "danger" },
+const ACTION_VARIANTS: Record<string, BadgeVariant> = {
+  login: "secondary",
+  logout: "secondary",
+  create_admin: "success",
+  create_product: "success",
+  create_category: "success",
+  create_job: "success",
+  batch_product: "success",
+  batch_job: "success",
+  batch_message: "success",
+  update_admin: "info",
+  update_product: "info",
+  update_category: "info",
+  update_job: "info",
+  update_application: "info",
+  update_message: "info",
+  delete_admin: "danger",
+  delete_product: "danger",
+  delete_category: "danger",
+  delete_job: "danger",
+  delete_application: "danger",
+  delete_message: "danger",
+  run_cron_task: "info",
 };
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -156,14 +142,12 @@ const CATEGORY_LABELS: Record<string, string> = {
 };
 
 function OutcomeBadge({ outcome }: { outcome?: string | null }) {
-  const meta = OUTCOME_META[outcome ?? "SUCCESS"] ?? OUTCOME_META.SUCCESS;
-  return <Badge variant={meta.variant}>{meta.label}</Badge>;
+  return <StatusBadge domain="auditOutcome" status={outcome ?? "SUCCESS"} />;
 }
 
 function RiskBadge({ risk }: { risk?: string | null }) {
   if (!risk) return <span className="text-xs text-ink-muted">-</span>;
-  const meta = RISK_META[risk] ?? RISK_META.LOW;
-  return <Badge variant={meta.variant}>{meta.label}</Badge>;
+  return <StatusBadge domain="auditRisk" status={risk} />;
 }
 
 function ActionBadge({
@@ -177,13 +161,10 @@ function ActionBadge({
 }) {
   const label = actionLabel || getAuditActionLabel(action, detail);
   return (
-    <span
-      title={label}
-      className={`inline-flex max-w-full items-center whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs font-medium ${
-        ACTION_COLORS[action] || "bg-brand-charcoal/10 text-brand-charcoal/80"
-      }`}
-    >
-      {label}
+    <span title={label}>
+      <Badge variant={ACTION_VARIANTS[action] ?? "secondary"} className="max-w-full">
+        {label}
+      </Badge>
     </span>
   );
 }
@@ -192,41 +173,47 @@ function DetailDiff({ detail }: { detail: Record<string, unknown> | null | undef
   if (!detail) return <div className="text-sm text-ink-muted">无详细记录</div>;
   const changes = Array.isArray(detail.changes) ? detail.changes : null;
   if (changes && changes.length > 0) {
+    const items = changes as { field?: string; before?: unknown; after?: unknown }[];
+    const columns: Column<(typeof items)[number]>[] = [
+      {
+        key: "field",
+        title: "字段",
+        render: (_, item) => <span className="font-mono text-xs">{item.field ?? "-"}</span>,
+      },
+      {
+        key: "before",
+        title: "变更前",
+        render: (_, item) => (
+          <span className="block max-w-[240px] break-all text-status-danger-strong">
+            {JSON.stringify(item.before ?? null)}
+          </span>
+        ),
+      },
+      {
+        key: "after",
+        title: "变更后",
+        render: (_, item) => (
+          <span className="block max-w-[240px] break-all text-status-success-strong">
+            {JSON.stringify(item.after ?? null)}
+          </span>
+        ),
+      },
+    ];
     return (
-      <div className="overflow-hidden rounded-lg border border-line">
-        <table className="w-full text-xs">
-          <thead className="bg-surface-muted text-left text-ink-muted">
-            <tr>
-              <th className="px-3 py-2 font-medium">字段</th>
-              <th className="px-3 py-2 font-medium">变更前</th>
-              <th className="px-3 py-2 font-medium">变更后</th>
-            </tr>
-          </thead>
-          <tbody>
-            {changes.map((change, index) => {
-              const item = change as { field?: string; before?: unknown; after?: unknown };
-              return (
-                <tr
-                  key={`${item.field ?? "field"}-${index}`}
-                  className="border-t border-brand-charcoal/5"
-                >
-                  <td className="px-3 py-2 font-mono">{item.field ?? "-"}</td>
-                  <td className="max-w-[240px] break-all px-3 py-2 text-status-danger-strong">
-                    {JSON.stringify(item.before ?? null)}
-                  </td>
-                  <td className="max-w-[240px] break-all px-3 py-2 text-status-success-strong">
-                    {JSON.stringify(item.after ?? null)}
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
+      <DataTable
+        columns={columns}
+        data={items}
+        rowKey={(item) =>
+          `${item.field ?? "field"}:${JSON.stringify(item.before)}:${JSON.stringify(item.after)}`
+        }
+        density="compact"
+        tableLayout="fixed"
+        ariaLabel="字段变更"
+      />
     );
   }
   return (
-    <pre className="max-h-80 overflow-auto rounded-lg border border-line bg-surface-muted p-4 text-xs text-brand-charcoal/70">
+    <pre className="max-h-80 overflow-auto rounded-control border border-line bg-surface-muted p-4 text-xs text-ink-secondary">
       {JSON.stringify(detail, null, 2)}
     </pre>
   );
@@ -443,7 +430,7 @@ function AuditLogsContent() {
         const email = log.actorEmail || log.admin?.email;
         return (
           <div className="min-w-0">
-            <p className="truncate font-medium text-brand-charcoal">{name}</p>
+            <p className="truncate font-medium text-ink">{name}</p>
             {email && <p className="truncate text-xs text-ink-muted">{email}</p>}
           </div>
         );
@@ -475,7 +462,7 @@ function AuditLogsContent() {
       width: "190px",
       render: (_, log) => (
         <div className="min-w-0">
-          <p className="truncate text-sm text-brand-charcoal/80">
+          <p className="truncate text-sm text-ink/80">
             {TARGET_TYPE_LABELS[log.targetType] || log.targetType}
           </p>
           <p
@@ -492,9 +479,7 @@ function AuditLogsContent() {
       title: "IP 地址",
       width: "125px",
       render: (_, log) => (
-        <span className="whitespace-nowrap text-sm text-ink-muted">
-          {log.ipAddress || "-"}
-        </span>
+        <span className="whitespace-nowrap text-sm text-ink-muted">{log.ipAddress || "-"}</span>
       ),
     },
     {
@@ -516,7 +501,7 @@ function AuditLogsContent() {
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="审计日志"
         description="默认展示管理员操作；支持风险、目标、请求 ID 与关键词筛选"
@@ -607,7 +592,7 @@ function AuditLogsContent() {
                   { value: "", label: "全部风险" },
                   ...AUDIT_RISK_LEVELS.map((level) => ({
                     value: level,
-                    label: RISK_META[level].label,
+                    label: getStatusLabel("auditRisk", level),
                   })),
                 ]}
                 value={riskLevel}
@@ -682,25 +667,11 @@ function AuditLogsContent() {
                 }}
               />
             </div>
-            <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-              <div className="min-w-0 flex-1 sm:w-40 sm:flex-none">
-                <DatePicker
-                  aria-label="开始日期"
-                  value={startDate}
-                  onChange={(value) => updateParams({ startDate: value })}
-                  placeholder="开始日期"
-                />
-              </div>
-              <span className="text-sm text-ink-muted">至</span>
-              <div className="min-w-0 flex-1 sm:w-40 sm:flex-none">
-                <DatePicker
-                  aria-label="结束日期"
-                  value={endDate}
-                  onChange={(value) => updateParams({ endDate: value })}
-                  placeholder="结束日期"
-                />
-              </div>
-            </div>
+            <DateRangeFilter
+              from={startDate}
+              to={endDate}
+              onChange={({ from, to }) => updateParams({ startDate: from, endDate: to })}
+            />
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {hasFilters && (
@@ -756,7 +727,7 @@ function AuditLogsContent() {
                   <p className="mt-1 text-xs text-ink-muted">{formatDate(log.createdAt)}</p>
                 </div>
               </div>
-              <div className="grid grid-cols-2 gap-2 text-xs text-brand-charcoal/70">
+              <div className="grid grid-cols-2 gap-2 text-xs text-ink-secondary">
                 <span className="truncate">
                   操作人：
                   {log.actorName ||
@@ -770,8 +741,12 @@ function AuditLogsContent() {
                 </span>
               </div>
               <div className="flex justify-end border-t border-line pt-2">
-                <Button variant="ghost" size="sm" onClick={() => openDetail(log)}>
-                  <Eye className="mr-1 h-4 w-4" />
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => openDetail(log)}
+                  leftIcon={<Eye className="h-4 w-4" />}
+                >
                   查看详情
                 </Button>
               </div>
@@ -796,58 +771,44 @@ function AuditLogsContent() {
               <span className="text-sm text-ink-muted">
                 {TARGET_TYPE_LABELS[detail.targetType] || detail.targetType}
                 {detail.targetId && (
-                  <span className="ml-1 font-mono text-xs text-ink-muted">
-                    ({detail.targetId})
-                  </span>
+                  <span className="ml-1 font-mono text-xs text-ink-muted">({detail.targetId})</span>
                 )}
               </span>
             </div>
 
             {detailLoading ? (
-              <p className="text-sm text-ink-muted">加载详情...</p>
+              <div className="flex items-center gap-2 text-sm text-ink-muted">
+                <Spinner size="sm" />
+                加载详情...
+              </div>
             ) : (
               <>
-                <div className="grid gap-3 text-sm md:grid-cols-2">
-                  <div className="rounded-lg bg-surface-muted p-3">
-                    <dt className="mb-1 text-ink-muted">操作人</dt>
-                    <dd className="font-medium">
-                      {detail.actorName ||
-                        detail.admin?.name ||
-                        ACTOR_TYPE_LABELS[detail.actorType ?? "SYSTEM"] ||
-                        "-"}
-                      {(detail.actorEmail || detail.admin?.email) && (
-                        <span className="ml-1 text-xs text-ink-muted">
-                          ({detail.actorEmail || detail.admin?.email})
-                        </span>
-                      )}
-                    </dd>
-                  </div>
-                  <div className="rounded-lg bg-surface-muted p-3">
-                    <dt className="mb-1 text-ink-muted">操作者类型 / 角色</dt>
-                    <dd className="font-medium">
-                      {ACTOR_TYPE_LABELS[detail.actorType ?? "ADMIN"] ?? detail.actorType ?? "-"}
-                      {detail.actorRole ? ` / ${detail.actorRole}` : ""}
-                    </dd>
-                  </div>
-                  <div className="rounded-lg bg-surface-muted p-3">
-                    <dt className="mb-1 text-ink-muted">操作时间</dt>
-                    <dd className="font-medium">{formatDate(detail.createdAt)}</dd>
-                  </div>
-                  <div className="rounded-lg bg-surface-muted p-3">
-                    <dt className="mb-1 text-ink-muted">IP 地址</dt>
-                    <dd className="font-mono font-medium">{detail.ipAddress || "-"}</dd>
-                  </div>
-                  <div className="rounded-lg bg-surface-muted p-3">
-                    <dt className="mb-1 text-ink-muted">User-Agent</dt>
-                    <dd className="break-all text-xs font-medium">{detail.userAgent || "-"}</dd>
-                  </div>
-                  <div className="rounded-lg bg-surface-muted p-3">
-                    <dt className="mb-1 text-ink-muted">认证方式</dt>
-                    <dd className="font-medium">{detail.authMethod || "-"}</dd>
-                  </div>
-                  <div className="rounded-lg bg-surface-muted p-3">
-                    <dt className="mb-1 text-ink-muted">请求 ID</dt>
-                    <dd className="flex items-center gap-2 break-all font-mono text-xs font-medium">
+                <DescriptionList>
+                  <DescriptionItem label="操作人">
+                    {detail.actorName ||
+                      detail.admin?.name ||
+                      ACTOR_TYPE_LABELS[detail.actorType ?? "SYSTEM"] ||
+                      "-"}
+                    {(detail.actorEmail || detail.admin?.email) && (
+                      <span className="mt-0.5 block text-xs text-ink-muted">
+                        {detail.actorEmail || detail.admin?.email}
+                      </span>
+                    )}
+                  </DescriptionItem>
+                  <DescriptionItem label="操作者类型 / 角色">
+                    {ACTOR_TYPE_LABELS[detail.actorType ?? "ADMIN"] ?? detail.actorType ?? "-"}
+                    {detail.actorRole ? ` / ${detail.actorRole}` : ""}
+                  </DescriptionItem>
+                  <DescriptionItem label="操作时间">{formatDate(detail.createdAt)}</DescriptionItem>
+                  <DescriptionItem label="IP 地址" mono>
+                    {detail.ipAddress || "-"}
+                  </DescriptionItem>
+                  <DescriptionItem label="User-Agent">
+                    <span className="break-all text-xs">{detail.userAgent || "-"}</span>
+                  </DescriptionItem>
+                  <DescriptionItem label="认证方式">{detail.authMethod || "-"}</DescriptionItem>
+                  <DescriptionItem label="请求 ID" mono>
+                    <span className="flex items-center gap-2">
                       <span>{detail.requestId || "-"}</span>
                       {detail.requestId && (
                         <>
@@ -872,19 +833,16 @@ function AuditLogsContent() {
                           </button>
                         </>
                       )}
-                    </dd>
-                  </div>
-                  <div className="rounded-lg bg-surface-muted p-3">
-                    <dt className="mb-1 text-ink-muted">链序号 / 哈希</dt>
-                    <dd className="break-all font-mono text-xs font-medium">
-                      {detail.chainSeq ?? "-"} /{" "}
-                      {detail.entryHash ? `${detail.entryHash.slice(0, 16)}…` : "-"}
-                    </dd>
-                  </div>
-                </div>
+                    </span>
+                  </DescriptionItem>
+                  <DescriptionItem label="链序号 / 哈希" mono>
+                    {detail.chainSeq ?? "-"} /{" "}
+                    {detail.entryHash ? `${detail.entryHash.slice(0, 16)}…` : "-"}
+                  </DescriptionItem>
+                </DescriptionList>
 
                 <div>
-                  <h4 className="mb-2 flex items-center gap-1.5 text-sm font-medium text-brand-charcoal">
+                  <h4 className="mb-2 flex items-center gap-1.5 text-sm font-medium text-ink">
                     <FileJson className="h-4 w-4" />
                     操作详情
                   </h4>
@@ -902,7 +860,7 @@ function AuditLogsContent() {
         filters={{ ...filterPayload }}
       />
       {totpModal}
-    </div>
+    </PageStack>
   );
 }
 

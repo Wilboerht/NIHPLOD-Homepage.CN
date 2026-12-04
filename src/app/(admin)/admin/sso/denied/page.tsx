@@ -8,6 +8,8 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { apiPost } from "@/lib/api-client";
 import { useToast } from "@/components/ui/Toast";
 import { apiConsole } from "@/lib/logger";
+import { Alert } from "@/components/admin";
+import { PageStack } from "@/components/admin";
 
 function buildReasonText(site: string): Record<string, string> {
   return {
@@ -44,9 +46,9 @@ function AdminSsoDeniedContent() {
   };
 
   return (
-    <div className="space-y-6">
+    <PageStack>
       <PageHeader title={`无法访问${site}`} description="主站管理员 SSO" />
-      <div className="rounded-xl border border-status-warning-line bg-status-warning-soft p-6">
+      <Alert tone="warning" density="md" icon={null} role="status">
         <div className="flex items-start gap-3">
           <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-status-warning-fg" />
           <div className="space-y-2">
@@ -75,8 +77,8 @@ function AdminSsoDeniedContent() {
             </div>
           </div>
         </div>
-      </div>
-    </div>
+      </Alert>
+    </PageStack>
   );
 }
 

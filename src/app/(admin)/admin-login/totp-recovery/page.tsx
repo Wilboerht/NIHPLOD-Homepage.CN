@@ -5,9 +5,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { AlertCircle, Check, Copy, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { Spinner } from "@/components/ui/Spinner";
 import { apiPost, ApiError } from "@/lib/api-client";
+import { Alert } from "@/components/admin";
 
 interface TOTPSetupData {
   qrCode: string;
@@ -77,14 +79,14 @@ export default function TOTPRecoveryPage() {
   };
 
   return (
-    <div className="admin-theme admin-auth flex min-h-dvh items-center justify-center bg-white px-4 py-8">
-      <div className="w-full max-w-lg rounded-card border border-line bg-white p-6">
+    <div className="admin-theme admin-auth flex min-h-dvh items-center justify-center bg-surface px-4 py-8">
+      <div className="w-full max-w-lg rounded-card border border-line bg-surface p-6">
         <div className="mb-5 flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-surface-muted">
+          <div className="flex h-10 w-10 items-center justify-center rounded-card bg-surface-muted">
             <ShieldCheck className="h-5 w-5 text-brand-primary" />
           </div>
           <div>
-            <h1 className="text-lg font-semibold text-brand-charcoal">重新绑定二次验证</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-ink">重新绑定二次验证</h1>
             <p className="text-xs text-ink-muted">
               使用恢复码登录成功，请绑定新的验证器后重新登录。
             </p>
@@ -99,10 +101,16 @@ export default function TOTPRecoveryPage() {
 
         {!loading && error && !setupData && (
           <div className="space-y-4">
-            <div className="flex items-start gap-2 rounded-lg border border-status-danger-line bg-status-danger-soft px-4 py-3 text-sm text-status-danger-fg">
+            <Alert
+              tone="danger"
+              density="md"
+              icon={null}
+              role="status"
+              bodyClassName="flex items-start gap-2"
+            >
               <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
               <span>{error}</span>
-            </div>
+            </Alert>
             <Link href="/admin-login" className="text-sm text-brand-primary hover:underline">
               返回管理员登录
             </Link>
@@ -111,12 +119,12 @@ export default function TOTPRecoveryPage() {
 
         {done && (
           <div className="space-y-4">
-            <div className="rounded-lg border border-status-success-line bg-status-success-soft px-4 py-3 text-sm text-status-success-strong">
+            <Alert tone="success" density="md" icon={null} role="status">
               二次验证已重新启用。请使用新验证器重新登录。
-            </div>
+            </Alert>
             <Link
               href="/admin-login"
-              className="inline-flex rounded-lg bg-brand-primary px-4 py-2 text-sm font-medium text-white"
+              className="inline-flex rounded-control bg-brand-primary px-4 py-2 text-sm font-medium text-white"
             >
               返回登录
             </Link>
@@ -125,7 +133,7 @@ export default function TOTPRecoveryPage() {
 
         {!loading && setupData && !done && (
           <div className="space-y-4">
-            <div className="flex flex-col items-center gap-3 rounded-xl border border-line p-4">
+            <div className="flex flex-col items-center gap-3 rounded-card border border-line p-4">
               <Image
                 src={setupData.qrCode}
                 alt="TOTP 二维码"
@@ -154,17 +162,17 @@ export default function TOTPRecoveryPage() {
             </div>
 
             <div>
-              <p className="mb-2 text-xs font-medium text-brand-charcoal/70">
+              <p className="mb-2 text-xs font-medium text-ink-secondary">
                 备用码（仅显示一次，请逐个保存）
               </p>
-              <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-surface-muted p-3 text-xs">
+              <div className="grid grid-cols-2 gap-1.5 rounded-control bg-surface-muted p-3 text-xs">
                 {setupData.backupCodes.map((code) => (
                   <button
                     key={code}
                     type="button"
                     onClick={() => copyText(code, `backup-${code}`)}
                     aria-label={`复制备用码 ${code}`}
-                    className="flex min-h-[32px] cursor-pointer items-center justify-between gap-1 rounded px-2 py-1 font-mono transition-colors hover:bg-brand-charcoal/10"
+                    className="flex min-h-[32px] cursor-pointer items-center justify-between gap-1 rounded px-2 py-1 font-mono transition-colors hover:bg-surface-active"
                   >
                     <span>{code}</span>
                     {copied === `backup-${code}` ? (
@@ -177,15 +185,11 @@ export default function TOTPRecoveryPage() {
               </div>
             </div>
 
-            <label className="flex cursor-pointer items-start gap-2 text-sm text-brand-charcoal/80">
-              <input
-                type="checkbox"
-                checked={backupSaved}
-                onChange={(e) => setBackupSaved(e.target.checked)}
-                className="mt-0.5 h-4 w-4 accent-brand-primary"
-              />
-              <span>我已安全保存以上备用码（仅显示一次，丢失后无法找回）</span>
-            </label>
+            <Checkbox
+              checked={backupSaved}
+              onChange={setBackupSaved}
+              label="我已安全保存以上备用码（仅显示一次，丢失后无法找回）"
+            />
 
             <div className="flex items-end gap-2">
               <div className="flex-1">
@@ -209,10 +213,16 @@ export default function TOTPRecoveryPage() {
             </div>
 
             {error && (
-              <div className="flex items-start gap-2 rounded-lg border border-status-danger-line bg-status-danger-soft px-4 py-3 text-sm text-status-danger-fg">
+              <Alert
+                tone="danger"
+                density="md"
+                icon={null}
+                role="status"
+                bodyClassName="flex items-start gap-2"
+              >
                 <AlertCircle className="mt-0.5 h-4 w-4 flex-shrink-0" />
                 <span>{error}</span>
-              </div>
+              </Alert>
             )}
           </div>
         )}

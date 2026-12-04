@@ -8,6 +8,7 @@ import type {
 } from "@/lib/admin-dashboard-governance";
 import { formatDateTimeSeconds, formatRelativeTime } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
+import { Alert } from "./Alert";
 import { DashboardModalCard } from "./DashboardModalCard";
 import { StatStrip } from "./StatStrip";
 
@@ -27,10 +28,9 @@ function outcomeBadge(event: MonitorEventView) {
 function EventList({ events, emptyText }: { events: MonitorEventView[]; emptyText: string }) {
   if (events.length === 0) {
     return (
-      <div className="flex items-center gap-2 rounded-surface bg-status-success-soft px-3 py-3 text-sm text-status-success-strong">
-        <ShieldCheck className="h-4 w-4 shrink-0" />
+      <Alert tone="success" density="sm">
         {emptyText}
-      </div>
+      </Alert>
     );
   }
 
@@ -40,9 +40,9 @@ function EventList({ events, emptyText }: { events: MonitorEventView[]; emptyTex
         <li key={event.id}>
           <Link
             href={event.href}
-            className="group -mx-1 flex items-start gap-2.5 rounded-lg px-1 py-2.5 transition-colors hover:bg-surface-muted"
+            className="group -mx-1 flex items-start gap-2.5 rounded-control px-1 py-2.5 transition-colors hover:bg-surface-muted"
           >
-            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-surface-muted text-ink-muted">
+            <span className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-surface-muted text-ink-muted">
               {event.kind === "auth" ? (
                 <AlertTriangle className="h-3.5 w-3.5 text-status-warning-fg" />
               ) : event.kind === "funds" || event.kind === "spent" ? (
@@ -53,13 +53,11 @@ function EventList({ events, emptyText }: { events: MonitorEventView[]; emptyTex
             </span>
             <span className="min-w-0 flex-1">
               <span className="flex flex-wrap items-center gap-1.5">
-                <span className="truncate text-sm font-medium text-brand-charcoal">
-                  {event.label}
-                </span>
+                <span className="truncate text-sm font-medium text-ink">{event.label}</span>
                 {riskBadge(event.riskLevel)}
                 {outcomeBadge(event)}
                 {event.amount && (
-                  <span className="ml-auto shrink-0 text-xs font-semibold tabular-nums text-brand-charcoal">
+                  <span className="ml-auto shrink-0 text-xs font-semibold tabular-nums text-ink">
                     {event.amount}
                   </span>
                 )}
@@ -103,7 +101,7 @@ function StatRow({
                 ? "mt-0.5 text-lg font-semibold tabular-nums text-status-danger-fg"
                 : item.value > 0 && item.tone === "warning"
                   ? "mt-0.5 text-lg font-semibold tabular-nums text-status-warning-strong"
-                  : "mt-0.5 text-lg font-semibold tabular-nums text-brand-charcoal"
+                  : "mt-0.5 text-lg font-semibold tabular-nums text-ink"
             }
           >
             {item.value}
@@ -161,7 +159,7 @@ function MonitorCard({
   return (
     <section className="min-w-0">
       <div className="mb-2 flex items-center justify-between gap-3">
-        <h3 className="flex items-center gap-2 text-sm font-medium text-brand-charcoal">
+        <h3 className="flex items-center gap-2 text-sm font-medium text-ink">
           {icon}
           {title}
         </h3>
@@ -193,20 +191,15 @@ export function SecurityMonitor({
         icon={<ShieldCheck className="h-4 w-4 text-ink-muted" />}
         summary="监控数据加载失败"
         preview={
-          <div className="flex items-start gap-2 rounded-surface bg-status-warning-soft px-3 py-2.5 text-sm text-status-warning-strong">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <Alert tone="warning" density="sm">
             请刷新页面，或前往审计日志查看。
-          </div>
+          </Alert>
         }
         modalSize="lg"
       >
-        <div className="flex items-start gap-2 rounded-xl bg-status-warning-soft px-3 py-3 text-sm text-status-warning-strong">
-          <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-          <div>
-            <p>监控数据加载失败</p>
-            <p className="mt-1 text-xs text-status-warning-strong/80">请刷新页面，或前往审计日志查看。</p>
-          </div>
-        </div>
+        <Alert tone="warning" title="监控数据加载失败">
+          请刷新页面，或前往审计日志查看。
+        </Alert>
       </DashboardModalCard>
     );
   }

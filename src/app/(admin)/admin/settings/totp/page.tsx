@@ -16,12 +16,14 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Spinner } from "@/components/ui/Spinner";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { FormSection } from "@/components/admin/FormSection";
 import { CollapsiblePanel } from "@/components/admin/CollapsiblePanel";
-import { InlineError } from "@/components/admin/ErrorState";
+import { ErrorState, InlineError } from "@/components/admin/ErrorState";
+import { Alert, PageStack } from "@/components/admin";
 import { PanelCard } from "@/components/admin/PanelCard";
 import { PasswordRulesChecklist } from "@/components/ui/PasswordRulesChecklist";
 import { useToast } from "@/components/ui/Toast";
@@ -314,47 +316,52 @@ export default function TOTPSettingsPage() {
 
   if (statusError) {
     return (
-      <div className="flex flex-col items-center justify-center gap-3 py-20">
-        <p className="text-sm text-status-danger-fg">加载二次验证状态失败</p>
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => {
-            setLoading(true);
-            setStatusReloadKey((key) => key + 1);
-          }}
-        >
-          重试
-        </Button>
-      </div>
+      <ErrorState
+        title="加载二次验证状态失败"
+        action={
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => {
+              setLoading(true);
+              setStatusReloadKey((key) => key + 1);
+            }}
+          >
+            重试
+          </Button>
+        }
+      />
     );
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="管理员安全中心"
         description="使用 TOTP 验证器保护管理员账号；启用后登录和高风险操作都需要动态验证码。"
       />
 
       {returnTo && (
-        <div className="rounded-xl border border-status-info-line bg-status-info-soft p-4 text-sm text-status-info-strong">
-          {totpEnabled ? (
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <span>二次验证已开启，可以继续访问测肤子站后台。</span>
-              <button
+        <Alert
+          tone="info"
+          action={
+            totpEnabled ? (
+              <Button
+                size="sm"
+                variant="outline"
                 onClick={() => {
                   window.location.href = returnTo;
                 }}
-                className="rounded-lg bg-status-info-strong px-3 py-1.5 text-xs font-medium text-white hover:bg-status-info-strong"
               >
                 返回测肤子站
-              </button>
-            </div>
-          ) : (
-            <span>测肤子站要求开启二次验证，开启后即可返回并继续登录。</span>
-          )}
-        </div>
+              </Button>
+            ) : undefined
+          }
+        >
+          {totpEnabled
+            ? "二次验证已开启，可以继续访问测肤子站后台。"
+            : "测肤子站要求开启二次验证，开启后即可返回并继续登录。"}
+        </Alert>
       )}
 
       <PanelCard padding="none">
@@ -362,15 +369,17 @@ export default function TOTPSettingsPage() {
           <div className="flex items-start gap-3.5">
             <div
               className={cn(
-                "flex h-11 w-11 shrink-0 items-center justify-center rounded-xl",
-                totpEnabled ? "bg-status-success-soft text-status-success-fg" : "bg-status-warning-soft text-status-warning-fg"
+                "flex h-11 w-11 shrink-0 items-center justify-center rounded-control",
+                totpEnabled
+                  ? "bg-status-success-soft text-status-success-fg"
+                  : "bg-status-warning-soft text-status-warning-fg"
               )}
             >
               {totpEnabled ? <ShieldCheck className="h-5 w-5" /> : <Shield className="h-5 w-5" />}
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-medium text-brand-charcoal">二次验证</h2>
+                <h2 className="text-base font-medium text-ink">二次验证</h2>
                 <Badge variant={totpEnabled ? "success" : "warning"} size="sm">
                   {totpEnabled ? "已启用" : "未启用"}
                 </Badge>
@@ -383,30 +392,33 @@ export default function TOTPSettingsPage() {
             </div>
           </div>
           {totpEnabled && (
-            <Button variant="outline" size="sm" onClick={openRegenerate} className="shrink-0">
-              <RefreshCw className="mr-1.5 h-4 w-4" />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={openRegenerate}
+              className="shrink-0"
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
               重新生成备用码
             </Button>
           )}
         </div>
 
         {totpEnabled ? (
-          <div className="grid grid-cols-2 gap-px border-t border-line bg-brand-charcoal/10 sm:grid-cols-3">
-            <div className="bg-white p-4">
+          <div className="grid grid-cols-2 gap-px border-t border-line bg-surface-active sm:grid-cols-3">
+            <div className="bg-surface p-4">
               <p className="text-xs text-ink-muted">绑定时间</p>
-              <p className="mt-1 text-sm font-medium text-brand-charcoal">
+              <p className="mt-1 text-sm font-medium text-ink">
                 {formatDateTimeNumeric(totpEnabledAt)}
               </p>
             </div>
-            <div className="bg-white p-4">
+            <div className="bg-surface p-4">
               <p className="text-xs text-ink-muted">剩余备用码</p>
-              <p className="mt-1 text-sm font-medium text-brand-charcoal">
-                {backupCodesRemaining} 个
-              </p>
+              <p className="mt-1 text-sm font-medium text-ink">{backupCodesRemaining} 个</p>
             </div>
-            <div className="col-span-2 bg-white p-4 sm:col-span-1">
+            <div className="col-span-2 bg-surface p-4 sm:col-span-1">
               <p className="text-xs text-ink-muted">保护范围</p>
-              <p className="mt-1 text-sm font-medium text-brand-charcoal">登录 + 高风险操作</p>
+              <p className="mt-1 text-sm font-medium text-ink">登录 + 高风险操作</p>
             </div>
           </div>
         ) : (
@@ -446,10 +458,9 @@ export default function TOTPSettingsPage() {
 
       {setupData && (
         <FormSection title="绑定验证器" description="完成以下 3 步后，二次验证才会正式启用。">
-          <div className="mb-5 flex items-start gap-2 rounded-xl border border-status-warning-line bg-status-warning-soft px-3 py-2.5 text-xs text-status-warning-strong">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+          <Alert tone="warning" density="sm" className="mb-5">
             密钥和备用码仅显示一次，请妥善保存，不要通过聊天工具发送给他人。
-          </div>
+          </Alert>
 
           <ol className="space-y-6">
             <li className="flex gap-3">
@@ -457,12 +468,12 @@ export default function TOTPSettingsPage() {
                 1
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-brand-charcoal">扫描二维码</p>
+                <p className="text-sm font-medium text-ink">扫描二维码</p>
                 <p className="mt-0.5 text-xs text-ink-muted">
                   使用 Google Authenticator、Microsoft Authenticator 等应用扫描。
                 </p>
                 <div className="mt-3 flex flex-col gap-4 sm:flex-row sm:items-start">
-                  <div className="w-fit rounded-xl border border-line bg-white p-2">
+                  <div className="w-fit rounded-control border border-line bg-surface p-2">
                     <Image
                       src={setupData.qrCode}
                       alt="TOTP QR Code"
@@ -474,7 +485,7 @@ export default function TOTPSettingsPage() {
                   <div className="min-w-0 flex-1 space-y-2">
                     <p className="text-xs text-ink-muted">无法扫码时手动输入密钥</p>
                     <div className="flex flex-wrap items-center gap-2">
-                      <code className="max-w-full truncate rounded-lg bg-surface-muted px-2.5 py-1.5 font-mono text-xs text-brand-charcoal/80">
+                      <code className="max-w-full truncate rounded-control bg-surface-muted px-2.5 py-1.5 font-mono text-xs text-ink-secondary">
                         {showTotpSecret ? setupData.secret : "••••••••••••••••"}
                       </code>
                       <Tooltip content={showTotpSecret ? "隐藏密钥" : "显示密钥"} side="top">
@@ -482,7 +493,7 @@ export default function TOTPSettingsPage() {
                           type="button"
                           onClick={() => setShowTotpSecret(!showTotpSecret)}
                           aria-label={showTotpSecret ? "隐藏密钥" : "显示密钥"}
-                          className="inline-flex text-ink-muted hover:text-brand-charcoal"
+                          className="inline-flex text-ink-muted hover:text-ink"
                         >
                           {showTotpSecret ? (
                             <EyeOff className="h-4 w-4" />
@@ -496,7 +507,7 @@ export default function TOTPSettingsPage() {
                           type="button"
                           onClick={() => copyToClipboard(setupData.secret, "secret")}
                           aria-label="复制密钥"
-                          className="inline-flex text-ink-muted hover:text-brand-charcoal"
+                          className="inline-flex text-ink-muted hover:text-ink"
                         >
                           {copied === "secret" ? (
                             <Check className="h-4 w-4 text-status-success-fg" />
@@ -521,7 +532,7 @@ export default function TOTPSettingsPage() {
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
-                    <p className="text-sm font-medium text-brand-charcoal">保存备用码</p>
+                    <p className="text-sm font-medium text-ink">保存备用码</p>
                     <p className="mt-0.5 text-xs text-ink-muted">
                       每个备用码只能使用一次，建议保存在密码管理器或离线位置。
                     </p>
@@ -530,12 +541,14 @@ export default function TOTPSettingsPage() {
                     variant="outline"
                     size="sm"
                     onClick={() => copyToClipboard(setupData.backupCodes.join("\n"), "all-backup")}
+                    leftIcon={
+                      copied === "all-backup" ? (
+                        <Check className="h-4 w-4 text-status-success-fg" />
+                      ) : (
+                        <Copy className="h-4 w-4" />
+                      )
+                    }
                   >
-                    {copied === "all-backup" ? (
-                      <Check className="mr-1.5 h-4 w-4 text-status-success-fg" />
-                    ) : (
-                      <Copy className="mr-1.5 h-4 w-4" />
-                    )}
                     复制全部
                   </Button>
                 </div>
@@ -546,7 +559,7 @@ export default function TOTPSettingsPage() {
                       type="button"
                       onClick={() => copyToClipboard(code, `backup-${index}`)}
                       aria-label={`复制备用码 ${code}`}
-                      className="flex cursor-pointer items-center justify-between rounded-lg bg-surface-muted px-3 py-2 text-left font-mono text-xs text-brand-charcoal/80 transition-colors hover:bg-surface-hover"
+                      className="flex cursor-pointer items-center justify-between rounded-control bg-surface-muted px-3 py-2 text-left font-mono text-xs text-ink-secondary transition-colors hover:bg-surface-hover"
                     >
                       <span>{code}</span>
                       {copied === `backup-${index}` ? (
@@ -557,18 +570,16 @@ export default function TOTPSettingsPage() {
                     </button>
                   ))}
                 </div>
-                <label className="mt-3 flex cursor-pointer items-start gap-2 rounded-xl border border-line px-3 py-2.5 text-sm text-brand-charcoal/80">
-                  <input
-                    type="checkbox"
+                <div className="mt-3 rounded-control border border-line px-3 py-2.5">
+                  <Checkbox
                     checked={backupSaved}
-                    onChange={(e) => {
-                      setBackupSaved(e.target.checked);
+                    onChange={(checked) => {
+                      setBackupSaved(checked);
                       if (verifyBackupError) setVerifyBackupError("");
                     }}
-                    className="mt-0.5 h-4 w-4 accent-brand-primary"
+                    label="我已安全保存以上备用码"
                   />
-                  <span>我已安全保存以上备用码</span>
-                </label>
+                </div>
                 {verifyBackupError ? (
                   <p role="alert" className="mt-2 text-sm text-status-danger-fg">
                     {verifyBackupError}
@@ -582,10 +593,8 @@ export default function TOTPSettingsPage() {
                 3
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-sm font-medium text-brand-charcoal">输入验证码完成绑定</p>
-                <p className="mt-0.5 text-xs text-ink-muted">
-                  输入验证器当前显示的 6 位数字。
-                </p>
+                <p className="text-sm font-medium text-ink">输入验证码完成绑定</p>
+                <p className="mt-0.5 text-xs text-ink-muted">输入验证器当前显示的 6 位数字。</p>
                 <form
                   noValidate
                   onSubmit={(e) => {
@@ -791,7 +800,7 @@ export default function TOTPSettingsPage() {
                   type="button"
                   onClick={() => copyToClipboard(code, `regen-${index}`)}
                   aria-label={`复制备用码 ${code}`}
-                  className="flex cursor-pointer items-center justify-between rounded bg-surface-muted px-3 py-2 text-left font-mono text-xs text-brand-charcoal/80 hover:bg-brand-charcoal/10"
+                  className="flex cursor-pointer items-center justify-between rounded-control bg-surface-muted px-3 py-2 text-left font-mono text-xs text-ink-secondary hover:bg-surface-hover"
                 >
                   <span>{code}</span>
                   {copied === `regen-${index}` ? (
@@ -802,22 +811,14 @@ export default function TOTPSettingsPage() {
                 </button>
               ))}
             </div>
-            <div className="rounded-lg border border-status-warning-line bg-status-warning-soft p-4">
-              <label className="flex cursor-pointer items-start gap-3">
-                <input
-                  type="checkbox"
-                  checked={regenSaved}
-                  onChange={(e) => setRegenSaved(e.target.checked)}
-                  className="mt-0.5"
-                />
-                <div>
-                  <p className="text-sm font-medium text-status-warning-strong">我已安全保存以上备用码</p>
-                  <p className="mt-0.5 text-xs text-status-warning-fg">
-                    备用码仅显示一次，关闭后无法再次查看。未完成保存前请勿关闭。
-                  </p>
-                </div>
-              </label>
-            </div>
+            <Alert tone="warning">
+              <Checkbox
+                checked={regenSaved}
+                onChange={setRegenSaved}
+                label="我已安全保存以上备用码"
+                description="备用码仅显示一次，关闭后无法再次查看。未完成保存前请勿关闭。"
+              />
+            </Alert>
           </div>
         ) : (
           <form
@@ -874,6 +875,6 @@ export default function TOTPSettingsPage() {
         confirmText="确认关闭"
         loading={processing}
       />
-    </div>
+    </PageStack>
   );
 }

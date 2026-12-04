@@ -1,14 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import {
-  ExternalLink,
-  ImageIcon,
-  Loader2,
-  RotateCcw,
-  ShieldCheck,
-  Upload,
-} from "lucide-react";
+import { ExternalLink, ImageIcon, Loader2, RotateCcw, ShieldCheck, Upload } from "lucide-react";
 import { apiRequest, getApiErrorMessage } from "@/lib/api-client";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -75,10 +68,11 @@ export function BaCertificateSealField({
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const data = await apiRequest<{ url: string }>(
-        "/api/admin/subsites/ba/certificates/seal",
-        { method: "POST", body: formData, timeoutMs: 60000 }
-      );
+      const data = await apiRequest<{ url: string }>("/api/admin/subsites/ba/certificates/seal", {
+        method: "POST",
+        body: formData,
+        timeoutMs: 60000,
+      });
       if (!mountedRef.current) return;
       if (!data.url || !data.url.startsWith("/uploads/")) {
         throw new Error("签章上传返回地址异常");
@@ -125,12 +119,12 @@ export function BaCertificateSealField({
 
   return (
     <section
-      className={cn("rounded-xl border border-brand-charcoal/10 bg-white p-4", className)}
+      className={cn("rounded-card border border-brand-charcoal/10 bg-surface p-4", className)}
       aria-label="证书签章"
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h3 className="text-sm font-medium text-brand-charcoal">证书签章</h3>
+          <h3 className="text-sm font-medium text-ink">证书签章</h3>
           <p className="mt-0.5 text-xs text-ink-muted">
             {hasCustomSeal
               ? "当前证书将使用你上传的自定义签章。"
@@ -143,7 +137,7 @@ export function BaCertificateSealField({
       </div>
 
       <div className="mt-3 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-lg border border-brand-charcoal/10 bg-white">
+        <div className="flex h-28 w-28 shrink-0 items-center justify-center overflow-hidden rounded-control border border-brand-charcoal/10 bg-surface">
           {hasCustomSeal ? (
             previewUrl ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -179,25 +173,20 @@ export function BaCertificateSealField({
         <div className="min-w-0 flex-1">
           {hasCustomSeal ? (
             <>
-              <p className="text-sm font-medium text-brand-charcoal">自定义签章</p>
+              <p className="text-sm font-medium text-ink">自定义签章</p>
               <p className="mt-0.5 truncate text-xs text-ink-muted">
                 {fileName ?? "已保存的自定义签章"}
               </p>
             </>
           ) : (
             <>
-              <p className="text-sm font-medium text-brand-charcoal">系统默认公章</p>
-              <p className="mt-0.5 text-xs text-ink-muted">
-                旎柏（上海）商贸有限公司
-              </p>
+              <p className="text-sm font-medium text-ink">系统默认公章</p>
+              <p className="mt-0.5 text-xs text-ink-muted">旎柏（上海）商贸有限公司</p>
             </>
           )}
 
           {uploading && (
-            <p
-              className="mt-1 flex items-center gap-1.5 text-xs text-ink-muted"
-              aria-live="polite"
-            >
+            <p className="mt-1 flex items-center gap-1.5 text-xs text-ink-muted" aria-live="polite">
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
               签章上传中…
             </p>
@@ -223,7 +212,7 @@ export function BaCertificateSealField({
                 href={previewUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-brand-charcoal/70 transition-colors hover:bg-surface-hover hover:text-brand-charcoal"
+                className="inline-flex h-8 items-center gap-1 rounded-control px-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 查看大图
@@ -258,7 +247,7 @@ export function BaCertificateSealField({
                 href={DEFAULT_SEAL_URL}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex h-8 items-center gap-1 rounded-lg px-2 text-xs font-medium text-brand-charcoal/70 transition-colors hover:bg-surface-hover hover:text-brand-charcoal"
+                className="inline-flex h-8 items-center gap-1 rounded-control px-2 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink"
               >
                 <ExternalLink className="h-3.5 w-3.5" />
                 查看大图

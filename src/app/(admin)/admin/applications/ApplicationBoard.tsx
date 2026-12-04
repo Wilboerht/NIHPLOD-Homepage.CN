@@ -144,14 +144,12 @@ export function ApplicationBoard({
           onDrop={(event) => {
             event.preventDefault();
             const cardId = event.dataTransfer.getData("text/plain");
-            const card = columns
-              .flatMap((item) => item.items)
-              .find((item) => item.id === cardId);
+            const card = columns.flatMap((item) => item.items).find((item) => item.id === cardId);
             if (card) void moveCard(card, column.status);
           }}
         >
           <header className="flex items-center justify-between gap-2 border-b border-line px-3 py-2.5">
-            <h3 className="text-sm font-medium text-brand-charcoal">
+            <h3 className="text-sm font-medium text-ink">
               {STAGE_LABELS[column.status] ?? column.status}
             </h3>
             <span className="rounded-full bg-surface-hover px-2 py-0.5 text-xs tabular-nums text-ink-muted">
@@ -172,7 +170,7 @@ export function ApplicationBoard({
                     event.dataTransfer.effectAllowed = "move";
                   }}
                   onDragEnd={() => setDraggingId(null)}
-                  className={`rounded-xl border bg-white p-3 shadow-sm transition-opacity ${
+                  className={`rounded-card border bg-surface p-3 shadow-hairline transition-opacity ${
                     draggingId === card.id ? "opacity-50" : ""
                   } ${movingId === card.id ? "pointer-events-none opacity-60" : ""} border-line`}
                 >
@@ -189,21 +187,18 @@ export function ApplicationBoard({
                       className="min-w-0 flex-1 text-left"
                     >
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="truncate text-sm font-medium text-brand-charcoal">
-                          {card.name}
-                        </span>
+                        <span className="truncate text-sm font-medium text-ink">{card.name}</span>
                         {card.rating ? (
-                          <span className="text-xs text-status-warning-fg" aria-label={`${card.rating} 星`}>
+                          <span
+                            className="text-xs text-status-warning-fg"
+                            aria-label={`${card.rating} 星`}
+                          >
                             {"★".repeat(card.rating)}
                           </span>
                         ) : null}
                       </div>
-                      <p className="mt-0.5 truncate text-xs text-ink-muted">
-                        {card.job.title}
-                      </p>
-                      <p className="mt-0.5 truncate text-xs text-ink-muted">
-                        {card.phone}
-                      </p>
+                      <p className="mt-0.5 truncate text-xs text-ink-muted">{card.job.title}</p>
+                      <p className="mt-0.5 truncate text-xs text-ink-muted">{card.phone}</p>
                       {card.tags.length > 0 && (
                         <div className="mt-1.5 flex flex-wrap gap-1">
                           {card.tags.slice(0, 3).map((tag) => (

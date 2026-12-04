@@ -120,9 +120,7 @@ export function UserDiaryAdminPanel({
               </span>
               <div className="min-w-0 flex-1 text-xs text-ink-muted">
                 {entry.tags?.join("、") || "无标签"}
-                {entry.note && (
-                  <p className="mt-1 whitespace-pre-wrap text-brand-charcoal">{entry.note}</p>
-                )}
+                {entry.note && <p className="mt-1 whitespace-pre-wrap text-ink">{entry.note}</p>}
               </div>
               {canWrite && (
                 <div className="flex gap-1">

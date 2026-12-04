@@ -1,4 +1,5 @@
 "use client";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -51,14 +52,14 @@ export function AdminHubTabs({
       <div
         aria-hidden="true"
         className={cn(
-          "flex min-h-11 items-center gap-1 rounded-xl bg-surface-muted p-1 sm:h-8 sm:min-h-0 sm:rounded-lg sm:p-[3px]",
+          "flex min-h-11 items-center gap-1 rounded-control bg-surface-muted p-1 sm:h-8 sm:min-h-0 sm:p-[3px]",
           className
         )}
       >
         {Array.from({ length: 3 }).map((_, index) => (
-          <div
+          <Skeleton
             key={index}
-            className="h-9 flex-1 animate-pulse rounded-lg bg-brand-charcoal/10 sm:h-full sm:flex-none sm:w-24"
+            className="h-9 flex-1 rounded-control bg-surface-active sm:h-full sm:w-24 sm:flex-none"
           />
         ))}
       </div>
@@ -71,7 +72,7 @@ export function AdminHubTabs({
     <div className={cn("relative", className)}>
       <nav
         aria-label={`${ADMIN_SECTIONS[section].title}分区`}
-        className="scrollbar-hide flex min-h-11 items-center gap-1 overflow-x-auto rounded-xl bg-surface-muted p-1 sm:h-8 sm:min-h-0 sm:rounded-lg sm:p-[3px]"
+        className="scrollbar-hide flex min-h-11 items-center gap-1 overflow-x-auto rounded-control bg-surface-muted p-1 sm:h-8 sm:min-h-0 sm:p-[3px]"
       >
         {tabs.map((tab) => {
           const active = tab.href === activeHref;
@@ -81,10 +82,10 @@ export function AdminHubTabs({
               href={tab.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex min-h-9 items-center whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 sm:h-full sm:min-h-0 sm:py-0",
+                "flex min-h-9 items-center whitespace-nowrap rounded-control px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 sm:h-full sm:min-h-0 sm:py-0",
                 active
-                  ? "bg-white font-medium text-brand-charcoal shadow-sm"
-                  : "text-ink-muted hover:bg-white/70 hover:text-brand-charcoal"
+                  ? "bg-surface font-medium text-ink shadow-hairline"
+                  : "text-ink-muted hover:bg-surface/70 hover:text-ink"
               )}
             >
               {tab.label}

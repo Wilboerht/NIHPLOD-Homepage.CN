@@ -39,9 +39,7 @@ describe("管理端字号与高度契约", () => {
     );
 
     expect(screen.getByLabelText("角色").className).toContain("h-[var(--control-h,auto)]");
-    expect(screen.getByLabelText("备注").className).toContain(
-      "min-h-[var(--textarea-min-h,auto)]"
-    );
+    expect(screen.getByLabelText("备注").className).toContain("min-h-[var(--textarea-min-h,auto)]");
   });
 
   it("Checkbox 与 Switch 使用紧凑尺寸", () => {
@@ -52,9 +50,7 @@ describe("管理端字号与高度契约", () => {
       </>
     );
 
-    expect(screen.getByRole("checkbox").className).toContain(
-      "h-[var(--checkbox-size,18px)]"
-    );
+    expect(screen.getByRole("checkbox").className).toContain("h-[var(--checkbox-size,18px)]");
     expect(screen.getByRole("switch").className).toContain("h-[18px]");
     expect(screen.getByRole("switch").className).toContain("w-8");
   });

@@ -15,6 +15,7 @@ import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { ErrorState } from "@/components/admin/ErrorState";
 import { RequirePermission } from "@/components/admin/RequirePermission";
+import { PageStack } from "@/components/admin";
 
 function AdminCategoriesContent() {
   const { success, error: showError } = useToast();
@@ -173,7 +174,7 @@ function AdminCategoriesContent() {
   };
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       {/* 页面头部 */}
       <PageHeader
         title="分类管理"
@@ -246,7 +247,7 @@ function AdminCategoriesContent() {
       />
 
       {totpModal}
-    </div>
+    </PageStack>
   );
 }
 

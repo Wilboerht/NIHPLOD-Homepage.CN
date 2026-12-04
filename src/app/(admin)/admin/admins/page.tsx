@@ -1,4 +1,5 @@
 "use client";
+import { TableCheckbox } from "@/components/admin";
 
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -17,6 +18,7 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dropdown, type DropdownItem } from "@/components/ui/Dropdown";
@@ -30,8 +32,10 @@ import {
   AdminRoleBadge,
   AdminSearchInput,
   AdminStatusIcon,
+  Alert,
   DataTable,
   IconButton,
+  PageStack,
   PanelCard,
   RequirePermission,
   TotpStatusIcon,
@@ -189,7 +193,10 @@ function AdminRowActions({
     admin.role === "owner" &&
     (admin.totpEnabled || admin.totpResetRequired);
   const needsRequesterRecovery =
-    !isOwnerActor && !isSelf && canRequestApproval && (admin.totpEnabled || admin.totpResetRequired);
+    !isOwnerActor &&
+    !isSelf &&
+    canRequestApproval &&
+    (admin.totpEnabled || admin.totpResetRequired);
   const needsRequesterDelete = !isOwnerActor && !isSelf && canRequestApproval;
 
   if (!canEdit && menuItems.length === 0 && !needsRequesterDelete && !needsOwnerApprovalRecovery) {
@@ -207,7 +214,7 @@ function AdminRowActions({
       {menuItems.length > 0 && (
         <Dropdown
           trigger={
-            <span className="inline-flex h-11 min-w-11 items-center justify-center rounded-lg px-2 text-sm text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-charcoal sm:h-8 sm:min-w-8">
+            <span className="inline-flex h-11 min-w-11 items-center justify-center rounded-control px-2 text-sm text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink sm:h-8 sm:min-w-8">
               <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
               <span className="sr-only">更多操作</span>
             </span>
@@ -353,22 +360,22 @@ function AdminAdminsContent() {
   } | null>(null);
   const [recoverySaved, setRecoverySaved] = useState(false);
 
-const pageParam = Number(searchParams.get("page"));
-const page = Number.isFinite(pageParam) && pageParam >= 1 ? Math.floor(pageParam) : 1;
-const search = searchParams.get("search") || "";
-const statusFilter = searchParams.get("status") || "";
-const roleFilter = searchParams.get("role") || "";
-const totpFilter = searchParams.get("totp") || "";
-const customizedFilter = searchParams.get("customized") === "1";
-const pageSizeRaw = Number(searchParams.get("pageSize"));
-const pageSizeParam = (ADMIN_PAGE_SIZES as readonly number[]).includes(pageSizeRaw)
-  ? pageSizeRaw
-  : 20;
-// 勾选状态：翻页/搜索/筛选变化时自动清空
-const selection = useRowSelection<AdminItem>(
-  (admin) => admin.id,
-  `${page}|${search}|${statusFilter}|${roleFilter}|${totpFilter}|${customizedFilter}|${pageSizeParam}`
-);
+  const pageParam = Number(searchParams.get("page"));
+  const page = Number.isFinite(pageParam) && pageParam >= 1 ? Math.floor(pageParam) : 1;
+  const search = searchParams.get("search") || "";
+  const statusFilter = searchParams.get("status") || "";
+  const roleFilter = searchParams.get("role") || "";
+  const totpFilter = searchParams.get("totp") || "";
+  const customizedFilter = searchParams.get("customized") === "1";
+  const pageSizeRaw = Number(searchParams.get("pageSize"));
+  const pageSizeParam = (ADMIN_PAGE_SIZES as readonly number[]).includes(pageSizeRaw)
+    ? pageSizeRaw
+    : 20;
+  // 勾选状态：翻页/搜索/筛选变化时自动清空
+  const selection = useRowSelection<AdminItem>(
+    (admin) => admin.id,
+    `${page}|${search}|${statusFilter}|${roleFilter}|${totpFilter}|${customizedFilter}|${pageSizeParam}`
+  );
   const { selectedIds } = selection;
   const [showBatchDelete, setShowBatchDelete] = useState(false);
   const [batchDeleting, setBatchDeleting] = useState(false);
@@ -379,18 +386,18 @@ const selection = useRowSelection<AdminItem>(
     if (hasLoadedRef.current) setRefreshing(true);
     else setLoading(true);
     try {
-        const data = await apiGet<{ admins: AdminItem[]; pagination: typeof pagination }>(
-          "/api/admin/admins",
-          {
-            page,
-            pageSize: pageSizeParam,
-            search,
-            status: statusFilter || undefined,
-            role: roleFilter || undefined,
-            totp: totpFilter || undefined,
-            customized: customizedFilter ? "1" : undefined,
-          }
-        );
+      const data = await apiGet<{ admins: AdminItem[]; pagination: typeof pagination }>(
+        "/api/admin/admins",
+        {
+          page,
+          pageSize: pageSizeParam,
+          search,
+          status: statusFilter || undefined,
+          role: roleFilter || undefined,
+          totp: totpFilter || undefined,
+          customized: customizedFilter ? "1" : undefined,
+        }
+      );
       if (!isLatest()) return;
       setAdmins(data.admins);
       setPagination(data.pagination);
@@ -409,7 +416,7 @@ const selection = useRowSelection<AdminItem>(
         setRefreshing(false);
       }
     }
-    }, [
+  }, [
     page,
     pageSizeParam,
     search,
@@ -582,9 +589,7 @@ const selection = useRowSelection<AdminItem>(
         prev.map((item) => (item.id === target.id ? { ...item, status: nextStatus } : item))
       );
       setStatusConfirmTarget(null);
-      success(
-        nextStatus === "ACTIVE" ? "管理员已启用" : "管理员已禁用，目标会话已失效"
-      );
+      success(nextStatus === "ACTIVE" ? "管理员已启用" : "管理员已禁用，目标会话已失效");
       // 静默对账，避免整表骨架闪烁
       await fetchAdmins();
     } catch (err) {
@@ -730,25 +735,21 @@ const selection = useRowSelection<AdminItem>(
           {
             key: "select",
             title: (
-              <input
-                type="checkbox"
+              <TableCheckbox
                 checked={isAllSelected}
                 ref={(el) => {
                   if (el) el.indeterminate = isSelectionIndeterminate;
                 }}
                 onChange={(event) => selection.toggleAll(admins, event.target.checked)}
-                className="h-4 w-4 rounded border-line-strong"
-                aria-label="全选"
+                label="全选"
               />
             ),
             width: "44px",
             render: (_value: unknown, admin: AdminItem) => (
-              <input
-                type="checkbox"
+              <TableCheckbox
                 checked={selection.isSelected(admin)}
                 onChange={() => selection.toggle(admin)}
-                className="h-4 w-4 rounded border-line-strong"
-                aria-label={`选择 ${admin.name}`}
+                label={`选择 ${admin.name}`}
               />
             ),
           },
@@ -758,25 +759,19 @@ const selection = useRowSelection<AdminItem>(
       key: "name",
       title: "姓名",
       width: "160px",
-      render: (_value, admin) => (
-        <span className="font-medium text-brand-charcoal">{admin.name}</span>
-      ),
+      render: (_value, admin) => <span className="font-medium text-ink">{admin.name}</span>,
     },
     {
       key: "email",
       title: "邮箱",
       width: "220px",
-      render: (_value, admin) => (
-        <span className="text-brand-charcoal/80">{admin.email}</span>
-      ),
+      render: (_value, admin) => <span className="text-ink/80">{admin.email}</span>,
     },
     {
       key: "role",
       title: "角色",
       width: "160px",
-      render: (_value, admin) => (
-        <AdminRoleBadge role={admin.role} overrides={admin.permissions} />
-      ),
+      render: (_value, admin) => <AdminRoleBadge role={admin.role} overrides={admin.permissions} />,
     },
     {
       key: "status",
@@ -791,10 +786,7 @@ const selection = useRowSelection<AdminItem>(
       width: "96px",
       align: "center",
       render: (_value, admin) => (
-        <TotpStatusIcon
-          enabled={admin.totpEnabled}
-          resetRequired={admin.totpResetRequired}
-        />
+        <TotpStatusIcon enabled={admin.totpEnabled} resetRequired={admin.totpResetRequired} />
       ),
     },
     {
@@ -852,7 +844,7 @@ const selection = useRowSelection<AdminItem>(
 
   return (
     <RequirePermission permission="admins:read">
-      <div className="space-y-6">
+      <PageStack>
         <PageHeader
           title="管理员管理"
           description="管理后台管理员账号、角色与权限"
@@ -877,94 +869,88 @@ const selection = useRowSelection<AdminItem>(
           }
         />
 
-      {/* 搜索与筛选 */}
-      <PanelCard padding="sm">
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          <AdminSearchInput
-            value={search}
-            onCommit={(next) => updateParams({ search: next })}
-            ariaLabel="搜索管理员"
-            placeholder="搜索邮箱/姓名..."
-            className="lg:max-w-sm lg:flex-1"
-          />
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="w-32">
-              <Select
-                aria-label="按状态筛选"
-                value={statusFilter}
-                onChange={(event) => updateParams({ status: event.target.value })}
-                options={[
-                  { value: "", label: "全部状态" },
-                  { value: "ACTIVE", label: "已启用" },
-                  { value: "DISABLED", label: "已禁用" },
-                ]}
-              />
-            </div>
-            <div className="w-36">
-              <Select
-                aria-label="按角色或自定义管理筛选"
-                value={customizedFilter ? "custom" : roleFilter}
-                onChange={(event) => {
-                  const value = event.target.value;
-                  if (value === "custom") {
-                    updateParams({ role: "", customized: "1" });
-                  } else {
-                    updateParams({ role: value, customized: "" });
-                  }
-                }}
-                options={[
-                  { value: "", label: "全部角色" },
-                  { value: "custom", label: "自定义管理" },
-                  ...ADMIN_ROLES.map((role) => ({
-                    value: role,
-                    label: ROLE_LABELS[role as AdminRoleValue] ?? role,
-                  })),
-                ]}
-              />
-            </div>
-            <div className="w-36">
-              <Select
-                aria-label="按二次验证筛选"
-                value={totpFilter}
-                onChange={(event) => updateParams({ totp: event.target.value })}
-                options={[
-                  { value: "", label: "全部二次验证" },
-                  { value: "enabled", label: "已绑定" },
-                  { value: "disabled", label: "未绑定" },
-                ]}
-              />
-            </div>
-            {hasFilters && (
-              <Button variant="ghost" size="sm" onClick={clearFilters}>
-                清除筛选
-              </Button>
-            )}
-            {canManage && isOwnerActor && selection.selectedCount > 0 && (
-              <div className="flex items-center gap-2">
-                <span className="text-sm text-ink-muted">
-                  已选 {selection.selectedCount} 项
-                </span>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  className="text-status-danger-fg hover:bg-status-danger-soft"
-                  leftIcon={<Trash2 className="h-4 w-4" />}
-                  onClick={() => setShowBatchDelete(true)}
-                >
-                  批量删除
-                </Button>
-                <button
-                  onClick={selection.clear}
-                  aria-label="取消选择"
-                  className="inline-flex rounded p-1.5 text-ink-muted hover:text-brand-charcoal/80"
-                >
-                  <X className="h-4 w-4" />
-                </button>
+        {/* 搜索与筛选 */}
+        <PanelCard padding="sm">
+          <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
+            <AdminSearchInput
+              value={search}
+              onCommit={(next) => updateParams({ search: next })}
+              ariaLabel="搜索管理员"
+              placeholder="搜索邮箱/姓名..."
+              className="lg:max-w-sm lg:flex-1"
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="w-32">
+                <Select
+                  aria-label="按状态筛选"
+                  value={statusFilter}
+                  onChange={(event) => updateParams({ status: event.target.value })}
+                  options={[
+                    { value: "", label: "全部状态" },
+                    { value: "ACTIVE", label: "已启用" },
+                    { value: "DISABLED", label: "已禁用" },
+                  ]}
+                />
               </div>
-            )}
+              <div className="w-36">
+                <Select
+                  aria-label="按角色或自定义管理筛选"
+                  value={customizedFilter ? "custom" : roleFilter}
+                  onChange={(event) => {
+                    const value = event.target.value;
+                    if (value === "custom") {
+                      updateParams({ role: "", customized: "1" });
+                    } else {
+                      updateParams({ role: value, customized: "" });
+                    }
+                  }}
+                  options={[
+                    { value: "", label: "全部角色" },
+                    { value: "custom", label: "自定义管理" },
+                    ...ADMIN_ROLES.map((role) => ({
+                      value: role,
+                      label: ROLE_LABELS[role as AdminRoleValue] ?? role,
+                    })),
+                  ]}
+                />
+              </div>
+              <div className="w-36">
+                <Select
+                  aria-label="按二次验证筛选"
+                  value={totpFilter}
+                  onChange={(event) => updateParams({ totp: event.target.value })}
+                  options={[
+                    { value: "", label: "全部二次验证" },
+                    { value: "enabled", label: "已绑定" },
+                    { value: "disabled", label: "未绑定" },
+                  ]}
+                />
+              </div>
+              {hasFilters && (
+                <Button variant="ghost" size="sm" onClick={clearFilters}>
+                  清除筛选
+                </Button>
+              )}
+              {canManage && isOwnerActor && selection.selectedCount > 0 && (
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-ink-muted">已选 {selection.selectedCount} 项</span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    className="text-status-danger-fg hover:bg-status-danger-soft"
+                    leftIcon={<Trash2 className="h-4 w-4" />}
+                    onClick={() => setShowBatchDelete(true)}
+                  >
+                    批量删除
+                  </Button>
+                  <IconButton label="取消选择" onClick={selection.clear}>
+                    <X className="h-4 w-4" />
+                  </IconButton>
+                </div>
+              )}
+            </div>
           </div>
-        </div>
-      </PanelCard>
+        </PanelCard>
 
         {/* 列表（移动端卡片） */}
         <DataTable
@@ -976,9 +962,7 @@ const selection = useRowSelection<AdminItem>(
           rowKey="id"
           minWidth="900px"
           emptyText="暂无管理员"
-          emptyAction={
-            canManage ? { label: "新增管理员", onClick: openCreate } : undefined
-          }
+          emptyAction={canManage ? { label: "新增管理员", onClick: openCreate } : undefined}
           isFiltered={hasFilters}
           onClearFilters={clearFilters}
           ariaLabel="管理员列表"
@@ -997,18 +981,16 @@ const selection = useRowSelection<AdminItem>(
                 <div className="flex items-start gap-3">
                   {canManage && isOwnerActor && (
                     <label className="-ml-2 flex h-11 w-9 flex-shrink-0 items-center justify-center">
-                      <input
-                        type="checkbox"
+                      <TableCheckbox
                         checked={selection.isSelected(admin)}
                         onChange={() => selection.toggle(admin)}
-                        className="h-4 w-4 rounded border-line-strong"
-                        aria-label={`选择 ${admin.name}`}
+                        label={`选择 ${admin.name}`}
                       />
                     </label>
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <p className="truncate font-medium text-brand-charcoal">{admin.name}</p>
+                      <p className="truncate font-medium text-ink">{admin.name}</p>
                       <AdminRoleBadge role={admin.role} overrides={admin.permissions} />
                     </div>
                     <p className="mt-0.5 truncate text-xs text-ink-muted">{admin.email}</p>
@@ -1104,18 +1086,16 @@ const selection = useRowSelection<AdminItem>(
                 />
               </div>
               {editing && (historyLoading || emailHistory.length > 0) && (
-                <div className="rounded-lg bg-surface-muted p-3 text-xs">
-                  <p className="font-medium text-brand-charcoal/80">历史邮箱</p>
+                <div className="rounded-control bg-surface-muted p-3 text-xs">
+                  <p className="font-medium text-ink/80">历史邮箱</p>
                   {historyLoading ? (
                     <p className="mt-1 text-ink-muted">加载中…</p>
                   ) : (
-                    <ul className="mt-1 space-y-1 text-brand-charcoal/70">
+                    <ul className="mt-1 space-y-1 text-ink-secondary">
                       {emailHistory.map((item) => (
                         <li key={item.id} className="flex flex-wrap items-center gap-2">
                           <span className="break-all font-mono">{item.email}</span>
-                          <span className="text-ink-faint">
-                            {formatDateTime(item.changedAt)}
-                          </span>
+                          <span className="text-ink-faint">{formatDateTime(item.changedAt)}</span>
                           <Badge variant="secondary" size="sm">
                             {item.reason
                               ? EMAIL_HISTORY_REASON_LABELS[item.reason] || item.reason
@@ -1139,9 +1119,7 @@ const selection = useRowSelection<AdminItem>(
               <div className="grid gap-4 sm:grid-cols-2">
                 <Select
                   label="角色"
-                  hint={
-                    form.role === "owner" ? "拥有全部权限" : "默认继承角色模板，可在下方调整"
-                  }
+                  hint={form.role === "owner" ? "拥有全部权限" : "默认继承角色模板，可在下方调整"}
                   options={(() => {
                     const roles: AdminRoleValue[] = isOwnerActor
                       ? [...ADMIN_ROLES]
@@ -1163,9 +1141,7 @@ const selection = useRowSelection<AdminItem>(
                     required={!editing}
                     minLength={8}
                     disabled={isEditingSelf || (!!editing && !isOwnerActor)}
-                    hint={
-                      editing && isOwnerActor && !isEditingSelf ? "留空则不修改" : undefined
-                    }
+                    hint={editing && isOwnerActor && !isEditingSelf ? "留空则不修改" : undefined}
                     value={form.password}
                     error={passwordError}
                     onChange={(e) => {
@@ -1180,42 +1156,48 @@ const selection = useRowSelection<AdminItem>(
               </div>
 
               {isEditingSelf && (
-                <p className="rounded-lg border border-status-warning-line bg-status-warning-soft px-3 py-2 text-xs text-status-warning-strong">
+                <Alert tone="warning" density="sm">
                   不能修改自己的角色、权限或密码（防自锁），请由其他超级管理员操作。
-                </p>
+                </Alert>
               )}
               {!isEditingSelf && !!editing && !isOwnerActor && (
-                <p className="rounded-lg border border-status-warning-line bg-status-warning-soft px-3 py-2 text-xs text-status-warning-strong">
+                <Alert tone="warning" density="sm">
                   仅超级管理员可修改其他管理员的邮箱或密码。
-                </p>
+                </Alert>
               )}
               {!!editing &&
                 isCustomizedAdmin(editing.role, editing.permissions) &&
                 form.role !== editing.role && (
-                  <p className="rounded-lg border border-status-warning-line bg-status-warning-soft px-3 py-2 text-xs text-status-warning-strong">
+                  <Alert tone="warning" density="sm">
                     已切换角色，保存后原有自定义权限将按新角色模板重置。
-                  </p>
+                  </Alert>
                 )}
             </section>
 
             {/* 权限覆盖编辑器：勾选相对角色模板调整，保存为个人权限覆盖 */}
             {form.role !== "owner" && (
-              <div className="rounded-card border border-line p-4">
+              <PanelCard padding="sm">
                 <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>
-                    <p className="text-sm font-medium text-brand-charcoal">权限（个人覆盖）</p>
+                    <p className="text-sm font-medium text-ink">权限（个人覆盖）</p>
                     <p className="mt-0.5 text-xs text-ink-muted">
                       默认继承「{ROLE_LABELS[form.role]}」模板，可单独增减；保存时自动生成覆盖差异
                     </p>
                     <p
-                      className="mt-1 text-xs text-brand-charcoal/70"
+                      className="mt-1 text-xs text-ink-secondary"
                       title={`新增：${
                         permissionDiff.added
-                          .map((permission) => PERMISSION_LABELS[permission as AdminPermission] ?? permission)
+                          .map(
+                            (permission) =>
+                              PERMISSION_LABELS[permission as AdminPermission] ?? permission
+                          )
                           .join("、") || "无"
                       }；撤销：${
                         permissionDiff.removed
-                          .map((permission) => PERMISSION_LABELS[permission as AdminPermission] ?? permission)
+                          .map(
+                            (permission) =>
+                              PERMISSION_LABELS[permission as AdminPermission] ?? permission
+                          )
                           .join("、") || "无"
                       }`}
                     >
@@ -1251,9 +1233,7 @@ const selection = useRowSelection<AdminItem>(
                 <div className="max-h-80 space-y-3 overflow-y-auto pr-1">
                   {PERMISSION_GROUPS.map((group) => (
                     <div key={group.group}>
-                      <p className="mb-1.5 text-xs font-medium text-ink-muted">
-                        {group.group}
-                      </p>
+                      <p className="mb-1.5 text-xs font-medium text-ink-muted">{group.group}</p>
                       <div className="grid gap-1.5 sm:grid-cols-2">
                         {group.permissions.map((permission: AdminPermission) => {
                           const checked = selectedPermissions.has(permission);
@@ -1281,7 +1261,7 @@ const selection = useRowSelection<AdminItem>(
                                 }}
                                 className="mt-0.5"
                               />
-                              <span className="text-brand-charcoal/70">
+                              <span className="text-ink-secondary">
                                 {PERMISSION_LABELS[permission]}
                               </span>
                             </label>
@@ -1291,7 +1271,7 @@ const selection = useRowSelection<AdminItem>(
                     </div>
                   ))}
                 </div>
-              </div>
+              </PanelCard>
             )}
           </form>
         </Modal>
@@ -1335,12 +1315,12 @@ const selection = useRowSelection<AdminItem>(
         >
           {recoveryResult ? (
             <div className="space-y-4">
-              <div className="rounded-lg border border-status-warning-line bg-status-warning-soft px-4 py-3 text-sm text-status-warning-strong">
+              <Alert tone="warning" density="md" icon={null} role="status">
                 恢复码只显示一次。请通过安全渠道发送给 {recoveryResult.targetEmail}。 对方使用“密码
                 + 恢复码”登录后，必须重新绑定 TOTP。
-              </div>
+              </Alert>
               <div className="flex items-center gap-2">
-                <code className="min-w-0 flex-1 break-all rounded-lg bg-surface-hover px-3 py-2.5 font-mono text-sm">
+                <code className="min-w-0 flex-1 break-all rounded-control bg-surface-hover px-3 py-2.5 font-mono text-sm">
                   {recoveryResult.code}
                 </code>
                 <Button type="button" variant="outline" onClick={copyRecoveryCode}>
@@ -1350,26 +1330,22 @@ const selection = useRowSelection<AdminItem>(
               <p className="text-xs text-ink-muted">
                 有效期至：{new Date(recoveryResult.expiresAt).toLocaleString("zh-CN")}
               </p>
-              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-status-warning-line bg-status-warning-soft p-3">
-                <input
-                  type="checkbox"
+              <Alert tone="warning" density="md" icon={null}>
+                <Checkbox
                   checked={recoverySaved}
-                  onChange={(e) => setRecoverySaved(e.target.checked)}
-                  className="mt-0.5"
+                  onChange={setRecoverySaved}
+                  label="我已通过安全渠道保存/发送恢复码；关闭后无法再次查看。"
                 />
-                <span className="text-xs text-status-warning-strong">
-                  我已通过安全渠道保存/发送恢复码；关闭后无法再次查看。
-                </span>
-              </label>
+              </Alert>
             </div>
           ) : (
             <form id="totp-recovery-form" onSubmit={handleIssueRecovery} className="space-y-4">
-              <div className="rounded-lg border border-status-warning-line bg-status-warning-soft px-4 py-3 text-xs text-status-warning-strong">
+              <Alert tone="warning" density="sm" icon={null} role="status">
                 仅用于目标管理员丢失验证器且备用码不可用的情况。恢复码有效 10 分钟，使用一次后失效。
-              </div>
-              <p className="text-sm text-brand-charcoal/70">
+              </Alert>
+              <p className="text-sm text-ink-secondary">
                 目标管理员：
-                <span className="font-medium text-brand-charcoal">{recoveryTarget?.email}</span>
+                <span className="font-medium text-ink">{recoveryTarget?.email}</span>
               </p>
               <Input
                 label="恢复原因"
@@ -1466,7 +1442,7 @@ const selection = useRowSelection<AdminItem>(
 
         {/* 高风险操作二次验证 */}
         {totpModal}
-      </div>
+      </PageStack>
     </RequirePermission>
   );
 }

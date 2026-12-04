@@ -17,6 +17,7 @@ import { isPurchasePlatformKey } from "@/lib/purchase-platforms";
 import { parseGeoFaqs } from "@/lib/product-faqs";
 import type { PurchaseLinkItem } from "@/lib/purchase-link-form";
 import type { GeoFaq } from "@/schemas/product";
+import { PageStack } from "@/components/admin";
 
 interface Category {
   id: string;
@@ -58,9 +59,7 @@ function EditProductContent() {
   const searchParams = useSearchParams();
   const id = params.id as string;
   const returnToParam = searchParams.get("returnTo") ?? "";
-  const backHref = returnToParam.startsWith("/admin/products")
-    ? returnToParam
-    : "/admin/products";
+  const backHref = returnToParam.startsWith("/admin/products") ? returnToParam : "/admin/products";
   const [product, setProduct] = useState<ProductData | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
@@ -143,13 +142,9 @@ function EditProductContent() {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <div className="flex items-start gap-1 sm:gap-2">
-        <IconButton
-          href={backHref}
-          label="返回产品列表"
-          className="-ml-2 -mt-2 shrink-0 sm:-mt-1"
-        >
+        <IconButton href={backHref} label="返回产品列表" className="-ml-2 -mt-2 shrink-0 sm:-mt-1">
           <ArrowLeft className="h-5 w-5" />
         </IconButton>
         <div className="min-w-0 flex-1">
@@ -178,7 +173,7 @@ function EditProductContent() {
         </div>
       </div>
       <ProductForm mode="edit" initialData={product} categories={categories} />
-    </div>
+    </PageStack>
   );
 }
 

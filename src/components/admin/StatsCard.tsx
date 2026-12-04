@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { ReactNode } from "react";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { cn } from "@/lib/utils";
 
 interface StatsCardProps {
@@ -41,7 +42,7 @@ export function StatsCard({
   const card = (
     <div
       className={cn(
-        "rounded-card border border-line bg-white p-4 transition-colors",
+        "rounded-card border border-line bg-surface p-4 transition-colors",
         href && "group hover:bg-surface-subtle",
         className
       )}
@@ -50,7 +51,7 @@ export function StatsCard({
         <div className="min-w-0 flex-1">
           <p className="text-sm text-ink-muted">{title}</p>
           {loading ? (
-            <div className="mt-2 h-8 w-20 animate-pulse rounded bg-brand-charcoal/10" />
+            <Skeleton className="mt-2 h-8 w-20" />
           ) : (
             <p className="mt-1.5 text-2xl font-semibold tabular-nums tracking-tight text-ink">
               {value}

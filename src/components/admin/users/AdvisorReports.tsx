@@ -1,4 +1,6 @@
 "use client";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { StaticTable } from "../StaticTable";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, ChevronLeft, RefreshCw } from "lucide-react";
@@ -113,9 +115,9 @@ function versionLabel(version: number | null | undefined): string {
 }
 
 function scoreTone(score: number | null | undefined): string {
-  if (typeof score !== "number") return "text-brand-charcoal";
+  if (typeof score !== "number") return "text-ink";
   if (score >= 85) return "text-status-success-strong";
-  if (score >= 70) return "text-brand-charcoal";
+  if (score >= 70) return "text-ink";
   if (score >= 55) return "text-status-warning-strong";
   return "text-status-danger-fg";
 }
@@ -132,7 +134,7 @@ function Section({
   return (
     <section className="border-t border-line pt-4 first:border-t-0 first:pt-0">
       <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium text-brand-charcoal">{title}</h3>
+        <h3 className="text-sm font-medium text-ink">{title}</h3>
         {extra}
       </div>
       {children}
@@ -144,7 +146,7 @@ function Field({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="grid grid-cols-[7rem_1fr] gap-2 py-1.5 text-xs">
       <dt className="text-ink-muted">{label}</dt>
-      <dd className="min-w-0 text-brand-charcoal">{value || "—"}</dd>
+      <dd className="min-w-0 text-ink">{value || "—"}</dd>
     </div>
   );
 }
@@ -154,8 +156,8 @@ function ProductTable({ products }: { products: AdvisorReportProduct[] }) {
     return <p className="text-xs text-ink-muted">暂无产品推荐。</p>;
   }
   return (
-    <div className="overflow-x-auto rounded-lg border border-line">
-      <table className="w-full min-w-[560px] text-left text-xs">
+    <div className="overflow-x-auto rounded-control border border-line">
+      <StaticTable minWidth="560px" ariaLabel="推荐产品">
         <thead className="bg-surface-muted text-ink-muted">
           <tr>
             <th className="px-3 py-2 font-medium">产品</th>
@@ -167,16 +169,16 @@ function ProductTable({ products }: { products: AdvisorReportProduct[] }) {
         <tbody className="divide-y divide-line-subtle">
           {products.map((product) => (
             <tr key={product.id}>
-              <td className="px-3 py-2 font-medium text-brand-charcoal">{product.name}</td>
+              <td className="px-3 py-2 font-medium text-ink">{product.name}</td>
               <td className="px-3 py-2 text-ink-muted">{product.category || "—"}</td>
-              <td className="px-3 py-2 text-brand-charcoal/75">{product.reason || "—"}</td>
-              <td className="px-3 py-2 font-mono text-brand-charcoal/75">
+              <td className="px-3 py-2 text-ink-secondary">{product.reason || "—"}</td>
+              <td className="px-3 py-2 font-mono text-ink-secondary">
                 {product.price ? `¥${product.price}` : "—"}
               </td>
             </tr>
           ))}
         </tbody>
-      </table>
+      </StaticTable>
     </div>
   );
 }
@@ -228,7 +230,7 @@ export function AdvisorReportDetailView({
         </Button>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-medium text-brand-charcoal">完整测肤报告</h2>
+            <h2 className="text-sm font-medium text-ink">完整测肤报告</h2>
             <Badge variant={isV1 ? "secondary" : "success"} size="sm">
               {versionLabel(result.reportVersion)}
             </Badge>
@@ -259,7 +261,7 @@ export function AdvisorReportDetailView({
           { label: "肤质", value: summary.skinTypeLabel || "—", tone: "" },
           { label: "派系", value: detail.personaLabel || "—", tone: "" },
         ].map((item) => (
-          <div key={item.label} className="rounded-lg border border-line px-3 py-2">
+          <div key={item.label} className="rounded-control border border-line px-3 py-2">
             <p className="text-xs text-ink-muted">{item.label}</p>
             <p className={`mt-0.5 text-base font-semibold tabular-nums ${item.tone}`}>
               {item.value}
@@ -269,7 +271,7 @@ export function AdvisorReportDetailView({
       </div>
 
       <Section title="报告概览">
-        <div className="space-y-3 text-xs leading-relaxed text-brand-charcoal/80">
+        <div className="space-y-3 text-xs leading-relaxed text-ink/80">
           <p>{consultant?.overview || result.analysis.summary}</p>
           {result.analysis.details.length > 0 && (
             <ul className="space-y-1">
@@ -283,19 +285,19 @@ export function AdvisorReportDetailView({
           )}
           {result.analysis.lifestyleTips && result.analysis.lifestyleTips.length > 0 && (
             <p>
-              <span className="font-medium text-brand-charcoal">生活建议：</span>
+              <span className="font-medium text-ink">生活建议：</span>
               {result.analysis.lifestyleTips.join("；")}
             </p>
           )}
           {consultant?.strengths && consultant.strengths.length > 0 && (
             <p>
-              <span className="font-medium text-brand-charcoal">优势：</span>
+              <span className="font-medium text-ink">优势：</span>
               {consultant.strengths.join("；")}
             </p>
           )}
           {consultant?.routineNote && (
             <p>
-              <span className="font-medium text-brand-charcoal">节奏说明：</span>
+              <span className="font-medium text-ink">节奏说明：</span>
               {consultant.routineNote}
             </p>
           )}
@@ -311,13 +313,13 @@ export function AdvisorReportDetailView({
             {consultant.issues.map((issue, index) => (
               <details
                 key={`${issue.title}-${index}`}
-                className="rounded-lg border border-line bg-white"
+                className="rounded-control border border-line bg-surface"
               >
                 <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs">
                   <span className="font-mono text-xs text-ink-faint">
                     {String(index + 1).padStart(2, "0")}
                   </span>
-                  <span className="font-medium text-brand-charcoal">{issue.title}</span>
+                  <span className="font-medium text-ink">{issue.title}</span>
                   <Badge
                     variant={
                       issue.severity === "severe"
@@ -331,30 +333,30 @@ export function AdvisorReportDetailView({
                     {SEVERITY_LABELS[issue.severity] || issue.severity}
                   </Badge>
                 </summary>
-                <div className="space-y-3 border-t border-brand-charcoal/[0.06] px-3 py-3 text-xs leading-relaxed text-brand-charcoal/80">
+                <div className="space-y-3 border-t border-brand-charcoal/[0.06] px-3 py-3 text-xs leading-relaxed text-ink/80">
                   <p>
-                    <span className="font-medium text-brand-charcoal">我看到的：</span>
+                    <span className="font-medium text-ink">我看到的：</span>
                     {issue.observation}
                   </p>
                   <p>
-                    <span className="font-medium text-brand-charcoal">直接原因：</span>
+                    <span className="font-medium text-ink">直接原因：</span>
                     {issue.directCauses}
                   </p>
                   <p>
-                    <span className="font-medium text-brand-charcoal">间接原因：</span>
+                    <span className="font-medium text-ink">间接原因：</span>
                     {issue.indirectCauses}
                   </p>
                   <p>
-                    <span className="font-medium text-brand-charcoal">护肤方案：</span>
+                    <span className="font-medium text-ink">护肤方案：</span>
                     {issue.skincarePlan}
                   </p>
                   <p>
-                    <span className="font-medium text-brand-charcoal">生活方案：</span>
+                    <span className="font-medium text-ink">生活方案：</span>
                     {issue.lifestylePlan}
                   </p>
                   {issue.medicalBoundary && (
                     <p>
-                      <span className="font-medium text-brand-charcoal">就医边界：</span>
+                      <span className="font-medium text-ink">就医边界：</span>
                       {issue.medicalBoundary}
                     </p>
                   )}
@@ -369,8 +371,8 @@ export function AdvisorReportDetailView({
         {!faceAnalysis || !dimensions ? (
           <p className="text-xs text-ink-muted">该报告为问卷模式，没有面部十维数据。</p>
         ) : (
-          <div className="overflow-x-auto rounded-lg border border-line">
-            <table className="w-full min-w-[520px] text-left text-xs">
+          <div className="overflow-x-auto rounded-control border border-line">
+            <StaticTable minWidth="520px" ariaLabel="十维评分">
               <thead className="bg-surface-muted text-ink-muted">
                 <tr>
                   <th className="px-3 py-2 font-medium">维度</th>
@@ -385,9 +387,7 @@ export function AdvisorReportDetailView({
                   if (!item || typeof item.score !== "number") return null;
                   return (
                     <tr key={key}>
-                      <td className="px-3 py-2 text-brand-charcoal">
-                        {DIMENSION_LABELS[key] || key}
-                      </td>
+                      <td className="px-3 py-2 text-ink">{DIMENSION_LABELS[key] || key}</td>
                       <td
                         className={`px-3 py-2 font-mono font-medium tabular-nums ${scoreTone(
                           item.score
@@ -403,14 +403,14 @@ export function AdvisorReportDetailView({
                   );
                 })}
               </tbody>
-            </table>
+            </StaticTable>
           </div>
         )}
       </Section>
 
       {faceAnalysis && (
         <Section title="面部分析">
-          <div className="space-y-3 text-xs text-brand-charcoal/80">
+          <div className="space-y-3 text-xs text-ink/80">
             <dl className="grid gap-x-6 sm:grid-cols-2">
               <Field
                 label="面部评分"
@@ -441,14 +441,12 @@ export function AdvisorReportDetailView({
 
             {faceAnalysis.skinConditions && faceAnalysis.skinConditions.length > 0 && (
               <div>
-                <p className="mb-1 font-medium text-brand-charcoal">肌肤问题</p>
-                <div className="divide-y divide-line-subtle rounded-lg border border-line">
+                <p className="mb-1 font-medium text-ink">肌肤问题</p>
+                <div className="divide-y divide-line-subtle rounded-control border border-line">
                   {faceAnalysis.skinConditions.map((condition, index) => (
                     <div key={`${condition.condition}-${index}`} className="px-3 py-2">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="font-medium text-brand-charcoal">
-                          {condition.condition}
-                        </span>
+                        <span className="font-medium text-ink">{condition.condition}</span>
                         {condition.severity && (
                           <Badge
                             variant={
@@ -463,9 +461,7 @@ export function AdvisorReportDetailView({
                             {SEVERITY_LABELS[condition.severity]}
                           </Badge>
                         )}
-                        {condition.area && (
-                          <span className="text-ink-muted">{condition.area}</span>
-                        )}
+                        {condition.area && <span className="text-ink-muted">{condition.area}</span>}
                       </div>
                       {condition.description && (
                         <p className="mt-0.5 text-ink-muted">{condition.description}</p>
@@ -478,24 +474,19 @@ export function AdvisorReportDetailView({
 
             {faceAnalysis.zoneAnalysis && (
               <div>
-                <p className="mb-1 font-medium text-brand-charcoal">区域观察</p>
+                <p className="mb-1 font-medium text-ink">区域观察</p>
                 <div className="grid gap-2 sm:grid-cols-2">
                   {Object.entries(ZONE_LABELS).map(([key, label]) => {
                     const zone =
                       faceAnalysis.zoneAnalysis?.[key as keyof typeof faceAnalysis.zoneAnalysis];
                     if (!zone || (!zone.condition && !zone.advice)) return null;
                     return (
-                      <div
-                        key={key}
-                        className="rounded-lg border border-line px-3 py-2"
-                      >
-                        <p className="font-medium text-brand-charcoal">{label}</p>
+                      <div key={key} className="rounded-control border border-line px-3 py-2">
+                        <p className="font-medium text-ink">{label}</p>
                         {zone.condition && (
-                          <p className="mt-0.5 text-brand-charcoal/75">{zone.condition}</p>
+                          <p className="mt-0.5 text-ink-secondary">{zone.condition}</p>
                         )}
-                        {zone.advice && (
-                          <p className="mt-1 text-ink-muted">建议：{zone.advice}</p>
-                        )}
+                        {zone.advice && <p className="mt-1 text-ink-muted">建议：{zone.advice}</p>}
                       </div>
                     );
                   })}
@@ -505,7 +496,7 @@ export function AdvisorReportDetailView({
 
             {faceAnalysis.labAnalysis && (
               <div>
-                <p className="mb-1 font-medium text-brand-charcoal">实验室指标</p>
+                <p className="mb-1 font-medium text-ink">实验室指标</p>
                 <dl className="grid gap-x-6 sm:grid-cols-2">
                   {faceAnalysis.labAnalysis.glogau && (
                     <Field
@@ -533,7 +524,7 @@ export function AdvisorReportDetailView({
 
             {faceAnalysis.recommendations && faceAnalysis.recommendations.length > 0 && (
               <p>
-                <span className="font-medium text-brand-charcoal">面部建议：</span>
+                <span className="font-medium text-ink">面部建议：</span>
                 {faceAnalysis.recommendations.join("；")}
               </p>
             )}
@@ -620,9 +611,7 @@ export function AdvisorReports({ userId }: { userId: string }) {
       setDetail(null);
       setDetailLoading(true);
       setDetailError("");
-      getWithStepUp<AdvisorReportDetail>(
-        `/api/admin/users/${userId}/advisor/reports/${sessionId}`
-      )
+      getWithStepUp<AdvisorReportDetail>(`/api/admin/users/${userId}/advisor/reports/${sessionId}`)
         .then((data) => {
           if (!isLatest()) return;
           setDetail(data);
@@ -641,23 +630,23 @@ export function AdvisorReports({ userId }: { userId: string }) {
   if (detailOpen) {
     return (
       <>
-        <div className="rounded-xl border border-line bg-white p-3 sm:p-4">
-        {detailLoading ? (
-          <div className="space-y-3">
-            <div className="h-8 w-40 animate-pulse rounded bg-surface-hover" />
-            <div className="h-24 animate-pulse rounded-lg bg-surface-muted" />
-            <div className="h-40 animate-pulse rounded-lg bg-surface-muted" />
-          </div>
-        ) : detailError ? (
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-sm text-status-danger-fg">{detailError}</p>
-            <Button size="sm" variant="outline" onClick={() => setDetailOpen(false)}>
-              返回
-            </Button>
-          </div>
-        ) : detail ? (
-          <AdvisorReportDetailView detail={detail} onBack={() => setDetailOpen(false)} />
-        ) : null}
+        <div className="rounded-card border border-line bg-surface p-3 sm:p-4">
+          {detailLoading ? (
+            <div className="space-y-3">
+              <Skeleton className="h-8 w-40 rounded bg-surface-hover" />
+              <Skeleton className="h-24 rounded-control bg-surface-muted" />
+              <Skeleton className="h-40 rounded-control bg-surface-muted" />
+            </div>
+          ) : detailError ? (
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm text-status-danger-fg">{detailError}</p>
+              <Button size="sm" variant="outline" onClick={() => setDetailOpen(false)}>
+                返回
+              </Button>
+            </div>
+          ) : detail ? (
+            <AdvisorReportDetailView detail={detail} onBack={() => setDetailOpen(false)} />
+          ) : null}
         </div>
         {totpModal}
       </>
@@ -666,124 +655,124 @@ export function AdvisorReports({ userId }: { userId: string }) {
 
   return (
     <>
-      <div className="rounded-xl border border-line bg-white">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4">
-        <div>
-          <h3 className="text-sm font-medium text-brand-charcoal">测肤报告</h3>
-          <p className="mt-0.5 text-xs text-ink-muted">
-            {payload ? `共 ${payload.pagination.total} 份可查看报告` : "已完成报告"}
-          </p>
-        </div>
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() => loadList(page)}
-          leftIcon={<RefreshCw className="h-4 w-4" />}
-        >
-          刷新
-        </Button>
-      </div>
-
-      {loading ? (
-        <div className="space-y-2 p-3 sm:p-4">
-          {Array.from({ length: 4 }).map((_, index) => (
-            <div key={index} className="h-9 animate-pulse rounded-lg bg-surface-muted" />
-          ))}
-        </div>
-      ) : error ? (
-        <div className="flex flex-col items-center gap-3 px-4 py-6 text-center">
-          <AlertTriangle className="h-6 w-6 text-status-warning-fg" />
-          <p className="text-xs text-ink-muted">{error}</p>
-          <Button size="sm" variant="outline" onClick={() => loadList(page)}>
-            重试
+      <div className="rounded-card border border-line bg-surface">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4">
+          <div>
+            <h3 className="text-sm font-medium text-ink">测肤报告</h3>
+            <p className="mt-0.5 text-xs text-ink-muted">
+              {payload ? `共 ${payload.pagination.total} 份可查看报告` : "已完成报告"}
+            </p>
+          </div>
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => loadList(page)}
+            leftIcon={<RefreshCw className="h-4 w-4" />}
+          >
+            刷新
           </Button>
         </div>
-      ) : !payload || payload.reports.length === 0 ? (
-        <p className="px-4 py-6 text-center text-xs text-ink-muted">暂无已完成测肤报告。</p>
-      ) : (
-        <>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[640px] text-left text-xs">
-              <thead className="bg-surface-muted text-ink-muted">
-                <tr>
-                  <th className="px-3 py-2 font-medium">完成时间</th>
-                  <th className="px-3 py-2 font-medium">评分</th>
-                  <th className="px-3 py-2 font-medium">肤质</th>
-                  <th className="px-3 py-2 font-medium">版本</th>
-                  <th className="px-3 py-2 font-medium">状态</th>
-                  <th className="px-3 py-2 text-right font-medium">操作</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-line-subtle">
-                {payload.reports.map((report) => (
-                  <tr key={report.sessionId} className="hover:bg-surface-subtle">
-                    <td className="whitespace-nowrap px-3 py-2 text-brand-charcoal/75">
-                      {formatDate(report.completedAt)}
-                    </td>
-                    <td
-                      className={`px-3 py-2 font-mono font-medium tabular-nums ${scoreTone(
-                        report.overallScore
-                      )}`}
-                    >
-                      {report.overallScore ?? "—"}
-                    </td>
-                    <td className="px-3 py-2 text-brand-charcoal/75">
-                      {report.skinTypeLabel || "—"}
-                    </td>
-                    <td className="px-3 py-2 text-ink-muted">
-                      {versionLabel(report.reportVersion)}
-                    </td>
-                    <td className="px-3 py-2">
-                      {report.expired ? (
-                        <Badge variant="warning" size="sm">
-                          已过期
-                        </Badge>
-                      ) : (
-                        <Badge variant="success" size="sm">
-                          正常
-                        </Badge>
-                      )}
-                    </td>
-                    <td className="px-3 py-2 text-right">
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        onClick={() => void openDetail(report.sessionId)}
-                      >
-                        查看报告
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
 
-          {payload.pagination.totalPages > 1 && (
-            <div className="flex items-center justify-end gap-2 border-t border-line px-3 py-2 sm:px-4">
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={page <= 1 || loading}
-                onClick={() => loadList(page - 1)}
-              >
-                上一页
-              </Button>
-              <span className="text-xs tabular-nums text-ink-muted">
-                {page}/{payload.pagination.totalPages}
-              </span>
-              <Button
-                size="sm"
-                variant="ghost"
-                disabled={page >= payload.pagination.totalPages || loading}
-                onClick={() => loadList(page + 1)}
-              >
-                下一页
-              </Button>
+        {loading ? (
+          <div className="space-y-2 p-3 sm:p-4">
+            {Array.from({ length: 4 }).map((_, index) => (
+              <Skeleton key={index} className="h-9 rounded-control bg-surface-muted" />
+            ))}
+          </div>
+        ) : error ? (
+          <div className="flex flex-col items-center gap-3 px-4 py-6 text-center">
+            <AlertTriangle className="h-6 w-6 text-status-warning-fg" />
+            <p className="text-xs text-ink-muted">{error}</p>
+            <Button size="sm" variant="outline" onClick={() => loadList(page)}>
+              重试
+            </Button>
+          </div>
+        ) : !payload || payload.reports.length === 0 ? (
+          <p className="px-4 py-6 text-center text-xs text-ink-muted">暂无已完成测肤报告。</p>
+        ) : (
+          <>
+            <div className="overflow-x-auto">
+              <StaticTable minWidth="640px" ariaLabel="测肤报告">
+                <thead className="bg-surface-muted text-ink-muted">
+                  <tr>
+                    <th className="px-3 py-2 font-medium">完成时间</th>
+                    <th className="px-3 py-2 font-medium">评分</th>
+                    <th className="px-3 py-2 font-medium">肤质</th>
+                    <th className="px-3 py-2 font-medium">版本</th>
+                    <th className="px-3 py-2 font-medium">状态</th>
+                    <th className="px-3 py-2 text-right font-medium">操作</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line-subtle">
+                  {payload.reports.map((report) => (
+                    <tr key={report.sessionId} className="hover:bg-surface-subtle">
+                      <td className="whitespace-nowrap px-3 py-2 text-ink-secondary">
+                        {formatDate(report.completedAt)}
+                      </td>
+                      <td
+                        className={`px-3 py-2 font-mono font-medium tabular-nums ${scoreTone(
+                          report.overallScore
+                        )}`}
+                      >
+                        {report.overallScore ?? "—"}
+                      </td>
+                      <td className="px-3 py-2 text-ink-secondary">
+                        {report.skinTypeLabel || "—"}
+                      </td>
+                      <td className="px-3 py-2 text-ink-muted">
+                        {versionLabel(report.reportVersion)}
+                      </td>
+                      <td className="px-3 py-2">
+                        {report.expired ? (
+                          <Badge variant="warning" size="sm">
+                            已过期
+                          </Badge>
+                        ) : (
+                          <Badge variant="success" size="sm">
+                            正常
+                          </Badge>
+                        )}
+                      </td>
+                      <td className="px-3 py-2 text-right">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => void openDetail(report.sessionId)}
+                        >
+                          查看报告
+                        </Button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </StaticTable>
             </div>
-          )}
-        </>
-      )}
+
+            {payload.pagination.totalPages > 1 && (
+              <div className="flex items-center justify-end gap-2 border-t border-line px-3 py-2 sm:px-4">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={page <= 1 || loading}
+                  onClick={() => loadList(page - 1)}
+                >
+                  上一页
+                </Button>
+                <span className="text-xs tabular-nums text-ink-muted">
+                  {page}/{payload.pagination.totalPages}
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={page >= payload.pagination.totalPages || loading}
+                  onClick={() => loadList(page + 1)}
+                >
+                  下一页
+                </Button>
+              </div>
+            )}
+          </>
+        )}
       </div>
       {totpModal}
     </>

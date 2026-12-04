@@ -10,6 +10,7 @@ import { Link } from "next-view-transitions";
 import { ChevronLeft, ChevronRight, ShoppingBag } from "lucide-react";
 import { cn, formatPrice } from "@/lib/utils";
 import { XiaohongshuLink } from "@/components/website";
+import { ProductImage } from "./ProductImage";
 import { getPlatformIcon } from "./PlatformIcons";
 
 /**
@@ -336,7 +337,7 @@ export function ProductDrawer({
               </div>
 
               {/* 左侧 - 产品图片区域 */}
-              <div className="relative mx-4 h-[50%] max-h-[45vh] w-[calc(100%-2rem)] flex-shrink-0 self-center overflow-hidden rounded-2xl lg:mx-0 lg:h-full lg:max-h-none lg:w-[45%] lg:self-auto lg:rounded-none">
+              <div className="relative mx-4 h-[50%] max-h-[45vh] w-[calc(100%-2rem)] flex-shrink-0 self-center overflow-hidden rounded-2xl bg-brand-beige/30 lg:mx-0 lg:h-full lg:max-h-none lg:w-[45%] lg:self-auto lg:rounded-none">
                 <AnimatePresence mode="wait">
                   {product.images[currentImageIndex] ? (
                     <m.div
@@ -347,7 +348,7 @@ export function ProductDrawer({
                       transition={{ duration: 0.3 }}
                       className="absolute inset-0"
                     >
-                      <Image
+                      <ProductImage
                         src={product.images[currentImageIndex].url}
                         alt={product.images[currentImageIndex].alt || product.name}
                         fill

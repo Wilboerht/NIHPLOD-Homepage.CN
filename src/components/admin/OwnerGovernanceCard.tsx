@@ -5,6 +5,7 @@ import { APPROVAL_POLICIES, type ApprovalPolicyKey } from "@/lib/admin-approval-
 import { PERMISSION_LABELS } from "@/lib/admin-permissions";
 import { formatDateTimeSeconds, formatRelativeTime } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
+import { Alert } from "./Alert";
 import { DashboardModalCard } from "./DashboardModalCard";
 import { StatStrip } from "./StatStrip";
 
@@ -28,7 +29,7 @@ function CountBox({
               ? "mt-0.5 text-xl font-semibold tabular-nums text-status-warning-strong"
               : value > 0 && tone === "primary"
                 ? "mt-0.5 text-xl font-semibold tabular-nums text-brand-primary"
-                : "mt-0.5 text-xl font-semibold tabular-nums text-brand-charcoal"
+                : "mt-0.5 text-xl font-semibold tabular-nums text-ink"
         }
       >
         {value}
@@ -105,7 +106,7 @@ export function OwnerGovernanceCard({ data }: { data: OwnerGovernanceData | null
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
         <div>
           <div className="mb-2 flex items-center justify-between">
-            <h3 className="flex items-center gap-1.5 text-xs font-medium text-brand-charcoal">
+            <h3 className="flex items-center gap-1.5 text-sm font-medium text-ink">
               <Clock className="h-3.5 w-3.5 text-status-warning-fg" />
               待我审批
             </h3>
@@ -117,9 +118,9 @@ export function OwnerGovernanceCard({ data }: { data: OwnerGovernanceData | null
             </Link>
           </div>
           {pending.length === 0 ? (
-            <p className="rounded-surface bg-status-success-soft px-3 py-3 text-sm text-status-success-strong">
+            <Alert tone="success" density="sm">
               暂无待审批申请
-            </p>
+            </Alert>
           ) : (
             <ul className="divide-y divide-brand-charcoal/5">
               {pending.map((item) => (
@@ -131,7 +132,7 @@ export function OwnerGovernanceCard({ data }: { data: OwnerGovernanceData | null
                     <span className="mt-0.5 h-2 w-2 shrink-0 rounded-full bg-status-warning-fg" />
                     <span className="min-w-0 flex-1">
                       <span className="flex flex-wrap items-center gap-1.5">
-                        <span className="truncate text-sm font-medium text-brand-charcoal">
+                        <span className="truncate text-sm font-medium text-ink">
                           {APPROVAL_POLICIES[item.policyKey as ApprovalPolicyKey]?.label ??
                             item.policyKey}
                         </span>
@@ -153,22 +154,22 @@ export function OwnerGovernanceCard({ data }: { data: OwnerGovernanceData | null
 
         <div>
           <div className="mb-2 flex items-center justify-between">
-            <h3 className="flex items-center gap-1.5 text-xs font-medium text-brand-charcoal">
+            <h3 className="flex items-center gap-1.5 text-sm font-medium text-ink">
               <Users className="h-3.5 w-3.5 text-brand-primary" />
               Owner 级权限持有人
             </h3>
             <span className="text-xs text-ink-muted">{data.holders.length} 人</span>
           </div>
           {data.holders.length === 0 ? (
-            <p className="rounded-surface bg-status-success-soft px-3 py-3 text-sm text-status-success-strong">
+            <Alert tone="success" density="sm">
               没有非 owner 持有 owner 级权限
-            </p>
+            </Alert>
           ) : (
             <ul className="max-h-64 divide-y divide-line-subtle overflow-y-auto pr-1">
               {data.holders.map((holder) => (
                 <li key={holder.id} className="py-2 first:pt-0 last:pb-0">
                   <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="truncate text-sm font-medium text-brand-charcoal">
+                    <span className="truncate text-sm font-medium text-ink">
                       {holder.name || holder.email}
                     </span>
                     <Badge variant="secondary">{holder.roleLabel}</Badge>
@@ -190,7 +191,7 @@ export function OwnerGovernanceCard({ data }: { data: OwnerGovernanceData | null
 
       <div className="mt-4 border-t border-line pt-3">
         <div className="mb-2 flex items-center justify-between">
-          <h3 className="text-xs font-medium text-brand-charcoal">Owner 专属操作（近 24 小时）</h3>
+          <h3 className="text-sm font-medium text-ink">Owner 专属操作（近 24 小时）</h3>
           <Link
             href="/admin/audit-logs?actorType=ADMIN"
             className="text-xs text-brand-primary hover:underline"
@@ -206,7 +207,7 @@ export function OwnerGovernanceCard({ data }: { data: OwnerGovernanceData | null
               <li key={event.id}>
                 <Link
                   href={event.href}
-                  className="flex items-center gap-2 py-2 text-xs text-brand-charcoal/75 hover:text-brand-charcoal"
+                  className="flex items-center gap-2 py-2 text-xs text-ink-secondary hover:text-ink"
                 >
                   <span className="min-w-0 flex-1 truncate">
                     {event.label} · {event.actor}
@@ -230,7 +231,7 @@ export function OwnerGovernanceCard({ data }: { data: OwnerGovernanceData | null
       </div>
 
       <details className="group mt-4 border-t border-line pt-3">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-xs font-medium text-brand-charcoal [&::-webkit-details-marker]:hidden">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-medium text-ink [&::-webkit-details-marker]:hidden">
           <span className="flex items-center gap-1.5">
             <ShieldCheck className="h-3.5 w-3.5" />
             保护规则

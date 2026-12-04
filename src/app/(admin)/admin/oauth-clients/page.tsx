@@ -20,6 +20,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { Badge } from "@/components/ui/Badge";
@@ -46,6 +47,8 @@ import {
 } from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
+import { Alert } from "@/components/admin";
+import { PageStack } from "@/components/admin";
 
 interface OAuthClient {
   id: string;
@@ -196,7 +199,7 @@ function ClientFormFields({
   errors,
 }: ClientFormFieldsProps) {
   return (
-    <div className="space-y-4">
+    <PageStack className="gap-5">
       <Input
         label="应用名称"
         required
@@ -281,7 +284,7 @@ function ClientFormFields({
           hint="访问令牌的有效时间，默认 28800 秒（8 小时，60–86400）"
         />
       </div>
-    </div>
+    </PageStack>
   );
 }
 
@@ -922,7 +925,7 @@ if (!payload) {
         <div className="min-w-0">
           <button
             onClick={() => openDetailDrawer(client)}
-            className="block w-full truncate text-left font-medium text-brand-charcoal hover:text-brand-primary hover:underline"
+            className="block w-full truncate text-left font-medium text-ink hover:text-brand-primary hover:underline"
             title={client.name}
           >
             {client.name}
@@ -935,7 +938,7 @@ if (!payload) {
               <button
                 aria-label="复制 Client ID"
                 onClick={() => copyToClipboard(client.clientId)}
-                className="inline-flex shrink-0 text-ink-muted hover:text-brand-charcoal/70"
+                className="inline-flex shrink-0 text-ink-muted hover:text-ink-secondary"
               >
                 <Copy className="h-3.5 w-3.5" />
               </button>
@@ -963,7 +966,7 @@ if (!payload) {
       width: "180px",
       render: (_value, client) => (
         <span
-          className="block truncate text-sm text-brand-charcoal/70"
+          className="block truncate text-sm text-ink-secondary"
           title={client.redirectUris.join(", ")}
         >
           {client.redirectUris[0] || "-"}
@@ -1001,7 +1004,7 @@ if (!payload) {
       width: "124px",
       render: (_value, client) => (
         <div>
-          <span className="flex items-center gap-1 whitespace-nowrap text-sm text-brand-charcoal/70">
+          <span className="flex items-center gap-1 whitespace-nowrap text-sm text-ink-secondary">
             <Users className="h-3.5 w-3.5 text-ink-muted" />
             {client.activeUserCount ?? "-"}
           </span>
@@ -1017,10 +1020,7 @@ if (!payload) {
       title: "状态",
       width: "88px",
       render: (_value, client) => (
-        <Badge
-          variant={client.isActive ? "success" : "danger"}
-          className="whitespace-nowrap"
-        >
+        <Badge variant={client.isActive ? "success" : "danger"} className="whitespace-nowrap">
           {client.isActive ? "启用" : "禁用"}
         </Badge>
       ),
@@ -1049,9 +1049,7 @@ if (!payload) {
           onTest={() => openTest(client)}
           onEdit={() => openEdit(client)}
           onRotate={() => setRotateClient(client)}
-          onToggle={() =>
-            client.isActive ? setDisableClient(client) : handleToggleActive(client)
-          }
+          onToggle={() => (client.isActive ? setDisableClient(client) : handleToggleActive(client))}
           onDelete={() => {
             setDeleteClient(client);
             setDeleteConfirmText("");
@@ -1062,7 +1060,7 @@ if (!payload) {
   ];
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="SSO 应用（OAuth Client）管理"
         description="管理接入 SSO 的 OAuth 客户端，配置回调地址、Scopes 与令牌安全参数"
@@ -1080,8 +1078,12 @@ if (!payload) {
                 </Button>
               </>
             )}
-            <Button variant="outline" size="sm" onClick={fetchClients}>
-              <RefreshCw className="mr-1.5 h-4 w-4" />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={fetchClients}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
               刷新
             </Button>
           </>
@@ -1135,7 +1137,7 @@ if (!payload) {
                 className="min-w-0 text-left"
                 aria-label={`查看 ${client.name} 详情`}
               >
-                <p className="truncate font-medium text-brand-charcoal">{client.name}</p>
+                <p className="truncate font-medium text-ink">{client.name}</p>
                 <p className="mt-0.5 truncate font-mono text-xs text-ink-muted">
                   {client.clientId}
                 </p>
@@ -1155,9 +1157,7 @@ if (!payload) {
                 </Badge>
               ))}
               {client.scopes.length > 3 && (
-                <span className="text-xs text-ink-muted">
-                  +{client.scopes.length - 3}
-                </span>
+                <span className="text-xs text-ink-muted">+{client.scopes.length - 3}</span>
               )}
             </div>
 
@@ -1172,15 +1172,14 @@ if (!payload) {
               </span>
               <span className="col-span-2 truncate" title={client.redirectUris.join(", ")}>
                 回调：{client.redirectUris[0] || "-"}
-                {client.redirectUris.length > 1 &&
-                  ` 等 ${client.redirectUris.length} 个`}
+                {client.redirectUris.length > 1 && ` 等 ${client.redirectUris.length} 个`}
               </span>
             </div>
 
             <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2">
               <button
                 onClick={() => copyToClipboard(client.clientId)}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-2 text-xs text-ink-muted hover:bg-surface-muted hover:text-brand-charcoal"
+                className="inline-flex items-center gap-1 rounded-control px-2 py-2 text-xs text-ink-muted hover:bg-surface-muted hover:text-ink"
               >
                 <Copy className="h-3.5 w-3.5" />
                 复制 Client ID
@@ -1254,8 +1253,10 @@ if (!payload) {
       >
         {newSecret ? (
           <div className="space-y-4">
-            <div className="rounded-lg border border-status-success-line bg-status-success-soft p-4">
-              <p className="mb-2 text-sm font-medium text-status-success-strong">Client 创建成功！</p>
+            <Alert tone="success" density="md" icon={null} role="status">
+              <p className="mb-2 text-sm font-medium text-status-success-strong">
+                Client 创建成功！
+              </p>
               <p className="mb-3 text-xs text-status-success-fg">
                 请立即复制并安全保存 Client Secret，关闭后无法再次查看。
               </p>
@@ -1283,30 +1284,22 @@ if (!payload) {
                   复制
                 </Button>
               </div>
-            </div>
-            <div className="rounded-lg border border-status-warning-line bg-status-warning-soft p-4">
-              <label className="flex cursor-pointer items-start gap-3">
-                <input
-                  type="checkbox"
-                  checked={newSecretSaved}
-                  onChange={(e) => setNewSecretSaved(e.target.checked)}
-                  className="mt-0.5"
-                />
-                <div>
-                  <p className="text-sm font-medium text-status-warning-strong">我已安全保存 Client Secret</p>
-                  <p className="mt-0.5 text-xs text-status-warning-fg">
-                    Secret 仅显示一次，关闭后无法再次查看。未完成保存前请勿关闭。
-                  </p>
-                </div>
-              </label>
-            </div>
+            </Alert>
+            <Alert tone="warning" density="md" icon={null} role="status">
+              <Checkbox
+                checked={newSecretSaved}
+                onChange={setNewSecretSaved}
+                label="我已安全保存 Client Secret"
+                description="Secret 仅显示一次，关闭后无法再次查看。未完成保存前请勿关闭。"
+              />
+            </Alert>
           </div>
         ) : (
           <div className="space-y-4">
             {formError && (
-              <div className="rounded-lg border border-status-danger-line bg-status-danger-soft p-3 text-sm text-status-danger-strong">
+              <Alert tone="danger" density="md" icon={null} role="status">
                 {formError}
-              </div>
+              </Alert>
             )}
             <ClientFormFields
               formName={formName}
@@ -1361,9 +1354,9 @@ if (!payload) {
       >
         <div className="space-y-4">
           {formError && (
-            <div className="rounded-lg border border-status-danger-line bg-status-danger-soft p-3 text-sm text-status-danger-strong">
+            <Alert tone="danger" density="md" icon={null} role="status">
               {formError}
-            </div>
+            </Alert>
           )}
           <ClientFormFields
             formName={formName}
@@ -1484,7 +1477,7 @@ if (!payload) {
         }
       >
         <div className="space-y-4">
-          <div className="rounded-lg border border-status-success-line bg-status-success-soft p-4">
+          <Alert tone="success" density="md" icon={null} role="status">
             <p className="mb-2 text-sm font-medium text-status-success-strong">新 Secret 已生成</p>
             <p className="mb-3 text-xs text-status-success-fg">
               请立即复制并安全保存。旧 Secret 在 5
@@ -1518,23 +1511,15 @@ if (!payload) {
                 复制
               </Button>
             </div>
-          </div>
-          <div className="rounded-lg border border-status-warning-line bg-status-warning-soft p-4">
-            <label className="flex cursor-pointer items-start gap-3">
-              <input
-                type="checkbox"
-                checked={rotatedSecretSaved}
-                onChange={(e) => setRotatedSecretSaved(e.target.checked)}
-                className="mt-0.5"
-              />
-              <div>
-                <p className="text-sm font-medium text-status-warning-strong">我已安全保存 Client Secret</p>
-                <p className="mt-0.5 text-xs text-status-warning-fg">
-                  Secret 仅显示一次，关闭后无法再次查看。未完成保存前请勿关闭。
-                </p>
-              </div>
-            </label>
-          </div>
+          </Alert>
+          <Alert tone="warning" density="md" icon={null} role="status">
+            <Checkbox
+              checked={rotatedSecretSaved}
+              onChange={setRotatedSecretSaved}
+              label="我已安全保存 Client Secret"
+              description="Secret 仅显示一次，关闭后无法再次查看。未完成保存前请勿关闭。"
+            />
+          </Alert>
         </div>
       </Modal>
 
@@ -1575,12 +1560,12 @@ if (!payload) {
             输入 Client Secret 与回调地址，验证凭据、JWKS、authorize、token、userinfo、introspect
             全链路连通性。
           </p>
-          <p className="rounded-lg border border-status-warning-line bg-status-warning-soft p-3 text-xs text-status-warning-strong">
+          <Alert tone="warning" density="sm">
             如果没有保存 secret，请先轮换密钥获取新 secret。
-          </p>
+          </Alert>
           <div className="space-y-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-brand-charcoal/70">
+              <label className="mb-1 block text-xs font-medium text-ink-secondary">
                 Client Secret
               </label>
               <Input
@@ -1597,9 +1582,7 @@ if (!payload) {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-brand-charcoal/70">
-                回调地址
-              </label>
+              <label className="mb-1 block text-xs font-medium text-ink-secondary">回调地址</label>
               <Input
                 value={testRedirectUri}
                 onChange={(e) => {
@@ -1614,35 +1597,34 @@ if (!payload) {
           </div>
 
           {testResult && (
-            <div
-              className={`rounded-lg p-4 ${testResult.steps.every((s) => s.status === "passed") ? "border border-status-success-line bg-status-success-soft" : "border border-status-warning-line bg-status-warning-soft"}`}
+            <Alert
+              tone={testResult.steps.every((s) => s.status === "passed") ? "success" : "warning"}
+              title={
+                testResult.steps.every((s) => s.status === "passed")
+                  ? "连接测试全部通过"
+                  : "测试未完全通过"
+              }
+              bodyClassName="space-y-1"
             >
-              <p
-                className={`mb-2 text-sm font-medium ${testResult.steps.every((s) => s.status === "passed") ? "text-status-success-strong" : "text-status-warning-strong"}`}
-              >
-                {testResult.steps.every((s) => s.status === "passed")
-                  ? "✅ 连接测试全部通过"
-                  : "⚠️ 测试未完全通过"}
-              </p>
-              <div className="space-y-1">
-                {testResult.steps.map((s, i) => (
-                  <div key={i} className="flex items-start gap-2 text-xs">
-                    <span className={s.status === "passed" ? "text-status-success-fg" : "text-status-danger-fg"}>
-                      {s.status === "passed" ? "✓" : "✗"}
-                    </span>
-                    <span className="text-brand-charcoal/70">
-                      {s.step}
-                      {s.durationMs !== undefined && (
-                        <span className="ml-1 text-ink-muted">({s.durationMs}ms)</span>
-                      )}
-                      {s.detail && (
-                        <span className="ml-1 text-ink-muted">— {s.detail}</span>
-                      )}
-                    </span>
-                  </div>
-                ))}
-              </div>
-            </div>
+              {testResult.steps.map((s, i) => (
+                <div key={i} className="flex items-start gap-2 text-xs">
+                  <span
+                    className={
+                      s.status === "passed" ? "text-status-success-fg" : "text-status-danger-fg"
+                    }
+                  >
+                    {s.status === "passed" ? "✓" : "✗"}
+                  </span>
+                  <span className="text-ink-secondary">
+                    {s.step}
+                    {s.durationMs !== undefined && (
+                      <span className="ml-1 text-ink-muted">({s.durationMs}ms)</span>
+                    )}
+                    {s.detail && <span className="ml-1 text-ink-muted">— {s.detail}</span>}
+                  </span>
+                </div>
+              ))}
+            </Alert>
           )}
         </div>
       </Modal>
@@ -1663,14 +1645,14 @@ if (!payload) {
         }
       >
         <div className="space-y-4">
-          <div className="flex gap-2 rounded-lg bg-surface-hover p-1">
+          <div className="flex gap-2 rounded-control bg-surface-hover p-1">
             <button
               onClick={() => handleSdkTypeChange("confidential")}
               className={cn(
                 "flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
                 sdkClientType === "confidential"
-                  ? "bg-white text-brand-charcoal shadow-sm"
-                  : "text-ink-muted hover:text-brand-charcoal/70"
+                  ? "bg-surface text-ink shadow-hairline"
+                  : "text-ink-muted hover:text-ink-secondary"
               )}
             >
               <Shield className="h-4 w-4" />
@@ -1681,21 +1663,21 @@ if (!payload) {
               className={cn(
                 "flex flex-1 items-center justify-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
                 sdkClientType === "public"
-                  ? "bg-white text-brand-charcoal shadow-sm"
-                  : "text-ink-muted hover:text-brand-charcoal/70"
+                  ? "bg-surface text-ink shadow-hairline"
+                  : "text-ink-muted hover:text-ink-secondary"
               )}
             >
               <Smartphone className="h-4 w-4" />
               Public（SPA/移动端）
             </button>
           </div>
-          <p className="text-sm text-brand-charcoal/70">
+          <p className="text-sm text-ink-secondary">
             {sdkClientType === "confidential"
               ? "适用于 Next.js / 服务端应用，后端通过 introspection 验证 token。client_secret 必须保密。"
               : "适用于 SPA、移动端、桌面端，不传输 client_secret，必须使用 PKCE。"}
           </p>
           <div className="relative">
-            <pre className="max-h-80 overflow-x-auto rounded-lg bg-gray-900 p-4 text-xs text-green-400">
+            <pre className="max-h-80 overflow-x-auto rounded-control bg-gray-900 p-4 text-xs text-green-400">
               <code>{sdkConfigCode}</code>
             </pre>
             <span className="absolute right-2 top-2">
@@ -1737,8 +1719,8 @@ if (!payload) {
         {detailClient && (
           <div className="space-y-6">
             <div className="space-y-4">
-              <div className="rounded-lg bg-surface-muted p-4">
-                <h3 className="mb-3 text-sm font-medium text-brand-charcoal/70">基本信息</h3>
+              <div className="rounded-control bg-surface-muted p-4">
+                <h3 className="mb-3 text-sm font-medium text-ink-secondary">基本信息</h3>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
                     <span className="text-ink-muted">状态</span>
@@ -1773,8 +1755,8 @@ if (!payload) {
                 </div>
               </div>
 
-              <div className="rounded-lg bg-surface-muted p-4">
-                <h3 className="mb-3 text-sm font-medium text-brand-charcoal/70">安全参数</h3>
+              <div className="rounded-control bg-surface-muted p-4">
+                <h3 className="mb-3 text-sm font-medium text-ink-secondary">安全参数</h3>
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
                     <span className="text-ink-muted">授权码有效期</span>
@@ -1791,9 +1773,9 @@ if (!payload) {
                         <>
                           {formatDateTime(detailClient.secretRotatedAt)}
                           {detailInRotationGrace && (
-                            <span className="ml-1 rounded-full bg-status-warning-soft px-2 py-0.5 text-xs text-status-warning-strong">
+                            <Badge variant="warning" className="ml-1">
                               过渡期内（旧密钥 5 分钟内仍可用）
-                            </span>
+                            </Badge>
                           )}
                         </>
                       ) : (
@@ -1805,9 +1787,7 @@ if (!payload) {
               </div>
 
               <div>
-                <h3 className="mb-2 text-sm font-medium text-brand-charcoal/70">
-                  权限范围（Scopes）
-                </h3>
+                <h3 className="mb-2 text-sm font-medium text-ink-secondary">权限范围（Scopes）</h3>
                 <div className="flex flex-wrap gap-2">
                   {detailClient.scopes.map((s) => (
                     <Badge key={s} variant="secondary">
@@ -1818,7 +1798,7 @@ if (!payload) {
               </div>
 
               <div>
-                <h3 className="mb-2 text-sm font-medium text-brand-charcoal/70">回调 URL</h3>
+                <h3 className="mb-2 text-sm font-medium text-ink-secondary">回调 URL</h3>
                 <ul className="space-y-2">
                   {detailClient.redirectUris.map((uri) => (
                     <li
@@ -1833,7 +1813,7 @@ if (!payload) {
 
               {(detailClient.postLogoutRedirectUris || []).length > 0 && (
                 <div>
-                  <h3 className="mb-2 text-sm font-medium text-brand-charcoal/70">
+                  <h3 className="mb-2 text-sm font-medium text-ink-secondary">
                     Post Logout Redirect URIs
                   </h3>
                   <ul className="space-y-2">
@@ -1851,7 +1831,7 @@ if (!payload) {
 
               {detailClient.backchannelLogoutUri && (
                 <div>
-                  <h3 className="mb-2 text-sm font-medium text-brand-charcoal/70">
+                  <h3 className="mb-2 text-sm font-medium text-ink-secondary">
                     Backchannel Logout URI
                   </h3>
                   <p className="break-all rounded bg-surface-muted p-2 font-mono text-sm">
@@ -1862,7 +1842,7 @@ if (!payload) {
 
               {detailClient.webhookUri && (
                 <div>
-                  <h3 className="mb-2 text-sm font-medium text-brand-charcoal/70">
+                  <h3 className="mb-2 text-sm font-medium text-ink-secondary">
                     资料变更 Webhook URI
                   </h3>
                   <p className="break-all rounded bg-surface-muted p-2 font-mono text-sm">
@@ -1901,7 +1881,7 @@ if (!payload) {
 
       {/* 高风险操作二次验证 */}
       {totpModal}
-    </div>
+    </PageStack>
   );
 }
 

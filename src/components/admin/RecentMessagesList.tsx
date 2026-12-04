@@ -55,7 +55,7 @@ export function RecentMessagesPreview({
               <span
                 className={cn(
                   "truncate text-sm",
-                  message.read ? "text-brand-charcoal/75" : "font-medium text-ink"
+                  message.read ? "text-ink-secondary" : "font-medium text-ink"
                 )}
               >
                 {message.name}
@@ -95,7 +95,9 @@ export function RecentMessagesList({ messages }: RecentMessagesListProps) {
     if (message.read) return;
 
     // 乐观更新已读状态；失败时回滚并提示
-    setItems((prev) => prev.map((item) => (item.id === message.id ? { ...item, read: true } : item)));
+    setItems((prev) =>
+      prev.map((item) => (item.id === message.id ? { ...item, read: true } : item))
+    );
     void apiPatch(`/api/admin/messages/${message.id}`, { read: true })
       .then(() => {
         window.dispatchEvent(new Event("admin:nav-counts-refresh"));
@@ -137,7 +139,7 @@ export function RecentMessagesList({ messages }: RecentMessagesListProps) {
                   <span
                     className={cn(
                       "truncate text-sm",
-                      message.read ? "font-medium text-brand-charcoal/70" : "font-semibold text-ink"
+                      message.read ? "font-medium text-ink-secondary" : "font-semibold text-ink"
                     )}
                   >
                     {message.name}
@@ -164,7 +166,7 @@ export function RecentMessagesList({ messages }: RecentMessagesListProps) {
               <div
                 role="region"
                 aria-label={`${message.name} 的留言详情`}
-                className="mb-2 space-y-3 rounded-xl bg-surface-subtle p-3 text-sm"
+                className="mb-2 space-y-3 rounded-card bg-surface-subtle p-3 text-sm"
               >
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="font-medium text-ink">{message.name}</span>
@@ -180,9 +182,7 @@ export function RecentMessagesList({ messages }: RecentMessagesListProps) {
                     {formatRelativeTime(message.createdAt)}
                   </time>
                 </div>
-                <p className="whitespace-pre-wrap text-sm text-brand-charcoal/80">
-                  {message.content}
-                </p>
+                <p className="whitespace-pre-wrap text-sm text-ink/80">{message.content}</p>
                 <div className="flex justify-end">
                   <Link
                     href="/admin/messages"

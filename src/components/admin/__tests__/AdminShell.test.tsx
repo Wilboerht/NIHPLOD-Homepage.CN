@@ -213,9 +213,7 @@ describe("AdminShell 导航反馈", () => {
       </ToastProvider>
     );
 
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "测试管理员 · 主管理员" })[0]
-    );
+    fireEvent.click(screen.getAllByRole("button", { name: "测试管理员 · 主管理员" })[0]);
     fireEvent.click(screen.getByRole("menuitem", { name: "安全设置" }));
 
     expect(mockPush).toHaveBeenCalledWith("/admin/settings/totp");
@@ -236,14 +234,10 @@ describe("AdminShell 导航反馈", () => {
       "aria-expanded",
       "false"
     );
-    expect(
-      screen.getByRole("link", { name: "NIHPLOD 控制中台，返回仪表盘" })
-    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "NIHPLOD 控制中台，返回仪表盘" })).toBeInTheDocument();
     expect(screen.getAllByLabelText("测试管理员 · 主管理员").length).toBeGreaterThan(0);
 
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "测试管理员 · 主管理员" })[0]
-    );
+    fireEvent.click(screen.getAllByRole("button", { name: "测试管理员 · 主管理员" })[0]);
     expect(screen.getByRole("menuitem", { name: /查看站点/ })).toBeInTheDocument();
     expect(screen.getByRole("menuitem", { name: /退出登录/ })).toBeInTheDocument();
   });

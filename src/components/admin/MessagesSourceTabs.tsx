@@ -3,13 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { SegmentedControl } from "./SegmentedControl";
 
-export function MessagesSourceTabs({
-  showMain,
-  showBa,
-}: {
-  showMain: boolean;
-  showBa: boolean;
-}) {
+export function MessagesSourceTabs({ showMain, showBa }: { showMain: boolean; showBa: boolean }) {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();

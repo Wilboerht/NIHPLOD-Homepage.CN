@@ -6,10 +6,19 @@
  * - 支持手动触发（写审计 run_cron_task）
  */
 import { useCallback, useEffect, useState } from "react";
-import { RefreshCw, Play, AlertTriangle } from "lucide-react";
+import { RefreshCw, Play } from "lucide-react";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { PageHeader } from "@/components/admin/PageHeader";
-import { DataTable, PanelCard, type Column } from "@/components/admin";
+import {
+  Alert,
+  DataTable,
+  Empty,
+  PageStack,
+  PanelCard,
+  SectionHeading,
+  StatusBadge,
+  type Column,
+} from "@/components/admin";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -62,17 +71,6 @@ interface RunTarget {
   key: string;
   sourceRunId?: string;
 }
-
-const STATUS_META: Record<
-  CronRunStatus,
-  { label: string; variant: "success" | "danger" | "warning" | "secondary" | "primary" }
-> = {
-  RUNNING: { label: "运行中", variant: "primary" },
-  SUCCESS: { label: "成功", variant: "success" },
-  FAILED: { label: "失败", variant: "danger" },
-  TIMEOUT: { label: "超时", variant: "danger" },
-  SKIPPED: { label: "已跳过", variant: "secondary" },
-};
 
 function runStatus(
   run: Pick<TaskLastRun, "status" | "success"> | Pick<CronRun, "status" | "success">
@@ -223,7 +221,7 @@ function AdminCronTasksContent() {
       title: "任务",
       render: (_value, task) => (
         <div>
-          <p className="font-medium text-brand-charcoal">{task.name}</p>
+          <p className="font-medium text-ink">{task.name}</p>
           <p className="mt-0.5 font-mono text-xs text-ink-muted">{task.cronExpression}</p>
         </div>
       ),
@@ -233,12 +231,10 @@ function AdminCronTasksContent() {
       title: "最近运行",
       width: "220px",
       render: (_value, task) => (
-        <div className="whitespace-nowrap text-brand-charcoal/70">
+        <div className="whitespace-nowrap text-ink-secondary">
           <p>{task.lastRun ? formatDateTime(task.lastRun.startedAt) : "从未运行"}</p>
           {task.lastRun && (
-            <p className="mt-0.5 text-xs text-ink-muted">
-              {triggerLabel(task.lastRun.trigger)}
-            </p>
+            <p className="mt-0.5 text-xs text-ink-muted">{triggerLabel(task.lastRun.trigger)}</p>
           )}
         </div>
       ),
@@ -250,10 +246,9 @@ function AdminCronTasksContent() {
       render: (_value, task) => {
         if (!task.lastRun) return <Badge variant="secondary">未运行</Badge>;
         const status = runStatus(task.lastRun);
-        const meta = STATUS_META[status];
         return (
           <div>
-            <Badge variant={meta.variant}>{meta.label}</Badge>
+            <StatusBadge domain="cronRun" status={status} />
             {task.lastRun.error && (
               <p
                 className="mt-1 max-w-[18rem] truncate text-xs text-status-danger-fg"
@@ -271,10 +266,8 @@ function AdminCronTasksContent() {
       title: "耗时",
       width: "100px",
       render: (_value, task) => (
-        <span className="whitespace-nowrap text-brand-charcoal/70">
-          {task.lastRun
-            ? formatDuration(task.lastRun.startedAt, task.lastRun.finishedAt)
-            : "—"}
+        <span className="whitespace-nowrap text-ink-secondary">
+          {task.lastRun ? formatDuration(task.lastRun.startedAt, task.lastRun.finishedAt) : "—"}
         </span>
       ),
     },
@@ -288,7 +281,7 @@ function AdminCronTasksContent() {
   ];
 
   return (
-    <div className="space-y-6">
+    <PageStack>
       <PageHeader
         title="定时任务"
         description="查看任务运行状态，支持手动触发；失败原因会保留在最近运行记录中。"
@@ -317,23 +310,22 @@ function AdminCronTasksContent() {
 
       {/* 未启用提示 */}
       {!loading && !loadError && cronMode === "disabled" && (
-        <div className="flex items-start gap-2 rounded-xl border border-status-warning-line bg-status-warning-soft px-3.5 py-2.5 text-xs text-status-warning-strong">
-          <AlertTriangle className="mt-0.5 h-3.5 w-3.5 flex-shrink-0" />
-          <p>
-            当前未启用本机定时任务，也未配置 CRON_SECRET，任务不会自动运行；仍可手动触发。
-            生产环境请启用 ENABLE_LOCAL_CRON 或配置外部调度。
-          </p>
-        </div>
+        <Alert tone="warning" density="sm">
+          当前未启用本机定时任务，也未配置 CRON_SECRET，任务不会自动运行；仍可手动触发。
+          生产环境请启用 ENABLE_LOCAL_CRON 或配置外部调度。
+        </Alert>
       )}
 
       {/* 任务列表 */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between">
-          <h2 className="text-sm font-medium text-brand-charcoal">任务列表</h2>
-          {!loading && !loadError && (
-            <span className="text-xs text-ink-muted">共 {tasks.length} 个任务</span>
-          )}
-        </div>
+        <SectionHeading
+          title="任务列表"
+          action={
+            !loading && !loadError ? (
+              <span className="text-xs text-ink-muted">共 {tasks.length} 个任务</span>
+            ) : undefined
+          }
+        />
         <DataTable
           columns={taskColumns}
           data={tasks}
@@ -348,25 +340,26 @@ function AdminCronTasksContent() {
             <div>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <p className="truncate font-medium text-brand-charcoal">{task.name}</p>
-                  <p className="mt-0.5 font-mono text-xs text-ink-muted">
-                    {task.cronExpression}
-                  </p>
+                  <p className="truncate font-medium text-ink">{task.name}</p>
+                  <p className="mt-0.5 font-mono text-xs text-ink-muted">{task.cronExpression}</p>
                 </div>
                 {!task.lastRun ? (
-                  <Badge variant="secondary" className="shrink-0">未运行</Badge>
-                ) : (
-                  <Badge
-                    variant={STATUS_META[runStatus(task.lastRun)].variant}
-                    className="shrink-0"
-                  >
-                    {STATUS_META[runStatus(task.lastRun)].label}
+                  <Badge variant="secondary" className="shrink-0">
+                    未运行
                   </Badge>
+                ) : (
+                  <StatusBadge
+                    domain="cronRun"
+                    status={runStatus(task.lastRun)}
+                    className="shrink-0"
+                  />
                 )}
               </div>
-              <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-brand-charcoal/70">
+              <div className="mt-2 grid grid-cols-2 gap-2 text-xs text-ink-secondary">
                 <span>最近：{task.lastRun ? formatDateTime(task.lastRun.startedAt) : "—"}</span>
-                <span>耗时：{task.lastRun
+                <span>
+                  耗时：
+                  {task.lastRun
                     ? formatDuration(task.lastRun.startedAt, task.lastRun.finishedAt)
                     : "—"}
                 </span>
@@ -394,7 +387,7 @@ function AdminCronTasksContent() {
 
       <PanelCard padding="none">
         <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-4 py-3">
-          <h2 className="text-sm font-medium text-brand-charcoal">最近运行记录</h2>
+          <h2 className="text-sm font-medium text-ink">最近运行记录</h2>
           <div className="flex items-center gap-2">
             <div className="w-32">
               <Select
@@ -416,23 +409,18 @@ function AdminCronTasksContent() {
           </div>
         </div>
         {recentRuns.length === 0 ? (
-          <p className="py-10 text-center text-sm text-ink-muted">暂无运行记录</p>
+          <Empty title="暂无运行记录" className="py-10" />
         ) : (
           <div className="divide-y divide-line">
             {recentRuns.map((run) => {
               const status = runStatus(run);
-              const meta = STATUS_META[status];
               return (
                 <div key={run.id} className="px-4 py-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
-                      <Badge variant={meta.variant}>{meta.label}</Badge>
-                      <span className="truncate text-sm font-medium text-brand-charcoal/80">
-                        {run.taskName}
-                      </span>
-                      <span className="text-xs text-ink-muted">
-                        {triggerLabel(run.trigger)}
-                      </span>
+                      <StatusBadge domain="cronRun" status={status} />
+                      <span className="truncate text-sm font-medium text-ink">{run.taskName}</span>
+                      <span className="text-xs text-ink-muted">{triggerLabel(run.trigger)}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="whitespace-nowrap text-xs text-ink-muted">
@@ -450,12 +438,17 @@ function AdminCronTasksContent() {
                               sourceRunId: run.id,
                             })
                           }
-                        >重跑</Button>
+                        >
+                          重跑
+                        </Button>
                       )}
                     </div>
                   </div>
                   {run.error && (
-                    <p className="mt-1 line-clamp-2 text-xs text-status-danger-fg" title={run.error}>
+                    <p
+                      className="mt-1 line-clamp-2 text-xs text-status-danger-fg"
+                      title={run.error}
+                    >
                       {run.error}
                     </p>
                   )}
@@ -477,6 +470,6 @@ function AdminCronTasksContent() {
         loading={triggering}
       />
       {totpModal}
-    </div>
+    </PageStack>
   );
 }

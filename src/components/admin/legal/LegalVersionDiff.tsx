@@ -105,20 +105,21 @@ function DiffBody({ oldBody, newBody }: { oldBody: string; newBody: string }) {
   const lines = useMemo(() => diffLines(oldBody, newBody), [oldBody, newBody]);
   if (!lines) {
     return (
-      <p className="rounded-lg bg-surface-muted p-3 text-xs text-ink-muted">
+      <p className="rounded-control bg-surface-muted p-3 text-xs text-ink-muted">
         章节内容过长，已省略逐行对比。可分别查看版本内容。
       </p>
     );
   }
   return (
-    <div className="max-h-80 overflow-auto rounded-lg border border-line bg-white p-3 font-mono text-xs leading-6">
+    <div className="max-h-80 overflow-auto rounded-control border border-line bg-surface p-3 font-mono text-xs leading-6">
       {lines.map((line, index) => (
         <div
           key={index}
           className={cn(
             "whitespace-pre-wrap break-words px-1",
             line.type === "add" && "bg-status-success-soft text-status-success-strong",
-            line.type === "remove" && "bg-status-danger-soft text-status-danger-strong line-through decoration-red-300",
+            line.type === "remove" &&
+              "bg-status-danger-soft text-status-danger-strong line-through decoration-red-300",
             line.type === "same" && "text-ink-muted"
           )}
         >
@@ -149,10 +150,7 @@ export function LegalVersionDiff({
     () => (baseContent && targetContent ? buildSectionDiffs(targetContent, baseContent) : []),
     [baseContent, targetContent]
   );
-  const changedItems = useMemo(
-    () => items.filter((item) => item.change !== "unchanged"),
-    [items]
-  );
+  const changedItems = useMemo(() => items.filter((item) => item.change !== "unchanged"), [items]);
   const changedCounts = useMemo(
     () => ({
       added: changedItems.filter((item) => item.change === "added").length,
@@ -185,7 +183,7 @@ export function LegalVersionDiff({
     <Modal open={open} onClose={onClose} title="版本对比" size="xl">
       {!baseContent || !targetContent ? null : (
         <div className="space-y-5">
-          <div className="rounded-xl border border-line bg-surface-subtle p-4 text-sm text-brand-charcoal/70">
+          <div className="rounded-card border border-line bg-surface-subtle p-4 text-sm text-ink-secondary">
             <p>
               <span className="text-ink-muted">基准：</span>
               {baseLabel}
@@ -236,21 +234,19 @@ export function LegalVersionDiff({
 
           <div className="space-y-2">
             {visibleItems.length === 0 ? (
-              <p className="rounded-xl border border-line bg-white p-6 text-center text-sm text-ink-muted">
+              <p className="rounded-card border border-line bg-surface p-6 text-center text-sm text-ink-muted">
                 两个版本没有章节变化
               </p>
             ) : null}
             {visibleItems.map((item) => {
               const isOpen = !collapsed.has(item.id);
               return (
-                <div key={item.id} className="rounded-xl border border-line bg-white">
+                <div key={item.id} className="rounded-card border border-line bg-surface">
                   <div className="flex items-center gap-2 px-3 py-2">
                     <Badge variant={CHANGE_BADGE[item.change]} size="sm">
                       {CHANGE_LABEL[item.change]}
                     </Badge>
-                    <span className="min-w-0 flex-1 truncate text-sm text-brand-charcoal">
-                      {item.title}
-                    </span>
+                    <span className="min-w-0 flex-1 truncate text-sm text-ink">{item.title}</span>
                     {item.change !== "unchanged" ? (
                       <Button variant="ghost" size="sm" onClick={() => toggle(item.id)}>
                         {isOpen ? "收起" : "查看差异"}

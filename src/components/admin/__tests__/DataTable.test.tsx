@@ -9,9 +9,7 @@ interface Row {
   name: string;
 }
 
-const columns: Column<Row>[] = [
-  { key: "name", title: "名称" },
-];
+const columns: Column<Row>[] = [{ key: "name", title: "名称" }];
 
 describe("DataTable", () => {
   it("渲染展开行内容", () => {
@@ -24,9 +22,7 @@ describe("DataTable", () => {
         ]}
         rowKey="id"
         ariaLabel="测试表格"
-        expandedRow={(row) =>
-          row.id === "1" ? <div>展开详情</div> : null
-        }
+        expandedRow={(row) => (row.id === "1" ? <div>展开详情</div> : null)}
       />
     );
 

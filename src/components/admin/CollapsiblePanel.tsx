@@ -25,17 +25,13 @@ export function CollapsiblePanel({
   return (
     <details
       open={defaultOpen || undefined}
-      className={cn("group rounded-card border border-line bg-white", className)}
+      className={cn("group rounded-card border border-line bg-surface", className)}
     >
       <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-sm font-medium text-brand-charcoal">
-            {title}
-          </h2>
+          <h2 className="flex items-center gap-2 text-base font-medium text-ink">{title}</h2>
           {summary && (
-            <p className="mt-0.5 truncate text-xs text-ink-muted group-open:hidden">
-              {summary}
-            </p>
+            <p className="mt-0.5 truncate text-xs text-ink-muted group-open:hidden">{summary}</p>
           )}
         </div>
         <ChevronDown
@@ -43,9 +39,7 @@ export function CollapsiblePanel({
           className="h-4 w-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180"
         />
       </summary>
-      <div className="border-t border-line px-4 pb-4 pt-3 sm:px-5 sm:pb-5 sm:pt-4">
-        {children}
-      </div>
+      <div className="border-t border-line px-4 pb-4 pt-3 sm:px-5 sm:pb-5 sm:pt-4">{children}</div>
     </details>
   );
 }

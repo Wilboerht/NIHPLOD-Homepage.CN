@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, Clock, Copy, Plus, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Checkbox } from "@/components/ui/Checkbox";
 import { Empty } from "@/components/ui/Empty";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -15,11 +16,18 @@ import { useToast } from "@/components/ui/Toast";
 import { ApprovalRequestDialog } from "@/components/admin/ApprovalRequestDialog";
 import {
   AdminSearchInput,
+  Alert,
+  CardListSkeleton,
+  CollapsiblePanel,
   DateRangeFilter,
+  DescriptionItem,
+  DescriptionList,
   ErrorState,
   PageHeader,
+  PageStack,
   PanelCard,
   RequirePermission,
+  StatusBadge,
 } from "@/components/admin";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
 import { formatDateTimeSeconds } from "@/lib/format";
@@ -68,21 +76,6 @@ interface ListResponse {
   pagination: { page: number; pageSize: number; total: number; totalPages: number };
 }
 
-const STATUS_META: Record<
-  string,
-  { label: string; variant: "success" | "danger" | "warning" | "primary" | "secondary" }
-> = {
-  PENDING: { label: "待审批", variant: "warning" },
-  APPROVED: { label: "已通过待执行", variant: "primary" },
-  EXECUTING: { label: "执行中", variant: "primary" },
-  EXECUTED: { label: "已执行", variant: "success" },
-  REJECTED: { label: "已拒绝", variant: "danger" },
-  CANCELLED: { label: "已撤回", variant: "secondary" },
-  EXPIRED: { label: "已过期", variant: "secondary" },
-  EXECUTION_FAILED: { label: "执行失败", variant: "danger" },
-  STALE: { label: "目标已变化", variant: "warning" },
-};
-
 const STATUS_OPTIONS = [
   { value: "", label: "全部状态" },
   { value: "PENDING", label: "待审批" },
@@ -98,10 +91,6 @@ const STATUS_OPTIONS = [
 
 function policyLabel(item: ApprovalItem): string {
   return APPROVAL_POLICIES[item.policyKey as ApprovalPolicyKey]?.label ?? item.policyKey;
-}
-
-function statusMeta(status: string) {
-  return STATUS_META[status] ?? { label: status, variant: "secondary" as const };
 }
 
 function actorName(name: string | null, email: string | null, fallback: string): string {
@@ -407,14 +396,14 @@ function ApprovalsContent() {
     }
   };
 
-  const statusTabs = STATUS_OPTIONS.map((option) => (
+  const statusTabs = STATUS_OPTIONS.map((option) =>
     option.value
       ? { ...option, label: `${option.label} (${counts[option.value] ?? 0})` }
       : { ...option, label: `全部状态 (${Object.values(counts).reduce((sum, n) => sum + n, 0)})` }
-  ));
+  );
 
   return (
-    <div className="flex flex-col gap-6">
+    <PageStack>
       <PageHeader
         title="审批中心"
         description="非 owner 发起的高风险操作，经 owner 审批后执行或由申请人领取一次性密钥"
@@ -501,23 +490,18 @@ function ApprovalsContent() {
           }
         />
       ) : loading ? (
-        <PanelCard padding="sm">
-          <div className="space-y-3">
-            {Array.from({ length: 4 }).map((_, index) => (
-              <div key={index} className="h-20 animate-pulse rounded-xl bg-surface-muted" />
-            ))}
-          </div>
-        </PanelCard>
+        <CardListSkeleton count={4} />
       ) : items.length === 0 ? (
-        <Empty
-          title="暂无审批申请"
-          description="达到审批条件的操作会出现在这里"
-          className="rounded-card border border-line bg-white py-12"
-        />
+        <PanelCard padding="none">
+          <Empty
+            title="暂无审批申请"
+            description="达到审批条件的操作会出现在这里"
+            className="py-12"
+          />
+        </PanelCard>
       ) : (
         <div className="flex flex-col gap-3">
           {items.map((item) => {
-            const meta = statusMeta(item.status);
             return (
               <button
                 key={item.id}
@@ -527,13 +511,11 @@ function ApprovalsContent() {
                   setNote("");
                   setRiskAcknowledged(false);
                 }}
-                className="w-full rounded-card border border-line bg-white p-4 text-left transition-colors hover:border-brand-primary/30 hover:bg-brand-primary/5"
+                className="w-full rounded-card border border-line bg-surface p-4 text-left transition-colors hover:border-brand-primary/30 hover:bg-brand-primary/5"
               >
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-sm font-medium text-brand-charcoal">
-                    {policyLabel(item)}
-                  </span>
-                  <Badge variant={meta.variant}>{meta.label}</Badge>
+                  <span className="text-sm font-medium text-ink">{policyLabel(item)}</span>
+                  <StatusBadge domain="approval" status={item.status} />
                   <Badge variant="secondary">
                     {item.executionMode === "AUTO" ? "自动执行" : "申请人执行"}
                   </Badge>
@@ -580,109 +562,93 @@ function ApprovalsContent() {
         closeGuard={() => !actionLoading}
       >
         {selected ? (
-          <div className="space-y-5">
+          <div className="space-y-4">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-base font-medium text-brand-charcoal">
-                {policyLabel(selected)}
-              </span>
-              <Badge variant={statusMeta(selected.status).variant}>
-                {statusMeta(selected.status).label}
-              </Badge>
+              <span className="text-base font-medium text-ink">{policyLabel(selected)}</span>
+              <StatusBadge domain="approval" status={selected.status} />
               <Badge variant="secondary">
                 {selected.executionMode === "AUTO" ? "自动执行" : "申请人执行"}
               </Badge>
             </div>
 
-            <div className="grid gap-3 text-sm md:grid-cols-2">
-              <div className="rounded-lg bg-surface-muted p-3">
-                <p className="text-xs text-ink-muted">申请人</p>
-                <p className="mt-1 font-medium">
-                  {actorName(selected.requesterName, selected.requesterEmail, selected.requesterId)}
-                </p>
-                <p className="text-xs text-ink-muted">{selected.requesterRole}</p>
-              </div>
-              <div className="rounded-lg bg-surface-muted p-3">
-                <p className="text-xs text-ink-muted">审批人</p>
-                <p className="mt-1 font-medium">
-                  {selected.approverId
-                    ? actorName(selected.approverName, selected.approverEmail, selected.approverId)
-                    : "待审批"}
-                </p>
+            <DescriptionList>
+              <DescriptionItem label="申请人">
+                {actorName(selected.requesterName, selected.requesterEmail, selected.requesterId)}
+                <span className="mt-0.5 block text-xs text-ink-muted">
+                  {selected.requesterRole}
+                </span>
+              </DescriptionItem>
+              <DescriptionItem label="审批人">
+                {selected.approverId
+                  ? actorName(selected.approverName, selected.approverEmail, selected.approverId)
+                  : "待审批"}
                 {selected.approvedAt && (
-                  <p className="text-xs text-ink-muted">
+                  <span className="mt-0.5 block text-xs text-ink-muted">
                     {formatDateTimeSeconds(selected.approvedAt)}
-                  </p>
+                  </span>
                 )}
-              </div>
-              <div className="rounded-lg bg-surface-muted p-3">
-                <p className="text-xs text-ink-muted">对象</p>
-                <p className="mt-1 break-all font-medium">
-                  {selected.targetLabel || selected.targetId || "-"}
-                </p>
-              </div>
-              <div className="rounded-lg bg-surface-muted p-3">
-                <p className="text-xs text-ink-muted">时间</p>
-                <p className="mt-1 font-medium">创建 {formatDateTimeSeconds(selected.createdAt)}</p>
-                <p className="text-xs text-ink-muted">
+              </DescriptionItem>
+              <DescriptionItem label="对象">
+                {selected.targetLabel || selected.targetId || "-"}
+              </DescriptionItem>
+              <DescriptionItem label="时间">
+                创建 {formatDateTimeSeconds(selected.createdAt)}
+                <span className="mt-0.5 block text-xs text-ink-muted">
                   过期 {formatDateTimeSeconds(selected.expiresAt)}
-                </p>
-              </div>
-            </div>
+                </span>
+              </DescriptionItem>
+            </DescriptionList>
 
             <div>
               <p className="mb-1 text-xs font-medium text-ink-muted">申请原因</p>
-              <p className="rounded-lg bg-surface-muted p-3 text-sm text-brand-charcoal/80">
+              <p className="rounded-control bg-surface-muted p-3 text-sm text-ink-secondary">
                 {selected.reason}
               </p>
             </div>
 
             {approvalSummary && (
-              <div className="rounded-xl border border-line bg-surface-subtle p-3">
+              <PanelCard tone="muted" padding="sm">
                 <p className="mb-2 text-xs font-medium text-ink-muted">操作摘要</p>
-                <dl className="grid gap-2 sm:grid-cols-2">
+                <DescriptionList density="compact">
                   {approvalSummary.fields.map((field) => (
-                    <div key={field.label} className="min-w-0">
-                      <dt className="text-xs text-ink-muted">{field.label}</dt>
-                      <dd className="mt-0.5 break-all text-sm font-medium text-brand-charcoal">
-                        {field.value}
-                      </dd>
-                    </div>
+                    <DescriptionItem key={field.label} label={field.label}>
+                      {field.value}
+                    </DescriptionItem>
                   ))}
-                </dl>
+                </DescriptionList>
                 {approvalSummary.riskNotes.length > 0 && (
-                  <ul className="mt-3 space-y-1 rounded-lg border border-status-warning-line bg-status-warning-soft p-2 text-xs text-status-warning-strong">
-                    {approvalSummary.riskNotes.map((risk) => (
-                      <li key={risk}>{risk}</li>
-                    ))}
-                  </ul>
+                  <Alert tone="warning" density="sm" className="mt-3">
+                    <ul className="space-y-1">
+                      {approvalSummary.riskNotes.map((risk) => (
+                        <li key={risk}>{risk}</li>
+                      ))}
+                    </ul>
+                  </Alert>
                 )}
-              </div>
+              </PanelCard>
             )}
 
-            <details className="rounded-lg border border-line bg-white">
-              <summary className="cursor-pointer px-3 py-2 text-xs font-medium text-ink-muted">
-                技术详情（原始参数与目标快照）
-              </summary>
-              <div className="grid gap-3 border-t border-line p-3 md:grid-cols-2">
+            <CollapsiblePanel title="技术详情" summary="原始参数与目标快照">
+              <div className="grid gap-3 md:grid-cols-2">
                 <div>
                   <p className="mb-1 text-xs font-medium text-ink-muted">申请参数</p>
-                  <pre className="max-h-52 overflow-auto rounded-lg border border-line bg-surface-subtle p-3 text-xs">
+                  <pre className="max-h-52 overflow-auto rounded-control border border-line bg-surface-subtle p-3 text-xs">
                     {JSON.stringify(displayPayload, null, 2)}
                   </pre>
                 </div>
                 <div>
                   <p className="mb-1 text-xs font-medium text-ink-muted">目标快照</p>
-                  <pre className="max-h-52 overflow-auto rounded-lg border border-line bg-surface-subtle p-3 text-xs">
+                  <pre className="max-h-52 overflow-auto rounded-control border border-line bg-surface-subtle p-3 text-xs">
                     {JSON.stringify(selected.targetSnapshot, null, 2)}
                   </pre>
                 </div>
               </div>
-            </details>
+            </CollapsiblePanel>
 
             {selected.decisionNote && (
               <div>
                 <p className="mb-1 text-xs font-medium text-ink-muted">审批备注</p>
-                <p className="rounded-lg bg-surface-muted p-3 text-sm">
+                <p className="rounded-control bg-surface-muted p-3 text-sm text-ink">
                   {selected.decisionNote}
                 </p>
               </div>
@@ -691,38 +657,34 @@ function ApprovalsContent() {
             {selected.executionResult && (
               <div>
                 <p className="mb-1 text-xs font-medium text-ink-muted">执行结果</p>
-                <pre className="max-h-40 overflow-auto rounded-lg border border-line bg-surface-subtle p-3 text-xs">
+                <pre className="max-h-40 overflow-auto rounded-control border border-line bg-surface-subtle p-3 text-xs">
                   {JSON.stringify(selected.executionResult, null, 2)}
                 </pre>
               </div>
             )}
 
-            {selected.error && (
-              <p className="rounded-lg border border-status-danger-line bg-status-danger-soft px-3 py-2 text-sm text-status-danger-strong">
-                {selected.error}
-              </p>
-            )}
+            {selected.error && <Alert tone="danger">{selected.error}</Alert>}
 
             {canReview && selected.status === "PENDING" && (
-              <div className="space-y-3 rounded-xl border border-status-warning-line bg-status-warning-soft/60 p-3">
+              <PanelCard tone="warning" padding="sm" className="space-y-3">
                 <p className="flex items-center gap-1.5 text-sm font-medium text-status-warning-strong">
                   <ShieldCheck className="h-4 w-4" />
                   审批操作
                 </p>
                 {lacksActionPermission && (
-                  <div className="rounded-lg border border-status-danger-line bg-status-danger-soft px-3 py-2 text-xs text-status-danger-strong">
+                  <Alert tone="danger" density="sm">
                     <p className="font-medium">
                       申请人原本不具备该动作权限：{requesterPermission?.actionPermission}
                     </p>
                     <p className="mt-1">
                       批准后将以你的身份代其执行该操作。请先核对申请原因、目标与参数。
                     </p>
-                  </div>
+                  </Alert>
                 )}
                 {selected.policyKey === "totp.recovery.issue" && (
-                  <p className="rounded-lg border border-status-warning-line bg-white/70 px-3 py-2 text-xs text-status-warning-strong">
+                  <Alert tone="warning" density="sm">
                     恢复码只显示给审批人。批准后请通过安全渠道交付给目标管理员本人，不要交给申请人。
-                  </p>
+                  </Alert>
                 )}
                 <Textarea
                   label="审批备注"
@@ -747,9 +709,8 @@ function ApprovalsContent() {
                 )}
                 <div className="flex flex-wrap justify-end gap-2">
                   <Button
-                    variant="outline"
+                    variant="danger-outline"
                     size="sm"
-                    className="border-status-danger-line text-status-danger-fg hover:bg-status-danger-soft"
                     leftIcon={<XCircle className="h-4 w-4" />}
                     loading={actionLoading === "reject"}
                     onClick={() => void handleDecision("reject")}
@@ -766,7 +727,7 @@ function ApprovalsContent() {
                     通过
                   </Button>
                 </div>
-              </div>
+              </PanelCard>
             )}
 
             {isRequester && selected.status === "PENDING" && (
@@ -785,7 +746,7 @@ function ApprovalsContent() {
             {isRequester &&
               selected.status === "APPROVED" &&
               selected.executionMode === "REQUESTER" && (
-                <div className="rounded-xl border border-status-success-line bg-status-success-soft/60 p-3">
+                <PanelCard tone="success" padding="sm">
                   <p className="text-sm text-status-success-strong">
                     owner 已通过。执行后一次性密钥只显示一次，请准备好接收方。
                   </p>
@@ -798,27 +759,28 @@ function ApprovalsContent() {
                       执行并领取密钥
                     </Button>
                   </div>
-                </div>
+                </PanelCard>
               )}
 
             {canRetry && (
-              <div className="rounded-xl border border-status-danger-line bg-status-danger-soft/60 p-3">
+              <PanelCard tone="danger" padding="sm">
                 <p className="text-sm text-status-danger-strong">上次执行失败，可重新执行。</p>
                 {selected.error && (
-                  <p className="mt-1 break-all text-xs text-status-danger-strong">{selected.error}</p>
+                  <p className="mt-1 break-all text-xs text-status-danger-strong">
+                    {selected.error}
+                  </p>
                 )}
                 <div className="mt-2 flex justify-end">
                   <Button
-                    variant="outline"
+                    variant="danger-outline"
                     size="sm"
-                    className="border-status-danger-line text-status-danger-fg hover:bg-status-danger-soft"
                     loading={actionLoading === "retry"}
                     onClick={() => void handleRetry()}
                   >
                     重试执行
                   </Button>
                 </div>
-              </div>
+              </PanelCard>
             )}
           </div>
         ) : null}
@@ -837,14 +799,12 @@ function ApprovalsContent() {
         closeOnBackdrop={false}
         footer={
           <div className="flex w-full flex-wrap items-center justify-between gap-2">
-            <label className="flex items-center gap-2 text-xs text-brand-charcoal/70">
-              <input
-                type="checkbox"
-                checked={secretSaved}
-                onChange={(event) => setSecretSaved(event.target.checked)}
-              />
-              我已安全保存，关闭后无法再次查看
-            </label>
+            <Checkbox
+              className="w-auto"
+              checked={secretSaved}
+              onChange={setSecretSaved}
+              label="我已安全保存，关闭后无法再次查看"
+            />
             <Button
               size="sm"
               disabled={!secretSaved}
@@ -863,7 +823,7 @@ function ApprovalsContent() {
             该密钥只显示一次，不会写入数据库或审计日志。关闭后只能重新发起申请。
             请通过安全渠道交付给目标管理员本人，不要交给申请人。
           </p>
-          <pre className="break-all rounded-lg border border-line bg-surface-muted p-3 text-sm">
+          <pre className="break-all rounded-control border border-line bg-surface-muted p-3 text-sm">
             {secret}
           </pre>
           <Button
@@ -896,6 +856,6 @@ function ApprovalsContent() {
       />
 
       {freshTotpModal}
-    </div>
+    </PageStack>
   );
 }

@@ -62,15 +62,15 @@ export function TagInput({
   return (
     <div className={className}>
       {label && (
-        <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-brand-charcoal/80">
+        <label htmlFor={inputId} className="mb-1.5 block text-sm font-medium text-ink/80">
           {label}
         </label>
       )}
 
       <div
         className={cn(
-            "flex min-h-[var(--control-h,auto)] flex-wrap items-center gap-2 rounded-lg border bg-white px-[var(--control-px,1rem)] py-[var(--control-py,0.625rem)]",
-          "focus-within:border-brand-primary focus-within:ring-1 focus-within:ring-brand-primary",
+          "flex min-h-[var(--control-h,auto)] flex-wrap items-center gap-2 rounded-control border bg-surface px-[var(--control-px,1rem)] py-[var(--control-py,0.625rem)]",
+          "focus-within:border-brand-primary focus-within:ring-2 focus-within:ring-brand-primary/20",
           error ? "border-status-danger-fg" : "border-line-strong"
         )}
       >
@@ -112,7 +112,7 @@ export function TagInput({
                 type="button"
                 onClick={addTag}
                 aria-label="添加标签"
-                className="rounded p-1 text-ink-muted hover:bg-surface-hover hover:text-brand-charcoal"
+                className="rounded p-1 text-ink-muted hover:bg-surface-hover hover:text-ink"
               >
                 <Plus className="h-4 w-4" />
               </button>

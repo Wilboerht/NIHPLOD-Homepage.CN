@@ -6,7 +6,7 @@ type IconButtonVariant = "ghost" | "danger";
 type IconButtonSize = "md" | "lg";
 
 const variantCls: Record<IconButtonVariant, string> = {
-  ghost: "text-ink-muted hover:text-brand-charcoal hover:bg-surface-hover",
+  ghost: "text-ink-muted hover:text-ink hover:bg-surface-hover",
   danger: "text-ink-muted hover:text-status-danger-fg hover:bg-status-danger-fg/10",
 };
 
@@ -42,7 +42,7 @@ export function IconButton({
   children,
 }: IconButtonProps) {
   const cls = cn(
-    "inline-flex items-center justify-center rounded-lg transition-colors",
+    "inline-flex items-center justify-center rounded-control transition-colors",
     variantCls[variant],
     sizeCls[size],
     disabled && "cursor-not-allowed opacity-40",

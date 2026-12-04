@@ -50,9 +50,7 @@ describe("PanelCard", () => {
   });
 
   it("tone 使用语义状态 token", () => {
-    const { container } = render(
-      <PanelCard tone="danger">错误内容</PanelCard>
-    );
+    const { container } = render(<PanelCard tone="danger">错误内容</PanelCard>);
 
     const section = container.querySelector("section");
     expect(section?.className).toContain("border-status-danger-line");

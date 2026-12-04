@@ -35,7 +35,7 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(
           onClick={handleChange}
           className={cn(
             "relative inline-flex h-[18px] w-8 flex-shrink-0 cursor-pointer rounded-full border border-transparent transition-colors duration-base",
-            "focus:outline-none focus:ring-2 focus:ring-brand-primary focus:ring-offset-2",
+            "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2",
             "disabled:cursor-not-allowed disabled:opacity-50",
             checked ? "bg-brand-primary" : "bg-brand-charcoal/15"
           )}
@@ -68,14 +68,14 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(
               <label
                 htmlFor={switchId}
                 className={cn(
-                  "text-sm font-medium text-brand-charcoal",
+                  "text-sm font-medium text-ink",
                   disabled && "cursor-not-allowed opacity-50"
                 )}
               >
                 {label}
               </label>
             )}
-            {description && <p className="text-sm text-ink-muted">{description}</p>}
+            {description && <p className="text-xs text-ink-muted">{description}</p>}
           </div>
         )}
       </div>

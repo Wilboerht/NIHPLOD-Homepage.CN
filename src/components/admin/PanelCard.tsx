@@ -10,7 +10,7 @@ interface PanelCardProps {
   /** 标题右侧操作区 */
   action?: ReactNode;
   footer?: ReactNode;
-  /** none=表格/全幅容器；sm=16px；md=16/20px（默认）；lg=16/24px */
+  /** none=表格/全幅容器；sm/md=16px（默认）；lg=16/20px（sm 断点起 20px） */
   padding?: PanelCardPadding;
   /** 消息型卡片色调；包含表格等复杂内容时保持 default */
   tone?: PanelCardTone;
@@ -34,7 +34,7 @@ const paddingCls: Record<PanelCardPadding, string> = {
 };
 
 const toneCls: Record<PanelCardTone, string> = {
-  default: "border-line bg-white",
+  default: "border-line bg-surface",
   muted: "border-line bg-surface-subtle",
   danger: "border-status-danger-line bg-status-danger-soft text-status-danger-strong",
   warning: "border-status-warning-line bg-status-warning-soft text-status-warning-strong",
@@ -44,7 +44,7 @@ const toneCls: Record<PanelCardTone, string> = {
 
 /**
  * 管理端通用面板卡片：描边卡片（白底 + 细边框），标题区 + 内容区 + 可选操作区/底部区。
- * 页面级容器统一使用本组件，避免散落的 `rounded-card border border-line bg-white`。
+ * 页面级容器统一使用本组件，避免散落的 `rounded-card border border-line bg-surface`。
  */
 export function PanelCard({
   title,
