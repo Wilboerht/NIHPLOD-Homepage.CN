@@ -67,8 +67,20 @@ const nextConfig = {
   // build 脚本已默认传递 --webpack 标志（见 package.json）。
   // 追踪：待 Tailwind 升级到 v4 后可移除 webpack 配置并改用 Turbopack。
 
-  // 将大型服务端依赖外部化，避免打包进每个路由 bundle
-  serverExternalPackages: ["sharp", "@prisma/client", "prisma", "tencentcloud-sdk-nodejs"],
+  // 将大型服务端依赖外部化，避免打包进每个路由 bundle。
+  // pdfjs-dist / xlsx / ali-oss / archiver / isomorphic-dompurify 体积大且仅服务端使用，
+  // 打进 webpack server bundle 会显著拖慢构建并放大 .next/cache。
+  serverExternalPackages: [
+    "sharp",
+    "@prisma/client",
+    "prisma",
+    "tencentcloud-sdk-nodejs",
+    "pdfjs-dist",
+    "xlsx",
+    "ali-oss",
+    "archiver",
+    "isomorphic-dompurify",
+  ],
 
   // 优化: 减小包体积
   experimental: {
