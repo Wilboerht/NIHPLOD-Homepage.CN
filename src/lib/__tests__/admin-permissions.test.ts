@@ -154,6 +154,17 @@ describe("buildPermissionOverrides 与模板互转", () => {
     expect(buildPermissionOverrides(role, selected)).toEqual([]);
   });
 
+  it("ba:admin 不重复保存被隐含的 BA 权限", () => {
+    const baPermissions = ADMIN_PERMISSIONS.filter((permission) =>
+      permission.startsWith("ba:")
+    );
+    const overrides = buildPermissionOverrides("admin", [
+      ...ROLE_TEMPLATES.admin,
+      ...baPermissions,
+    ]);
+    expect(overrides).toEqual(["ba:admin"]);
+  });
+
   it("勾选模板外权限生成追加；取消模板内权限生成撤销", () => {
     const role = "support" as const;
     const selected = ROLE_TEMPLATES[role].filter((p) => p !== "messages:write");

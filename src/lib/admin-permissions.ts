@@ -649,6 +649,11 @@ export function buildPermissionOverrides(role: AdminRoleValue, selected: string[
   if (role === "owner") return [];
   const template = new Set<string>(templateFor(role));
   const selectedSet = new Set(selected.filter((p) => PERMISSION_SET.has(p)));
+  if (selectedSet.has("ba:admin")) {
+    for (const permission of BA_PERMISSIONS) {
+      if (permission !== "ba:admin") selectedSet.delete(permission);
+    }
+  }
   const overrides: string[] = [];
   // 模板中未勾选 → 撤销
   for (const perm of template) {
