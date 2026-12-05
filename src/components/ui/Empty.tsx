@@ -55,9 +55,7 @@ export function Empty({
       role="status"
       className={cn(
         "flex flex-col items-center justify-center gap-2 text-center",
-        plain
-          ? "px-4 py-8"
-          : "rounded-card border border-dashed border-line-strong bg-surface px-6 py-10",
+        plain ? "px-4 py-8" : "rounded-card border border-dashed border-line bg-surface px-6 py-10",
         className
       )}
     >

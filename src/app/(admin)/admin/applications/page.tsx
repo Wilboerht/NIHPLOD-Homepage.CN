@@ -45,7 +45,9 @@ import {
   DataTable,
   DateRangeFilter,
   ErrorState,
+  FilterChips,
   IconButton,
+  InlineSelect,
   PageHeader,
   PageStack,
   PanelCard,
@@ -187,6 +189,7 @@ function AdminApplicationsContent() {
   const dateTo = get("dateTo");
   const viewMode = get("view", "list");
   const [exporting, setExporting] = useState(false);
+  const [inlineStatusId, setInlineStatusId] = useState<string | null>(null);
 
   // 状态
   const [applications, setApplications] = useState<Application[]>([]);
@@ -413,6 +416,16 @@ function AdminApplicationsContent() {
         return;
       }
       showError(err instanceof Error ? err.message : "更新失败");
+    }
+  };
+
+  const changeInlineStatus = async (application: Application, status: string) => {
+    if (inlineStatusId) return;
+    setInlineStatusId(application.id);
+    try {
+      await updateStatus(application, status);
+    } finally {
+      setInlineStatusId(null);
     }
   };
 
@@ -881,7 +894,22 @@ function AdminApplicationsContent() {
       width: "100px",
       align: "center",
       render: (_, application) => {
-        return <StatusBadge domain="application" status={application.status} />;
+        const badge = <StatusBadge domain="application" status={application.status} />;
+        if (!canWrite) return badge;
+        return (
+          <InlineSelect
+            value={application.status}
+            options={APPLICATION_STATUSES.map((status) => ({
+              value: status,
+              label: getStatusLabel("application", status),
+            }))}
+            onChange={(next) => void changeInlineStatus(application, next)}
+            ariaLabel={`更新 ${application.name} 的状态`}
+            pending={inlineStatusId === application.id}
+          >
+            {badge}
+          </InlineSelect>
+        );
       },
     },
     {
@@ -1138,6 +1166,71 @@ function AdminApplicationsContent() {
           </div>
         </div>
       </PanelCard>
+
+      <FilterChips
+        items={[
+          ...(searchParam
+            ? [
+                {
+                  key: "search",
+                  label: `搜索：${searchParam}`,
+                  onRemove: () => update({ search: null }, { replace: true }),
+                },
+              ]
+            : []),
+          ...(viewMode !== "board" && statusFilter !== "all"
+            ? [
+                {
+                  key: "status",
+                  label: `状态：${getStatusLabel("application", statusFilter)}`,
+                  onRemove: () => update({ status: null }),
+                },
+              ]
+            : []),
+          ...(jobFilter !== "all"
+            ? [
+                {
+                  key: "job",
+                  label: `职位：${jobs.find((job) => job.id === jobFilter)?.title ?? jobFilter}`,
+                  onRemove: () => update({ jobId: null }),
+                },
+              ]
+            : []),
+          ...(folderFilter !== "all"
+            ? [
+                {
+                  key: "folder",
+                  label: `分类夹：${
+                    folders.find((folder) => folder.id === folderFilter)?.name ?? folderFilter
+                  }`,
+                  onRemove: () => update({ folderId: null }),
+                },
+              ]
+            : []),
+          ...(dateFrom || dateTo
+            ? [
+                {
+                  key: "date",
+                  label: `时间：${dateFrom || "不限"} ~ ${dateTo || "不限"}`,
+                  onRemove: () => update({ dateFrom: null, dateTo: null }),
+                },
+              ]
+            : []),
+        ]}
+        onClearAll={() =>
+          update(
+            {
+              search: null,
+              status: null,
+              jobId: null,
+              folderId: null,
+              dateFrom: null,
+              dateTo: null,
+            },
+            { replace: true }
+          )
+        }
+      />
 
       {/* 申请列表 */}
       {viewMode === "board" && (

@@ -116,7 +116,7 @@ export function LegalSectionEditor({
               onChange={(event) => onChange({ title: event.target.value })}
               aria-invalid={titleInvalid || undefined}
               className={cn(
-                "w-full rounded-control border bg-surface px-3 py-2 text-sm text-ink focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-surface-muted",
+                "w-full rounded-control border bg-surface px-3 py-2 text-sm text-ink focus:outline-none focus:ring-3 disabled:cursor-not-allowed disabled:bg-surface-muted",
                 titleInvalid
                   ? "border-status-warning-fg focus:border-status-warning-fg focus:ring-status-warning-fg"
                   : "border-line-strong focus:border-brand-primary focus:ring-brand-primary"
@@ -146,7 +146,7 @@ export function LegalSectionEditor({
               spellCheck={false}
               aria-invalid={bodyInvalid || undefined}
               className={cn(
-                "w-full resize-y rounded-control border bg-surface px-3 py-2.5 text-sm leading-7 text-ink focus:outline-none focus:ring-2 disabled:cursor-not-allowed disabled:bg-surface-muted",
+                "w-full resize-y rounded-control border bg-surface px-3 py-2.5 text-sm leading-7 text-ink focus:outline-none focus:ring-3 disabled:cursor-not-allowed disabled:bg-surface-muted",
                 bodyInvalid
                   ? "border-status-warning-fg focus:border-status-warning-fg focus:ring-status-warning-fg"
                   : "border-line-strong focus:border-brand-primary focus:ring-brand-primary"

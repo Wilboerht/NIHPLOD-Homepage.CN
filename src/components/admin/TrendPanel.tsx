@@ -32,6 +32,27 @@ function shortDay(day: string): string {
   return month && date ? `${month}-${date}` : day;
 }
 
+function TrendTooltipContent({
+  active,
+  payload,
+  label,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload?: { day?: string; value?: number } }>;
+  label?: string;
+}) {
+  if (!active || !payload?.length) return null;
+  const row = payload[0]?.payload;
+  return (
+    <div className="rounded-surface border border-line bg-surface px-2.5 py-1.5 text-xs shadow-popover">
+      <p className="text-ink-muted">{row?.day ?? label}</p>
+      <p className="mt-0.5 font-medium tabular-nums text-ink">
+        {Number(row?.value ?? 0).toLocaleString("zh-CN")}
+      </p>
+    </div>
+  );
+}
+
 function SeriesChart({
   days,
   values,
@@ -60,15 +81,7 @@ function SeriesChart({
           <YAxis hide domain={[0, "auto"]} />
           <Tooltip
             cursor={{ stroke: "rgb(var(--line-rgb) / 0.2)" }}
-            contentStyle={{
-              borderRadius: 10,
-              border: "1px solid rgb(var(--line-rgb) / 0.1)",
-              background: "#fff",
-              boxShadow: "0 8px 24px -8px rgb(0 0 0 / 0.16)",
-              fontSize: 12,
-            }}
-            labelStyle={{ color: "rgb(var(--ink-rgb))", fontWeight: 600 }}
-            formatter={(value) => [Number(Array.isArray(value) ? value[0] : (value ?? 0)), label]}
+            content={<TrendTooltipContent />}
           />
           <Area
             type="monotone"

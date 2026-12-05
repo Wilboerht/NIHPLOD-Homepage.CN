@@ -395,6 +395,14 @@ export function DataTable<T extends object>({
                       tabIndex={onRowClick ? 0 : undefined}
                       onKeyDown={(e) => {
                         rowOnKeyDown?.(e);
+                        const target = e.target as HTMLElement | null;
+                        if (
+                          target?.closest(
+                            "button,a,input,select,textarea,[role='checkbox'],[role='combobox'],[role='option']"
+                          )
+                        ) {
+                          return;
+                        }
                         if (
                           !e.defaultPrevented &&
                           (e.key === "Enter" || e.key === " ") &&
@@ -412,7 +420,7 @@ export function DataTable<T extends object>({
                         if (!e.defaultPrevented) onRowClick?.(record);
                       }}
                       className={cn(
-                        "transition-colors",
+                        "group bg-surface transition-colors",
                         rowClassName,
                         onRowClick &&
                           "cursor-pointer hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary"
@@ -430,7 +438,7 @@ export function DataTable<T extends object>({
                               alignStyles[columnAlign],
                               stickyFirstColumn &&
                                 columnIndex === 0 &&
-                                "sticky left-0 z-10 bg-surface",
+                                "sticky left-0 z-10 bg-inherit",
                               column.numeric && "tabular-nums"
                             )}
                           >

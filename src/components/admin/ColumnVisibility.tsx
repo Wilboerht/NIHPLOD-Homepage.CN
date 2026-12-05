@@ -35,7 +35,7 @@ export function ColumnVisibility({
       </span>
       <MultiSelect
         label="显示列"
-        options={options}
+        options={options.map((item) => ({ ...item, locked: lockedKeys.includes(item.value) }))}
         value={visible}
         onChange={(next) => {
           const nextMap = Object.fromEntries(

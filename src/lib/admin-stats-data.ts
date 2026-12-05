@@ -326,8 +326,11 @@ export function buildAdminStatsData(
       "COMPLETED",
       "AFTER_SALES_REQUESTED",
       "AFTER_SALES_APPROVED",
+      "AFTER_SALES_REJECTED",
       "RETURNING",
+      "RETURNED",
       "REFUNDED",
+      "AFTER_SALES_CLOSED",
       "CANCELLED",
     ];
     const tones: Record<string, AdminDistributionTone> = {
@@ -336,8 +339,11 @@ export function buildAdminStatsData(
       COMPLETED: "teal",
       AFTER_SALES_REQUESTED: "rose",
       AFTER_SALES_APPROVED: "sky",
+      AFTER_SALES_REJECTED: "rose",
       RETURNING: "violet",
+      RETURNED: "violet",
       REFUNDED: "teal",
+      AFTER_SALES_CLOSED: "slate",
       CANCELLED: "slate",
     };
     const afterSales = new Set([
@@ -364,7 +370,9 @@ export function buildAdminStatsData(
           label: getStatusLabel("redemption", row.key),
           href: afterSales.has(row.key)
             ? `/admin/redemption-after-sales?status=${encodeURIComponent(row.key)}`
-            : `/admin/point-gifts?view=redemptions&tab=${encodeURIComponent(row.key)}`,
+            : `/admin/point-gifts?view=redemptions&tab=${
+                row.key === "COMPLETED" ? "ALL" : encodeURIComponent(row.key)
+              }`,
           tone: tones[row.key] ?? "slate",
         })
       )

@@ -1,9 +1,7 @@
-import type { Config } from "tailwindcss";
+import animate from "tailwindcss-animate";
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const animate = require("tailwindcss-animate");
-
-const config: Config = {
+/** @type {import('tailwindcss').Config} */
+const config = {
   content: [
     "./src/pages/**/*.{js,ts,jsx,tsx,mdx}",
     "./src/components/**/*.{js,ts,jsx,tsx,mdx}",

@@ -13,6 +13,7 @@ import { unstable_cache } from "next/cache";
 import prisma from "./prisma";
 import { getSsoOverview } from "./sso-overview";
 import { hasAdminPermission } from "./admin-permissions";
+import { apiConsole } from "./logger";
 import type { AdminUser } from "@/types/auth";
 import { getUtc8DateKey, getUtc8DayStart, getUtc8WeekStartMonday } from "./timezone";
 import {
@@ -37,136 +38,138 @@ const STATS_CACHE_TAGS = ["admin-stats"];
 const toIsoString = (value: Date | null | undefined): string | undefined =>
   value ? value.toISOString() : undefined;
 
-/** 仅缓存聚合计数（不含留言内容等 PII） */
-const getCachedCounts = unstable_cache(
-  async (_: string): Promise<AdminStatsSnapshot> => {
-    const now = new Date();
-    const dayStart = getUtc8DayStart(now);
-    const weekStart = getUtc8WeekStartMonday(now);
-    const last24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+/** 聚合统计快照（不含留言内容等 PII）；导出给只读冒烟脚本复用 */
+export async function collectAdminStatsSnapshot(): Promise<AdminStatsSnapshot> {
+  const now = new Date();
+  const dayStart = getUtc8DayStart(now);
+  const weekStart = getUtc8WeekStartMonday(now);
+  const last24h = new Date(now.getTime() - 24 * 60 * 60 * 1000);
 
-    const [
-      productsCount,
-      categoriesCount,
-      draftProductsCount,
-      jobsCount,
-      totalUsersCount,
-      newUsersTodayCount,
-      totalMessagesCount,
-      messagesTodayCount,
-      unreadMessagesAgg,
-      pendingSpentAgg,
-      pendingRedemptionsAgg,
-      pendingApplicationsAgg,
-      newApplicationsThisWeekCount,
-      failedAccountDeletionsCount,
-      webhookFailuresCount,
-      cronFailures24hCount,
-      membershipCounts,
-      applicationStatusCounts,
-      redemptionStatusCounts,
-      spentStatusCounts,
-      messageReadCounts,
-    ] = await Promise.all([
-      prisma.product.count(),
-      prisma.category.count(),
-      prisma.product.count({ where: { published: false } }),
-      prisma.job.count({ where: { published: true } }),
-      prisma.user.count({ where: { status: { not: "DELETED" } } }),
-      prisma.user.count({
-        where: { createdAt: { gte: dayStart }, status: { not: "DELETED" } },
-      }),
-      prisma.contactMessage.count(),
-      prisma.contactMessage.count({ where: { createdAt: { gte: dayStart } } }),
-      prisma.contactMessage.aggregate({
-        _count: true,
-        _min: { createdAt: true },
-        where: { read: false },
-      }),
-      prisma.spentAdjustmentApplication.aggregate({
-        _count: true,
-        _min: { createdAt: true },
-        _sum: { amountClaimed: true },
-        where: { status: "PENDING" },
-      }),
-      prisma.pointRedemption.aggregate({
-        _count: true,
-        _min: { createdAt: true },
-        where: { status: "PENDING" },
-      }),
-      prisma.jobApplication.aggregate({
-        _count: true,
-        _min: { createdAt: true },
-        where: { status: "pending" },
-      }),
-      prisma.jobApplication.count({ where: { createdAt: { gte: weekStart } } }),
-      prisma.accountDeletionRequest.count({ where: { status: "FAILED" } }),
-      Promise.all([
-        prisma.webhookDeliveryFailure.count(),
-        prisma.backchannelLogoutFailure.count(),
-      ]).then(([webhook, backchannel]) => webhook + backchannel),
-      prisma.cronTaskRun.count({
-        where: {
-          startedAt: { gte: last24h },
-          OR: [{ status: { in: ["FAILED", "TIMEOUT"] } }, { status: null, success: false }],
-        },
-      }),
-      prisma.user.groupBy({
-        by: ["membershipLevel"],
-        _count: { _all: true },
-        where: { status: { not: "DELETED" } },
-      }),
-      prisma.jobApplication.groupBy({ by: ["status"], _count: { _all: true } }),
-      prisma.pointRedemption.groupBy({ by: ["status"], _count: { _all: true } }),
-      prisma.spentAdjustmentApplication.groupBy({ by: ["status"], _count: { _all: true } }),
-      prisma.contactMessage.groupBy({ by: ["read"], _count: { _all: true } }),
-    ]);
+  const [
+    productsCount,
+    categoriesCount,
+    draftProductsCount,
+    jobsCount,
+    totalUsersCount,
+    newUsersTodayCount,
+    totalMessagesCount,
+    messagesTodayCount,
+    unreadMessagesAgg,
+    pendingSpentAgg,
+    pendingRedemptionsAgg,
+    pendingApplicationsAgg,
+    newApplicationsThisWeekCount,
+    failedAccountDeletionsCount,
+    webhookFailuresCount,
+    cronFailures24hCount,
+    membershipCounts,
+    applicationStatusCounts,
+    redemptionStatusCounts,
+    spentStatusCounts,
+    messageReadCounts,
+  ] = await Promise.all([
+    prisma.product.count(),
+    prisma.category.count(),
+    prisma.product.count({ where: { published: false } }),
+    prisma.job.count({ where: { published: true } }),
+    prisma.user.count({ where: { status: { not: "DELETED" } } }),
+    prisma.user.count({
+      where: { createdAt: { gte: dayStart }, status: { not: "DELETED" } },
+    }),
+    prisma.contactMessage.count(),
+    prisma.contactMessage.count({ where: { createdAt: { gte: dayStart } } }),
+    prisma.contactMessage.aggregate({
+      _count: true,
+      _min: { createdAt: true },
+      where: { read: false },
+    }),
+    prisma.spentAdjustmentApplication.aggregate({
+      _count: true,
+      _min: { createdAt: true },
+      _sum: { amountClaimed: true },
+      where: { status: "PENDING" },
+    }),
+    prisma.pointRedemption.aggregate({
+      _count: true,
+      _min: { createdAt: true },
+      where: { status: "PENDING" },
+    }),
+    prisma.jobApplication.aggregate({
+      _count: true,
+      _min: { createdAt: true },
+      where: { status: "pending" },
+    }),
+    prisma.jobApplication.count({ where: { createdAt: { gte: weekStart } } }),
+    prisma.accountDeletionRequest.count({ where: { status: "FAILED" } }),
+    Promise.all([
+      prisma.webhookDeliveryFailure.count(),
+      prisma.backchannelLogoutFailure.count(),
+    ]).then(([webhook, backchannel]) => webhook + backchannel),
+    prisma.cronTaskRun.count({
+      where: {
+        startedAt: { gte: last24h },
+        OR: [{ status: { in: ["FAILED", "TIMEOUT"] } }, { status: null, success: false }],
+      },
+    }),
+    prisma.user.groupBy({
+      by: ["membershipLevel"],
+      _count: { _all: true },
+      where: { status: { not: "DELETED" } },
+    }),
+    prisma.jobApplication.groupBy({ by: ["status"], _count: { _all: true } }),
+    prisma.pointRedemption.groupBy({ by: ["status"], _count: { _all: true } }),
+    prisma.spentAdjustmentApplication.groupBy({ by: ["status"], _count: { _all: true } }),
+    prisma.contactMessage.groupBy({ by: ["read"], _count: { _all: true } }),
+  ]);
 
-    const DAY_MS = 24 * 60 * 60 * 1000;
-    const trendDays = Array.from({ length: 7 }, (_, index) =>
-      getUtc8DateKey(new Date(dayStart.getTime() - (6 - index) * DAY_MS))
-    );
-    const trendStart = new Date(dayStart.getTime() - 6 * DAY_MS);
-    const countByDay = (rows: { createdAt: Date }[]): number[] => {
-      const counts = new Map<string, number>(trendDays.map((day) => [day, 0]));
-      for (const row of rows) {
-        const key = getUtc8DateKey(row.createdAt);
-        if (counts.has(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
-      }
-      return trendDays.map((day) => counts.get(day) ?? 0);
-    };
-    const [userTrendRows, messageTrendRows, spentTrendRows, redemptionTrendRows] =
-      await Promise.all([
-        prisma.user.findMany({
-          where: { createdAt: { gte: trendStart }, status: { not: "DELETED" } },
-          select: { createdAt: true },
-        }),
-        prisma.contactMessage.findMany({
-          where: { createdAt: { gte: trendStart } },
-          select: { createdAt: true },
-        }),
-        prisma.spentAdjustmentApplication.findMany({
-          where: { createdAt: { gte: trendStart } },
-          select: { createdAt: true },
-        }),
-        prisma.pointRedemption.findMany({
-          where: { createdAt: { gte: trendStart } },
-          select: { createdAt: true },
-        }),
-      ]);
+  const DAY_MS = 24 * 60 * 60 * 1000;
+  const trendDays = Array.from({ length: 7 }, (_, index) =>
+    getUtc8DateKey(new Date(dayStart.getTime() - (6 - index) * DAY_MS))
+  );
+  const trendStart = new Date(dayStart.getTime() - 6 * DAY_MS);
+  const countByDay = (rows: { createdAt: Date }[]): number[] => {
+    const counts = new Map<string, number>(trendDays.map((day) => [day, 0]));
+    for (const row of rows) {
+      const key = getUtc8DateKey(row.createdAt);
+      if (counts.has(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
+    }
+    return trendDays.map((day) => counts.get(day) ?? 0);
+  };
+  const [userTrendRows, messageTrendRows, spentTrendRows, redemptionTrendRows] = await Promise.all([
+    prisma.user.findMany({
+      where: { createdAt: { gte: trendStart }, status: { not: "DELETED" } },
+      select: { createdAt: true },
+    }),
+    prisma.contactMessage.findMany({
+      where: { createdAt: { gte: trendStart } },
+      select: { createdAt: true },
+    }),
+    prisma.spentAdjustmentApplication.findMany({
+      where: { createdAt: { gte: trendStart } },
+      select: { createdAt: true },
+    }),
+    prisma.pointRedemption.findMany({
+      where: { createdAt: { gte: trendStart } },
+      select: { createdAt: true },
+    }),
+  ]);
 
-    const activityEndDay = dayStart;
-    const activityStartDay = new Date(dayStart.getTime() - 364 * DAY_MS);
-    const activityStart = getUtc8DateKey(activityStartDay);
-    const activityEnd = getUtc8DateKey(activityEndDay);
-    const activityDays = Array.from({ length: 365 }, (_, index) => ({
-      date: getUtc8DateKey(new Date(activityStartDay.getTime() + index * DAY_MS)),
-      users: 0,
-      actions: 0,
-      messages: 0,
-    }));
-    const activityByDate = new Map(activityDays.map((day) => [day.date, day]));
-    const [activityUserRows, activityMessageRows, activityActionRows] = await Promise.all([
+  const activityEndDay = dayStart;
+  const activityStartDay = new Date(dayStart.getTime() - 364 * DAY_MS);
+  const activityStart = getUtc8DateKey(activityStartDay);
+  const activityEnd = getUtc8DateKey(activityEndDay);
+  const activityDays = Array.from({ length: 365 }, (_, index) => ({
+    date: getUtc8DateKey(new Date(activityStartDay.getTime() + index * DAY_MS)),
+    users: 0,
+    actions: 0,
+    messages: 0,
+  }));
+  const activityByDate = new Map(activityDays.map((day) => [day.date, day]));
+  let activityUserRows: { day: string; count: bigint }[] = [];
+  let activityMessageRows: { day: string; count: bigint }[] = [];
+  let activityActionRows: { day: string; count: bigint }[] = [];
+  try {
+    [activityUserRows, activityMessageRows, activityActionRows] = await Promise.all([
       prisma.$queryRaw<{ day: string; count: bigint }[]>`
       SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS day,
              count(*)::bigint AS count
@@ -190,72 +193,78 @@ const getCachedCounts = unstable_cache(
       GROUP BY 1
     `,
     ]);
-    for (const row of activityUserRows) {
-      const target = activityByDate.get(row.day);
-      if (target) target.users = Number(row.count);
-    }
-    for (const row of activityMessageRows) {
-      const target = activityByDate.get(row.day);
-      if (target) target.messages = Number(row.count);
-    }
-    for (const row of activityActionRows) {
-      const target = activityByDate.get(row.day);
-      if (target) target.actions = Number(row.count);
-    }
+  } catch (error) {
+    apiConsole.warn("[AdminStats] 365 天活动聚合失败，仪表盘将展示空日历", error);
+  }
+  for (const row of activityUserRows) {
+    const target = activityByDate.get(row.day);
+    if (target) target.users = Number(row.count);
+  }
+  for (const row of activityMessageRows) {
+    const target = activityByDate.get(row.day);
+    if (target) target.messages = Number(row.count);
+  }
+  for (const row of activityActionRows) {
+    const target = activityByDate.get(row.day);
+    if (target) target.actions = Number(row.count);
+  }
 
-    return {
-      productsCount,
-      categoriesCount,
-      draftProductsCount,
-      jobsCount,
-      totalUsersCount,
-      newUsersTodayCount,
-      totalMessagesCount,
-      messagesTodayCount,
-      unreadMessagesCount: unreadMessagesAgg._count,
-      unreadMessagesOldestAt: toIsoString(unreadMessagesAgg._min.createdAt),
-      pendingSpentAdjustmentsCount: pendingSpentAgg._count,
-      pendingSpentAmount: pendingSpentAgg._sum.amountClaimed ?? 0,
-      pendingSpentAdjustmentsOldestAt: toIsoString(pendingSpentAgg._min.createdAt),
-      pendingRedemptionsCount: pendingRedemptionsAgg._count,
-      pendingRedemptionsOldestAt: toIsoString(pendingRedemptionsAgg._min.createdAt),
-      pendingApplicationsCount: pendingApplicationsAgg._count,
-      pendingApplicationsOldestAt: toIsoString(pendingApplicationsAgg._min.createdAt),
-      newApplicationsThisWeekCount,
-      failedAccountDeletionsCount,
-      webhookFailuresCount,
-      cronFailures24hCount,
-      generatedAt: now.toISOString(),
-      trendDays,
-      userTrendValues: countByDay(userTrendRows),
-      messageTrendValues: countByDay(messageTrendRows),
-      spentTrendValues: countByDay(spentTrendRows),
-      redemptionTrendValues: countByDay(redemptionTrendRows),
-      membershipCounts: membershipCounts.map((row) => ({
-        key: row.membershipLevel,
-        count: row._count._all,
-      })),
-      applicationStatusCounts: applicationStatusCounts.map((row) => ({
-        key: row.status,
-        count: row._count._all,
-      })),
-      redemptionStatusCounts: redemptionStatusCounts.map((row) => ({
-        key: row.status,
-        count: row._count._all,
-      })),
-      spentStatusCounts: spentStatusCounts.map((row) => ({
-        key: row.status,
-        count: row._count._all,
-      })),
-      unreadMessagesCountForChart:
-        messageReadCounts.find((row) => row.read === false)?._count._all ?? 0,
-      readMessagesCountForChart:
-        messageReadCounts.find((row) => row.read === true)?._count._all ?? 0,
-      activityStart,
-      activityEnd,
-      activityDays,
-    };
-  },
+  return {
+    productsCount,
+    categoriesCount,
+    draftProductsCount,
+    jobsCount,
+    totalUsersCount,
+    newUsersTodayCount,
+    totalMessagesCount,
+    messagesTodayCount,
+    unreadMessagesCount: unreadMessagesAgg._count,
+    unreadMessagesOldestAt: toIsoString(unreadMessagesAgg._min.createdAt),
+    pendingSpentAdjustmentsCount: pendingSpentAgg._count,
+    pendingSpentAmount: pendingSpentAgg._sum.amountClaimed ?? 0,
+    pendingSpentAdjustmentsOldestAt: toIsoString(pendingSpentAgg._min.createdAt),
+    pendingRedemptionsCount: pendingRedemptionsAgg._count,
+    pendingRedemptionsOldestAt: toIsoString(pendingRedemptionsAgg._min.createdAt),
+    pendingApplicationsCount: pendingApplicationsAgg._count,
+    pendingApplicationsOldestAt: toIsoString(pendingApplicationsAgg._min.createdAt),
+    newApplicationsThisWeekCount,
+    failedAccountDeletionsCount,
+    webhookFailuresCount,
+    cronFailures24hCount,
+    generatedAt: now.toISOString(),
+    trendDays,
+    userTrendValues: countByDay(userTrendRows),
+    messageTrendValues: countByDay(messageTrendRows),
+    spentTrendValues: countByDay(spentTrendRows),
+    redemptionTrendValues: countByDay(redemptionTrendRows),
+    membershipCounts: membershipCounts.map((row) => ({
+      key: row.membershipLevel,
+      count: row._count._all,
+    })),
+    applicationStatusCounts: applicationStatusCounts.map((row) => ({
+      key: row.status,
+      count: row._count._all,
+    })),
+    redemptionStatusCounts: redemptionStatusCounts.map((row) => ({
+      key: row.status,
+      count: row._count._all,
+    })),
+    spentStatusCounts: spentStatusCounts.map((row) => ({
+      key: row.status,
+      count: row._count._all,
+    })),
+    unreadMessagesCountForChart:
+      messageReadCounts.find((row) => row.read === false)?._count._all ?? 0,
+    readMessagesCountForChart: messageReadCounts.find((row) => row.read === true)?._count._all ?? 0,
+    activityStart,
+    activityEnd,
+    activityDays,
+  };
+}
+
+/** 仅缓存聚合计数（不含留言内容等 PII） */
+const getCachedCounts = unstable_cache(
+  async (_: string) => collectAdminStatsSnapshot(),
   ["admin-stats-counts-v8"],
   { revalidate: STATS_REVALIDATE, tags: [...STATS_CACHE_TAGS] }
 );

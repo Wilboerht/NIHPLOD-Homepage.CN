@@ -39,6 +39,26 @@ interface HorizontalBarChartProps {
   minCategories?: number;
 }
 
+function BarTooltipContent({
+  active,
+  payload,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload?: ChartRow }>;
+}) {
+  if (!active || !payload?.length) return null;
+  const row = payload[0]?.payload;
+  if (!row || row.placeholder) return null;
+  return (
+    <div className="rounded-surface border border-line bg-surface px-2.5 py-1.5 text-xs shadow-popover">
+      <p className="font-medium text-ink">{row.label}</p>
+      <p className="mt-0.5 tabular-nums text-ink-muted">
+        {row.count.toLocaleString("zh-CN")} · {row.percent.toFixed(1)}%
+      </p>
+    </div>
+  );
+}
+
 /**
  * Co-data 风格水平柱状图：可点击下钻 + 读屏表格 + 文本链接兜底。
  */
@@ -107,20 +127,7 @@ export function HorizontalBarChart({
               axisLine={false}
               tick={{ fontSize: 12, fill: "rgb(var(--ink-secondary-rgb))" }}
             />
-            <Tooltip
-              cursor={false}
-              contentStyle={{
-                borderRadius: 10,
-                border: "1px solid rgb(var(--line-rgb) / 0.1)",
-                background: "#fff",
-                boxShadow: "0 8px 24px -8px rgb(0 0 0 / 0.16)",
-                fontSize: 12,
-              }}
-              labelStyle={{ color: "rgb(var(--ink-rgb))", fontWeight: 600 }}
-              formatter={(value) =>
-                `${Number(Array.isArray(value) ? value[0] : (value ?? 0)).toFixed(1)}%`
-              }
-            />
+            <Tooltip cursor={false} content={<BarTooltipContent />} />
             <Bar
               dataKey="percent"
               fill="var(--chart-1)"
@@ -161,7 +168,7 @@ export function HorizontalBarChart({
               <Link
                 key={item.key}
                 href={item.href!}
-                className="rounded-control px-2 py-1 text-sm underline underline-offset-4 focus-visible:ring-2 focus-visible:ring-brand-primary/40"
+                className="rounded-control px-2 py-1 text-sm underline underline-offset-4 focus-visible:ring-3 focus-visible:ring-brand-primary/40"
               >
                 查看{item.label}
               </Link>

@@ -82,7 +82,7 @@ export function AdminHubTabs({
               href={tab.href}
               aria-current={active ? "page" : undefined}
               className={cn(
-                "flex min-h-9 items-center whitespace-nowrap rounded-control px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 sm:h-full sm:min-h-0 sm:py-0",
+                "flex min-h-9 items-center whitespace-nowrap rounded-control px-2.5 py-1.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 max-sm:min-h-11 sm:h-full sm:min-h-0 sm:py-0",
                 active
                   ? "bg-surface font-medium text-ink shadow-hairline"
                   : "text-ink-muted hover:bg-surface/70 hover:text-ink"

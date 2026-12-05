@@ -15,6 +15,7 @@
     "typecheck": "tsc --noEmit",
     "check:admin-tokens": "tsx scripts/check-admin-tokens.ts",
     "check:c-end-isolation": "tsx scripts/check-c-end-isolation.ts",
+    "smoke:admin-dashboard": "tsx scripts/smoke-admin-dashboard.ts",
     "test": "vitest run",
     "test:coverage": "vitest run --coverage",
     "format": "prettier --write \"src/**/*.{ts,tsx,css}\"",

@@ -28,7 +28,7 @@ export function DashboardAutoRefresh({
 
     const maybeRefresh = () => {
       if (document.visibilityState !== "visible") return;
-      if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+      if (document.querySelector('[role="dialog"], [role="alertdialog"], [role="menu"]')) return;
       if (Date.now() - generated < staleAfterMs) return;
       if (Date.now() - lastRefreshRef.current < staleAfterMs) return;
       lastRefreshRef.current = Date.now();

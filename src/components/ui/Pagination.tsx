@@ -48,7 +48,7 @@ export function Pagination({
             <select
               value={pageSize}
               onChange={(event) => onPageSizeChange(Number(event.target.value))}
-              className="h-8 rounded-control border border-line-strong bg-surface px-2 text-sm text-ink focus:border-brand-primary focus:outline-none focus:ring-[length:var(--focus-ring-width,2px)] focus:ring-brand-primary/20"
+              className="h-8 rounded-control border border-line-strong bg-surface px-2 text-sm text-ink focus:border-brand-primary focus:outline-none focus:ring-[length:var(--focus-ring-width,2px)] focus:ring-brand-primary/20 max-sm:h-11"
               aria-label="每页条数"
             >
               {PAGE_SIZE_OPTIONS.map((size) => (

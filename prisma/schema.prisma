@@ -292,6 +292,7 @@ model ContactMessage {
   @@index([read, createdAt(sort: Desc)])
   @@index([userId, createdAt(sort: Desc)])
   @@index([phone, createdAt(sort: Desc)])
+  @@index([createdAt(sort: Desc)])
 }
 
 // ============================================

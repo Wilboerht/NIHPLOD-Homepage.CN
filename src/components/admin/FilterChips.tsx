@@ -27,14 +27,14 @@ export function FilterChips({ items, onClearAll, className }: FilterChipsProps) 
       {items.map((item) => (
         <span
           key={item.key}
-          className="inline-flex max-w-full items-center gap-1 rounded-full bg-surface-muted py-0.5 pl-2.5 pr-1 text-xs text-ink-secondary ring-1 ring-inset ring-line"
+          className="inline-flex max-w-full items-center gap-1 rounded-full bg-surface-muted py-1 pl-2.5 pr-1 text-xs text-ink-secondary ring-1 ring-inset ring-line"
         >
           <span className="truncate">{item.label}</span>
           <button
             type="button"
             onClick={item.onRemove}
             aria-label={`移除筛选：${item.label}`}
-            className="rounded-full p-0.5 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
+            className="flex h-5 w-5 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
           >
             <X className="h-3 w-3" aria-hidden="true" />
           </button>
@@ -44,7 +44,7 @@ export function FilterChips({ items, onClearAll, className }: FilterChipsProps) 
         <button
           type="button"
           onClick={onClearAll}
-          className="rounded-control px-1.5 py-0.5 text-xs font-medium text-brand-primary hover:bg-brand-primary/5"
+          className="rounded-control px-2 py-1 text-xs font-medium text-brand-primary hover:bg-brand-primary/5"
         >
           全部清除
         </button>

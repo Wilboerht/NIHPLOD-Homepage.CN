@@ -47,7 +47,7 @@ export function BaCertificateChannelPicker({
               disabled={disabled}
               onClick={() => toggleChannel(channel)}
               className={cn(
-                "inline-flex min-h-8 items-center rounded-full border px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 disabled:cursor-not-allowed disabled:opacity-50 max-sm:min-h-11",
+                "inline-flex min-h-8 items-center rounded-full border px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 disabled:cursor-not-allowed disabled:opacity-50 max-sm:min-h-11",
                 active
                   ? "border-brand-primary/40 bg-brand-primary/10 font-medium text-brand-primary"
                   : "border-line bg-surface text-ink-muted hover:border-line-strong hover:text-ink"

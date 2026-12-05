@@ -539,7 +539,7 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
                 rows={3}
                 maxLength={2000}
                 disabled={!canWrite || Boolean(actionLoading)}
-                className="w-full rounded-card border border-line-strong bg-surface p-3 text-sm outline-none focus:border-brand-primary focus:ring-2 focus:ring-brand-primary/10 disabled:bg-surface-muted"
+                className="w-full rounded-card border border-line-strong bg-surface p-3 text-sm outline-none focus:border-brand-primary focus:ring-3 focus:ring-brand-primary/10 disabled:bg-surface-muted"
                 placeholder="内部审核备注（不会直接发送给举报人）"
               />
               {canWrite && (

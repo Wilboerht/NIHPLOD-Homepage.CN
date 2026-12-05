@@ -63,7 +63,7 @@ function BaActionLink({
   external?: boolean;
 }) {
   const className = cn(
-    "inline-flex h-8 items-center gap-1.5 rounded-control border px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2",
+    "inline-flex h-8 items-center gap-1.5 rounded-control border px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2",
     primary
       ? "border-brand-primary/30 font-medium text-brand-primary hover:bg-brand-primary/10"
       : "border-line-strong text-ink/80 hover:bg-surface-muted"

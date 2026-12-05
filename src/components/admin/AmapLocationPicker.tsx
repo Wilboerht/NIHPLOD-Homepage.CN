@@ -152,7 +152,7 @@ export function AmapLocationPicker({
             }
           }}
           autoComplete="off"
-          className={`h-[var(--control-h,2.5rem)] w-full rounded-control border pl-9 pr-9 text-sm outline-none transition-colors focus:ring-2 ${
+          className={`h-[var(--control-h,2.5rem)] w-full rounded-control border pl-9 pr-9 text-sm outline-none transition-colors focus:ring-3 ${
             error
               ? "border-status-danger-fg focus:border-status-danger-fg focus:ring-status-danger-fg/25"
               : "border-line-strong focus:border-brand-primary focus:ring-brand-primary/20"

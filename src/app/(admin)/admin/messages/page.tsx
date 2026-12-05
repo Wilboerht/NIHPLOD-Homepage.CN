@@ -30,6 +30,7 @@ import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { formatRelativeTime } from "@/lib/format";
 import { RequirePermission } from "@/components/admin/RequirePermission";
+import { FilterChips } from "@/components/admin/FilterChips";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { SegmentedControl } from "@/components/admin/SegmentedControl";
 import { IconButton } from "@/components/admin/IconButton";
@@ -702,6 +703,55 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
         </div>
       </PanelCard>
 
+      <FilterChips
+        items={[
+          ...(searchParam
+            ? [
+                {
+                  key: "search",
+                  label: `搜索：${searchParam}`,
+                  onRemove: () => update({ search: null }, { replace: true }),
+                },
+              ]
+            : []),
+          ...(statusFilter !== "all"
+            ? [
+                {
+                  key: "status",
+                  label: `阅读：${
+                    STATUS_TABS.find((tab) => tab.key === statusFilter)?.label ?? statusFilter
+                  }`,
+                  onRemove: () => update({ status: null }),
+                },
+              ]
+            : []),
+          ...(notedFilter !== "all"
+            ? [
+                {
+                  key: "noted",
+                  label: `备注：${notedFilter === "noted" ? "有备注" : "无备注"}`,
+                  onRemove: () => update({ noted: null }),
+                },
+              ]
+            : []),
+          ...(typeFilter
+            ? [
+                {
+                  key: "type",
+                  label: `类型：${
+                    MESSAGE_TYPE_OPTIONS.find((item) => item.value === typeFilter)?.label ??
+                    typeFilter
+                  }`,
+                  onRemove: () => update({ type: null }),
+                },
+              ]
+            : []),
+        ]}
+        onClearAll={() =>
+          update({ search: null, status: null, noted: null, type: null }, { replace: true })
+        }
+      />
+
       {/* 批量操作 */}
       {selection.selectedCount > 0 && (
         <div className="flex flex-wrap items-center gap-3 rounded-control bg-surface-subtle px-3 py-2.5">
@@ -938,7 +988,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
                 maxLength={5000}
                 disabled={!canWriteMessages}
                 placeholder="仅供后台回访跟进，不会发送给用户"
-                className="w-full resize-y rounded-control border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary disabled:cursor-not-allowed disabled:opacity-60"
+                className="w-full resize-y rounded-control border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none focus:ring-3 focus:ring-brand-primary disabled:cursor-not-allowed disabled:opacity-60"
               />
               {!canWriteMessages && (
                 <p className="text-xs text-ink-muted">只读查看（无备注权限）</p>

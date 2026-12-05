@@ -88,7 +88,7 @@ export function GeoFaqEditor({ value, onChange, errors }: GeoFaqEditorProps) {
                       aria-label={`问题 ${index + 1}`}
                       placeholder="输入问题，如：这款产品适合敏感肌吗？"
                       className={cn(
-                        "bg-transparent px-1 py-0.5 text-sm font-medium focus:bg-surface focus:ring-2 focus:ring-brand-primary/40",
+                        "bg-transparent px-1 py-0.5 text-sm font-medium focus:bg-surface focus:ring-3 focus:ring-brand-primary/40",
                         questionError ? "border-status-danger-fg" : "border-none"
                       )}
                       value={faq.question}
@@ -118,7 +118,7 @@ export function GeoFaqEditor({ value, onChange, errors }: GeoFaqEditorProps) {
                       aria-label={`回答 ${index + 1}`}
                       placeholder="输入简洁、可被 AI 引用的回答"
                       className={cn(
-                        "h-auto resize-none bg-transparent px-1 py-0.5 text-sm focus:bg-surface focus:ring-2 focus:ring-brand-primary/40",
+                        "h-auto resize-none bg-transparent px-1 py-0.5 text-sm focus:bg-surface focus:ring-3 focus:ring-brand-primary/40",
                         answerError ? "border-status-danger-fg" : "border-none"
                       )}
                       rows={2}

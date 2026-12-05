@@ -30,6 +30,8 @@ const FORBIDDEN = [
   { pattern: /from\s+["']recharts["']/, label: "recharts" },
   { pattern: /from\s+["']@\/components\/admin(\/|["'])/, label: "@/components/admin/*" },
   { pattern: /from\s+["']@\/components\/ui\/Admin/, label: "@/components/ui/Admin*" },
+  { pattern: /from\s+["']@\/components\/ui\/Popover["']/, label: "@/components/ui/Popover" },
+  { pattern: /from\s+["']@\/components\/ui\/Dropdown["']/, label: "@/components/ui/Dropdown" },
 ];
 
 function walk(dir: string): string[] {

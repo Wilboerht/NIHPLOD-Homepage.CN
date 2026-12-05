@@ -35,7 +35,7 @@ export function SectionHeading({
         >
           {title}
         </Heading>
-        {description && <p className="mt-1 text-xs text-ink-muted">{description}</p>}
+        {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
       </div>
       {action && <div className="flex shrink-0 flex-wrap items-center gap-2">{action}</div>}
     </div>

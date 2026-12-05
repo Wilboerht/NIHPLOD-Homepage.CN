@@ -41,7 +41,7 @@ export function LegalSectionOutline({ sections, stateById, onSelect }: LegalSect
               <button
                 type="button"
                 onClick={() => onSelect(section.id)}
-                className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-xs text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus:outline-none focus:ring-2 focus:ring-brand-primary"
+                className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-xs text-ink-muted transition-colors hover:bg-surface-muted hover:text-ink focus:outline-none focus:ring-3 focus:ring-brand-primary"
               >
                 <span
                   className={cn(

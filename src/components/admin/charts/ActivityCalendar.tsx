@@ -210,6 +210,7 @@ function WeekTrend({
 export function ActivityCalendar({ activity }: { activity: AdminActivity }) {
   const router = useRouter();
   const [metric, setMetric] = useState<AdminActivityMetricKey>(activity.metrics[0]?.key ?? "users");
+  const [hovered, setHovered] = useState<{ date: string; value: number } | null>(null);
   const values = useMemo(
     () => activity.days.map((day) => day[metric] ?? 0).filter((value) => value > 0),
     [activity.days, metric]
@@ -275,7 +276,11 @@ export function ActivityCalendar({ activity }: { activity: AdminActivity }) {
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="min-w-0 text-sm text-ink-muted">{METRIC_DESCRIPTION[metric]}</p>
+        <p className="min-w-0 text-sm text-ink-muted">
+          {hovered
+            ? `${hovered.date} · ${metricMeta?.label ?? ""} ${hovered.value.toLocaleString("zh-CN")}`
+            : METRIC_DESCRIPTION[metric]}
+        </p>
         <div
           className="inline-flex items-center rounded-control bg-surface-muted p-[3px]"
           role="group"
@@ -286,9 +291,12 @@ export function ActivityCalendar({ activity }: { activity: AdminActivity }) {
               key={item.key}
               type="button"
               aria-pressed={metric === item.key}
-              onClick={() => setMetric(item.key)}
+              onClick={() => {
+                setMetric(item.key);
+                setHovered(null);
+              }}
               className={cn(
-                "rounded-control px-2.5 py-1 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40",
+                "h-8 rounded-control px-2.5 text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 max-sm:min-h-11",
                 metric === item.key
                   ? "bg-surface text-ink shadow-hairline"
                   : "text-ink-muted hover:text-ink"
@@ -332,6 +340,7 @@ export function ActivityCalendar({ activity }: { activity: AdminActivity }) {
             </div>
             <div
               className="grid grid-flow-col grid-rows-7 gap-[3px]"
+              onMouseLeave={() => setHovered(null)}
               role="img"
               aria-label={`近一年${metricMeta?.label ?? ""}日历，共 ${total.toLocaleString(
                 "zh-CN"
@@ -345,7 +354,11 @@ export function ActivityCalendar({ activity }: { activity: AdminActivity }) {
                       "zh-CN"
                     )}`}
                     aria-label={`${cell.date}，${metricMeta?.label ?? ""} ${cell.value}`}
-                    className="rounded-[2px]"
+                    onMouseEnter={() => setHovered({ date: cell.date, value: cell.value })}
+                    className={cn(
+                      "rounded-[2px] transition-shadow",
+                      hovered?.date === cell.date && "ring-1 ring-brand-primary/60"
+                    )}
                     style={{
                       width: CELL,
                       height: CELL,

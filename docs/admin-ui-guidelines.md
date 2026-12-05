@@ -153,6 +153,7 @@
 - 导航待办数量通过 `NavItem.countKeys` 绑定 `/api/admin/nav-counts`（支持多来源求和），禁止在壳层按 href 硬编码判断。
 - 系统告警（注销失败、Webhook、定时任务、审批即将过期）在桌面端内容顶部栏展示，移动端仍在侧边栏抽屉底部展示，与仪表盘共用同一告警模型。
 - 折叠开关使用 `PanelLeftClose / PanelLeftOpen` 图标按钮，放在桌面内容区顶部栏左侧；折叠模式下保留分组分隔线，避免纯图标导航丢失分组语义。
+- 折叠状态写入 `admin_sidebar_collapsed` cookie，由 `(admin)/layout.tsx` 服务端读取并传入初始值；支持 Ctrl/Cmd+B，输入框内不拦截快捷键。
 - 新增 `/admin` 页面必须同步在 `src/lib/admin-page-permissions.ts` 注册路径权限；服务端 layout 会对未注册路径 fail-closed（直接访问/刷新/首屏），客户端路由跳转仍由 `RequirePermission` 兜底。API 权限校验是最终防线，任何一层都不能替代 API 校验。
 
 ## 列表状态与 URL
@@ -322,6 +323,12 @@ npx tsc --noEmit
 npx eslint <changed-files>
 npm test
 npm run build
+```
+
+仪表盘数据链路（需要已应用 migrations 的数据库，只读）：
+
+```bash
+npm run smoke:admin-dashboard
 ```
 
 手动检查宽度：375 / 768 / 1024 / 1440；重点验证键盘 Tab、Esc、焦点还原、安全区和嵌套弹窗。

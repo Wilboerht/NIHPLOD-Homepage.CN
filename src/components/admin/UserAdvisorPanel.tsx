@@ -472,7 +472,7 @@ export function UserAdvisorPanel({ userId, mainStatus }: { userId: string; mainS
                   );
                 }}
                 aria-label="每日测肤上限"
-                className="w-24 rounded-control border border-line-strong px-2 py-1.5 text-center text-sm tabular-nums focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary/20"
+                className="w-24 rounded-control border border-line-strong px-2 py-1.5 text-center text-sm tabular-nums focus:border-brand-primary focus:outline-none focus:ring-3 focus:ring-brand-primary/20"
               />
               <Button size="sm" onClick={saveLimit} loading={savingLimit}>
                 保存

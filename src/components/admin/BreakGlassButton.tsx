@@ -109,7 +109,7 @@ export function BreakGlassButton() {
       <button
         type="button"
         onClick={openDialog}
-        className="rounded-full p-1 text-status-warning-fg transition-colors hover:bg-status-warning-soft focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-status-warning-fg/50"
+        className="rounded-full p-1 text-status-warning-fg transition-colors hover:bg-status-warning-soft focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-status-warning-fg/50"
         aria-label="查看测肤子站应急账号（break-glass）"
         title="查看测肤子站应急账号（break-glass）"
       >

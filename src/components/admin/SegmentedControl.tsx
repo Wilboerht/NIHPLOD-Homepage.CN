@@ -21,8 +21,8 @@ interface SegmentedControlProps<T extends string> {
 }
 
 const sizeCls = {
-  sm: "min-h-9 px-2.5 text-xs sm:h-full sm:min-h-0",
-  md: "min-h-9 px-2.5 text-sm sm:h-full sm:min-h-0",
+  sm: "min-h-9 px-2.5 text-xs max-sm:min-h-11 sm:h-full sm:min-h-0",
+  md: "min-h-9 px-2.5 text-sm max-sm:min-h-11 sm:h-full sm:min-h-0",
 };
 
 /**

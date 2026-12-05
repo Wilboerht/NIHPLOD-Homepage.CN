@@ -60,7 +60,7 @@ export function InlineSelect({
             <Loader2 className="h-3.5 w-3.5 animate-spin text-ink-muted" aria-hidden="true" />
           ) : (
             <ChevronDown
-              className="h-3.5 w-3.5 text-ink-faint opacity-0 transition-opacity group-hover:opacity-100"
+              className="h-3.5 w-3.5 text-ink-faint opacity-60 transition-opacity group-hover:opacity-100"
               aria-hidden="true"
             />
           )}

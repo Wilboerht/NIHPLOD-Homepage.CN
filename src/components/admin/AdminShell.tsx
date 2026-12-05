@@ -32,7 +32,6 @@ import { Button } from "@/components/ui/Button";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Spinner } from "@/components/ui/Spinner";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useScrollLock } from "@/hooks/useScrollLock";
 import { IconButton } from "./IconButton";
@@ -60,21 +59,20 @@ const EMPTY_NAV_COUNTS: NavCounts = {
  * - 页面边距只由壳提供（移动端安全区 + 桌面 1.5rem + safe-area）
  * - 内容区与顶部栏铺满内容卡，宽度对齐 Co-data 的 SidebarInset
  */
-export function AdminShell({ children }: { children: ReactNode }) {
+export function AdminShell({
+  children,
+  initialCollapsed = false,
+}: {
+  children: ReactNode;
+  initialCollapsed?: boolean;
+}) {
   const pathname = usePathname();
   const router = useRouter();
   const toast = useToast();
   const { role, name, permissions, customized, loading, redirecting, error, refresh } =
     useAdminSession();
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
-  useEffect(() => {
-    deferInEffect(() => {
-      if (/(?:^|;\s*)admin_sidebar_collapsed=true(?:;|$)/.test(document.cookie)) {
-        setCollapsed(true);
-      }
-    });
-  }, []);
+  const [collapsed, setCollapsed] = useState(initialCollapsed);
   const toggleCollapsed = useCallback(() => {
     setCollapsed((value) => {
       const next = !value;
@@ -287,7 +285,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
           tabIndex={-1}
           aria-hidden="true"
           title={collapsed ? "展开侧边栏" : "收起侧边栏"}
-          className="absolute inset-y-0 -right-1 z-20 hidden w-2 cursor-w-resize bg-transparent transition-colors hover:bg-line lg:block"
+          className={cn(
+            "absolute inset-y-0 -right-1 z-20 hidden w-2 bg-transparent transition-colors hover:bg-line lg:block",
+            collapsed ? "cursor-e-resize" : "cursor-w-resize"
+          )}
         />
         <SidebarContent
           pathname={pathname}
@@ -377,7 +378,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
               aria-label={collapsed ? "展开侧边栏" : "折叠菜单"}
               aria-expanded={!collapsed}
               aria-controls="admin-sidebar"
-              title={collapsed ? "展开侧边栏" : "折叠侧边栏"}
+              title={collapsed ? "展开侧边栏 · Ctrl+B" : "折叠侧边栏 · Ctrl+B"}
               className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
             >
               {collapsed ? (
@@ -605,8 +606,7 @@ function SidebarContent({
                     ? countKeys.reduce((sum, key) => sum + (navCounts[key] ?? 0), 0)
                     : item.badge;
                 const hasPending = typeof count === "number" && count > 0;
-                const pendingTitle =
-                  typeof count === "number" ? `${item.title}（${count} 条待处理）` : item.title;
+                const pendingTitle = hasPending ? `${item.title}（${count} 条待处理）` : item.title;
 
                 const link = (
                   <Link

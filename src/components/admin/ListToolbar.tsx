@@ -62,7 +62,7 @@ export function ListToolbar({
               onClick={() => setAdvancedOpen((value) => !value)}
               aria-expanded={advancedOpen}
               className={cn(
-                "inline-flex h-8 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-2.5 text-sm text-ink-secondary transition-colors",
+                "inline-flex h-8 items-center gap-1.5 rounded-control border border-line-strong bg-surface px-2.5 text-sm text-ink-secondary transition-colors max-sm:min-h-11",
                 "hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-[length:var(--focus-ring-width,2px)] focus-visible:ring-brand-primary/40"
               )}
             >

@@ -202,7 +202,7 @@ function DetailJump({
       type="button"
       aria-label={`查看${label}`}
       onClick={onJump}
-      className="group inline-flex min-h-6 max-w-full items-center gap-1 rounded-sm text-left text-ink transition-colors hover:text-brand-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 max-sm:min-h-11"
+      className="group inline-flex min-h-6 max-w-full items-center gap-1 rounded-sm text-left text-ink transition-colors hover:text-brand-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 max-sm:min-h-11"
     >
       <span className="min-w-0">{children}</span>
       <ChevronRight
@@ -1829,7 +1829,7 @@ function AdminUsersContent() {
                         onClick={() => goToTab(tab.key)}
                         onKeyDown={(event) => handleDetailTabKeyDown(event, visibleDetailTabs)}
                         className={cn(
-                          "flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/40",
+                          "flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-brand-primary/40",
                           active
                             ? "bg-surface-muted font-medium text-ink"
                             : "text-ink-muted hover:bg-surface-subtle hover:text-ink"
@@ -2565,7 +2565,7 @@ function AdminUsersContent() {
                                 </div>
                                 {a.userAgent && (
                                   <details className="mt-1 text-xs text-ink-muted">
-                                    <summary className="cursor-pointer list-none truncate rounded-sm transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 [&::-webkit-details-marker]:hidden">
+                                    <summary className="cursor-pointer list-none truncate rounded-sm transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 [&::-webkit-details-marker]:hidden">
                                       {a.userAgent}
                                     </summary>
                                     <p className="mt-1 break-all text-ink-muted">{a.userAgent}</p>
@@ -2638,7 +2638,7 @@ function AdminUsersContent() {
               rows={3}
               maxLength={200}
               placeholder="如：客服补偿 / 退款冲正 / 活动奖励"
-              className="w-full resize-y rounded-control border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none focus:ring-2 focus:ring-brand-primary"
+              className="w-full resize-y rounded-control border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none focus:ring-3 focus:ring-brand-primary"
             />
           </div>
         </div>

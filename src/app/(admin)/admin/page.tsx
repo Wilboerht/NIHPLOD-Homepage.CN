@@ -399,7 +399,7 @@ export default async function AdminDashboard() {
           action={
             <a
               href="/admin"
-              className="inline-flex h-8 items-center justify-center rounded-control bg-brand-primary px-4 text-sm font-medium text-white transition-colors hover:bg-brand-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 max-sm:min-h-11"
+              className="inline-flex h-8 items-center justify-center rounded-control bg-brand-primary px-4 text-sm font-medium text-white transition-colors hover:bg-brand-primary/90 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 max-sm:min-h-11"
             >
               重新加载
             </a>
@@ -414,7 +414,15 @@ export default async function AdminDashboard() {
               {overviewCards.map((card) => (
                 <StatsCard key={card.title} {...card} />
               ))}
-              <ActionSummaryCard count={pendingTotal} href={actionHref} />
+              <ActionSummaryCard
+                count={pendingTotal}
+                href={actionHref}
+                hint={
+                  pendingTotal > 0
+                    ? `${pendingQueueItems.filter((item) => item.count > 0).length} 个队列`
+                    : undefined
+                }
+              />
             </div>
           )}
 
@@ -440,7 +448,7 @@ export default async function AdminDashboard() {
           {stats.activity && stats.activity.metrics.length > 0 && (
             <PanelCard
               title="用户与操作日历"
-              description="近一年每日新增用户、管理操作与留言；颜色越深表示当天越多，点击指标切换。"
+              description="近一年每日活动；颜色越深表示当天越多，点击指标切换。"
             >
               <ActivityCalendar activity={stats.activity} />
             </PanelCard>
