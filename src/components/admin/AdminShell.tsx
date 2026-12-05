@@ -54,8 +54,9 @@ const EMPTY_NAV_COUNTS: NavCounts = {
 };
 
 /**
- * 管理端壳：w-60 侧边栏 + 移动端抽屉 + 统一页面边距
- * - 导航由 adminNavItems 配置驱动（分组 + 权限过滤），样式对齐工具面板风格
+ * 管理端壳：16rem 侧边栏（折叠 4rem）+ 移动端抽屉 + 统一页面边距
+ * - 导航由 adminNavItems 配置驱动（分组 + 权限过滤），样式与间距对齐 Co-data 侧栏
+ * - 菜单左右留白 1rem、分组上下 0.5rem，折叠图标列 2rem 居中
  * - 页面边距只由壳提供（移动端安全区 + 桌面 1.5rem + safe-area）
  * - 内容区与顶部栏铺满内容卡，宽度对齐 Co-data 的 SidebarInset
  */
@@ -276,7 +277,7 @@ export function AdminShell({
         id="admin-sidebar"
         className={cn(
           "fixed inset-y-0 left-0 z-nav hidden flex-col bg-surface-page transition-[width] duration-slow lg:flex lg:py-2",
-          collapsed ? "w-12" : "w-64"
+          collapsed ? "w-16" : "w-64"
         )}
       >
         <button
@@ -286,7 +287,7 @@ export function AdminShell({
           aria-hidden="true"
           title={collapsed ? "展开侧边栏" : "收起侧边栏"}
           className={cn(
-            "absolute inset-y-0 -right-1 z-20 hidden w-2 bg-transparent transition-colors hover:bg-line lg:block",
+            "absolute inset-y-0 -right-2 z-20 hidden w-4 bg-transparent after:absolute after:inset-y-0 after:left-1/2 after:w-[2px] after:-translate-x-1/2 after:transition-colors hover:after:bg-line lg:block",
             collapsed ? "cursor-e-resize" : "cursor-w-resize"
           )}
         />
@@ -367,7 +368,7 @@ export function AdminShell({
           "outline-none",
           "flex min-h-dvh flex-col px-4 pb-[calc(1.5rem_+_env(safe-area-inset-bottom,0px))] pt-6 transition-[margin] duration-slow sm:px-6",
           "lg:min-h-[calc(100dvh-1rem)] lg:rounded-card lg:bg-surface lg:px-0 lg:pb-0 lg:pt-0 lg:shadow-panel",
-          collapsed ? "lg:ml-12" : "lg:ml-64"
+          collapsed ? "lg:ml-16" : "lg:ml-64"
         )}
       >
         <header className="sticky top-0 z-nav hidden h-16 shrink-0 border-b border-line bg-surface lg:block lg:rounded-t-card">
@@ -521,15 +522,15 @@ function SidebarContent({
   const itemCls =
     "flex min-h-11 items-center gap-2 rounded-md p-2 text-sm transition-colors duration-fast focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 lg:h-8 lg:min-h-0 lg:py-0";
   const activeCls = cn(itemCls, "bg-surface-muted font-medium text-ink");
-  const inactiveCls = cn(itemCls, "text-ink hover:bg-surface-subtle");
+  const inactiveCls = cn(itemCls, "text-ink hover:bg-surface-muted");
   const visibleGroups = permissions ? getVisibleNavGroups(permissions) : [];
 
   return (
-    <div className={cn("flex h-full flex-col", collapsed && "pl-2")}>
+    <div className="flex h-full flex-col">
       {/* 品牌区 */}
       <div
         className={cn(
-          "flex h-[calc(4rem_+_env(safe-area-inset-top,0px))] items-center border-b border-line pt-[env(safe-area-inset-top,0px)]",
+          "flex h-[calc(4rem_+_env(safe-area-inset-top,0px))] items-center pt-[env(safe-area-inset-top,0px)]",
           collapsed ? "justify-center px-1" : "justify-between px-4"
         )}
       >
@@ -538,7 +539,10 @@ function SidebarContent({
           onClick={onNavigate}
           aria-label={collapsed ? "NIHPLOD 控制中台，返回仪表盘" : undefined}
           title={collapsed ? "NIHPLOD 控制中台" : undefined}
-          className="flex items-center gap-2.5 rounded-control text-sm tracking-tight text-ink focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40"
+          className={cn(
+            "flex h-12 flex-1 items-center gap-2.5 rounded-md px-2 text-sm tracking-tight text-ink transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40",
+            collapsed && "justify-center"
+          )}
         >
           {collapsed ? (
             <Image src="/favicon.png" alt="" width={32} height={32} className="h-8 w-8" priority />
@@ -565,13 +569,10 @@ function SidebarContent({
       </div>
 
       {/* 导航（配置驱动 + 分组 + 权限过滤） */}
-      <nav
-        aria-label="管理后台导航"
-        className={cn("scrollbar-hide flex-1 overflow-y-auto py-2", collapsed ? "px-1" : "px-2")}
-      >
+      <nav aria-label="管理后台导航" className="scrollbar-hide flex-1 overflow-y-auto px-4">
         {!permissions ? (
           // 权限加载中：显示骨架屏，避免权限菜单闪烁
-          <div className="flex flex-col gap-0">
+          <div className="flex flex-col gap-0 py-2">
             {Array.from({ length: 8 }).map((_, i) => (
               <div
                 key={`skeleton-${i}`}
@@ -586,14 +587,8 @@ function SidebarContent({
             ))}
           </div>
         ) : (
-          visibleGroups.map((group, groupIndex) => (
-            <div
-              key={group.label ?? "root"}
-              className={cn(
-                "flex flex-col gap-0",
-                collapsed && groupIndex > 0 && "mt-2 border-t border-line pt-2"
-              )}
-            >
+          visibleGroups.map((group) => (
+            <div key={group.label ?? "root"} className="flex flex-col gap-0 py-2">
               {group.label && !collapsed && (
                 <p className="flex h-8 items-center px-2 text-xs font-medium text-ink-muted">
                   {group.label}
@@ -658,12 +653,7 @@ function SidebarContent({
       </nav>
 
       {/* 底部：账号菜单 + 系统告警 + 折叠控制 */}
-      <div
-        className={cn(
-          "border-t border-line pb-[calc(1rem_+_env(safe-area-inset-bottom,0px))] pt-3",
-          collapsed ? "px-1" : "px-2"
-        )}
-      >
+      <div className="px-4 pb-[calc(1rem_+_env(safe-area-inset-bottom,0px))] pt-2">
         {(userName || userRole) && (
           <Dropdown
             className="w-full"
@@ -677,8 +667,8 @@ function SidebarContent({
               <span
                 title={collapsed ? (loggingOut ? "正在退出登录" : userLabel) : undefined}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-md text-left transition-colors hover:bg-surface-subtle",
-                  collapsed ? "justify-center p-1" : "p-2"
+                  "flex w-full items-center gap-2 rounded-md text-left transition-colors hover:bg-surface-muted",
+                  collapsed ? "h-8 justify-center p-0" : "p-2"
                 )}
               >
                 <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-primary/10 text-xs font-semibold text-brand-primary">
@@ -769,7 +759,7 @@ function SidebarContent({
             <button
               type="button"
               aria-label={`系统${alertCount > 0 ? `告警 ${alertCount} 项` : "运行正常"}，版本 ${APP_VERSION}`}
-              className="mt-2 flex w-full items-center justify-center rounded-control p-1 hover:bg-surface-subtle"
+              className="mt-2 flex h-8 w-full items-center justify-center rounded-md hover:bg-surface-muted"
             >
               <span
                 className={cn(
@@ -780,7 +770,7 @@ function SidebarContent({
             </button>
           </AdminTooltip>
         ) : (
-          <div className="mt-2 rounded-control border border-line px-2.5 py-2 text-xs">
+          <div className="mt-2 rounded-control border border-line p-2 text-xs">
             <div className="flex items-center justify-between gap-2">
               <span className="text-ink-muted">系统</span>
               <span className="flex items-center gap-1.5">
@@ -794,7 +784,7 @@ function SidebarContent({
                 {alertCount > 0 ? `${alertCount} 项告警` : "运行正常"}
               </span>
             </div>
-            <div className="mt-1 flex items-center justify-between gap-2 text-ink-muted">
+            <div className="mt-2 flex items-center justify-between gap-2 text-ink-muted">
               <span className="font-mono">v{APP_VERSION}</span>
               <span>在线</span>
             </div>
