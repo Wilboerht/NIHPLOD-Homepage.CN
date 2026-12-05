@@ -470,7 +470,7 @@ export function ProductsContent({ categories, products }: ProductsContentProps) 
                     >
                       <div
                         className={cn(
-                          "relative w-full overflow-hidden bg-white transition-all duration-700 ease-[cubic-bezier(0.19,1,0.22,1)] group-hover:-translate-y-1 group-hover:shadow-[0_15px_30px_rgba(0,38,62,0.1)]",
+                          "relative w-full overflow-hidden bg-white transition-all duration-700 [transition-timing-function:cubic-bezier(0.19,1,0.22,1)] group-hover:-translate-y-1 group-hover:shadow-[0_15px_30px_rgba(0,38,62,0.1)]",
                           index === 1
                             ? "aspect-[4/5.2] max-h-[50vh] [@media(max-height:700px)]:max-h-[36vh]"
                             : "aspect-[4/4.5] max-h-[42vh] [@media(max-height:700px)]:max-h-[32vh]"
@@ -482,7 +482,7 @@ export function ProductsContent({ categories, products }: ProductsContentProps) 
                             src={product.images[0].url}
                             alt={productImageAlt(product.name, product.images[0].alt)}
                             fill
-                            className="object-cover object-center transition-transform duration-[1.2s] ease-[cubic-bezier(0.19,1,0.22,1)] group-hover:scale-[1.05]"
+                            className="object-cover object-center transition-transform [transition-duration:1.2s] [transition-timing-function:cubic-bezier(0.19,1,0.22,1)] group-hover:scale-[1.05]"
                             sizes="33vw"
                             priority={index <= 1}
                           />

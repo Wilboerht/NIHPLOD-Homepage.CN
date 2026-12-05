@@ -1,8 +1,6 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { useRouter } from "next/navigation";
-import { RotateCw } from "lucide-react";
 import type { AdminActivity, AdminActivityMetricKey } from "@/lib/admin-stats-data";
 import { cn } from "@/lib/utils";
 
@@ -208,7 +206,6 @@ function WeekTrend({
 }
 
 export function ActivityCalendar({ activity }: { activity: AdminActivity }) {
-  const router = useRouter();
   const [metric, setMetric] = useState<AdminActivityMetricKey>(activity.metrics[0]?.key ?? "users");
   const [hovered, setHovered] = useState<{ date: string; value: number } | null>(null);
   const values = useMemo(
@@ -422,27 +419,17 @@ export function ActivityCalendar({ activity }: { activity: AdminActivity }) {
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 text-xs text-ink-muted">
-          <span>少</span>
-          {levelColors.map((levelColor) => (
-            <span
-              key={levelColor}
-              className="h-2.5 w-2.5 rounded-[2px]"
-              style={{ backgroundColor: levelColor }}
-              aria-hidden="true"
-            />
-          ))}
-          <span>多</span>
-        </div>
-        <button
-          type="button"
-          onClick={() => router.refresh()}
-          className="inline-flex h-7 items-center gap-1 rounded-control px-2 text-xs text-ink-muted hover:bg-surface-subtle hover:text-ink"
-        >
-          <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-          刷新
-        </button>
+      <div className="flex items-center gap-1.5 text-xs text-ink-muted">
+        <span>少</span>
+        {levelColors.map((levelColor) => (
+          <span
+            key={levelColor}
+            className="h-2.5 w-2.5 rounded-[2px]"
+            style={{ backgroundColor: levelColor }}
+            aria-hidden="true"
+          />
+        ))}
+        <span>多</span>
       </div>
 
       <table className="sr-only">

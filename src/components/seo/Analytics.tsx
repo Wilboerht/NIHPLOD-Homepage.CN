@@ -31,6 +31,7 @@ export async function Analytics() {
       />
       <AnalyticsScripts
         gaId={process.env.NEXT_PUBLIC_GA_ID}
+        baiduId={process.env.NEXT_PUBLIC_BAIDU_TONGJI_ID}
         nonce={nonce}
       />
     </>

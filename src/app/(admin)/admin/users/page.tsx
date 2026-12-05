@@ -6,7 +6,6 @@ import {
   DescriptionItem,
   DescriptionList,
   DetailSkeleton,
-  FilterChips,
   IconButton,
   PageStack,
   PanelCard,
@@ -1502,7 +1501,11 @@ function AdminUsersContent() {
     <PageStack>
       <PageHeader
         title="用户管理"
-        description="管理注册用户"
+        description={
+          pagination.total > 0
+            ? `管理注册用户 · 共 ${pagination.total.toLocaleString("zh-CN")} 位用户`
+            : "管理注册用户"
+        }
         actions={
           <>
             {canExportUsers && (
@@ -1581,45 +1584,8 @@ function AdminUsersContent() {
               </Button>
             )}
           </div>
-
-          <span className="hidden text-sm text-ink-muted md:ml-auto md:inline">
-            共 {pagination.total} 位用户
-          </span>
         </div>
       </PanelCard>
-
-      <FilterChips
-        items={[
-          ...(search
-            ? [
-                {
-                  key: "search",
-                  label: `搜索：${search}`,
-                  onRemove: () => updateParams({ search: null }),
-                },
-              ]
-            : []),
-          ...(status
-            ? [
-                {
-                  key: "status",
-                  label: `状态：${getStatusLabel("userStatus", status)}`,
-                  onRemove: () => updateParams({ status: null }),
-                },
-              ]
-            : []),
-          ...(level
-            ? [
-                {
-                  key: "level",
-                  label: `等级：${getStatusLabel("membershipLevel", level)}`,
-                  onRemove: () => updateParams({ level: null }),
-                },
-              ]
-            : []),
-        ]}
-        onClearAll={() => updateParams({ search: null, status: null, level: null })}
-      />
 
       {/* 批量操作独立一行，避免勾选后把筛选器挤到第二行 */}
       {canWriteUsers && isOwnerActor && selectedIds.size > 0 && (

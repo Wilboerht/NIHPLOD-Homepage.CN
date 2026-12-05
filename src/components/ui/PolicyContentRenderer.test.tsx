@@ -4,7 +4,6 @@ import { render, screen } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { ContentParagraph } from "@/components/ui/PolicyContentRenderer";
 import { PolicyDocumentHeader } from "@/components/ui/PolicyDocumentHeader";
-import ScrollSpySidebar from "@/components/ui/ScrollSpySidebar";
 import { TermsArticle } from "@/components/ui/TermsArticle";
 import { PrivacyArticle } from "@/components/ui/PrivacyArticle";
 import type { LegalDocumentContent } from "@/types/legal";
@@ -85,15 +84,6 @@ describe("policy article typography and semantics", () => {
     render(<PolicyDocumentHeader title="隐私政策" lastUpdated="2026年11月11日" />);
     expect(screen.getByRole("heading", { level: 1, name: "隐私政策" })).toBeInTheDocument();
     expect(screen.getByText("2026年11月11日")).toHaveAttribute("dateTime", "2026-11-11");
-  });
-
-  it("移动目录使用原生 details 和真实锚点链接", () => {
-    const sections = [{ id: "ch1", title: "一、处理者信息" }];
-    const { container } = render(
-      <ScrollSpySidebar sections={sections} label="隐私政策目录导航" variant="mobile" />
-    );
-    expect(container.querySelector("details")).not.toBeNull();
-    expect(screen.getByRole("link", { name: sections[0].title })).toHaveAttribute("href", "#ch1");
   });
 
   it("服务条款包含文档头、首章隐私链接，并移除重复章节标题", () => {

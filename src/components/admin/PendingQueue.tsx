@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { LucideIcon } from "lucide-react";
-import { CheckCircle2, ChevronRight, Clock } from "lucide-react";
+import { ChevronRight, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { PanelCard } from "./PanelCard";
 
@@ -43,7 +43,8 @@ interface PendingQueueProps {
 }
 
 /**
- * 仪表盘业务待办：只渲染有积压的队列，全部清零时展示成功态。
+ * 仪表盘业务待办：只渲染有积压的队列；全部清零时不渲染，
+ * 完成态由页头文案承担，避免与待办列表重复占一行。
  * 积压超过 24 小时转为琥珀色，超过 72 小时转为红色，便于快速识别优先级。
  */
 export function PendingQueue({ items, className }: PendingQueueProps) {
@@ -60,20 +61,7 @@ export function PendingQueue({ items, className }: PendingQueueProps) {
             ? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
             : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-5";
 
-  if (visibleItems.length === 0) {
-    return (
-      <div
-        className={cn(
-          "flex flex-wrap items-center gap-2 rounded-card border border-line bg-surface px-4 py-3 text-sm text-status-success-fg",
-          className
-        )}
-      >
-        <CheckCircle2 className="h-4 w-4 shrink-0" />
-        <span>所有队列已清零，暂无待处理事项</span>
-        <span className="ml-auto text-xs text-ink-muted">共 0 项</span>
-      </div>
-    );
-  }
+  if (visibleItems.length === 0) return null;
 
   return (
     <PanelCard

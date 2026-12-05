@@ -49,7 +49,7 @@ The project utilizes a modern, type-safe full-stack TypeScript architecture.
 *   **Language:** TypeScript
 *   **Styling:** Tailwind CSS
 *   **Animation:** Framer Motion, GSAP
-*   **State Management:** Zustand
+*   **State Management:** React Context / Hooks
 
 ### Backend & Database
 *   **Runtime:** Node.js (via Next.js API Routes)

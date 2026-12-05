@@ -267,7 +267,7 @@ export function AdminShell({
   const pageTitle = breadcrumbs[breadcrumbs.length - 1]?.title ?? "管理面板";
 
   return (
-    <div className="admin-theme min-h-dvh bg-surface lg:bg-surface-page">
+    <div className="admin-theme min-h-dvh bg-surface lg:bg-surface-page lg:p-2">
       <a href="#admin-main" className="skip-link">
         跳到主内容
       </a>
@@ -366,28 +366,12 @@ export function AdminShell({
         className={cn(
           "outline-none",
           "flex min-h-dvh flex-col px-4 pb-[calc(1.5rem_+_env(safe-area-inset-bottom,0px))] pt-6 transition-[margin] duration-slow sm:px-6",
-          "lg:my-2 lg:mr-2 lg:min-h-[calc(100dvh-1rem)] lg:rounded-card lg:bg-surface lg:px-0 lg:pb-0 lg:pt-0 lg:shadow-panel",
-          collapsed ? "lg:ml-[calc(3rem+0.5rem)]" : "lg:ml-[calc(16rem+0.5rem)]"
+          "lg:min-h-[calc(100dvh-1rem)] lg:rounded-card lg:bg-surface lg:px-0 lg:pb-0 lg:pt-0 lg:shadow-panel",
+          collapsed ? "lg:ml-12" : "lg:ml-64"
         )}
       >
         <header className="sticky top-0 z-nav hidden h-16 shrink-0 border-b border-line bg-surface lg:block lg:rounded-t-card">
           <div className="flex h-full w-full items-center gap-3 px-8">
-            <button
-              type="button"
-              onClick={toggleCollapsed}
-              aria-label={collapsed ? "展开侧边栏" : "折叠菜单"}
-              aria-expanded={!collapsed}
-              aria-controls="admin-sidebar"
-              title={collapsed ? "展开侧边栏 · Ctrl+B" : "折叠侧边栏 · Ctrl+B"}
-              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
-            >
-              {collapsed ? (
-                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-
             <nav aria-label="面包屑" className="min-w-0 flex-1">
               <ol className="flex min-w-0 items-center gap-1.5 text-sm">
                 {breadcrumbs.map((crumb, index) => {
@@ -422,6 +406,21 @@ export function AdminShell({
             </nav>
 
             <div className="ml-auto flex shrink-0 items-center gap-2">
+              <button
+                type="button"
+                onClick={toggleCollapsed}
+                aria-label={collapsed ? "展开侧边栏" : "折叠菜单"}
+                aria-expanded={!collapsed}
+                aria-controls="admin-sidebar"
+                title={collapsed ? "展开侧边栏 · Ctrl+B" : "折叠侧边栏 · Ctrl+B"}
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+              >
+                {collapsed ? (
+                  <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+                ) : (
+                  <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
               {systemAlerts.length > 0 && (
                 <>
                   <SystemAlertIndicator alerts={systemAlerts} align="end" />
@@ -526,7 +525,7 @@ function SidebarContent({
   const visibleGroups = permissions ? getVisibleNavGroups(permissions) : [];
 
   return (
-    <div className="flex h-full flex-col">
+    <div className={cn("flex h-full flex-col", collapsed && "pl-2")}>
       {/* 品牌区 */}
       <div
         className={cn(
@@ -542,9 +541,7 @@ function SidebarContent({
           className="flex items-center gap-2.5 rounded-control text-sm tracking-tight text-ink focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40"
         >
           {collapsed ? (
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-brand-primary text-sm font-semibold text-white">
-              N
-            </span>
+            <Image src="/favicon.png" alt="" width={32} height={32} className="h-8 w-8" priority />
           ) : (
             <>
               <Image
@@ -568,14 +565,20 @@ function SidebarContent({
       </div>
 
       {/* 导航（配置驱动 + 分组 + 权限过滤） */}
-      <nav aria-label="管理后台导航" className="scrollbar-hide flex-1 overflow-y-auto px-2 py-2">
+      <nav
+        aria-label="管理后台导航"
+        className={cn("scrollbar-hide flex-1 overflow-y-auto py-2", collapsed ? "px-1" : "px-2")}
+      >
         {!permissions ? (
           // 权限加载中：显示骨架屏，避免权限菜单闪烁
           <div className="flex flex-col gap-0">
             {Array.from({ length: 8 }).map((_, i) => (
               <div
                 key={`skeleton-${i}`}
-                className="flex items-center gap-2 rounded-control px-3 py-2"
+                className={cn(
+                  "flex items-center gap-2 rounded-control p-2",
+                  collapsed && "justify-center"
+                )}
               >
                 <Skeleton className="h-4 w-4 flex-shrink-0" />
                 {!collapsed && <Skeleton className="h-4 flex-1" />}

@@ -413,6 +413,7 @@ export function ProductsTable({
         data={products}
         loading={loading}
         rowKey="id"
+        stickyFirstColumn
         tableLayout="fixed"
         minWidth="1080px"
         emptyText="暂无产品数据"

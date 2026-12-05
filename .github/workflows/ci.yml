@@ -24,3 +24,32 @@ jobs:
       - run: npm test
       - run: npm run check:audit-coverage
       - run: npm run build
+
+  db-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: nihplod_user
+          POSTGRES_PASSWORD: nihplod_test
+          POSTGRES_DB: nihplod_db
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U nihplod_user -d nihplod_db"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+    env:
+      DATABASE_URL: postgresql://nihplod_user:nihplod_test@localhost:5432/nihplod_db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.0
+          cache: npm
+      - run: npm ci
+      - run: npx prisma migrate deploy
+      - run: npm run smoke:admin-dashboard

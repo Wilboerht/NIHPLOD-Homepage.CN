@@ -188,7 +188,7 @@ describe("管理端仪表盘组件", () => {
     );
   });
 
-  it("PendingQueue 全部为零时展示成功态", () => {
+  it("PendingQueue 全部为零时不渲染，避免与完成态卡片重复", () => {
     const items: PendingQueueItem[] = [
       {
         key: "messages",
@@ -199,10 +199,9 @@ describe("管理端仪表盘组件", () => {
       },
     ];
 
-    render(<PendingQueue items={items} />);
+    const { container } = render(<PendingQueue items={items} />);
 
-    expect(screen.getByText("所有队列已清零，暂无待处理事项")).toBeInTheDocument();
-    expect(screen.queryByRole("link", { name: /未读留言/ })).toBeNull();
+    expect(container).toBeEmptyDOMElement();
   });
 
   it("PendingQueue 使用平铺网格，移动端保持单列", () => {

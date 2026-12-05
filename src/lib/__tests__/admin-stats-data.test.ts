@@ -17,7 +17,6 @@ const snapshot: AdminStatsSnapshot = {
   productsCount: 10,
   categoriesCount: 4,
   draftProductsCount: 2,
-  jobsCount: 3,
   totalUsersCount: 100,
   newUsersTodayCount: 5,
   totalMessagesCount: 20,
@@ -29,9 +28,6 @@ const snapshot: AdminStatsSnapshot = {
   pendingSpentAdjustmentsOldestAt: "2026-10-21T00:00:00.000Z",
   pendingRedemptionsCount: 2,
   pendingRedemptionsOldestAt: "2026-10-22T00:00:00.000Z",
-  pendingApplicationsCount: 3,
-  pendingApplicationsOldestAt: "2026-10-22T01:00:00.000Z",
-  newApplicationsThisWeekCount: 9,
   failedAccountDeletionsCount: 1,
   webhookFailuresCount: 7,
   cronFailures24hCount: 2,
@@ -55,10 +51,6 @@ const snapshot: AdminStatsSnapshot = {
     { key: "GOLD", count: 4 },
     { key: "DIAMOND", count: 1 },
   ],
-  applicationStatusCounts: [
-    { key: "pending", count: 3 },
-    { key: "hired", count: 2 },
-  ],
   redemptionStatusCounts: [
     { key: "PENDING", count: 2 },
     { key: "FULFILLED", count: 5 },
@@ -67,8 +59,6 @@ const snapshot: AdminStatsSnapshot = {
     { key: "PENDING", count: 6 },
     { key: "APPROVED", count: 4 },
   ],
-  unreadMessagesCountForChart: 4,
-  readMessagesCountForChart: 16,
   activityStart: "2025-10-23",
   activityEnd: "2026-10-22",
   activityDays: [
@@ -92,8 +82,6 @@ describe("buildAdminStatsData 权限裁剪", () => {
 
     expect(data.totalUsers).toBe(100);
     expect(data.products).toBe(10);
-    expect(data.jobs).toBe(3);
-    expect(data.pendingApplications).toBe(3);
     expect(data.pendingSpentAdjustments).toBe(6);
     expect(data.pendingSpentAmount).toBe(1200);
     expect(data.pendingRedemptions).toBe(2);
@@ -104,7 +92,7 @@ describe("buildAdminStatsData 权限裁剪", () => {
     expect(data.recentMessages?.[0].createdAt).toBe("2026-10-22T02:00:00.000Z");
   });
 
-  it("support 只返回客服相关域，不返回产品/招聘/系统字段", () => {
+  it("support 只返回客服相关域，不返回产品/系统字段", () => {
     const data = buildAdminStatsData(admin("support"), snapshot);
 
     expect(data.totalUsers).toBe(100);
@@ -114,8 +102,6 @@ describe("buildAdminStatsData 权限裁剪", () => {
     expect(data.recentMessages).toEqual([]);
 
     expect(data.products).toBeUndefined();
-    expect(data.jobs).toBeUndefined();
-    expect(data.pendingApplications).toBeUndefined();
     expect(data.failedAccountDeletions).toBeUndefined();
     expect(data.webhookFailures).toBeUndefined();
     expect(data.cronFailures24h).toBeUndefined();
@@ -132,20 +118,16 @@ describe("buildAdminStatsData 权限裁剪", () => {
     expect(data.totalMessages).toBeUndefined();
     expect(data.recentMessages).toBeUndefined();
     expect(data.products).toBeUndefined();
-    expect(data.jobs).toBeUndefined();
-    expect(data.pendingApplications).toBeUndefined();
     expect(data.failedAccountDeletions).toBeUndefined();
     expect(data.webhookFailures).toBeUndefined();
     expect(data.cronFailures24h).toBeUndefined();
   });
 
-  it("hr 只返回职位与简历字段", () => {
+  it("hr 不再在仪表盘暴露招聘统计", () => {
     const data = buildAdminStatsData(admin("hr"), snapshot);
 
-    expect(data.jobs).toBe(3);
-    expect(data.pendingApplications).toBe(3);
-    expect(data.newApplicationsThisWeek).toBe(9);
-
+    expect(data.distributions).toBeUndefined();
+    expect(data.activity).toBeUndefined();
     expect(data.totalUsers).toBeUndefined();
     expect(data.totalMessages).toBeUndefined();
     expect(data.products).toBeUndefined();
@@ -156,7 +138,6 @@ describe("buildAdminStatsData 权限裁剪", () => {
   it("历史 admin 角色不返回需安全写入权限的注销失败与系统告警字段", () => {
     const data = buildAdminStatsData(admin("admin"), snapshot);
 
-    expect(data.pendingApplications).toBe(3);
     expect(data.pendingSpentAdjustments).toBe(6);
     expect(data.pendingRedemptions).toBe(2);
     expect(data.failedAccountDeletions).toBeUndefined();
@@ -170,7 +151,6 @@ describe("buildAdminStatsData 权限裁剪", () => {
       "membership",
       "redemptions",
       "spent",
-      "messages",
     ]);
     expect(support.activity?.metrics.map((metric) => metric.key)).toEqual(["users", "messages"]);
     expect(support.activity?.days[0]).not.toHaveProperty("actions");
@@ -178,10 +158,8 @@ describe("buildAdminStatsData 权限裁剪", () => {
     const owner = buildAdminStatsData(admin("owner"), snapshot);
     expect(owner.distributions?.map((item) => item.key)).toEqual([
       "membership",
-      "applications",
       "redemptions",
       "spent",
-      "messages",
     ]);
     expect(owner.activity?.metrics.map((metric) => metric.key)).toEqual([
       "users",

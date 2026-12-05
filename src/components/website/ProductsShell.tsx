@@ -356,7 +356,7 @@ export function ProductsShell({
                     className="group relative py-1 text-[13px] font-light tracking-[0.08em] text-brand-charcoal transition-all hover:opacity-80 xl:text-[15px] xl:tracking-[0.15em]"
                   >
                     {cat.name}
-                    <span className="absolute bottom-0 left-0 h-px w-0 bg-brand-primary transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:w-full" />
+                    <span className="absolute bottom-0 left-0 h-px w-0 bg-brand-primary transition-all duration-500 [transition-timing-function:cubic-bezier(0.22,1,0.36,1)] group-hover:w-full" />
                   </Link>
                 ) : (
                   <span

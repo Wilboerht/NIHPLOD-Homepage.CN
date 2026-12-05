@@ -11,7 +11,14 @@ import { AlertTriangle, RefreshCw, RotateCw } from "lucide-react";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { SegmentedControl } from "@/components/admin/SegmentedControl";
-import { Alert, DataTable, PageStack, StatusBadge, type Column } from "@/components/admin";
+import {
+  Alert,
+  DataTable,
+  PageStack,
+  PanelCard,
+  StatusBadge,
+  type Column,
+} from "@/components/admin";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input } from "@/components/ui/Input";
@@ -358,25 +365,29 @@ function AdminAccountDeletionsContent() {
         title="注销申请管理"
         description="查看冷静期、执行失败与已完成的注销申请。"
         accessory={<DeletionWarningHint />}
-        actions={
+      />
+
+      {/* 状态筛选 + 刷新：与消费记录审核等列表页保持同一工具条样式 */}
+      <PanelCard padding="sm">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <SegmentedControl
+            ariaLabel="按状态筛选"
+            className="w-full sm:w-auto"
+            value={status}
+            onChange={(next) => update({ status: next })}
+            options={STATUS_TABS.map((tab) => ({ value: tab.key, label: tab.label }))}
+          />
           <Button
             variant="outline"
             size="sm"
+            className="self-start sm:self-auto"
             leftIcon={<RefreshCw className="h-4 w-4" />}
             onClick={() => fetchItems(status, page)}
           >
             刷新
           </Button>
-        }
-      />
-
-      {/* 状态切换 */}
-      <SegmentedControl
-        ariaLabel="按状态筛选"
-        value={status}
-        onChange={(next) => update({ status: next })}
-        options={STATUS_TABS.map((tab) => ({ value: tab.key, label: tab.label }))}
-      />
+        </div>
+      </PanelCard>
 
       {/* 列表（移动端卡片） */}
       <DataTable

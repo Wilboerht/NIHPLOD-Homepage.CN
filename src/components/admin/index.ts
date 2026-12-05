@@ -6,7 +6,6 @@ export { FilterChips, type FilterChipItem } from "./FilterChips";
 export { ListToolbar } from "./ListToolbar";
 export { ColumnVisibility } from "./ColumnVisibility";
 export { InlineSelect, type InlineSelectOption } from "./InlineSelect";
-export { ActionSummaryCard } from "./ActionSummaryCard";
 export { AdminRoleBadge } from "./AdminRoleBadge";
 export { AdminStatusIcon, TotpStatusIcon } from "./StatusIcon";
 export { PageHeader } from "./PageHeader";

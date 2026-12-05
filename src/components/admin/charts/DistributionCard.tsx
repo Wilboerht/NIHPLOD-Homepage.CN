@@ -17,6 +17,7 @@ export function DistributionCard({ distribution }: { distribution: AdminDistribu
       }
       className="h-full"
       descriptionClassName="min-h-10"
+      headerClassName="flex-nowrap"
     >
       {distribution.items.length === 0 ? (
         <p className="py-6 text-sm text-ink-muted">暂无可统计的数据。</p>

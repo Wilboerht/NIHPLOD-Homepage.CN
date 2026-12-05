@@ -75,7 +75,6 @@ export interface AdminStatsData {
   categories?: number;
   /** 草稿产品数（products:read） */
   draftProducts?: number;
-  jobs?: number;
   totalUsers?: number;
   /** 今日新增用户（users:read） */
   newUsersToday?: number;
@@ -103,12 +102,6 @@ export interface AdminStatsData {
   pendingRedemptions?: number;
   /** 最早一条待履约兑换时间（redemptions:read） */
   pendingRedemptionsOldestAt?: string;
-  /** 待处理简历数（applications:read） */
-  pendingApplications?: number;
-  /** 最早一条待处理简历时间（applications:read） */
-  pendingApplicationsOldestAt?: string;
-  /** 本周新增简历数（applications:read） */
-  newApplicationsThisWeek?: number;
   /** 注销失败人工队列数（users:read，与注销队列页面权限一致） */
   failedAccountDeletions?: number;
   /** Webhook 失败队列条数（webhooks:read） */
@@ -124,7 +117,6 @@ export interface AdminStatsSnapshot {
   productsCount: number;
   categoriesCount: number;
   draftProductsCount: number;
-  jobsCount: number;
   totalUsersCount: number;
   newUsersTodayCount: number;
   totalMessagesCount: number;
@@ -136,9 +128,6 @@ export interface AdminStatsSnapshot {
   pendingSpentAdjustmentsOldestAt?: string;
   pendingRedemptionsCount: number;
   pendingRedemptionsOldestAt?: string;
-  pendingApplicationsCount: number;
-  pendingApplicationsOldestAt?: string;
-  newApplicationsThisWeekCount: number;
   failedAccountDeletionsCount: number;
   webhookFailuresCount: number;
   cronFailures24hCount: number;
@@ -149,15 +138,70 @@ export interface AdminStatsSnapshot {
   spentTrendValues: number[];
   redemptionTrendValues: number[];
   membershipCounts: AdminCountRow[];
-  applicationStatusCounts: AdminCountRow[];
   redemptionStatusCounts: AdminCountRow[];
   spentStatusCounts: AdminCountRow[];
-  unreadMessagesCountForChart: number;
-  readMessagesCountForChart: number;
   activityStart: string;
   activityEnd: string;
   activityDays: AdminActivityDay[];
 }
+
+/** 基础统计（不含分布与活动日历） */
+export type AdminBaseSnapshot = Omit<
+  AdminStatsSnapshot,
+  | "membershipCounts"
+  | "redemptionStatusCounts"
+  | "spentStatusCounts"
+  | "activityStart"
+  | "activityEnd"
+  | "activityDays"
+>;
+
+/** 分布图统计 */
+export type AdminInsightsSnapshot = Pick<
+  AdminStatsSnapshot,
+  "membershipCounts" | "redemptionStatusCounts" | "spentStatusCounts"
+>;
+
+/** 365 天活动日历统计 */
+export type AdminActivitySnapshot = Pick<
+  AdminStatsSnapshot,
+  "activityStart" | "activityEnd" | "activityDays"
+>;
+
+const EMPTY_INSIGHTS: AdminInsightsSnapshot = {
+  membershipCounts: [],
+  redemptionStatusCounts: [],
+  spentStatusCounts: [],
+};
+
+const EMPTY_ACTIVITY: AdminActivitySnapshot = {
+  activityStart: "",
+  activityEnd: "",
+  activityDays: [],
+};
+
+const EMPTY_BASE: AdminBaseSnapshot = {
+  productsCount: 0,
+  categoriesCount: 0,
+  draftProductsCount: 0,
+  totalUsersCount: 0,
+  newUsersTodayCount: 0,
+  totalMessagesCount: 0,
+  messagesTodayCount: 0,
+  unreadMessagesCount: 0,
+  pendingSpentAdjustmentsCount: 0,
+  pendingSpentAmount: 0,
+  pendingRedemptionsCount: 0,
+  failedAccountDeletionsCount: 0,
+  webhookFailuresCount: 0,
+  cronFailures24hCount: 0,
+  generatedAt: "",
+  trendDays: [],
+  userTrendValues: [],
+  messageTrendValues: [],
+  spentTrendValues: [],
+  redemptionTrendValues: [],
+};
 
 export interface RecentMessageRecord {
   id: string;
@@ -197,12 +241,6 @@ export function buildAdminStatsData(
     data.draftProducts = counts.draftProductsCount;
   }
   if (can("categories:read")) data.categories = counts.categoriesCount;
-  if (can("jobs:read")) data.jobs = counts.jobsCount;
-  if (can("applications:read")) {
-    data.pendingApplications = counts.pendingApplicationsCount;
-    data.pendingApplicationsOldestAt = counts.pendingApplicationsOldestAt;
-    data.newApplicationsThisWeek = counts.newApplicationsThisWeekCount;
-  }
   if (can("spent:read")) {
     data.pendingSpentAdjustments = counts.pendingSpentAdjustmentsCount;
     data.pendingSpentAmount = counts.pendingSpentAmount;
@@ -238,14 +276,13 @@ export function buildAdminStatsData(
     rows: AdminCountRow[],
     item: (row: AdminCountRow) => Omit<AdminDistributionItem, "count"> | null
   ): AdminDistribution => {
-    const map = new Map(rows.map((row) => [row.key, row.count]));
     const total = rows.reduce((sum, row) => sum + row.count, 0);
     const items: AdminDistributionItem[] = [];
     for (const row of rows) {
       if (row.count <= 0) continue;
       const meta = item(row);
       if (!meta) continue;
-      items.push({ ...meta, count: map.get(row.key) ?? row.count });
+      items.push({ ...meta, count: row.count });
     }
     return { key, title, description, total, items };
   };
@@ -272,47 +309,6 @@ export function buildAdminStatsData(
           key: row.key,
           label: getStatusLabel("membershipLevel", row.key),
           href: `/admin/users?level=${encodeURIComponent(row.key)}`,
-          tone: tones[row.key] ?? "slate",
-        })
-      )
-    );
-  }
-
-  if (can("applications:read")) {
-    const order = [
-      "pending",
-      "reviewed",
-      "interview_scheduled",
-      "interviewed",
-      "offer",
-      "hired",
-      "rejected",
-      "withdrawn",
-    ];
-    const tones: Record<string, AdminDistributionTone> = {
-      pending: "amber",
-      reviewed: "sky",
-      interview_scheduled: "violet",
-      interviewed: "teal",
-      offer: "emerald",
-      hired: "emerald",
-      rejected: "rose",
-      withdrawn: "slate",
-    };
-    const rows = order.map((key) => ({
-      key,
-      count: counts.applicationStatusCounts.find((row) => row.key === key)?.count ?? 0,
-    }));
-    distributions.push(
-      distribution(
-        "applications",
-        "简历阶段分布",
-        "按当前招聘阶段统计，点击柱条进入对应列表。",
-        rows,
-        (row) => ({
-          key: row.key,
-          label: getStatusLabel("application", row.key),
-          href: `/admin/applications?status=${encodeURIComponent(row.key)}&view=list`,
           tone: tones[row.key] ?? "slate",
         })
       )
@@ -406,31 +402,6 @@ export function buildAdminStatsData(
     );
   }
 
-  if (can("messages:read")) {
-    const rows = [
-      { key: "unread", count: counts.unreadMessagesCountForChart },
-      { key: "read", count: counts.readMessagesCountForChart },
-    ];
-    const tones: Record<string, AdminDistributionTone> = {
-      unread: "amber",
-      read: "emerald",
-    };
-    distributions.push(
-      distribution(
-        "messages",
-        "留言阅读分布",
-        "按阅读状态统计，点击柱条进入对应列表。",
-        rows,
-        (row) => ({
-          key: row.key,
-          label: row.key === "unread" ? "未读" : "已读",
-          href: `/admin/messages?status=${row.key}`,
-          tone: tones[row.key] ?? "slate",
-        })
-      )
-    );
-  }
-
   if (distributions.length > 0) data.distributions = distributions;
 
   const activityMetrics: AdminActivityMetric[] = [];
@@ -471,4 +442,42 @@ export function buildAdminStatsData(
   }
 
   return data;
+}
+
+/** 只构建基础统计（KPI、趋势、最近留言），不含分布与活动日历 */
+export function buildAdminBaseStatsData(
+  admin: AdminUser,
+  counts: AdminBaseSnapshot,
+  recentMessages?: RecentMessageRecord[]
+): Omit<AdminStatsData, "distributions" | "activity"> {
+  const data = buildAdminStatsData(
+    admin,
+    { ...counts, ...EMPTY_INSIGHTS, ...EMPTY_ACTIVITY },
+    recentMessages
+  );
+  delete data.distributions;
+  delete data.activity;
+  return data;
+}
+
+/** 只构建分布图数据 */
+export function buildAdminInsightsData(
+  admin: AdminUser,
+  counts: AdminInsightsSnapshot
+): Pick<AdminStatsData, "distributions"> {
+  const data = buildAdminStatsData(admin, {
+    ...EMPTY_BASE,
+    ...counts,
+    ...EMPTY_ACTIVITY,
+  });
+  return { distributions: data.distributions };
+}
+
+/** 只构建 365 天活动日历数据 */
+export function buildAdminActivityData(
+  admin: AdminUser,
+  counts: AdminActivitySnapshot
+): AdminActivity | null {
+  const data = buildAdminStatsData(admin, { ...EMPTY_BASE, ...EMPTY_INSIGHTS, ...counts });
+  return data.activity ?? null;
 }

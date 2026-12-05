@@ -247,7 +247,7 @@ export function StoryContent() {
                             alt="Dolphin Skin"
                             width={600}
                             height={400}
-                            className="w-full transition-transform duration-[1.2s] hover:scale-105"
+                            className="w-full transition-transform [transition-duration:1.2s] hover:scale-105"
                           />
                         </div>
                       </div>
@@ -277,7 +277,7 @@ export function StoryContent() {
                             alt="Science"
                             width={600}
                             height={400}
-                            className="w-full transition-transform duration-[1.2s] hover:scale-105"
+                            className="w-full transition-transform [transition-duration:1.2s] hover:scale-105"
                           />
                         </div>
                       </div>
@@ -518,7 +518,7 @@ export function StoryContent() {
                           src="/images/story/dolphin-ocean.webp"
                           alt="大自然"
                           fill
-                          className="object-cover transition-transform duration-[1.5s] hover:scale-105"
+                          className="object-cover transition-transform [transition-duration:1.5s] hover:scale-105"
                         />
                       </div>
                       <div className="relative -mt-10 ml-auto h-64 w-[80%] overflow-hidden border-8 border-[#FBF8F0] bg-[#FBF8F0] lg:-mt-14 lg:h-80">
@@ -526,7 +526,7 @@ export function StoryContent() {
                           src="/images/story/lab-research.webp"
                           alt="科技"
                           fill
-                          className="object-cover transition-transform duration-[1.5s] hover:scale-105"
+                          className="object-cover transition-transform [transition-duration:1.5s] hover:scale-105"
                         />
                       </div>
                     </div>

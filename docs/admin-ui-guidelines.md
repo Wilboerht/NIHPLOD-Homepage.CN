@@ -20,7 +20,7 @@
 - 侧栏桌面菜单 32px，移动端保持 44px 触控高度；移动端输入框字号保持 16px 防止 iOS 缩放。
 - 认证页（`admin-login` / TOTP 恢复）使用 `.admin-auth` 例外：输入框与主按钮保持 40px。
 - 登录页视觉：品牌 logo +「SSO」锁定标识置于白卡上方，页面底色使用 `surface-page`，卡片使用 `surface` + `shadow-hairline`；不在登录页暴露「控制中台」等后台称谓，也不放置其他项目的登录入口。
-- 仪表盘 KPI 采用 Co-data 的 6 列紧凑网格（`md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6`），数值 30px；最后一格为「待处理」行动卡。
+- 仪表盘 KPI 采用 `md:grid-cols-2 lg:grid-cols-3` 三列紧凑网格，数值 30px；待处理汇总只由上方业务待办队列呈现，不再额外放置「待处理」汇总卡。
 - 上述尺寸通过 `.admin-theme` 的 CSS 变量控制，C 端继续使用组件 fallback，不受影响。
 
 ## 表单
@@ -131,10 +131,11 @@
 - 顺序固定为「系统告警 → 业务待办 → KPI 指标 → 近 7 日趋势 → Owner 治理/安全监控 → 最近留言/SSO」，行动优先于展示；次要模块首屏展示摘要，完整内容点击弹窗查看。
 - 系统异常同时使用页头 `SystemAlertIndicator` 与首屏 `SystemAlertsPanel`：前者用于全站常驻入口，后者在仪表盘展示逐项明细；不要混进业务待办。
 - 系统告警按处理权限显示：注销失败需 `users:security:write`，Webhook 需 `webhooks:read`，定时任务需 `cron:read`。
-- 业务待办与系统告警各使用一张 `PanelCard`，内部用 `gap-px` 网格分隔线平铺，不再套小卡片；移动端单列，桌面端按队列数量自适应列数。按权限裁剪，只显示有积压的队列，并展示「最老 X 天」；积压 ≥24h 转琥珀色、≥72h 转红色；全部为 0 时展示「已全部清零」。
+- 业务待办与系统告警各使用一张 `PanelCard`，内部用 `gap-px` 网格分隔线平铺，不再套小卡片；移动端单列，桌面端按队列数量自适应列数。按权限裁剪，只显示有积压的队列，并展示「最老 X 天」；积压 ≥24h 转琥珀色、≥72h 转红色；全部为 0 时不渲染待办队列，完成态由页头文案承担，不再额外放汇总卡。
 - 消费补录是用户站外消费申报/同步，仅代表会员运营数据，不是站内营收；金额文案使用「申报 ¥N」。
 - 站内没有订单/支付，产品为站外购买链接：禁止在仪表盘增加营收、GMV、成交、经营数据等模块。
-- 仪表盘顶层 KPI 使用 `StatsCard` 网格（`md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-6`），最后一格为 `ActionSummaryCard`；整卡可点击下钻到对应管理页。弹窗内或紧凑区域使用 `StatStrip` + 细分隔线，避免重复描边。
+- 招聘域（职位、简历）不在仪表盘呈现：KPI、待办队列与分布图均不包含招聘数据，避免跨域噪声；招聘入口保留在侧边栏「招聘管理」。
+- 仪表盘顶层 KPI 使用 `StatsCard` 网格（`md:grid-cols-2 lg:grid-cols-3`），整卡可点击下钻到对应管理页；待处理数量只由业务待办队列呈现，避免汇总卡重复计数。弹窗内或紧凑区域使用 `StatStrip` + 细分隔线，避免重复描边。
 - KPI 优先展示「总量 + 今日/本周增量」，避免只有静态累计值。
 - 近 7 日趋势使用单张 `PanelCard`，多个序列在桌面端等分平铺，图表区高度不低于 96px；不要在每个序列外再套浅色小卡。
 - 分布洞察使用 `DistributionCard` + `HorizontalBarChart`（Recharts）：最多展示 3 张，柱条可点击跳筛选页，必须附带 `sr-only` 数据表与可聚焦兜底链接。
@@ -332,3 +333,9 @@ npm run smoke:admin-dashboard
 ```
 
 手动检查宽度：375 / 768 / 1024 / 1440；重点验证键盘 Tab、Esc、焦点还原、安全区和嵌套弹窗。
+
+## 仪表盘数据分区与真库冒烟
+
+- 仪表盘统计拆为 base / insights / activity 三个权限裁剪缓存；页面按「页头 → KPI/待办 → 分布图 → 活动日历 → 治理/底部」独立 Suspense 流式加载，单区失败不影响其他区域。
+- 不要在页面层重新组合成一个阻塞式快照；兼容入口 `getAdminStats` 仅用于冒烟或旧调用。
+- CI 的 `db-smoke` job 会启动 PostgreSQL 18、执行 `prisma migrate deploy` 和 `npm run smoke:admin-dashboard`，确保 raw SQL、迁移与权限裁剪不回归。

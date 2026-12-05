@@ -111,6 +111,7 @@ describe("用户管理列表", () => {
   it("渲染共享 DataTable 与用户信息", async () => {
     render(<AdminUsersPage />);
 
+    expect(await screen.findByText("管理注册用户 · 共 1 位用户")).toBeInTheDocument();
     const table = await screen.findByRole("table", { name: "用户列表" });
     expect(await within(table).findByText("测试用户")).toBeInTheDocument();
     expect(within(table).getByText("138****8000")).toBeInTheDocument();
