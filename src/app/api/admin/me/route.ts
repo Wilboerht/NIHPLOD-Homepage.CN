@@ -194,7 +194,6 @@ export const PUT = withAuth(async (request: NextRequest, admin) => {
               permissionOverrides: admin.permissionOverrides ?? [],
             },
             reason: "admin_password_change",
-            targets: ["ba"],
           }
         )
       : [];

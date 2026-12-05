@@ -31,7 +31,7 @@
 - BA 证书操作必须带签名 `x-internal-actor`，capability 由主站有效权限生成。
 - BA 举报删除在主站要求 `ba:complaints:delete` + TOTP step-up。
 - BA 工作台直连删除仅 SUPER_ADMIN；普通管理员必须走主站带 step-up 的路径。
-- `ba:admin` capability 自动包含举报读写/删除/敏感查看和 `ba.access`。
+- `ba:admin` 是 BA 超级管理员：自动包含全部 `ba:*` 权限（`ba.access`、举报读写/删除/敏感查看，以及证书查看/下载/提报/核发/修改/吊销/删除/敏感查看）。
 - 证书 preview：
   - PENDING / REJECTED：`ba:certificates:read`
   - ISSUED / UPCOMING / EXPIRED / REVOKED：`read + download`
@@ -67,7 +67,7 @@ ACTOR|timestamp|nonce|actorHeader
 
 子站递增本地会话版本/写入 `sessionRevokedAt`，使子站后台会话立即失效。
 
-主站改密、改角色/权限、禁用、删除管理员时，也会立即撤销 BA 影子账号会话，并把操作者与原因写入审计。BA 的撤销接口允许主站以操作者身份撤销目标影子账号，因此升级顺序必须为 **先 BA、后主站**；失败会进入主站的补偿队列，同时 BA 的 5 分钟同步 cron 仍会兜底。
+主站改密、改角色/权限、禁用、删除管理员时，也会立即撤销 BA 与测肤影子账号会话，并把操作者与原因写入审计。BA 的撤销接口允许主站以操作者身份撤销目标影子账号，测肤的撤销接口按 `externalAdminId` 定位目标；升级顺序建议为 **先 BA、后主站**。失败会进入主站的补偿队列，同时两个子站的 5 分钟同步 cron 仍会兜底。
 
 ## 5. 产品同步
 

@@ -124,6 +124,21 @@ describe("个人权限覆盖", () => {
     ).toBe(false);
   });
 
+  it("ba:admin 自动包含全部 BA 权限", () => {
+    const admin = { role: "admin", permissionOverrides: ["ba:admin"] };
+    const baPermissions = ADMIN_PERMISSIONS.filter((permission) =>
+      permission.startsWith("ba:")
+    );
+    for (const permission of baPermissions) {
+      expect(hasAdminPermission(admin, permission), permission).toBe(true);
+    }
+    const resolved = resolveAdminPermissions("admin", ["ba:admin"]);
+    expect(resolved).toEqual(expect.arrayContaining(baPermissions));
+    expect(resolveAdminPermissions("admin", ["ba:admin", "!ba:admin"])).not.toContain(
+      "ba:certificates:read"
+    );
+  });
+
   it("sanitize 过滤未知权限与去重", () => {
     expect(
       sanitizePermissionOverrides(["users:read", "not:exist", "!products:write", "users:read"])

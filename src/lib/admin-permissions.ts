@@ -125,6 +125,8 @@ export const ADMIN_PERMISSIONS = [
 
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];
 
+const BA_PERMISSIONS = ADMIN_PERMISSIONS.filter((permission) => permission.startsWith("ba:"));
+
 export const ADMIN_ROLES = ["owner", "admin", "ops", "support", "hr", "finance"] as const;
 export type AdminRoleValue = (typeof ADMIN_ROLES)[number];
 
@@ -329,7 +331,7 @@ export const PERMISSION_LABELS: Record<AdminPermission, string> = {
   "advisor:stats:read": "测肤子站全局概览/AI 健康",
   "advisor:report:read": "查看用户完整测肤报告",
   "ba:access": "BA 证书平台访问（BA 面板登录）",
-  "ba:admin": "BA 证书平台超级管理员",
+  "ba:admin": "BA 证书平台超级管理员（自动包含全部 BA 权限）",
   "ba:complaints:read": "BA 举报查看",
   "ba:complaints:write": "BA 举报处理（状态/审核备注）",
   "ba:complaints:delete": "BA 举报删除（软删除）",
@@ -582,6 +584,9 @@ export function resolveAdminPermissions(
     if (entry.startsWith("!")) granted.delete(entry.slice(1));
     else granted.add(entry);
   }
+  if (granted.has("ba:admin")) {
+    for (const permission of BA_PERMISSIONS) granted.add(permission);
+  }
   return ADMIN_PERMISSIONS.filter((p) => granted.has(p));
 }
 
@@ -601,13 +606,18 @@ export function hasAdminPermission(
   permission: AdminPermission
 ): boolean {
   if (admin.role === "owner") return true;
-  let allowed = (templateFor(admin.role) as readonly string[]).includes(permission);
+  const template = templateFor(admin.role) as readonly string[];
   const overrides = admin.permissionOverrides ?? admin.permissions ?? [];
-  for (const entry of overrides) {
-    if (entry === `!${permission}`) allowed = false;
-    else if (entry === permission) allowed = true;
-  }
-  return allowed;
+  const isGranted = (target: string): boolean => {
+    let allowed = template.includes(target);
+    for (const entry of overrides) {
+      if (entry === `!${target}`) allowed = false;
+      else if (entry === target) allowed = true;
+    }
+    return allowed;
+  };
+  if (isGranted(permission)) return true;
+  return permission.startsWith("ba:") && isGranted("ba:admin");
 }
 
 /**

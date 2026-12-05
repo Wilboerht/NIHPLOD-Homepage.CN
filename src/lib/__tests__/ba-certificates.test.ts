@@ -24,14 +24,22 @@ describe("BA certificate permissions", () => {
     expect(capabilities).toContain("ba.certificates.delete");
   });
 
-  it("explicit issue permission is not inherited from ba:admin", () => {
+  it("ba:admin 自动包含全部证书能力", () => {
     const admin = {
       ...base,
       role: "admin",
-      permissions: ["ba:admin", "ba:certificates:read"],
+      permissions: ["ba:admin"],
     };
-    expect(hasBaCertificateCapability(admin, "ba.certificates.issue")).toBe(false);
+    expect(hasBaCertificateCapability(admin, "ba.certificates.issue")).toBe(true);
     expect(hasBaCertificateCapability(admin, "ba.certificates.read")).toBe(true);
+    expect(baCertificateCapabilities(admin)).toEqual(
+      expect.arrayContaining([
+        "ba.certificates.read",
+        "ba.certificates.issue",
+        "ba.certificates.revoke",
+        "ba.certificates.delete",
+      ])
+    );
   });
 
   it("uses permissionOverrides from verifyAuth, not only resolved permissions", () => {
@@ -44,12 +52,12 @@ describe("BA certificate permissions", () => {
     expect(hasBaCertificateCapability(admin, "ba.certificates.issue")).toBe(false);
   });
 
-  it("BA super admin capability includes complaint operations without leaking cert issue", () => {
+  it("BA super admin capability includes complaint and certificate operations", () => {
     const admin = { ...base, role: "admin", permissions: ["ba:admin"] };
     const capabilities = baActorCapabilities(admin);
     expect(capabilities).toContain("ba.admin");
     expect(capabilities).toContain("ba.complaints.delete");
-    expect(capabilities).not.toContain("ba.certificates.issue");
+    expect(capabilities).toContain("ba.certificates.issue");
   });
 
   it("download permission implies read for detail lookup", () => {

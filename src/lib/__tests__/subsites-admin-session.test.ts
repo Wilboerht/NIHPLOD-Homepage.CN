@@ -110,6 +110,44 @@ describe("subsite admin session revocation", () => {
     );
   });
 
+  it("测肤撤销携带原因与操作者", async () => {
+    vi.stubEnv("ADVISOR_ADMIN_SSO_ENABLED", "true");
+    vi.stubEnv("BA_ADMIN_SSO_ENABLED", "false");
+    mockAdvisorRequest.mockResolvedValue({ ok: true });
+
+    const actor = {
+      id: "operator-1",
+      email: "operator@example.com",
+      name: "Operator",
+      role: "owner",
+      permissionOverrides: [],
+    };
+    const target = {
+      id: "target-1",
+      email: "target@example.com",
+      name: "Target",
+      role: "admin",
+      permissionOverrides: ["ba:access"],
+    };
+
+    const results = await revokeSubsiteAdminSessions(target, {
+      actor,
+      reason: "admin_update",
+    });
+
+    expect(results).toEqual([{ target: "advisor", ok: true }]);
+    expect(mockAdvisorRequest).toHaveBeenCalledWith(
+      "/api/internal/admin/session/revoke",
+      expect.objectContaining({
+        query: { externalAdminId: "target-1" },
+        body: {
+          reason: "admin_update",
+          operatorExternalAdminId: "operator-1",
+        },
+      })
+    );
+  });
+
   it("可限制只撤销 BA 目标", async () => {
     vi.stubEnv("ADVISOR_ADMIN_SSO_ENABLED", "true");
     vi.stubEnv("BA_ADMIN_SSO_ENABLED", "true");

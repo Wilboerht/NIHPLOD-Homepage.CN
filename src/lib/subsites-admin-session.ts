@@ -51,7 +51,10 @@ async function requestSubsiteRevocation(
     const result = await advisorRequest(ADVISOR_REVOKE_PATH, {
       method: "POST",
       query: { externalAdminId: admin.id },
-      body: {},
+      body: {
+        reason: options.reason ?? null,
+        operatorExternalAdminId: options.actor?.id ?? null,
+      },
       signQuery: true,
       timeoutMs: 3000,
     });

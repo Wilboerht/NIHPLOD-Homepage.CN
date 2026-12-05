@@ -289,7 +289,7 @@ export const POST = withAuth(async (request, admin) => {
                 permissionOverrides: deletedAdmin.permissionOverrides,
               },
               "AdminAdmins:batchDelete",
-              { actor: subsiteActor, reason: "admin_delete", targets: ["ba"] }
+              { actor: subsiteActor, reason: "admin_delete" }
             )
           )
         );
@@ -813,7 +813,6 @@ export const PUT = withAuth(async (request, admin) => {
               permissionOverrides: admin.permissionOverrides ?? [],
             },
             reason: "admin_update",
-            targets: ["ba"],
           }
         )
       : [];

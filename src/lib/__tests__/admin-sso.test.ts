@@ -207,6 +207,14 @@ describe("admin-sso", () => {
       expect(filterClientPermissions(baClient, "admin", ["ba:access", "users:read"])).toEqual([
         "ba:access",
       ]);
+      expect(filterClientPermissions(baClient, "admin", ["ba:admin"])).toEqual(
+        expect.arrayContaining([
+          "ba:admin",
+          "ba:access",
+          "ba:certificates:issue",
+          "ba:complaints:delete",
+        ])
+      );
     } finally {
       for (const key of keys) {
         const value = saved.get(key);

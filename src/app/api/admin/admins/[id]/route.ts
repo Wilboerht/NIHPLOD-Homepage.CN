@@ -130,7 +130,6 @@ export const DELETE = withAuth(
             permissionOverrides: admin.permissionOverrides ?? [],
           },
           reason: "admin_delete",
-          targets: ["ba"],
         }
       );
 

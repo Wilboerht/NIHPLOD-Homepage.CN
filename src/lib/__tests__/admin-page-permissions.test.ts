@@ -141,6 +141,13 @@ describe("管理端页面权限映射", () => {
     expect(canAccessAdminPage(panelOnly, "/admin/messages")).toBe(false);
   });
 
+  it("ba:admin 可进入 BA 面板、证书页和留言页", () => {
+    const baAdmin = admin("admin", ["ba:admin"]);
+    expect(canAccessAdminPage(baAdmin, "/admin/subsites/ba")).toBe(true);
+    expect(canAccessAdminPage(baAdmin, "/admin/subsites/ba/certificates")).toBe(true);
+    expect(canAccessAdminPage(baAdmin, "/admin/messages")).toBe(true);
+  });
+
   it("anyOf 页面满足任一权限即可", () => {
     expect(canAccessAdminPage(admin("hr"), "/admin/point-gifts")).toBe(false);
     expect(canAccessAdminPage(admin("support"), "/admin/point-gifts")).toBe(true);

@@ -577,7 +577,6 @@ async function executeAdminDelete(ctx: ApprovalExecutorContext): Promise<Approva
             role: ctx.approver.role,
           },
           reason: "admin_delete",
-          targets: ["ba"],
         }
       )
     : [];
