@@ -149,7 +149,7 @@ function WeekTrend({
           {active ? `${active.value.toLocaleString("zh-CN")} 次` : label}
         </span>
       </div>
-      <div className="relative min-h-0 flex-1" onMouseLeave={() => setHovered(null)}>
+      <div className="relative h-16" onMouseLeave={() => setHovered(null)}>
         <svg
           viewBox={`0 0 100 ${height}`}
           preserveAspectRatio="none"
