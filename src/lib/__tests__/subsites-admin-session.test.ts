@@ -74,6 +74,53 @@ describe("subsite admin session revocation", () => {
     );
   });
 
+  it("主站管理员变更时以操作者身份撤销目标影子账号会话", async () => {
+    vi.stubEnv("ADVISOR_ADMIN_SSO_ENABLED", "false");
+    vi.stubEnv("BA_ADMIN_SSO_ENABLED", "true");
+    mockBaActorRequest.mockResolvedValue({ ok: true, data: { revoked: true } });
+
+    const actor = {
+      id: "operator-1",
+      email: "operator@example.com",
+      name: "Operator",
+      role: "owner",
+      permissionOverrides: [],
+    };
+    const target = {
+      id: "target-1",
+      email: "target@example.com",
+      name: "Target",
+      role: "admin",
+      permissionOverrides: ["ba:access"],
+    };
+
+    const results = await revokeSubsiteAdminSessions(target, {
+      actor,
+      reason: "admin_update",
+    });
+
+    expect(results).toEqual([{ target: "ba", ok: true }]);
+    expect(mockBaActorRequest).toHaveBeenCalledWith(
+      actor,
+      "/api/internal/admin/session/revoke",
+      expect.objectContaining({
+        query: { externalAdminId: "target-1" },
+        body: { reason: "admin_update" },
+      })
+    );
+  });
+
+  it("可限制只撤销 BA 目标", async () => {
+    vi.stubEnv("ADVISOR_ADMIN_SSO_ENABLED", "true");
+    vi.stubEnv("BA_ADMIN_SSO_ENABLED", "true");
+    mockBaActorRequest.mockResolvedValue({ ok: true, data: { revoked: true } });
+
+    const results = await revokeSubsiteAdminSessions(admin, { targets: ["ba"] });
+
+    expect(results).toEqual([{ target: "ba", ok: true }]);
+    expect(mockAdvisorRequest).not.toHaveBeenCalled();
+  });
+
   it("补偿任务原子认领并在成功后删除记录", async () => {
     const nextRetryAt = new Date(Date.now() - 1000);
     mockFindMany.mockResolvedValue([

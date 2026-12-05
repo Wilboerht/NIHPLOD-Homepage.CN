@@ -11,6 +11,7 @@ import {
   type ExecuteRowInput,
 } from "./spent-import";
 import { deleteAdminsSafely } from "./admin-safety";
+import { revokeSubsiteAdminSessionsSafe } from "./subsites-admin-session";
 import { changeUserStatus } from "./user-status";
 import { DELETION_LEASE_MS, DELETION_STATUS, executeAccountDeletion } from "./account-deletion";
 import { hashIdentifier } from "./auth-security";
@@ -557,6 +558,30 @@ async function executeAdminDelete(ctx: ApprovalExecutorContext): Promise<Approva
     throw new AdminApprovalError(result.code, result.message, result.status);
   }
 
+  const deletedAdmin = result.deleted[0];
+  const subsiteRevocations = deletedAdmin
+    ? await revokeSubsiteAdminSessionsSafe(
+        {
+          id: deletedAdmin.id,
+          email: deletedAdmin.email,
+          name: deletedAdmin.name,
+          role: deletedAdmin.role,
+          permissionOverrides: deletedAdmin.permissionOverrides,
+        },
+        "AdminApproval:delete",
+        {
+          actor: {
+            id: ctx.approver.id,
+            email: ctx.approver.email ?? "",
+            name: ctx.approver.name ?? "",
+            role: ctx.approver.role,
+          },
+          reason: "admin_delete",
+          targets: ["ba"],
+        }
+      )
+    : [];
+
   await writeExecutorAudit({
     ctx,
     action: "delete_admin",
@@ -567,6 +592,7 @@ async function executeAdminDelete(ctx: ApprovalExecutorContext): Promise<Approva
       email: target.email,
       name: target.name,
       role: target.role,
+      subsiteRevocations,
     },
   });
 

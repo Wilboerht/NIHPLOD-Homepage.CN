@@ -58,7 +58,7 @@ ACTOR|timestamp|nonce|actorHeader
 - 账户合并：`/api/internal/user-data/merge`
 - 产品同步：`/api/internal/admin/products/sync`
 
-## 4. 管理员登出
+## 4. 管理员登出与安全变更
 
 主站管理员登出会 best-effort 调用：
 
@@ -66,6 +66,8 @@ ACTOR|timestamp|nonce|actorHeader
 - 测肤 `/api/internal/admin/session/revoke`
 
 子站递增本地会话版本/写入 `sessionRevokedAt`，使子站后台会话立即失效。
+
+主站改密、改角色/权限、禁用、删除管理员时，也会立即撤销 BA 影子账号会话，并把操作者与原因写入审计。BA 的撤销接口允许主站以操作者身份撤销目标影子账号，因此升级顺序必须为 **先 BA、后主站**；失败会进入主站的补偿队列，同时 BA 的 5 分钟同步 cron 仍会兜底。
 
 ## 5. 产品同步
 

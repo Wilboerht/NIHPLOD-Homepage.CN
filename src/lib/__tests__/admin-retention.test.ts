@@ -68,6 +68,8 @@ describe("deleteAdminsSafely 邮箱归档", () => {
     });
 
     expect(result.ok).toBe(true);
+    if (!result.ok) throw new Error("expected deleteAdminsSafely to succeed");
+    expect(result.deleted[0]).toMatchObject({ permissionOverrides: [] });
     expect(emailHistory.create).toHaveBeenCalledWith({
       data: {
         adminId: "admin-target",

@@ -6,7 +6,7 @@
  */
 import { Suspense, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { RefreshCw, RotateCcw, Trash2 } from "lucide-react";
+import { RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -244,7 +244,7 @@ function NotificationOutboxContent() {
 
       <AdminHubTabs section="notifications" />
 
-      <PanelCard>
+      <PanelCard className="space-y-4">
         <StatStrip
           items={[
             { label: "待发送", value: counts.PENDING ?? 0, muted: !counts.PENDING },
@@ -253,46 +253,60 @@ function NotificationOutboxContent() {
             { label: "已跳过", value: counts.SKIPPED ?? 0, muted: !counts.SKIPPED },
           ]}
         />
-      </PanelCard>
 
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="w-full sm:w-40">
-          <Select
-            size="sm"
-            aria-label="按状态筛选"
-            value={statusFilter}
-            onChange={(event) => {
-              setPage(1);
-              setStatusFilter(event.target.value as "" | NotificationStatus);
-            }}
-            options={[
-              { value: "", label: "全部状态" },
-              ...NOTIFICATION_STATUSES.map((value) => ({
-                value,
-                label: getStatusLabel("notification", value),
-              })),
-            ]}
-          />
+        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
+          <div className="w-full sm:w-40">
+            <Select
+              size="sm"
+              aria-label="按状态筛选"
+              value={statusFilter}
+              onChange={(event) => {
+                setPage(1);
+                setStatusFilter(event.target.value as "" | NotificationStatus);
+              }}
+              options={[
+                { value: "", label: "全部状态" },
+                ...NOTIFICATION_STATUSES.map((value) => ({
+                  value,
+                  label: getStatusLabel("notification", value),
+                })),
+              ]}
+            />
+          </div>
+          <div className="w-full sm:w-40">
+            <Select
+              size="sm"
+              aria-label="按渠道筛选"
+              value={channelFilter}
+              onChange={(event) => {
+                setPage(1);
+                setChannelFilter(event.target.value as "" | NotificationChannel);
+              }}
+              options={[
+                { value: "", label: "全部渠道" },
+                { value: "SMS", label: "短信" },
+                { value: "WECHAT_TEMPLATE", label: "微信模板" },
+                { value: "MINIPROGRAM", label: "小程序" },
+                { value: "WECOM", label: "WeCom" },
+              ]}
+            />
+          </div>
+          {(statusFilter || channelFilter) && (
+            <Button
+              variant="ghost"
+              size="sm"
+              leftIcon={<X className="h-4 w-4" />}
+              onClick={() => {
+                setPage(1);
+                setStatusFilter("");
+                setChannelFilter("");
+              }}
+            >
+              清除筛选
+            </Button>
+          )}
         </div>
-        <div className="w-full sm:w-40">
-          <Select
-            size="sm"
-            aria-label="按渠道筛选"
-            value={channelFilter}
-            onChange={(event) => {
-              setPage(1);
-              setChannelFilter(event.target.value as "" | NotificationChannel);
-            }}
-            options={[
-              { value: "", label: "全部渠道" },
-              { value: "SMS", label: "短信" },
-              { value: "WECHAT_TEMPLATE", label: "微信模板" },
-              { value: "MINIPROGRAM", label: "小程序" },
-              { value: "WECOM", label: "WeCom" },
-            ]}
-          />
-        </div>
-      </div>
+      </PanelCard>
 
       <DataTable
         error={error ? "加载失败，请稍后重试" : null}

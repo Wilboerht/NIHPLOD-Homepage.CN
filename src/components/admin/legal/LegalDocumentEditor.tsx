@@ -1,18 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import {
-  AlertCircle,
-  ChevronRight,
-  ExternalLink,
-  Eye,
-  History,
-  Plus,
-  RefreshCw,
-  Save,
-  Send,
-} from "lucide-react";
+import { AlertCircle, ExternalLink, Eye, History, Plus, RefreshCw, Save, Send } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { PanelCard } from "@/components/admin/PanelCard";
 import { Button } from "@/components/ui/Button";
@@ -82,7 +71,7 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
   const [formError, setFormError] = useState<string | null>(null);
 
   const isDirty = content ? legalContentSignature(content) !== baseline : false;
-  const { confirmClose } = useUnsavedChanges(isDirty);
+  useUnsavedChanges(isDirty);
   useLegalDraftAutosave({ slug, content, isDirty, enabled: canWrite });
 
   const sectionStateById = useMemo(() => {
@@ -402,24 +391,10 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
   const publicHref = `/${document.slug}`;
 
   return (
-    <div className="space-y-6">
-      <nav aria-label="面包屑" className="flex flex-wrap items-center gap-1 text-xs text-ink-muted">
-        <Link
-          href="/admin/legal"
-          className="transition-colors hover:text-ink"
-          onClick={(event) => {
-            if (!confirmClose()) event.preventDefault();
-          }}
-        >
-          法务文档
-        </Link>
-        <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-        <span className="text-ink-secondary">{document.title}</span>
-      </nav>
-
+    <div className="space-y-5">
       <PageHeader
-        title={`${document.title} · 法务文档`}
-        description="先保存草稿并预览，确认无误后再发布新版本。公开页和嵌入页会同步更新。"
+        title={document.title}
+        description="先保存草稿并预览，确认无误后再发布。公开页与嵌入页会同步更新。"
         actions={
           <Button
             variant="outline"
@@ -432,7 +407,7 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
         }
       />
 
-      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] z-nav -mx-4 border-y border-line bg-surface/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:top-0 lg:-mx-0 lg:rounded-card lg:border lg:px-4 lg:py-3">
+      <div className="sticky top-[calc(4rem+env(safe-area-inset-top,0px))] z-nav -mx-4 border-y border-line bg-surface/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:top-16 lg:-mx-0 lg:rounded-card lg:border lg:px-4 lg:py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <LegalStatusPills document={document} isDirty={isDirty} />
           <div className="flex flex-wrap items-center gap-2">
@@ -543,7 +518,7 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
             padding="lg"
             title="基本信息"
             titleClassName="text-base font-medium"
-            description={`标题固定为「${document.title}」，避免与导航、页面标题不一致；“最近更新”由发布自动维护。`}
+            description="公开页“最近更新”由发布自动维护。"
             headerClassName="mb-4"
           >
             <div className="mt-1">
@@ -655,7 +630,7 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
           ) : null}
         </div>
 
-        <aside className="order-first space-y-4 lg:sticky lg:top-24 lg:order-none lg:self-start">
+        <aside className="order-first space-y-4 lg:sticky lg:top-[8.5rem] lg:order-none lg:self-start">
           <LegalPublishStatusCard document={document} isDirty={isDirty} localDraft={localDraft} />
           <LegalSectionOutline
             sections={content.sections}

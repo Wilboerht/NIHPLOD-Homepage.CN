@@ -284,8 +284,11 @@ function parseDeepPath(pathname: string): { title: string; href: string } | null
     return { title: "创建客户端", href: "/admin/oauth-clients/wizard" };
   }
   // 法务文档编辑: /admin/legal/terms | /admin/legal/privacy
-  if (/^\/admin\/legal\/(terms|privacy)\/?$/.test(pathname)) {
-    return { title: "编辑法务文档", href: pathname };
+  if (pathname === "/admin/legal/terms" || pathname === "/admin/legal/terms/") {
+    return { title: "服务条款", href: pathname };
+  }
+  if (pathname === "/admin/legal/privacy" || pathname === "/admin/legal/privacy/") {
+    return { title: "隐私政策", href: pathname };
   }
   // 管理员安全中心: /admin/settings/totp
   if (pathname === "/admin/settings/totp") {

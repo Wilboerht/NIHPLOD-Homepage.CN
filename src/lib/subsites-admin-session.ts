@@ -18,6 +18,12 @@ export interface SubsiteRevokeResult {
   message?: string;
 }
 
+export interface SubsiteRevokeOptions {
+  actor?: SubsiteAdminIdentity;
+  reason?: string;
+  targets?: Array<SubsiteRevokeResult["target"]>;
+}
+
 const BA_REVOKE_PATH = "/api/internal/admin/session/revoke";
 const ADVISOR_REVOKE_PATH = "/api/internal/admin/session/revoke";
 const ADMIN_SUBSITE_REVOKE_EVENT = "admin_subsite_session_revoke";
@@ -25,14 +31,16 @@ const MAX_RETRY_ATTEMPTS = 8;
 
 async function requestSubsiteRevocation(
   admin: SubsiteAdminIdentity,
-  target: SubsiteRevokeResult["target"]
+  target: SubsiteRevokeResult["target"],
+  options: SubsiteRevokeOptions = {}
 ): Promise<SubsiteRevokeResult> {
+  const actor = options.actor ?? admin;
   try {
     if (target === "ba") {
-      const result = await baActorRequest<{ revoked: boolean }>(admin, BA_REVOKE_PATH, {
+      const result = await baActorRequest<{ revoked: boolean }>(actor, BA_REVOKE_PATH, {
         method: "POST",
         query: { externalAdminId: admin.id },
-        body: {},
+        body: { reason: options.reason ?? null },
         timeoutMs: 3000,
       });
       return result.ok
@@ -62,8 +70,10 @@ async function requestSubsiteRevocation(
 
 async function enqueueFailedRevocation(
   admin: SubsiteAdminIdentity,
-  result: SubsiteRevokeResult
+  result: SubsiteRevokeResult,
+  options: SubsiteRevokeOptions = {}
 ): Promise<void> {
+  const actor = options.actor ?? admin;
   const clientId = `admin-subsite:${result.target}`;
   const payload = {
     event: ADMIN_SUBSITE_REVOKE_EVENT,
@@ -75,6 +85,14 @@ async function enqueueFailedRevocation(
       role: admin.role,
       permissionOverrides: admin.permissionOverrides ?? [],
     },
+    actor: {
+      id: actor.id,
+      email: actor.email,
+      name: actor.name,
+      role: actor.role,
+      permissionOverrides: actor.permissionOverrides ?? [],
+    },
+    reason: options.reason ?? null,
     lastError: result.message ?? result.code ?? "revocation_failed",
   };
   const existing = await prisma.webhookDeliveryFailure.findFirst({
@@ -101,21 +119,33 @@ async function enqueueFailedRevocation(
 
 /** 撤销所有已启用子站的管理员会话；失败会进入数据库补偿队列。 */
 export async function revokeSubsiteAdminSessions(
-  admin: SubsiteAdminIdentity
+  admin: SubsiteAdminIdentity,
+  options: SubsiteRevokeOptions = {}
 ): Promise<SubsiteRevokeResult[]> {
   const targets: SubsiteRevokeResult["target"][] = [];
-  if (process.env.BA_ADMIN_SSO_ENABLED === "true") targets.push("ba");
-  if (process.env.ADVISOR_ADMIN_SSO_ENABLED === "true") targets.push("advisor");
+  const allowedTargets = options.targets;
+  if (
+    (!allowedTargets || allowedTargets.includes("ba")) &&
+    process.env.BA_ADMIN_SSO_ENABLED === "true"
+  ) {
+    targets.push("ba");
+  }
+  if (
+    (!allowedTargets || allowedTargets.includes("advisor")) &&
+    process.env.ADVISOR_ADMIN_SSO_ENABLED === "true"
+  ) {
+    targets.push("advisor");
+  }
 
   const results = await Promise.all(
-    targets.map((target) => requestSubsiteRevocation(admin, target))
+    targets.map((target) => requestSubsiteRevocation(admin, target, options))
   );
   await Promise.all(
     results
       .filter((result) => !result.ok)
       .map(async (result) => {
         try {
-          await enqueueFailedRevocation(admin, result);
+          await enqueueFailedRevocation(admin, result, options);
         } catch (error) {
           apiConsole.warn("[SubsiteAdminSession] 撤销失败记录入队失败", {
             target: result.target,
@@ -125,6 +155,22 @@ export async function revokeSubsiteAdminSessions(
       })
   );
   return results;
+}
+
+export async function revokeSubsiteAdminSessionsSafe(
+  admin: SubsiteAdminIdentity,
+  context: string,
+  options: SubsiteRevokeOptions = {}
+): Promise<SubsiteRevokeResult[]> {
+  try {
+    return await revokeSubsiteAdminSessions(admin, options);
+  } catch (error) {
+    apiConsole.warn(`[${context}] 子站管理员会话撤销异常`, {
+      adminId: admin.id,
+      error: String(error),
+    });
+    return [];
+  }
 }
 
 /** 重投主站登出时未能送达子站的管理员会话撤销请求。 */
@@ -156,6 +202,8 @@ export async function retryFailedSubsiteAdminSessionRevocations(limit = 50): Pro
     const payload = failure.payload as {
       target?: SubsiteRevokeResult["target"];
       admin?: SubsiteAdminIdentity;
+      actor?: SubsiteAdminIdentity;
+      reason?: string | null;
     };
     if (
       (payload.target !== "ba" && payload.target !== "advisor") ||
@@ -169,7 +217,10 @@ export async function retryFailedSubsiteAdminSessionRevocations(limit = 50): Pro
       continue;
     }
 
-    const result = await requestSubsiteRevocation(payload.admin, payload.target);
+    const result = await requestSubsiteRevocation(payload.admin, payload.target, {
+      actor: payload.actor?.id ? payload.actor : undefined,
+      reason: payload.reason ?? undefined,
+    });
     if (result.ok) {
       await prisma.webhookDeliveryFailure.delete({ where: { id: failure.id } });
       delivered++;

@@ -3,8 +3,6 @@ import {
   TableCheckbox,
   AdminSearchInput,
   DataTable,
-  DescriptionItem,
-  DescriptionList,
   DetailSkeleton,
   IconButton,
   PageStack,
@@ -43,6 +41,10 @@ import {
   Lock,
   Award,
   Wallet,
+  Coins,
+  Gift,
+  CalendarDays,
+  UserX,
   Trash2,
   KeyRound,
   MapPin,
@@ -186,32 +188,6 @@ function DetailSection({
   );
 }
 
-/** 概览指标跳转：值本身可点击，视觉上保持普通文本，仅 hover/focus 时提示可跳转 */
-function DetailJump({
-  label,
-  onJump,
-  children,
-}: {
-  label: string;
-  onJump: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={`查看${label}`}
-      onClick={onJump}
-      className="group inline-flex min-h-6 max-w-full items-center gap-1 rounded-sm text-left text-ink transition-colors hover:text-brand-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 max-sm:min-h-11"
-    >
-      <span className="min-w-0">{children}</span>
-      <ChevronRight
-        className="h-3.5 w-3.5 shrink-0 text-ink-faint transition-colors group-hover:text-brand-primary"
-        aria-hidden="true"
-      />
-    </button>
-  );
-}
-
 /** 积分等主指标头：与 DetailSection 使用一致的分隔线，但数字更突出 */
 function DetailMetricHeader({
   label,
@@ -249,7 +225,7 @@ function DetailSectionLink({ href, children }: { href: string; children: ReactNo
   );
 }
 
-/** 紧凑的两列信息行：标签固定宽度，值占满剩余空间，适合工具型详情面板 */
+/** 资料矩阵单元：标签在上、值在下，多列排布时保持视觉整齐 */
 function DetailRow({
   label,
   children,
@@ -260,15 +236,94 @@ function DetailRow({
   className?: string;
 }) {
   return (
-    <div
-      className={cn(
-        "grid grid-cols-[5.5rem_1fr] items-start gap-3 py-2.5 sm:grid-cols-[6rem_1fr]",
-        className
-      )}
-    >
-      <dt className="text-xs leading-5 text-ink-muted">{label}</dt>
-      <dd className="min-w-0 text-sm leading-5 text-ink">{children}</dd>
+    <div className={cn("min-w-0 bg-surface px-3 py-2.5", className)}>
+      <dt className="text-xs text-ink-muted">{label}</dt>
+      <dd className="mt-0.5 min-w-0 text-sm text-ink">{children}</dd>
     </div>
+  );
+}
+
+function OverviewMetricCard({
+  label,
+  value,
+  hint,
+  icon,
+  onJump,
+}: {
+  label: string;
+  value: ReactNode;
+  hint: string;
+  icon: ReactNode;
+  onJump: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onJump}
+      aria-label={`${label}，${hint}`}
+      className="group flex min-w-0 flex-col rounded-control border border-line bg-surface p-3 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+    >
+      <span className="flex items-center justify-between gap-2">
+        <span className="text-xs text-ink-muted">{label}</span>
+        <span className="text-ink-muted transition-colors group-hover:text-brand-primary [&_svg]:h-4 [&_svg]:w-4">
+          {icon}
+        </span>
+      </span>
+      <span className="mt-1 text-xl font-semibold tabular-nums leading-tight text-ink">
+        {value}
+      </span>
+      <span className="mt-0.5 flex items-center gap-1 text-xs text-ink-muted">
+        {hint}
+        <ChevronRight
+          className="h-3 w-3 shrink-0 opacity-0 transition-opacity group-hover:opacity-100"
+          aria-hidden="true"
+        />
+      </span>
+    </button>
+  );
+}
+
+function OverviewFact({
+  label,
+  icon,
+  children,
+  onJump,
+}: {
+  label: string;
+  icon: ReactNode;
+  children: ReactNode;
+  onJump?: () => void;
+}) {
+  const content = (
+    <>
+      <span className="mt-0.5 text-ink-muted [&_svg]:h-4 [&_svg]:w-4">{icon}</span>
+      <span className="min-w-0">
+        <span className="block text-xs text-ink-muted">{label}</span>
+        <span className="mt-0.5 block min-w-0 text-sm text-ink">{children}</span>
+      </span>
+    </>
+  );
+
+  if (!onJump) {
+    return (
+      <div className="flex min-w-0 items-start gap-2.5 rounded-control bg-surface-subtle px-3 py-2.5">
+        {content}
+      </div>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onJump}
+      className="flex min-w-0 items-start gap-2.5 rounded-control bg-surface-subtle px-3 py-2.5 text-left transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+    >
+      {content}
+      <ChevronRight
+        className="ml-auto mt-0.5 h-3.5 w-3.5 shrink-0 text-ink-faint"
+        aria-hidden="true"
+      />
+    </button>
   );
 }
 
@@ -1497,6 +1552,65 @@ function AdminUsersContent() {
       </div>
     ) : undefined;
 
+  const detailTabCounts: Partial<Record<DetailTab, number>> = {
+    points: detailPoints?.redemptionTotal,
+    address: detailAddresses.length,
+    spent: detailAdjustmentTotal,
+    growth: detailLevelChanges.length,
+    login: detailLoginAttempts.length,
+  };
+
+  const overviewEvents: {
+    key: string;
+    at: string;
+    title: string;
+    meta: string;
+    icon: LucideIcon;
+    tab: DetailTab;
+  }[] = [
+    ...detailAdjustments.map((item) => ({
+      key: `spent:${item.id}`,
+      at: item.createdAt,
+      title:
+        `消费申报 ${item.amountClaimed != null ? `¥${item.amountClaimed.toLocaleString()}` : ""}`.trim(),
+      meta:
+        getStatusLabel("spentApplication", item.status) +
+        (item.channel ? ` · ${item.channel}` : ""),
+      icon: ReceiptText,
+      tab: "spent" as const,
+    })),
+    ...(detailPoints?.redemptions ?? []).map((item) => ({
+      key: `redemption:${item.id}`,
+      at: item.createdAt,
+      title: `兑换 ${item.productName}`,
+      meta: `${item.points.toLocaleString()} 积分 · ${getStatusLabel("redemption", item.status)}`,
+      icon: Gift,
+      tab: "points" as const,
+    })),
+    ...detailLevelChanges.map((item) => ({
+      key: `level:${item.id}`,
+      at: item.createdAt,
+      title: `等级 ${getStatusLabel("membershipLevel", item.fromLevel)} → ${getStatusLabel(
+        "membershipLevel",
+        item.toLevel
+      )}`,
+      meta: item.note || "等级变更",
+      icon: Award,
+      tab: "growth" as const,
+    })),
+    ...detailLoginAttempts.map((item) => ({
+      key: `login:${item.id}`,
+      at: item.createdAt,
+      title: item.success ? "登录成功" : "登录失败",
+      meta: `${LOGIN_TYPE_LABELS[item.type] ?? item.type}${item.ipAddress ? ` · ${item.ipAddress}` : ""}`,
+      icon: History,
+      tab: "login" as const,
+    })),
+  ]
+    .filter((item) => !Number.isNaN(new Date(item.at).getTime()))
+    .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
+    .slice(0, 6);
+
   return (
     <PageStack>
       <PageHeader
@@ -1652,7 +1766,7 @@ function AdminUsersContent() {
           hidePhone();
           closeUserUrl();
         }}
-        title={detailUser?.nickname || detailUser?.phone || "用户详情"}
+        title="用户详情"
         size="full"
         variant="drawer"
         drawerStyle="floating"
@@ -1681,22 +1795,31 @@ function AdminUsersContent() {
             }
           />
         ) : (
-          <div className="space-y-4">
+          <div className="flex min-h-full flex-col gap-4">
             {/* 用户摘要：身份/状态；全局操作固定在抽屉底部 */}
-            <div className="-mx-4 -mt-2 border-b border-line bg-surface-subtle px-4 py-3 sm:-mx-5 sm:px-5 sm:py-4">
-              <div className="flex flex-wrap items-start gap-3 sm:flex-nowrap sm:gap-4">
-                <UserAvatar src={detailUser.avatar} name={detailUser.nickname} size="md" />
-                <div className="min-w-0 flex-1 space-y-2">
+            <div className="-mx-4 -mt-2 border-b border-line bg-surface-subtle px-4 py-4 sm:-mx-5 sm:px-5 sm:py-5">
+              <div className="flex flex-wrap items-start gap-4">
+                <UserAvatar src={detailUser.avatar} name={detailUser.nickname} size="lg" />
+                <div className="min-w-0 flex-1 space-y-2.5">
                   <div className="flex flex-wrap items-center gap-2">
+                    <h2 className="max-w-full truncate text-xl font-semibold tracking-tight text-ink">
+                      {detailUser.nickname || "未设置昵称"}
+                    </h2>
                     <StatusBadge domain="userStatus" status={detailUser.status} />
                     {detailUser.membershipLevel && (
                       <StatusBadge domain="membershipLevel" status={detailUser.membershipLevel} />
                     )}
+                    {detailUser.accountDeletion &&
+                      !["CANCELLED", "COMPLETED"].includes(detailUser.accountDeletion.status) && (
+                        <Badge variant="warning" className="px-1.5 py-0 text-xs">
+                          注销申请中
+                        </Badge>
+                      )}
                   </div>
-                  <div className="grid gap-x-6 gap-y-1.5 text-xs text-ink-muted sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
-                    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
-                      <Smartphone className="h-3.5 w-3.5" />
-                      <span className="font-mono">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-ink-muted">
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
+                      <Smartphone className="h-4 w-4 shrink-0" aria-hidden="true" />
+                      <span className="font-mono text-ink">
                         {revealedPhone || detailUser.phone || "未绑定手机号"}
                       </span>
                       {detailUser.phoneVerified && (
@@ -1729,17 +1852,24 @@ function AdminUsersContent() {
                               <EyeOff className="h-3.5 w-3.5" />
                             </IconButton>
                           </Tooltip>
-                          <span className="inline-flex items-center gap-1 text-ink-muted">
+                          <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
                             <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                            自动隐藏 {Math.floor(phoneRevealRemaining / 60)}:
+                            {Math.floor(phoneRevealRemaining / 60)}:
                             {String(phoneRevealRemaining % 60).padStart(2, "0")}
                           </span>
                         </>
                       )}
                     </span>
-                    <span className="inline-flex min-w-0 items-center gap-1">
-                      <span className="shrink-0 text-ink-muted">ID</span>
-                      <code className="max-w-[16rem] truncate font-mono" title={detailUser.id}>
+                    <span
+                      aria-hidden="true"
+                      className="hidden h-3.5 w-px bg-line-strong sm:block"
+                    />
+                    <span className="flex min-w-0 items-center gap-1">
+                      <span className="shrink-0 text-xs text-ink-muted">ID</span>
+                      <code
+                        className="max-w-[18rem] truncate font-mono text-xs"
+                        title={detailUser.id}
+                      >
                         {detailUser.id}
                       </code>
                       <Tooltip content="复制用户 ID" side="top">
@@ -1757,8 +1887,8 @@ function AdminUsersContent() {
             </div>
 
             {/* 分区导航 + 内容 */}
-            <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:gap-6">
-              <div className="shrink-0 lg:sticky lg:top-2 lg:w-44">
+            <div className="flex flex-col gap-4 lg:flex-1 lg:flex-row lg:items-start lg:gap-0 lg:rounded-card lg:bg-surface-page lg:p-3">
+              <div className="shrink-0 lg:sticky lg:top-2 lg:w-44 lg:self-start">
                 {/* 移动端用 Select 收敛 9 个分区，避免横向滚动藏入口 */}
                 <div className="lg:hidden">
                   <Select
@@ -1778,11 +1908,12 @@ function AdminUsersContent() {
                   role="tablist"
                   aria-label="用户详情分区"
                   aria-orientation="vertical"
-                  className="scrollbar-hide hidden gap-1 lg:flex lg:flex-col lg:border-r lg:border-line lg:pr-3"
+                  className="scrollbar-hide hidden gap-1 lg:flex lg:flex-col"
                 >
                   {visibleDetailTabs.map((tab) => {
                     const Icon = tab.icon;
                     const active = activeDetailTab === tab.key;
+                    const count = detailTabCounts[tab.key] ?? 0;
                     return (
                       <button
                         key={tab.key}
@@ -1802,7 +1933,12 @@ function AdminUsersContent() {
                         )}
                       >
                         <Icon className="h-4 w-4" />
-                        {tab.label}
+                        <span className="min-w-0 truncate">{tab.label}</span>
+                        {count > 0 && (
+                          <span className="ml-auto shrink-0 text-xs tabular-nums text-ink-faint">
+                            {count}
+                          </span>
+                        )}
                       </button>
                     );
                   })}
@@ -1814,7 +1950,7 @@ function AdminUsersContent() {
                 ref={panelRef}
                 id={`detail-panel-${activeDetailTab}`}
                 aria-labelledby={`detail-tab-${activeDetailTab}`}
-                className="min-w-0 flex-1 scroll-mt-2"
+                className="min-w-0 flex-1 scroll-mt-2 lg:ml-4 lg:min-h-full lg:rounded-card lg:bg-surface lg:p-5 lg:ring-1 lg:ring-line"
               >
                 {/* 概览 */}
                 {activeDetailTab === "overview" && (
@@ -1837,65 +1973,129 @@ function AdminUsersContent() {
                         ) : undefined
                       }
                     >
-                      <DescriptionList columns={4} density="default">
-                        <DescriptionItem label="累计消费">
-                          <DetailJump label="等级成长" onJump={() => goToTab("growth")}>
-                            <span className="font-medium tabular-nums">
-                              ¥{(detailUser.totalSpent ?? 0).toLocaleString()}
-                            </span>
-                          </DetailJump>
-                        </DescriptionItem>
-                        <DescriptionItem label="可用积分">
-                          <DetailJump label="积分与兑换" onJump={() => goToTab("points")}>
-                            <span className="font-medium tabular-nums">
-                              {detailPoints ? detailPoints.available.toLocaleString() : "—"}
-                            </span>
-                          </DetailJump>
-                        </DescriptionItem>
-                        <DescriptionItem label="累计兑换">
-                          <DetailJump label="积分与兑换" onJump={() => goToTab("points")}>
-                            {detailPoints
+                      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                        <OverviewMetricCard
+                          label="累计消费"
+                          value={`¥${(detailUser.totalSpent ?? 0).toLocaleString()}`}
+                          hint="查看等级成长"
+                          icon={<Wallet />}
+                          onJump={() => goToTab("growth")}
+                        />
+                        <OverviewMetricCard
+                          label="可用积分"
+                          value={detailPoints ? detailPoints.available.toLocaleString() : "—"}
+                          hint="查看积分与兑换"
+                          icon={<Coins />}
+                          onJump={() => goToTab("points")}
+                        />
+                        <OverviewMetricCard
+                          label="累计兑换"
+                          value={
+                            detailPoints
                               ? `${detailPoints.redemptionTotal.toLocaleString()} 次`
-                              : "—"}
-                          </DetailJump>
-                        </DescriptionItem>
-                        <DescriptionItem label="收货地址">
-                          <DetailJump label="收货地址" onJump={() => goToTab("address")}>
-                            {detailAddresses.length > 0 ? `${detailAddresses.length} 个` : "暂无"}
-                          </DetailJump>
-                        </DescriptionItem>
-                      </DescriptionList>
+                              : "—"
+                          }
+                          hint="查看兑换记录"
+                          icon={<Gift />}
+                          onJump={() => goToTab("points")}
+                        />
+                        <OverviewMetricCard
+                          label="收货地址"
+                          value={
+                            detailAddresses.length > 0 ? `${detailAddresses.length} 个` : "暂无"
+                          }
+                          hint="查看收货地址"
+                          icon={<MapPin />}
+                          onJump={() => goToTab("address")}
+                        />
+                      </div>
                     </DetailSection>
 
                     <DetailSection title="活跃信息">
-                      <DescriptionList columns={4} density="default">
-                        <DescriptionItem label="注册时间">
-                          {formatDate(detailUser.createdAt)}
-                        </DescriptionItem>
-                        <DescriptionItem label="最后登录">
-                          <DetailJump label="登录历史" onJump={() => goToTab("login")}>
-                            {detailLoginAttempts.find((attempt) => attempt.success)
-                              ? formatDate(
-                                  detailLoginAttempts.find((attempt) => attempt.success)!.createdAt
-                                )
-                              : "—"}
-                          </DetailJump>
-                        </DescriptionItem>
-                        <DescriptionItem label="注销申请">
+                      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                        <OverviewFact label="注册时间" icon={<CalendarDays />}>
+                          <span className="tabular-nums">{formatDate(detailUser.createdAt)}</span>
+                        </OverviewFact>
+                        <OverviewFact
+                          label="最后登录"
+                          icon={<History />}
+                          onJump={() => goToTab("login")}
+                        >
+                          {detailLoginAttempts.find((attempt) => attempt.success)
+                            ? formatDate(
+                                detailLoginAttempts.find((attempt) => attempt.success)!.createdAt
+                              )
+                            : "—"}
+                        </OverviewFact>
+                        <OverviewFact label="注销申请" icon={<UserX />}>
                           {detailUser.accountDeletion
-                            ? `${detailUser.accountDeletion.status} · 申请于 ${formatDate(
-                                detailUser.accountDeletion.requestedAt
-                              )}`
+                            ? `${getStatusLabel(
+                                "accountDeletion",
+                                detailUser.accountDeletion.status
+                              )} · ${formatDate(detailUser.accountDeletion.requestedAt)}`
                             : "无"}
-                        </DescriptionItem>
-                        <DescriptionItem label="最近等级变更">
-                          <DetailJump label="等级成长" onJump={() => goToTab("growth")}>
-                            {detailLevelChanges[0]
-                              ? formatDate(detailLevelChanges[0].createdAt)
-                              : "—"}
-                          </DetailJump>
-                        </DescriptionItem>
-                      </DescriptionList>
+                        </OverviewFact>
+                        <OverviewFact
+                          label="最近等级变更"
+                          icon={<Award />}
+                          onJump={() => goToTab("growth")}
+                        >
+                          {detailLevelChanges[0]
+                            ? formatDate(detailLevelChanges[0].createdAt)
+                            : "—"}
+                        </OverviewFact>
+                      </div>
+                    </DetailSection>
+
+                    <DetailSection
+                      title="最近动态"
+                      meta={`最近 ${Math.min(6, overviewEvents.length)} 条`}
+                    >
+                      {overviewEvents.length === 0 ? (
+                        <Empty
+                          variant="plain"
+                          title="暂无动态"
+                          description="消费、兑换、等级和登录记录会汇总在这里"
+                          className="py-8"
+                        />
+                      ) : (
+                        <div className="divide-y divide-line-subtle">
+                          {overviewEvents.map((event) => {
+                            const Icon = event.icon;
+                            return (
+                              <button
+                                key={event.key}
+                                type="button"
+                                onClick={() => goToTab(event.tab)}
+                                className="flex w-full items-center gap-3 py-2.5 text-left transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-brand-primary/40"
+                              >
+                                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-surface-muted text-ink-muted">
+                                  <Icon className="h-4 w-4" aria-hidden="true" />
+                                </span>
+                                <span className="min-w-0 flex-1">
+                                  <span className="block truncate text-sm text-ink">
+                                    {event.title}
+                                  </span>
+                                  <span className="mt-0.5 block truncate text-xs text-ink-muted">
+                                    {event.meta}
+                                  </span>
+                                </span>
+                                <time
+                                  dateTime={event.at}
+                                  className="shrink-0 text-xs tabular-nums text-ink-muted"
+                                  title={formatDate(event.at)}
+                                >
+                                  {formatDate(event.at).slice(5)}
+                                </time>
+                                <ChevronRight
+                                  className="h-3.5 w-3.5 shrink-0 text-ink-faint"
+                                  aria-hidden="true"
+                                />
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
                     </DetailSection>
                   </div>
                 )}
@@ -1915,7 +2115,7 @@ function AdminUsersContent() {
                         ) : undefined
                       }
                     >
-                      <dl className="grid gap-x-6 sm:grid-cols-2">
+                      <dl className="grid gap-px overflow-hidden rounded-control border border-line bg-line sm:grid-cols-2">
                         <DetailRow label="性别">
                           {detailUser.gender === "male"
                             ? "男"
@@ -1956,8 +2156,9 @@ function AdminUsersContent() {
                             )}
                           </div>
                         </DetailRow>
+                        <DetailRow label="注册时间">{formatDate(detailUser.createdAt)}</DetailRow>
                         <DetailRow label="最后更新">{formatDate(detailUser.updatedAt)}</DetailRow>
-                        <DetailRow label="微信 UnionID">
+                        <DetailRow label="微信 UnionID" className="sm:col-span-2">
                           {detailUser.wechatUnionId ? (
                             <div className="flex min-w-0 items-center gap-1.5">
                               <code
@@ -1981,81 +2182,103 @@ function AdminUsersContent() {
                             <span className="text-ink-muted">未绑定</span>
                           )}
                         </DetailRow>
-                        <DetailRow label="第三方平台绑定" className="sm:col-span-2">
-                          {detailUser.externalIdentities &&
-                          detailUser.externalIdentities.length > 0 ? (
-                            <div className="divide-y divide-line-subtle">
-                              {detailUser.externalIdentities.map((identity) => {
-                                // 小程序渠道无昵称快照：优先显示来源小程序名称（新数据），
-                                // 其次平台昵称快照（网页扫码绑定）
-                                const identityLabel =
-                                  identity.clientName || getIdentityNickname(identity.metadata);
-                                return (
-                                  <div key={identity.id} className="py-2.5">
-                                    <div className="flex min-w-0 flex-wrap items-center gap-2">
-                                      <Badge variant="outline" className="px-1.5 py-0 text-xs">
+                      </dl>
+                    </DetailSection>
+
+                    <DetailSection
+                      title="第三方平台绑定"
+                      meta={
+                        detailUser.externalIdentities && detailUser.externalIdentities.length > 0
+                          ? `${detailUser.externalIdentities.length} 个`
+                          : undefined
+                      }
+                    >
+                      {detailUser.externalIdentities && detailUser.externalIdentities.length > 0 ? (
+                        <div className="grid gap-2 sm:grid-cols-2">
+                          {detailUser.externalIdentities.map((identity) => {
+                            // 小程序渠道无昵称快照：优先显示来源小程序名称（新数据），
+                            // 其次平台昵称快照（网页扫码绑定）
+                            const identityLabel =
+                              identity.clientName || getIdentityNickname(identity.metadata);
+                            return (
+                              <div
+                                key={identity.id}
+                                className="flex min-w-0 flex-col rounded-control border border-line p-3"
+                              >
+                                <div className="flex items-start justify-between gap-2">
+                                  <div className="min-w-0">
+                                    <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+                                      <Badge
+                                        variant="outline"
+                                        className="shrink-0 px-1.5 py-0 text-xs"
+                                      >
                                         {providerLabelMap[identity.provider] || identity.provider}
                                       </Badge>
                                       {identityLabel && (
-                                        <span className="min-w-0 max-w-[12rem] truncate text-ink-secondary">
+                                        <span className="min-w-0 truncate text-sm font-medium text-ink">
                                           {identityLabel}
                                         </span>
                                       )}
-                                      <span className="ml-auto text-xs text-ink-muted">
-                                        {formatDate(identity.createdAt)}
-                                      </span>
                                     </div>
-                                    <div className="mt-1 flex min-w-0 flex-wrap items-center gap-1.5">
-                                      {/* OpenID：无 users:sensitive:read 时由服务端脱敏，明文仅见于敏感权限 */}
-                                      <code
-                                        className="min-w-0 max-w-full truncate font-mono text-xs text-ink-muted"
-                                        title={`OpenID: ${identity.subjectId}`}
-                                      >
-                                        {identity.subjectId}
-                                      </code>
-                                      {!identity.subjectId.includes("*") && (
-                                        <Tooltip content="复制 OpenID" side="top">
-                                          <IconButton
-                                            label="复制 OpenID"
-                                            onClick={() =>
-                                              void copyText(identity.subjectId, "OpenID")
-                                            }
-                                          >
-                                            <Copy className="h-3.5 w-3.5" />
-                                          </IconButton>
-                                        </Tooltip>
-                                      )}
-                                      {canWriteUsers && (
-                                        <button
-                                          type="button"
-                                          onClick={() =>
-                                            setIdentityUnbindTarget({
-                                              id: identity.id,
-                                              label:
-                                                providerLabelMap[identity.provider] ||
-                                                identity.provider,
-                                            })
-                                          }
-                                          className="ml-auto inline-flex min-h-8 items-center rounded px-2 text-xs text-status-danger-fg transition-colors hover:bg-status-danger-soft max-sm:min-h-11"
-                                        >
-                                          解绑
-                                        </button>
-                                      )}
-                                    </div>
+                                    <p className="mt-1 text-xs text-ink-muted">
+                                      绑定于 {formatDate(identity.createdAt)}
+                                    </p>
                                   </div>
-                                );
-                              })}
-                            </div>
-                          ) : detailUser.wechatOpenId ? (
-                            // 双写过渡期兜底：迁移前历史数据可能仅有旧列
-                            <Badge variant="success" className="px-1.5 py-0 text-xs">
-                              微信已绑定（历史数据）
-                            </Badge>
-                          ) : (
-                            <span className="text-ink-muted">未绑定</span>
-                          )}
-                        </DetailRow>
-                      </dl>
+                                  {canWriteUsers && (
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setIdentityUnbindTarget({
+                                          id: identity.id,
+                                          label:
+                                            providerLabelMap[identity.provider] ||
+                                            identity.provider,
+                                        })
+                                      }
+                                      className="inline-flex min-h-8 shrink-0 items-center rounded px-2 text-xs text-status-danger-fg transition-colors hover:bg-status-danger-soft max-sm:min-h-11"
+                                    >
+                                      解绑
+                                    </button>
+                                  )}
+                                </div>
+                                <div className="mt-2.5 flex min-w-0 items-center gap-1 rounded bg-surface-subtle px-2 py-1.5">
+                                  {/* OpenID：无 users:sensitive:read 时由服务端脱敏，明文仅见于敏感权限 */}
+                                  <code
+                                    className="min-w-0 flex-1 truncate font-mono text-xs text-ink-muted"
+                                    title={`OpenID: ${identity.subjectId}`}
+                                  >
+                                    {identity.subjectId}
+                                  </code>
+                                  {!identity.subjectId.includes("*") && (
+                                    <Tooltip content="复制 OpenID" side="top">
+                                      <IconButton
+                                        label="复制 OpenID"
+                                        onClick={() => void copyText(identity.subjectId, "OpenID")}
+                                      >
+                                        <Copy className="h-3.5 w-3.5" />
+                                      </IconButton>
+                                    </Tooltip>
+                                  )}
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      ) : detailUser.wechatOpenId ? (
+                        // 双写过渡期兜底：迁移前历史数据可能仅有旧列
+                        <div className="flex min-h-16 items-center gap-2 rounded-control border border-line px-3 py-2.5">
+                          <Badge variant="success" className="shrink-0 px-1.5 py-0 text-xs">
+                            微信已绑定（历史数据）
+                          </Badge>
+                          <span className="text-xs text-ink-muted">
+                            该账户仅有旧版微信标识，可在绑定后查看完整平台身份。
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="flex min-h-16 items-center justify-center rounded-control border border-dashed border-line px-3 py-2.5 text-xs text-ink-muted">
+                          未绑定第三方平台
+                        </div>
+                      )}
                     </DetailSection>
                     {detailUser.status !== "DELETED" &&
                       (canPhoneWrite || canMergeUsers || canSecurityWrite) && (
@@ -2270,7 +2493,10 @@ function AdminUsersContent() {
 
                 {/* 收货地址 */}
                 {activeDetailTab === "address" && (
-                  <DetailSection title="收货地址" bodyClassName="p-0">
+                  <DetailSection
+                    title="收货地址"
+                    meta={detailAddresses.length > 0 ? `${detailAddresses.length} 条` : undefined}
+                  >
                     {detailUser.status === "DELETED" ? (
                       <Empty title="已注销账户地址不可修改" className="py-8" />
                     ) : canWriteUsers ? (
@@ -2284,23 +2510,22 @@ function AdminUsersContent() {
                     ) : detailAddresses.length === 0 ? (
                       <Empty title="暂无收货地址" className="py-8" />
                     ) : (
-                      <div className="divide-y divide-line">
+                      <div className="grid gap-2 sm:grid-cols-2">
                         {detailAddresses.map((a) => (
-                          <div key={a.id} className="py-3">
-                            <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-ink">
-                              <span>
-                                {a.recipient}{" "}
-                                <span className="text-xs font-normal text-ink-muted">
-                                  {a.phone}
-                                </span>
-                              </span>
+                          <div
+                            key={a.id}
+                            className="flex min-w-0 flex-col rounded-control border border-line p-3"
+                          >
+                            <div className="flex flex-wrap items-center gap-2">
+                              <p className="text-sm font-medium text-ink">{a.recipient}</p>
+                              <span className="text-xs text-ink-muted">{a.phone}</span>
                               {a.isDefault && (
-                                <Badge variant="secondary" className="px-1.5 py-0 text-xs">
+                                <span className="rounded bg-brand-primary/10 px-1.5 py-0.5 text-xs text-brand-primary">
                                   默认
-                                </Badge>
+                                </span>
                               )}
-                            </p>
-                            <p className="mt-1 text-xs text-ink-secondary">
+                            </div>
+                            <p className="mt-2 text-xs leading-5 text-ink-secondary">
                               {a.region} {a.detail}
                             </p>
                           </div>
@@ -2386,8 +2611,8 @@ function AdminUsersContent() {
                 {activeDetailTab === "growth" && (
                   <div className="space-y-4">
                     <DetailSection title="等级概览">
-                      <DescriptionList columns={2} density="default">
-                        <DescriptionItem label="会员等级">
+                      <dl className="grid gap-px overflow-hidden rounded-control border border-line bg-line sm:grid-cols-2">
+                        <DetailRow label="会员等级">
                           {detailUser.membershipLevel &&
                           MEMBERSHIP_LEVELS.has(detailUser.membershipLevel) ? (
                             <StatusBadge
@@ -2397,30 +2622,35 @@ function AdminUsersContent() {
                           ) : (
                             <span className="text-ink-muted">未设置</span>
                           )}
-                        </DescriptionItem>
-                        <DescriptionItem label="累计消费">
+                        </DetailRow>
+                        <DetailRow label="累计消费">
                           <span className="font-medium tabular-nums">
                             {detailUser.totalSpent != null
                               ? `¥${detailUser.totalSpent.toLocaleString()}`
                               : "¥0"}
                           </span>
-                        </DescriptionItem>
-                        <DescriptionItem label="银卡激活时间">
+                        </DetailRow>
+                        <DetailRow label="银卡激活时间">
                           {detailUser.silverActivatedAt
                             ? formatDate(detailUser.silverActivatedAt)
                             : "—"}
-                        </DescriptionItem>
-                        <DescriptionItem label="金卡激活时间">
+                        </DetailRow>
+                        <DetailRow label="金卡激活时间">
                           {detailUser.goldActivatedAt
                             ? formatDate(detailUser.goldActivatedAt)
                             : "—"}
-                        </DescriptionItem>
-                        <DescriptionItem label="钻石卡激活时间">
+                        </DetailRow>
+                        <DetailRow label="钻石卡激活时间">
                           {detailUser.diamondActivatedAt
                             ? formatDate(detailUser.diamondActivatedAt)
                             : "—"}
-                        </DescriptionItem>
-                      </DescriptionList>
+                        </DetailRow>
+                        <DetailRow label="最近等级变更">
+                          {detailLevelChanges[0]
+                            ? formatDate(detailLevelChanges[0].createdAt)
+                            : "—"}
+                        </DetailRow>
+                      </dl>
                       <p className="mt-4 border-t border-line pt-3 text-xs text-ink-muted">
                         激活时间为首次达到该等级的时间（等级按累计消费实时判定，可升可降）
                       </p>

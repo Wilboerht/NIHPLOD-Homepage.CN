@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, Copy, Download, Eye, FileJson, RefreshCw, X } from "lucide-react";
+import { ArrowRight, Copy, Download, Eye, FileJson, RefreshCw } from "lucide-react";
 import { Badge, type BadgeVariant } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -37,9 +37,9 @@ import {
   DescriptionList,
   ErrorState,
   IconButton,
+  ListToolbar,
   PageHeader,
   PageStack,
-  PanelCard,
   RequirePermission,
   SearchableSelect,
   StatusBadge,
@@ -430,6 +430,22 @@ function AuditLogsContent() {
     endDate
   );
 
+  const advancedFilterCount = [
+    action,
+    targetType,
+    outcome,
+    category,
+    legalHold,
+    targetId,
+    requestId,
+    userId,
+  ].filter(Boolean).length;
+
+  const activeFilterCount =
+    advancedFilterCount +
+    [search, riskLevel, startDate, endDate].filter(Boolean).length +
+    (actorType !== "ADMIN" ? 1 : 0);
+
   const clearFilters = () => {
     router.push("/admin/audit-logs");
   };
@@ -573,20 +589,13 @@ function AuditLogsContent() {
 
       <AdminHubTabs section="audit" />
 
-      <PanelCard padding="sm">
-        <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap items-center gap-3">
-            <div className="w-full sm:w-36">
-              <Select
-                aria-label="按操作者筛选"
-                options={ACTOR_TYPE_OPTIONS.map((option) => ({ ...option }))}
-                value={actorType}
-                onChange={(e) =>
-                  updateParams({ actorType: e.target.value === "ADMIN" ? "" : e.target.value })
-                }
-              />
-            </div>
-            <div className="w-full sm:w-44">
+      <ListToolbar
+        activeCount={activeFilterCount}
+        advancedCount={advancedFilterCount}
+        onClear={clearFilters}
+        advanced={
+          <>
+            <div className="w-full">
               <SearchableSelect
                 label="按操作筛选"
                 options={[
@@ -600,9 +609,10 @@ function AuditLogsContent() {
                 placeholder="全部操作"
                 searchPlaceholder="搜索操作…"
                 emptyText="没有匹配的操作"
+                className="w-full"
               />
             </div>
-            <div className="w-full sm:w-36">
+            <div className="w-full">
               <Select
                 aria-label="按目标类型筛选"
                 options={[
@@ -616,7 +626,7 @@ function AuditLogsContent() {
                 onChange={(e) => updateParams({ targetType: e.target.value })}
               />
             </div>
-            <div className="w-full sm:w-32">
+            <div className="w-full">
               <Select
                 aria-label="按结果筛选"
                 options={[
@@ -630,21 +640,7 @@ function AuditLogsContent() {
                 onChange={(e) => updateParams({ outcome: e.target.value })}
               />
             </div>
-            <div className="w-full sm:w-32">
-              <Select
-                aria-label="按风险筛选"
-                options={[
-                  { value: "", label: "全部风险" },
-                  ...AUDIT_RISK_LEVELS.map((level) => ({
-                    value: level,
-                    label: getStatusLabel("auditRisk", level),
-                  })),
-                ]}
-                value={riskLevel}
-                onChange={(e) => updateParams({ riskLevel: e.target.value })}
-              />
-            </div>
-            <div className="w-full sm:w-36">
+            <div className="w-full">
               <Select
                 aria-label="按类别筛选"
                 options={[
@@ -658,7 +654,7 @@ function AuditLogsContent() {
                 onChange={(e) => updateParams({ category: e.target.value })}
               />
             </div>
-            <div className="w-full sm:w-36">
+            <div className="w-full">
               <Select
                 aria-label="法律保留"
                 options={[
@@ -670,16 +666,7 @@ function AuditLogsContent() {
                 onChange={(e) => updateParams({ legalHold: e.target.value })}
               />
             </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <AdminSearchInput
-              value={searchParam}
-              onCommit={(next) => updateParams({ search: next }, { replace: true })}
-              ariaLabel="按关键词搜索"
-              placeholder="搜索操作人/目标/请求ID"
-              className="sm:w-56"
-            />
-            <div className="w-full sm:w-44">
+            <div className="w-full">
               <Input
                 key={`target-${targetId}`}
                 aria-label="目标 ID"
@@ -690,7 +677,7 @@ function AuditLogsContent() {
                 }}
               />
             </div>
-            <div className="w-full sm:w-48">
+            <div className="w-full">
               <Input
                 key={`request-${requestId}`}
                 aria-label="请求 ID"
@@ -701,7 +688,7 @@ function AuditLogsContent() {
                 }}
               />
             </div>
-            <div className="w-full sm:w-44">
+            <div className="w-full">
               <Input
                 key={`user-${userId}`}
                 aria-label="用户 ID"
@@ -712,26 +699,46 @@ function AuditLogsContent() {
                 }}
               />
             </div>
-            <DateRangeFilter
-              from={startDate}
-              to={endDate}
-              onChange={({ from, to }) => updateParams({ startDate: from, endDate: to })}
-            />
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {hasFilters && (
-              <Button
-                variant="ghost"
-                size="sm"
-                leftIcon={<X className="h-4 w-4" />}
-                onClick={clearFilters}
-              >
-                清除筛选
-              </Button>
-            )}
-          </div>
+          </>
+        }
+      >
+        <AdminSearchInput
+          value={searchParam}
+          onCommit={(next) => updateParams({ search: next }, { replace: true })}
+          ariaLabel="按关键词搜索"
+          placeholder="搜索操作人 / 目标 / 请求ID"
+          className="md:max-w-xs"
+        />
+        <DateRangeFilter
+          from={startDate}
+          to={endDate}
+          onChange={({ from, to }) => updateParams({ startDate: from, endDate: to })}
+        />
+        <div className="w-full sm:w-36">
+          <Select
+            aria-label="按操作者筛选"
+            options={ACTOR_TYPE_OPTIONS.map((option) => ({ ...option }))}
+            value={actorType}
+            onChange={(e) =>
+              updateParams({ actorType: e.target.value === "ADMIN" ? "" : e.target.value })
+            }
+          />
         </div>
-      </PanelCard>
+        <div className="w-full sm:w-32">
+          <Select
+            aria-label="按风险筛选"
+            options={[
+              { value: "", label: "全部风险" },
+              ...AUDIT_RISK_LEVELS.map((level) => ({
+                value: level,
+                label: getStatusLabel("auditRisk", level),
+              })),
+            ]}
+            value={riskLevel}
+            onChange={(e) => updateParams({ riskLevel: e.target.value })}
+          />
+        </div>
+      </ListToolbar>
 
       {loadError ? (
         <ErrorState

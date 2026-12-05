@@ -7,7 +7,7 @@ import { ExternalLink, FileText, Pencil, RefreshCw, ShieldCheck } from "lucide-r
 import { InlineError } from "@/components/admin/ErrorState";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { RequirePermission } from "@/components/admin/RequirePermission";
-import { CardListSkeleton, Empty, PageStack, PanelCard, StatStrip } from "@/components/admin";
+import { CardListSkeleton, Empty, PageStack, PanelCard } from "@/components/admin";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
@@ -43,8 +43,6 @@ function LegalDocumentsContent() {
   const [documents, setDocuments] = useState<LegalAdminDocumentSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const draftCount = documents.filter((document) => document.hasDraft).length;
-  const publishedCount = documents.filter((document) => document.publishedVersion > 0).length;
 
   const fetchDocuments = useCallback(async () => {
     setLoading(true);
@@ -83,22 +81,6 @@ function LegalDocumentsContent() {
       />
 
       {loadError ? <InlineError message={loadError} onRetry={fetchDocuments} /> : null}
-
-      {!loading && documents.length > 0 ? (
-        <PanelCard padding="sm">
-          <StatStrip
-            items={[
-              { label: "文档总数", value: documents.length },
-              { label: "已发布", value: publishedCount },
-              {
-                label: "待发布草稿",
-                value: draftCount,
-                tone: draftCount > 0 ? "warning" : "default",
-              },
-            ]}
-          />
-        </PanelCard>
-      ) : null}
 
       {loading && documents.length === 0 ? (
         <CardListSkeleton count={2} />
@@ -158,48 +140,44 @@ function LegalDocumentsContent() {
                   </div>
                 </div>
 
-                <dl className="mx-4 mb-4 grid grid-cols-2 rounded-control border border-line bg-surface-subtle px-3 py-2.5 text-xs sm:mx-5 sm:mb-5">
-                  <div className="min-w-0 pr-3">
-                    <dt className="text-xs text-ink-faint">最近发布</dt>
-                    <dd className="mt-1">
-                      <p className="truncate font-medium text-ink/80">
-                        {document.publishedAt ? (
-                          <time
-                            dateTime={document.publishedAt}
-                            title={formatDateTime(document.publishedAt)}
-                          >
-                            {formatRelativeTime(document.publishedAt)}
-                          </time>
-                        ) : (
-                          "—"
-                        )}
-                      </p>
-                      <p className="mt-0.5 min-h-4 truncate text-xs text-ink-faint">
-                        {document.publishedBy || "\u00A0"}
-                      </p>
-                    </dd>
-                  </div>
-                  <div className="min-w-0 border-l border-line pl-3">
-                    <dt className="text-xs text-ink-faint">草稿最后编辑</dt>
-                    <dd className="mt-1">
-                      <p className="truncate font-medium text-ink/80">
-                        {document.draftUpdatedAt ? (
-                          <time
-                            dateTime={document.draftUpdatedAt}
-                            title={formatDateTime(document.draftUpdatedAt)}
-                          >
-                            {formatRelativeTime(document.draftUpdatedAt)}
-                          </time>
-                        ) : (
-                          "—"
-                        )}
-                      </p>
-                      <p className="mt-0.5 min-h-4 truncate text-xs text-ink-faint">
-                        {document.draftUpdatedBy || "\u00A0"}
-                      </p>
-                    </dd>
-                  </div>
-                </dl>
+                <div className="mx-4 mb-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-ink-muted sm:mx-5 sm:mb-5">
+                  <span>
+                    最近发布：{" "}
+                    <span className="font-medium text-ink/80">
+                      {document.publishedAt ? (
+                        <time
+                          dateTime={document.publishedAt}
+                          title={formatDateTime(document.publishedAt)}
+                        >
+                          {formatRelativeTime(document.publishedAt)}
+                        </time>
+                      ) : (
+                        "—"
+                      )}
+                    </span>
+                    {document.publishedBy ? (
+                      <span className="text-ink-faint"> · {document.publishedBy}</span>
+                    ) : null}
+                  </span>
+                  <span>
+                    草稿最后编辑：{" "}
+                    <span className="font-medium text-ink/80">
+                      {document.draftUpdatedAt ? (
+                        <time
+                          dateTime={document.draftUpdatedAt}
+                          title={formatDateTime(document.draftUpdatedAt)}
+                        >
+                          {formatRelativeTime(document.draftUpdatedAt)}
+                        </time>
+                      ) : (
+                        "—"
+                      )}
+                    </span>
+                    {document.draftUpdatedBy ? (
+                      <span className="text-ink-faint"> · {document.draftUpdatedBy}</span>
+                    ) : null}
+                  </span>
+                </div>
 
                 <div className="mt-auto flex items-center justify-between gap-2 border-t border-line px-4 py-3 sm:px-5">
                   <a

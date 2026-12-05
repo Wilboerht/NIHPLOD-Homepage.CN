@@ -4,7 +4,7 @@ import { InputHTMLAttributes, ReactNode, forwardRef, useId } from "react";
 import { cn } from "@/lib/utils";
 
 interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
-  label?: string;
+  label?: ReactNode;
   error?: string;
   hint?: string;
   /** 输入框右侧附加内容（如密码可见按钮） */

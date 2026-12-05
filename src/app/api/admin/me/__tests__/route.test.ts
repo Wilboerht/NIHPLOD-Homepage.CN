@@ -10,6 +10,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
+const subsiteSessionMocks = vi.hoisted(() => ({
+  revokeSubsiteAdminSessionsSafe: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock("@/lib/subsites-admin-session", () => ({
+  revokeSubsiteAdminSessionsSafe: subsiteSessionMocks.revokeSubsiteAdminSessionsSafe,
+}));
+
 vi.mock("@/lib/prisma", () => {
   const prisma: Record<string, unknown> = {
     admin: {
@@ -158,6 +166,14 @@ describe("PUT /api/admin/me 自助改密限次", () => {
     expect(res.status).toBe(200);
     expect(mockClearAttempts).toHaveBeenCalledWith(SCOPE_ID);
     expect(mockRecordAttempt).not.toHaveBeenCalled();
+    expect(subsiteSessionMocks.revokeSubsiteAdminSessionsSafe).toHaveBeenCalledWith(
+      expect.objectContaining({ id: ADMIN.id }),
+      "AdminMe:passwordChange",
+      expect.objectContaining({
+        reason: "admin_password_change",
+        actor: expect.objectContaining({ id: ADMIN.id }),
+      })
+    );
   });
 
   it("锁定检查使用独立 scope（admin_password:），与登录锁定桶隔离", async () => {

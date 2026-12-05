@@ -31,6 +31,7 @@ import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import {
   DescriptionItem,
   DescriptionList,
+  InlineError,
   PageStack,
   PanelCard,
   StatsCard,
@@ -47,7 +48,14 @@ import { RequirePermission } from "@/components/admin/RequirePermission";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { buildBaAdminLink } from "@/lib/ba-admin-link";
 import { AUDIT_ACTION_LABELS } from "@/lib/audit-labels";
-import type { BaDashboardPayload } from "@/types/ba-dashboard";
+import type { BaDashboardDegradedReason, BaDashboardPayload } from "@/types/ba-dashboard";
+
+const DEGRADED_REASON_LABELS: Record<BaDashboardDegradedReason, string> = {
+  not_configured: "内部 API 未配置",
+  unauthorized: "内部 API 鉴权失败",
+  rate_limited: "请求过于频繁，请稍后重试",
+  upstream_error: "请稍后重试",
+};
 
 function BaActionLink({
   href,
@@ -172,6 +180,7 @@ function BaDashboardContent() {
   const canOpenWorkbench = can("ba:access") || can("ba:admin");
   const canViewAudit = can("ba:admin");
   const canManageAdmins = can("admins:read");
+  const canReadCertificates = can("ba:certificates:read");
   const emergencyAccount = canManageEmergencyAccount ? (dashboard?.emergencyAccount ?? null) : null;
   const recentComplaints = dashboard?.complaints.recent ?? [];
   const recentAudit = dashboard?.recentAudit ?? [];
@@ -180,7 +189,11 @@ function BaDashboardContent() {
     <PageStack>
       <PageHeader
         title="BA 证书平台"
-        description="品牌授权、证书与打假举报运营概览"
+        description={
+          dashboard?.generatedAt
+            ? `品牌授权、证书与打假举报运营概览 · 更新于 ${formatMonthDayTime(dashboard.generatedAt)}`
+            : "品牌授权、证书与打假举报运营概览"
+        }
         actions={
           <div className="flex flex-wrap gap-2">
             {canOpenWorkbench && (
@@ -205,11 +218,6 @@ function BaDashboardContent() {
             {canReadComplaints && (
               <BaActionLink href="/admin/messages?source=ba" icon={MessageSquare}>
                 举报处理
-              </BaActionLink>
-            )}
-            {can("ba:certificates:read") && (
-              <BaActionLink href="/admin/subsites/ba/certificates" icon={FileCheck2}>
-                证书管理
               </BaActionLink>
             )}
             <Button
@@ -243,11 +251,7 @@ function BaDashboardContent() {
         </p>
       </div>
 
-      {error && (
-        <PanelCard tone="danger" padding="sm">
-          {error}
-        </PanelCard>
-      )}
+      {error && <InlineError message={error} onRetry={() => void load()} />}
 
       {payload?.degraded && (
         <PanelCard tone="warning" padding="sm">
@@ -255,14 +259,14 @@ function BaDashboardContent() {
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
             <span>
               BA 服务暂时不可用：
-              {payload.reason === "not_configured" ? "内部 API 未配置" : "请稍后重试"}
+              {payload.reason ? DEGRADED_REASON_LABELS[payload.reason] : "请稍后重试"}
             </span>
           </div>
         </PanelCard>
       )}
 
       {loading && !dashboard ? (
-        <StatsSkeleton count={8} />
+        <StatsSkeleton count={7} />
       ) : dashboard ? (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -270,24 +274,34 @@ function BaDashboardContent() {
               title="有效证书"
               value={dashboard.certificates.valid}
               description={`累计 ${dashboard.certificates.total}`}
-              icon={<FileCheck2 className="h-5 w-5" />}
+              href={
+                canReadCertificates ? "/admin/subsites/ba/certificates?status=ISSUED" : undefined
+              }
+              icon={<FileCheck2 className="h-4 w-4" />}
             />
             <StatsCard
               title="待审证书"
               value={dashboard.certificates.pending}
-              icon={<Clock className="h-5 w-5" />}
+              href={
+                canReadCertificates ? "/admin/subsites/ba/certificates?status=PENDING" : undefined
+              }
+              icon={<Clock className="h-4 w-4" />}
             />
             <StatsCard
               title="30 天内到期"
               value={dashboard.certificates.expiring30d}
-              icon={<ShieldAlert className="h-5 w-5" />}
+              href={
+                canReadCertificates ? "/admin/subsites/ba/certificates?status=UPCOMING" : undefined
+              }
+              icon={<ShieldAlert className="h-4 w-4" />}
             />
             {canReadComplaints && (
               <StatsCard
                 title="待处理举报"
                 value={dashboard.complaints.pending}
                 description={`调查中 ${dashboard.complaints.investigating}`}
-                icon={<AlertTriangle className="h-5 w-5" />}
+                href="/admin/messages?source=ba"
+                icon={<AlertTriangle className="h-4 w-4" />}
               />
             )}
           </div>
@@ -296,19 +310,19 @@ function BaDashboardContent() {
             <StatsCard
               title="经销商"
               value={dashboard.dealers.total}
-              icon={<Building2 className="h-5 w-5" />}
+              icon={<Building2 className="h-4 w-4" />}
             />
             <StatsCard
               title="管理员"
               value={dashboard.admins.total}
               description={`SSO ${dashboard.admins.sso} / 本地 ${dashboard.admins.local}`}
-              icon={<Users className="h-5 w-5" />}
+              icon={<Users className="h-4 w-4" />}
             />
             {canReadComplaints && (
               <StatsCard
                 title="本月已解决举报"
                 value={dashboard.complaints.resolvedThisMonth}
-                icon={<Award className="h-5 w-5" />}
+                icon={<Award className="h-4 w-4" />}
               />
             )}
           </div>
@@ -339,12 +353,9 @@ function BaDashboardContent() {
                       <Badge variant="warning">未创建</Badge>
                     )}
                   </div>
-                  <DescriptionList columns={4} density="compact" className="mt-3">
+                  <DescriptionList columns={3} density="compact" className="mt-3">
                     <DescriptionItem label="用户名" mono>
                       {emergencyAccount.username}
-                    </DescriptionItem>
-                    <DescriptionItem label="密码" mono>
-                      ••••••••
                     </DescriptionItem>
                     <DescriptionItem label="最近登录">
                       {formatMonthDayTime(emergencyAccount.lastLoginAt)}
@@ -387,20 +398,22 @@ function BaDashboardContent() {
                   <ul className="mt-3 divide-y divide-line-subtle">
                     {recentComplaints.map((item) => (
                       <li key={item.id}>
-                        <a
+                        <Link
                           href={`/admin/messages?source=ba&id=${encodeURIComponent(item.id)}`}
                           className="flex items-center justify-between gap-3 py-2.5 text-sm transition-colors hover:text-brand-primary"
                         >
                           <span className="min-w-0">
                             <span className="block truncate font-medium">
-                              {item.channel || item.descriptionPreview}
-                            </span>
-                            <span className="block truncate text-xs text-ink-muted">
                               {item.descriptionPreview}
                             </span>
+                            {item.channel && (
+                              <span className="block truncate text-xs text-ink-muted">
+                                {item.channel}
+                              </span>
+                            )}
                           </span>
                           <StatusBadge domain="baComplaint" status={item.status} />
-                        </a>
+                        </Link>
                       </li>
                     ))}
                   </ul>
@@ -437,10 +450,6 @@ function BaDashboardContent() {
               )}
             </PanelCard>
           </div>
-
-          <p className="text-xs text-ink-faint">
-            数据生成时间：{formatMonthDayTime(dashboard.generatedAt)}
-          </p>
         </>
       ) : null}
 

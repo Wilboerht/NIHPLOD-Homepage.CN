@@ -96,9 +96,6 @@ export function GeoFaqEditor({ value, onChange, errors }: GeoFaqEditorProps) {
                       error={questionError}
                       onChange={(e) => updateFaq(index, { question: e.target.value })}
                     />
-                    <p className="mt-0.5 text-right text-xs text-ink-faint">
-                      {faq.question.length}/{MAX_GEO_FAQ_QUESTION_LENGTH}
-                    </p>
                   </div>
                   <button
                     type="button"
@@ -109,7 +106,7 @@ export function GeoFaqEditor({ value, onChange, errors }: GeoFaqEditorProps) {
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>
                 </div>
-                <div className="mt-1.5 flex items-start gap-2">
+                <div className="mt-1 flex items-start gap-2">
                   <span className="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded bg-brand-charcoal text-xs font-bold text-white">
                     A
                   </span>
@@ -118,7 +115,7 @@ export function GeoFaqEditor({ value, onChange, errors }: GeoFaqEditorProps) {
                       aria-label={`回答 ${index + 1}`}
                       placeholder="输入简洁、可被 AI 引用的回答"
                       className={cn(
-                        "h-auto resize-none bg-transparent px-1 py-0.5 text-sm focus:bg-surface focus:ring-3 focus:ring-brand-primary/40",
+                        "h-auto min-h-0 resize-none bg-transparent px-1 py-0.5 text-sm focus:bg-surface focus:ring-3 focus:ring-brand-primary/40",
                         answerError ? "border-status-danger-fg" : "border-none"
                       )}
                       rows={2}
@@ -127,10 +124,15 @@ export function GeoFaqEditor({ value, onChange, errors }: GeoFaqEditorProps) {
                       error={answerError}
                       onChange={(e) => updateFaq(index, { answer: e.target.value })}
                     />
-                    <p className="mt-0.5 text-right text-xs text-ink-faint">
-                      {faq.answer.length}/{MAX_GEO_FAQ_ANSWER_LENGTH}
-                    </p>
                   </div>
+                </div>
+                <div className="mt-1 flex items-center justify-end gap-3 pr-1 text-xs text-ink-faint">
+                  <span>
+                    问题 {faq.question.length}/{MAX_GEO_FAQ_QUESTION_LENGTH}
+                  </span>
+                  <span>
+                    回答 {faq.answer.length}/{MAX_GEO_FAQ_ANSWER_LENGTH}
+                  </span>
                 </div>
               </div>
             );

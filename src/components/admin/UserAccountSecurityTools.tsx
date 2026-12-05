@@ -37,28 +37,32 @@ export function UserAccountSecurityTools({
 }) {
   const [dialog, setDialog] = useState<"phone" | "identity" | "merge" | null>(null);
   return (
-    <div className="space-y-4">
-      <div className="flex flex-wrap gap-2">
-        {canPhoneWrite && (
-          <Button size="sm" variant="outline" onClick={() => setDialog("phone")}>
-            换绑手机号
-          </Button>
-        )}
-        {canSecurityWrite && (
-          <Button size="sm" variant="outline" onClick={() => setDialog("identity")}>
-            绑定外部身份
-          </Button>
-        )}
-        {canMerge && (
-          <Button size="sm" variant="danger" onClick={() => setDialog("merge")}>
-            合并重复账户
-          </Button>
-        )}
+    <div className="space-y-3">
+      <div className="rounded-control bg-surface-subtle px-3 py-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <p className="max-w-xl text-xs leading-5 text-ink-muted">
+            手机号换绑和账户合并会先预检；非 owner 提交后必须由另一位 owner
+            审批。合并会停用源账户，目标账户密码不变。
+          </p>
+          <div className="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
+            {canPhoneWrite && (
+              <Button size="sm" variant="outline" onClick={() => setDialog("phone")}>
+                换绑手机号
+              </Button>
+            )}
+            {canSecurityWrite && (
+              <Button size="sm" variant="outline" onClick={() => setDialog("identity")}>
+                绑定外部身份
+              </Button>
+            )}
+            {canMerge && (
+              <Button size="sm" variant="danger" onClick={() => setDialog("merge")}>
+                合并重复账户
+              </Button>
+            )}
+          </div>
+        </div>
       </div>
-      <p className="text-xs text-ink-muted">
-        手机号换绑和账户合并会先预检；非 owner 提交后必须由另一位 owner
-        审批。合并会停用源账户，目标账户密码不变。
-      </p>
       {canSecurityWrite && <DeviceAdminList userId={user.id} runWithStepUp={runWithStepUp} />}
       {dialog === "phone" && (
         <PhoneChangeModal
@@ -504,15 +508,15 @@ function DeviceAdminList({
     }
   };
   return (
-    <div className="rounded-control border border-line">
-      <div className="flex items-center justify-between px-3 py-2">
+    <div className="overflow-hidden rounded-control border border-line">
+      <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-subtle px-3 py-1.5">
         <p className="text-sm font-medium">活跃设备</p>
         <Button size="sm" variant="ghost" loading={loading} onClick={() => void load()}>
           {devices ? "刷新设备" : "查看设备"}
         </Button>
       </div>
       {devices && (
-        <div className="divide-y divide-line border-t border-line">
+        <div className="divide-y divide-line">
           {devices.length === 0 && <p className="px-3 py-4 text-xs text-ink-muted">暂无活跃设备</p>}
           {devices.map((device) => (
             <div key={device.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-xs">

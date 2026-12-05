@@ -705,12 +705,17 @@ function SidebarContent({
               {
                 divider: true,
                 label: (
-                  <span className="block">
-                    <span className="block truncate text-sm font-medium text-ink">
-                      {displayName}
+                  <span className="flex items-center gap-2">
+                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-primary/10 text-xs font-semibold text-brand-primary">
+                      {initials}
                     </span>
-                    <span className="mt-0.5 block truncate text-xs text-ink-muted">
-                      {roleLabel}
+                    <span className="min-w-0">
+                      <span className="block truncate text-sm font-medium text-ink">
+                        {displayName}
+                      </span>
+                      <span className="mt-0.5 block truncate text-xs text-ink-muted">
+                        {roleLabel}
+                      </span>
                     </span>
                   </span>
                 ),
@@ -725,10 +730,9 @@ function SidebarContent({
               },
               {
                 label: (
-                  <span className="flex items-center gap-1">
+                  <span>
                     查看站点
                     <span className="sr-only">（新窗口）</span>
-                    <ExternalLink className="h-3 w-3 opacity-60" aria-hidden="true" />
                   </span>
                 ),
                 icon: <Globe className="h-4 w-4" aria-hidden="true" />,

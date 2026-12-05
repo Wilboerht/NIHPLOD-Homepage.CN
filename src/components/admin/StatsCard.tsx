@@ -43,7 +43,7 @@ export function StatsCard({
     <div
       className={cn(
         "rounded-card bg-surface p-3 ring-1 ring-line transition-colors",
-        href && "group hover:bg-surface-subtle",
+        href && "group h-full hover:bg-surface-subtle",
         className
       )}
     >
@@ -91,7 +91,7 @@ export function StatsCard({
   return (
     <Link
       href={href}
-      className="block rounded-card focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+      className="block h-full rounded-card focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
     >
       {card}
     </Link>

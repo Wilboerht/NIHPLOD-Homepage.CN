@@ -21,6 +21,7 @@ import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { hashPassword, passwordSchema } from "@/lib/password";
 import { beginAuditLog, finishAuditLog } from "@/lib/audit";
 import { deleteAdminsSafely } from "@/lib/admin-safety";
+import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
 import { adminEmailReuseCutoff, getAdminEmailReuseCooldownDays } from "@/lib/admin-email";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { isAdminApprovalEnforced } from "@/lib/admin-approval-guard";
@@ -270,11 +271,35 @@ export const POST = withAuth(async (request, admin) => {
         // 删除时 tokenVersion 已在 deleteAdminsSafely 事务内递增，
         // 旧 token 立即失效；不再写用户级黑名单（避免新登录被误拦）。
 
+        const subsiteActor = {
+          id: admin.id,
+          email: admin.email,
+          name: admin.name,
+          role: admin.role,
+          permissionOverrides: admin.permissionOverrides ?? [],
+        };
+        const subsiteRevocations = await Promise.all(
+          result.deleted.map((deletedAdmin) =>
+            revokeSubsiteAdminSessionsSafe(
+              {
+                id: deletedAdmin.id,
+                email: deletedAdmin.email,
+                name: deletedAdmin.name,
+                role: deletedAdmin.role,
+                permissionOverrides: deletedAdmin.permissionOverrides,
+              },
+              "AdminAdmins:batchDelete",
+              { actor: subsiteActor, reason: "admin_delete", targets: ["ba"] }
+            )
+          )
+        );
+
         await finishAuditLog(auditId, "SUCCESS", {
           ids: result.deleted.map((t) => t.id),
           count: result.deleted.length,
           selfSkipped: result.selfSkipped,
           reason: batch.reason ?? null,
+          subsiteRevocations,
         });
 
         return NextResponse.json({
@@ -769,6 +794,30 @@ export const PUT = withAuth(async (request, admin) => {
     // 角色/密码/邮箱/权限变化已在事务内递增 tokenVersion，旧会话立即失效。
     // 不再写用户级黑名单，避免目标管理员 24h 内无法重新登录。
 
+    const subsiteRevocations = invalidatesSessions
+      ? await revokeSubsiteAdminSessionsSafe(
+          {
+            id: updatedAdmin.id,
+            email: updatedAdmin.email,
+            name: updatedAdmin.name,
+            role: updatedAdmin.role,
+            permissionOverrides: updatedAdmin.permissions,
+          },
+          "AdminAdmins:update",
+          {
+            actor: {
+              id: admin.id,
+              email: admin.email,
+              name: admin.name,
+              role: admin.role,
+              permissionOverrides: admin.permissionOverrides ?? [],
+            },
+            reason: "admin_update",
+            targets: ["ba"],
+          }
+        )
+      : [];
+
     await finishAuditLog(
       auditId,
       "SUCCESS",
@@ -780,6 +829,7 @@ export const PUT = withAuth(async (request, admin) => {
         permissionOverrides: permissionOverrides ?? null,
         passwordChanged: Boolean(data.password),
         tokensRevoked: invalidatesSessions,
+        subsiteRevocations,
       },
       updatedAdmin.id
     );

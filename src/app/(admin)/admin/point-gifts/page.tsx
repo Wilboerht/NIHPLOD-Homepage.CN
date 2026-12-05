@@ -6,7 +6,7 @@
  * - 兑换记录：查看与履约标记
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Download, RefreshCw } from "lucide-react";
+import { ArrowLeft, Download, Gift, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -37,7 +37,6 @@ import { ApprovalRequestAction } from "@/components/admin/ApprovalRequestAction"
 import { RedemptionTimelineModal } from "@/components/admin/RedemptionTimelineModal";
 import { APPROVAL_THRESHOLDS } from "@/lib/admin-approval-policy";
 import { PageHeader } from "@/components/admin/PageHeader";
-import { SegmentedControl } from "@/components/admin/SegmentedControl";
 import { DateRangeFilter } from "@/components/admin/DateRangeFilter";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
@@ -996,11 +995,33 @@ function AdminPointGiftsContent() {
         title="积分兑换"
         description={
           view === "redemptions"
-            ? `处理兑换履约与物流单号。全站可用积分 ${pointsTotal.toLocaleString()}，待履约 ${counts.PENDING ?? 0} 条。`
+            ? `处理兑换履约与物流单号。全站可用积分 ${pointsTotal.toLocaleString()}。`
             : "从产品库启用积分兑换，并维护礼品库存。"
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
+            {showViewTabs &&
+              (view === "redemptions" ? (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<Gift className="h-4 w-4" />}
+                  onClick={() => update({ view: "gifts" }, { replace: true, resetPage: false })}
+                >
+                  礼品设置
+                </Button>
+              ) : (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<ArrowLeft className="h-4 w-4" />}
+                  onClick={() =>
+                    update({ view: "redemptions", page: null }, { replace: true, resetPage: false })
+                  }
+                >
+                  兑换履约
+                </Button>
+              ))}
             {view === "redemptions" && canFulfill && !piiRevealed && (
               <Button variant="outline" size="sm" loading={revealingPii} onClick={handleRevealPii}>
                 验证并显示完整收件信息
@@ -1043,88 +1064,65 @@ function AdminPointGiftsContent() {
 
       <AdminHubTabs section="points" />
 
-      {/* 与消费记录审核一致的筛选栏：工作区切换 + 当前工作区筛选 */}
+      {/* 筛选栏：当前视图的搜索与筛选，与消费记录审核保持一致 */}
       <PanelCard padding="sm">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          {showViewTabs ? (
-            <SegmentedControl
-              ariaLabel="积分兑换工作区"
-              value={view}
-              onChange={(next) =>
-                update(
-                  next === "redemptions" ? { view: "redemptions", page: null } : { view: "gifts" },
-                  { replace: true, resetPage: false }
-                )
-              }
-              options={[
-                { value: "redemptions", label: "兑换履约", count: counts.PENDING ?? 0 },
-                { value: "gifts", label: "礼品设置" },
-              ]}
-            />
+        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+          {view === "redemptions" ? (
+            <>
+              <AdminSearchInput
+                value={redemptionSearchParam ?? ""}
+                onCommit={(next) => update({ search: next || null }, { replace: true })}
+                ariaLabel="搜索手机号、昵称或产品名"
+                placeholder="搜索手机号 / 昵称 / 产品名"
+                className="md:max-w-sm md:flex-1"
+              />
+              <DateRangeFilter
+                from={redemptionDateFrom}
+                to={redemptionDateTo}
+                onChange={({ from, to }) =>
+                  update({ dateFrom: from || null, dateTo: to || null, page: null })
+                }
+              />
+              <div className="w-full sm:w-40">
+                <Select
+                  aria-label="按履约状态筛选"
+                  value={tab}
+                  onChange={(e) => update({ tab: e.target.value })}
+                  options={[
+                    { value: "PENDING", label: `待履约 (${counts.PENDING ?? 0})` },
+                    { value: "FULFILLED", label: `已履约 (${counts.FULFILLED ?? 0})` },
+                    { value: "CANCELLED", label: `已取消 (${counts.CANCELLED ?? 0})` },
+                    {
+                      value: "ALL",
+                      label: `全部 (${Object.values(counts).reduce((sum, count) => sum + count, 0)})`,
+                    },
+                  ]}
+                />
+              </div>
+            </>
           ) : (
-            <h2 className="px-1 text-sm font-medium text-ink">
-              {view === "redemptions" ? "兑换履约" : "礼品设置"}
-            </h2>
+            <>
+              <AdminSearchInput
+                value={searchParam ?? ""}
+                onCommit={(next) => updateProductQuery({ productSearch: next || null })}
+                ariaLabel="搜索产品名"
+                placeholder="搜索产品名..."
+                className="md:max-w-sm md:flex-1"
+              />
+              <div className="w-full sm:w-40">
+                <Select
+                  aria-label="按兑换状态筛选"
+                  value={redeemableFilter}
+                  onChange={(e) => updateProductQuery({ redeemable: e.target.value })}
+                  options={[
+                    { value: "all", label: "全部产品" },
+                    { value: "true", label: "仅可兑换" },
+                    { value: "false", label: "未设可兑" },
+                  ]}
+                />
+              </div>
+            </>
           )}
-
-          <div className="flex w-full flex-col gap-2 sm:flex-row md:w-auto md:items-center">
-            {view === "redemptions" ? (
-              <>
-                <AdminSearchInput
-                  value={redemptionSearchParam ?? ""}
-                  onCommit={(next) => update({ search: next || null }, { replace: true })}
-                  ariaLabel="搜索手机号、昵称或产品名"
-                  placeholder="搜索手机号 / 昵称 / 产品名"
-                  className="md:w-72"
-                />
-                <DateRangeFilter
-                  from={redemptionDateFrom}
-                  to={redemptionDateTo}
-                  onChange={({ from, to }) =>
-                    update({ dateFrom: from || null, dateTo: to || null, page: null })
-                  }
-                />
-                <div className="w-full sm:w-40">
-                  <Select
-                    aria-label="按履约状态筛选"
-                    value={tab}
-                    onChange={(e) => update({ tab: e.target.value })}
-                    options={[
-                      { value: "PENDING", label: `待履约 (${counts.PENDING ?? 0})` },
-                      { value: "FULFILLED", label: `已履约 (${counts.FULFILLED ?? 0})` },
-                      { value: "CANCELLED", label: `已取消 (${counts.CANCELLED ?? 0})` },
-                      {
-                        value: "ALL",
-                        label: `全部 (${Object.values(counts).reduce((sum, count) => sum + count, 0)})`,
-                      },
-                    ]}
-                  />
-                </div>
-              </>
-            ) : (
-              <>
-                <AdminSearchInput
-                  value={searchParam ?? ""}
-                  onCommit={(next) => updateProductQuery({ productSearch: next || null })}
-                  ariaLabel="搜索产品名"
-                  placeholder="搜索产品名..."
-                  className="md:w-64"
-                />
-                <div className="w-full sm:w-40">
-                  <Select
-                    aria-label="按兑换状态筛选"
-                    value={redeemableFilter}
-                    onChange={(e) => updateProductQuery({ redeemable: e.target.value })}
-                    options={[
-                      { value: "all", label: "全部产品" },
-                      { value: "true", label: "仅可兑换" },
-                      { value: "false", label: "未设可兑" },
-                    ]}
-                  />
-                </div>
-              </>
-            )}
-          </div>
         </div>
       </PanelCard>
 

@@ -427,7 +427,7 @@ function AdminJobsContent() {
           }
         />
 
-        {/* 筛选栏 */}
+        {/* 筛选栏：搜索 + 发布状态，单行排列 */}
         <ListToolbar
           activeCount={(searchParam ? 1 : 0) + (statusFilter !== "all" ? 1 : 0)}
           onClear={() => updateParams({ search: null, status: null })}
@@ -440,14 +440,13 @@ function AdminJobsContent() {
             />
           }
         >
-          <div className="md:col-span-3 xl:col-span-3">
-            <AdminSearchInput
-              value={searchParam}
-              onCommit={(next) => updateParams({ search: next || null })}
-              ariaLabel="搜索职位"
-              placeholder="搜索职位..."
-            />
-          </div>
+          <AdminSearchInput
+            value={searchParam}
+            onCommit={(next) => updateParams({ search: next || null })}
+            ariaLabel="搜索职位"
+            placeholder="搜索职位..."
+            className="md:max-w-sm"
+          />
         </ListToolbar>
 
         {/* 批量操作 */}

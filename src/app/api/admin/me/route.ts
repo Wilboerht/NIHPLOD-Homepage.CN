@@ -7,6 +7,7 @@ import { beginAuditLog, finishAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { resolveAdminPermissions } from "@/lib/admin-permissions";
 import { requireSecurityOperationTotp } from "@/lib/admin-totp";
+import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
 import { checkAccountLockout, recordLoginAttempt, clearLoginAttempts } from "@/lib/auth-security";
 import { AUTH_COOKIE_NAME, COOKIE_OPTIONS } from "@/types/auth";
 import { z } from "zod";
@@ -174,7 +175,34 @@ export const PUT = withAuth(async (request: NextRequest, admin) => {
         throw error;
       });
 
-    await finishAuditLog(auditId, "SUCCESS", auditDetail);
+    const subsiteRevocations = updateData.password
+      ? await revokeSubsiteAdminSessionsSafe(
+          {
+            id: updatedAdmin.id,
+            email: updatedAdmin.email,
+            name: updatedAdmin.name,
+            role: updatedAdmin.role,
+            permissionOverrides: admin.permissionOverrides ?? [],
+          },
+          "AdminMe:passwordChange",
+          {
+            actor: {
+              id: admin.id,
+              email: admin.email,
+              name: admin.name,
+              role: admin.role,
+              permissionOverrides: admin.permissionOverrides ?? [],
+            },
+            reason: "admin_password_change",
+            targets: ["ba"],
+          }
+        )
+      : [];
+
+    await finishAuditLog(auditId, "SUCCESS", {
+      ...auditDetail,
+      subsiteRevocations,
+    });
 
     // 修改密码后 tokenVersion 已递增，全部旧会话（含当前会话）失效。
     // 清除当前 Cookie，要求重新登录；不要写用户级黑名单，否则新登录也会被误拦。

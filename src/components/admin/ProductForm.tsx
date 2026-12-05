@@ -711,6 +711,15 @@ export function ProductForm({ mode, initialData, categories }: ProductFormProps)
             action={<Badge variant="primary">固定四类</Badge>}
           >
             <div className="space-y-3">
+              <div
+                aria-hidden="true"
+                className="hidden gap-3 px-3 lg:grid lg:grid-cols-[8.5rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]"
+              >
+                <span />
+                <span className="text-sm font-medium text-ink/80">网页链接</span>
+                <span className="text-sm font-medium text-ink/80">小程序短链</span>
+                <span className="text-sm font-medium text-ink/80">小程序路径</span>
+              </div>
               {PURCHASE_PLATFORM_OPTIONS.map((option) => {
                 const entry = canonicalLinkMap.get(option.value);
                 const link = entry?.link;
@@ -723,7 +732,7 @@ export function ProductForm({ mode, initialData, categories }: ProductFormProps)
                     className="rounded-card border border-line bg-surface-subtle p-3"
                   >
                     <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-[8.5rem_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]">
-                      <div className="flex items-center justify-between gap-2 sm:col-span-2 lg:col-span-1 lg:flex-col lg:items-start lg:justify-start lg:pt-6">
+                      <div className="flex items-center justify-between gap-2 sm:col-span-2 lg:col-span-1 lg:flex-col lg:items-start lg:justify-start">
                         <span className="text-sm font-medium text-ink">{option.label}</span>
                         <div className="flex items-center gap-2">
                           {configured && (
@@ -743,7 +752,7 @@ export function ProductForm({ mode, initialData, categories }: ProductFormProps)
                         </div>
                       </div>
                       <Input
-                        label="网页链接"
+                        label={<span className="lg:sr-only">网页链接</span>}
                         value={link?.url ?? ""}
                         onChange={(e) =>
                           upsertCanonicalPurchaseLink(option.value, { url: e.target.value })
@@ -756,7 +765,7 @@ export function ProductForm({ mode, initialData, categories }: ProductFormProps)
                         }
                       />
                       <Input
-                        label="小程序短链（仅小程序端）"
+                        label={<span className="lg:sr-only">小程序短链（仅小程序端）</span>}
                         value={link?.miniProgramShortLink ?? ""}
                         onChange={(e) =>
                           upsertCanonicalPurchaseLink(option.value, {
@@ -767,7 +776,7 @@ export function ProductForm({ mode, initialData, categories }: ProductFormProps)
                         placeholder="可选，#小程序://..."
                       />
                       <Input
-                        label="小程序路径（仅小程序端兜底）"
+                        label={<span className="lg:sr-only">小程序路径（仅小程序端兜底）</span>}
                         value={link?.miniProgramPath ?? ""}
                         onChange={(e) =>
                           upsertCanonicalPurchaseLink(option.value, {

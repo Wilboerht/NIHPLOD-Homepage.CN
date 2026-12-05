@@ -54,25 +54,19 @@ export function LegalPublishStatusCard({
             {document.publishedAt ? (
               <span className="mt-0.5 block font-normal text-ink-faint">
                 {formatDateTime(document.publishedAt)}
+                {document.publishedBy ? ` · ${document.publishedBy}` : ""}
               </span>
             ) : null}
           </dd>
         </div>
         <div className="flex items-start justify-between gap-3">
-          <dt>发布人</dt>
-          <dd className="text-right">{document.publishedBy ?? "—"}</dd>
-        </div>
-        <div className="flex items-start justify-between gap-3">
           <dt>草稿</dt>
-          <dd className="text-right">
-            {document.hasDraft ? "待发布" : "无草稿"}
-            {draftMeta ? <span className="mt-0.5 block text-ink-faint">{draftMeta}</span> : null}
-          </dd>
-        </div>
-        <div className="flex items-start justify-between gap-3">
-          <dt>当前编辑</dt>
           <dd className={cn("text-right", isDirty && "font-medium text-status-warning-strong")}>
-            {isDirty ? "有未保存修改" : "已同步"}
+            {document.hasDraft ? "待发布" : "无草稿"}
+            {isDirty ? " · 有未保存修改" : ""}
+            {draftMeta ? (
+              <span className="mt-0.5 block font-normal text-ink-faint">{draftMeta}</span>
+            ) : null}
           </dd>
         </div>
         <div className="flex items-start justify-between gap-3">
@@ -89,7 +83,7 @@ export function LegalPublishStatusCard({
         ) : null}
       </dl>
       <p className="mt-3 border-t border-line pt-3 text-xs leading-5 text-ink-muted">
-        发布需要 TOTP 二次验证并写入审计日志；历史版本永久保留，可恢复为草稿。
+        发布需 TOTP 二次验证并写入审计日志；历史版本永久保留，可恢复为草稿。
       </p>
     </PanelCard>
   );

@@ -42,6 +42,7 @@ import { useUrlDetail } from "@/hooks/useUrlDetail";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import {
   AdminSearchInput,
+  CollapsiblePanel,
   DataTable,
   DateRangeFilter,
   ErrorState,
@@ -633,13 +634,22 @@ function AdminApplicationsContent() {
     }
   };
 
+  const applyDetailState = (detail: Application) => {
+    setDetailApplication(detail);
+    setEditingNotes(detail.notes ?? "");
+    setEvaluation({
+      rating: detail.rating ? String(detail.rating) : "",
+      tags: (detail.tags ?? []).join(", "),
+      source: detail.source ?? "",
+    });
+  };
+
   const reloadDetail = async (id: string) => {
     const isLatest = takeLatestDetail();
     try {
       const detail = await apiGet<Application>(`/api/admin/applications/${id}`);
       if (!isLatest() || detailIdRef.current !== id) return;
-      setDetailApplication(detail);
-      setEditingNotes(detail.notes ?? "");
+      applyDetailState(detail);
     } catch {
       // 静默失败：下一次打开详情会重新拉取
     }
@@ -687,12 +697,12 @@ function AdminApplicationsContent() {
     setDetailApplication(application);
     setDetailLoading(true);
     setEditingNotes("");
+    setEvaluation({ rating: "", tags: "", source: "" });
     const isLatest = takeLatestDetail();
     try {
       const detail = await apiGet<Application>(`/api/admin/applications/${application.id}`);
       if (!isLatest()) return;
-      setDetailApplication(detail);
-      setEditingNotes(detail.notes ?? "");
+      applyDetailState(detail);
       // 自动标记为已查看（需要 applications:write，异步更新详情状态）
       if (detail.status === "pending" && canWrite) {
         void autoMarkReviewed(detail);
@@ -1016,23 +1026,13 @@ function AdminApplicationsContent() {
             >
               刷新
             </Button>
-            {canWrite && (
-              <Button
-                variant="outline"
-                size="sm"
-                leftIcon={<FolderPlus className="h-4 w-4" />}
-                onClick={() => openFolderModal()}
-              >
-                新建分类
-              </Button>
-            )}
           </div>
         }
       />
 
       {/* 筛选栏 */}
       <PanelCard padding="none">
-        {folders.length > 0 && (
+        {(folders.length > 0 || canWrite) && (
           <div className="flex flex-wrap items-center gap-2 border-b border-line p-4">
             <span className="mr-1 text-sm text-ink-muted">分类</span>
             <button
@@ -1114,6 +1114,16 @@ function AdminApplicationsContent() {
                 </div>
               </div>
             ))}
+            {canWrite && (
+              <button
+                type="button"
+                onClick={() => openFolderModal()}
+                className="flex items-center gap-1.5 rounded-full border border-dashed border-line-strong px-3 py-1 text-sm text-ink-muted transition-colors hover:border-brand-primary hover:text-brand-primary"
+              >
+                <FolderPlus className="h-3.5 w-3.5" />
+                新建分类
+              </button>
+            )}
           </div>
         )}
 
@@ -1370,18 +1380,18 @@ function AdminApplicationsContent() {
             正在加载详情...
           </div>
         ) : detailApplication ? (
-          <div className="space-y-6">
-            {/* 申请人信息 */}
-            <div className="flex items-start gap-4">
+          <div className="space-y-5">
+            {/* 候选人概览 */}
+            <div className="flex flex-wrap items-start gap-4">
               <div className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-primary/10 text-xl font-medium text-brand-primary">
                 {detailApplication.name.charAt(0)}
               </div>
-              <div className="flex-1">
-                <div className="flex items-center gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="text-base font-medium text-ink">{detailApplication.name}</span>
                   <StatusBadge domain="application" status={detailApplication.status} />
                 </div>
-                <div className="mt-2 flex flex-wrap gap-4 text-sm text-ink-muted">
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-ink-muted">
                   <span className="flex items-center gap-1">
                     <User className="h-4 w-4" />
                     {detailApplication.phone}
@@ -1413,47 +1423,41 @@ function AdminApplicationsContent() {
                       </>
                     )}
                   </span>
+                  <span className="flex min-w-0 items-center gap-1">
+                    <Briefcase className="h-4 w-4 shrink-0" />
+                    <span className="truncate">{detailApplication.job.title}</span>
+                    {detailApplication.job.titleEn && (
+                      <span className="truncate text-ink-faint">
+                        · {detailApplication.job.titleEn}
+                      </span>
+                    )}
+                  </span>
+                  <span className="flex items-center gap-1">
+                    <Clock className="h-4 w-4" />
+                    申请于 {formatDate(detailApplication.createdAt)}
+                  </span>
                 </div>
-              </div>
-            </div>
-
-            {/* 应聘职位 */}
-            <div className="rounded-control bg-surface-muted p-4">
-              <div className="mb-2 flex items-center gap-2 text-sm text-ink-muted">
-                <Briefcase className="h-4 w-4" />
-                应聘职位
-              </div>
-              <p className="font-medium text-ink">{detailApplication.job.title}</p>
-              <p className="text-sm text-ink-muted">{detailApplication.job.titleEn}</p>
-              {(detailApplication.job.location || detailApplication.job.type) && (
-                <p className="mt-1 text-sm text-ink-muted">
-                  {[
-                    detailApplication.job.location,
-                    detailApplication.job.type &&
-                      (JOB_TYPE_LABELS[detailApplication.job.type] ?? detailApplication.job.type),
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")}
-                </p>
-              )}
-              {detailApplication.jobTitleSnapshot &&
-                detailApplication.jobTitleSnapshot !== detailApplication.job.title && (
-                  <p className="mt-1 text-sm text-ink-muted">
-                    投递时职位名称：{detailApplication.jobTitleSnapshot}
+                {(detailApplication.job.location ||
+                  detailApplication.job.type ||
+                  (detailApplication.jobTitleSnapshot &&
+                    detailApplication.jobTitleSnapshot !== detailApplication.job.title)) && (
+                  <p className="mt-1 text-xs text-ink-muted">
+                    {[
+                      detailApplication.job.location,
+                      detailApplication.job.type &&
+                        (JOB_TYPE_LABELS[detailApplication.job.type] ?? detailApplication.job.type),
+                      detailApplication.jobTitleSnapshot &&
+                      detailApplication.jobTitleSnapshot !== detailApplication.job.title
+                        ? `投递时职位：${detailApplication.jobTitleSnapshot}`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
                   </p>
                 )}
-            </div>
-
-            {/* 申请时间 */}
-            <div className="flex items-center gap-2 text-sm text-ink-muted">
-              <Clock className="h-4 w-4" />
-              申请时间：{formatDate(detailApplication.createdAt)}
-            </div>
-
-            {/* 简历下载 */}
-            <div>
-              <div className="flex flex-wrap items-center gap-3">
-                {canWrite && (
+              </div>
+              {canWrite && (
+                <div className="shrink-0">
                   <RecordAccountLinkControl
                     kind="application"
                     recordId={detailApplication.id}
@@ -1463,9 +1467,16 @@ function AdminApplicationsContent() {
                       void fetchApplications();
                     }}
                   />
-                )}
+                </div>
+              )}
+            </div>
+
+            {/* 简历文件 */}
+            <div className="rounded-control bg-surface-muted px-3 py-2.5">
+              <div className="flex flex-wrap items-center gap-2">
                 <Button
                   variant="outline"
+                  size="sm"
                   leftIcon={<Download className="h-4 w-4" />}
                   onClick={() => void downloadResume(detailApplication)}
                   loading={downloadingId === detailApplication.id}
@@ -1477,6 +1488,7 @@ function AdminApplicationsContent() {
                   detailApplication.resumeFileName?.toLowerCase().endsWith(".pdf") && (
                     <Button
                       variant="outline"
+                      size="sm"
                       onClick={() =>
                         window.open(
                           `/api/admin/applications/${detailApplication.id}/resume?inline=1`,
@@ -1490,15 +1502,15 @@ function AdminApplicationsContent() {
                   )}
                 {detailApplication.resumeFileName && (
                   <span
-                    className="max-w-full truncate text-sm text-ink-muted"
+                    className="min-w-0 flex-1 truncate text-xs text-ink-muted"
                     title={detailApplication.resumeFileName}
                   >
                     {detailApplication.resumeFileName}
-                  </span>
-                )}
-                {formatFileSize(detailApplication.resumeSize) && (
-                  <span className="text-sm text-ink-muted">
-                    {formatFileSize(detailApplication.resumeSize)}
+                    {formatFileSize(detailApplication.resumeSize) && (
+                      <span className="ml-1.5 text-ink-faint">
+                        {formatFileSize(detailApplication.resumeSize)}
+                      </span>
+                    )}
                   </span>
                 )}
               </div>
@@ -1509,7 +1521,7 @@ function AdminApplicationsContent() {
 
             {/* 状态更新 */}
             <div>
-              <p className="mb-2 text-sm font-medium text-ink/80">更新状态</p>
+              <p className="mb-2 text-sm font-medium text-ink">更新状态</p>
               <div className="flex flex-wrap gap-2">
                 {APPLICATION_STATUSES.map((key) => (
                   <button
@@ -1531,7 +1543,7 @@ function AdminApplicationsContent() {
 
             {/* 分类夹 */}
             <div>
-              <p className="mb-2 text-sm font-medium text-ink/80">分类</p>
+              <p className="mb-2 text-sm font-medium text-ink">分类</p>
               <div className="flex flex-wrap gap-2">
                 <button
                   onClick={() => updateApplicationFolder(detailApplication, null)}
@@ -1539,7 +1551,7 @@ function AdminApplicationsContent() {
                   className={cn(
                     "rounded-full px-4 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed",
                     !detailApplication.folderId
-                      ? "bg-brand-charcoal text-white"
+                      ? "bg-brand-primary text-white"
                       : "bg-surface-active text-ink-secondary hover:bg-surface-hover disabled:opacity-60"
                   )}
                 >
@@ -1564,19 +1576,8 @@ function AdminApplicationsContent() {
             </div>
 
             {/* 评价与标签 */}
-            <div className="space-y-3 border-t border-line pt-3">
-              <div className="flex items-center justify-between gap-2">
-                <h3 className="text-sm font-medium text-ink">候选人评价</h3>
-                <Button
-                  size="sm"
-                  variant="outline"
-                  loading={savingEvaluation}
-                  disabled={!canWrite}
-                  onClick={() => void saveEvaluation()}
-                >
-                  保存评价
-                </Button>
-              </div>
+            <div className="space-y-3 border-t border-line pt-4">
+              <h3 className="text-sm font-medium text-ink">候选人评价</h3>
               <div className="grid gap-3 sm:grid-cols-3">
                 <Select
                   label="评级"
@@ -1612,10 +1613,21 @@ function AdminApplicationsContent() {
                   placeholder="官网 / 内推 / 招聘平台"
                 />
               </div>
+              <div className="flex justify-end">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  loading={savingEvaluation}
+                  disabled={!canWrite}
+                  onClick={() => void saveEvaluation()}
+                >
+                  保存评价
+                </Button>
+              </div>
             </div>
 
             {/* 面试安排 */}
-            <div className="space-y-3 border-t border-line pt-3">
+            <div className="space-y-3 border-t border-line pt-4">
               <div className="flex items-center justify-between gap-2">
                 <h3 className="text-sm font-medium text-ink">面试安排</h3>
                 <Button
@@ -1687,30 +1699,11 @@ function AdminApplicationsContent() {
               )}
             </div>
 
-            {/* 时间线 */}
-            <div className="space-y-2 border-t border-line pt-3">
-              <h3 className="text-sm font-medium text-ink">操作时间线</h3>
-              {(detailApplication.events ?? []).length === 0 ? (
-                <p className="text-xs text-ink-muted">暂无记录</p>
-              ) : (
-                <ul className="space-y-1.5 text-xs text-ink-muted">
-                  {(detailApplication.events ?? []).slice(0, 20).map((event) => (
-                    <li key={event.id}>
-                      <span className="font-medium text-ink">
-                        {APPLICATION_EVENT_LABELS[event.type] ?? event.type}
-                      </span>
-                      {event.toStatus ? ` · ${getStatusLabel("application", event.toStatus)}` : ""}{" "}
-                      · {formatDate(event.createdAt)}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-
             {/* 备注 */}
-            <div>
+            <div className="border-t border-line pt-4">
+              <h3 className="mb-2 text-sm font-medium text-ink">备注</h3>
               <Textarea
-                label="备注"
+                aria-label="备注"
                 value={editingNotes}
                 onChange={(e) => setEditingNotes(e.target.value)}
                 placeholder="添加备注信息..."
@@ -1729,6 +1722,32 @@ function AdminApplicationsContent() {
                 </Button>
               </div>
             </div>
+
+            {/* 操作时间线 */}
+            <CollapsiblePanel
+              title="操作时间线"
+              summary={
+                (detailApplication.events ?? []).length > 0
+                  ? `${(detailApplication.events ?? []).length} 条记录`
+                  : "暂无记录"
+              }
+            >
+              {(detailApplication.events ?? []).length === 0 ? (
+                <p className="text-xs text-ink-muted">暂无记录</p>
+              ) : (
+                <ul className="space-y-1.5 text-xs text-ink-muted">
+                  {(detailApplication.events ?? []).slice(0, 20).map((event) => (
+                    <li key={event.id}>
+                      <span className="font-medium text-ink">
+                        {APPLICATION_EVENT_LABELS[event.type] ?? event.type}
+                      </span>
+                      {event.toStatus ? ` · ${getStatusLabel("application", event.toStatus)}` : ""}{" "}
+                      · {formatDate(event.createdAt)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </CollapsiblePanel>
           </div>
         ) : null}
       </Modal>

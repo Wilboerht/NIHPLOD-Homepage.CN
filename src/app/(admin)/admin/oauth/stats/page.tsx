@@ -171,121 +171,122 @@ function OAuthStatsContent() {
     stats.events.thisMonth === 0;
 
   return (
-    <RequirePermission permission="sso:read">
-      <PageStack>
-        <PageHeader
-          title="SSO 统计概览"
-          description="子项目接入与授权情况总览"
-          actions={
-            <Button
-              variant="outline"
-              size="sm"
-              leftIcon={<RefreshCw className="h-4 w-4" />}
-              onClick={fetchStats}
-              loading={loading}
-            >
-              刷新
+    <PageStack>
+      <PageHeader
+        title="SSO 统计概览"
+        description="子项目接入与授权情况总览"
+        actions={
+          <Button
+            variant="outline"
+            size="sm"
+            leftIcon={<RefreshCw className="h-4 w-4" />}
+            onClick={fetchStats}
+            loading={loading}
+          >
+            刷新
+          </Button>
+        }
+      />
+
+      <AdminHubTabs section="sso" />
+
+      {error ? (
+        <ErrorState
+          title="统计加载失败"
+          description={error}
+          icon={<ShieldAlert className="h-6 w-6" aria-hidden="true" />}
+          action={
+            <Button variant="outline" size="sm" onClick={fetchStats}>
+              重试
             </Button>
           }
         />
-
-        <AdminHubTabs section="sso" />
-
-        {error ? (
-          <ErrorState
-            title="统计加载失败"
-            description={error}
-            icon={<ShieldAlert className="h-6 w-6" aria-hidden="true" />}
-            action={
-              <Button variant="outline" size="sm" onClick={fetchStats}>
-                重试
-              </Button>
-            }
-          />
-        ) : (
-          <>
-            {/* 核心指标 */}
-            <PanelCard>
-              {loading ? (
-                <StatSkeleton count={4} className="grid-cols-2 sm:grid-cols-4" />
-              ) : (
-                <StatStrip items={overviewItems} />
-              )}
-            </PanelCard>
-
-            {/* 空数据引导 */}
-            {!loading && isEmpty && (
-              <PanelCard>
-                <Empty
-                  title="还没有任何 SSO 数据"
-                  description="创建第一个 Client 开始接入 SSO"
-                  action={
-                    <Link href="/admin/oauth-clients/wizard">
-                      <Button size="sm" leftIcon={<Plus className="h-4 w-4" />}>
-                        创建 Client
-                      </Button>
-                    </Link>
-                  }
-                  className="py-8"
-                />
-              </PanelCard>
+      ) : (
+        <>
+          {/* 核心指标 + 事件趋势 */}
+          <PanelCard className="space-y-4">
+            {loading ? (
+              <StatSkeleton count={4} className="grid-cols-2 sm:grid-cols-4" />
+            ) : (
+              <StatStrip items={overviewItems} />
             )}
 
-            {/* 事件趋势 */}
-            <PanelCard title="事件趋势">
+            <div className="border-t border-line pt-4">
+              <p className="flex items-center gap-1.5 text-sm font-medium text-ink">
+                <Activity className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+                事件趋势
+              </p>
               {loading ? (
-                <StatSkeleton count={3} className="grid-cols-2 sm:grid-cols-3" />
+                <StatSkeleton count={3} className="mt-3 grid-cols-2 sm:grid-cols-3" />
               ) : (
-                <StatStrip items={trendItems} />
+                <StatStrip items={trendItems} className="mt-3" />
               )}
-            </PanelCard>
+            </div>
+          </PanelCard>
 
-            {/* 事件类型分布 */}
-            <PanelCard
-              title="本月事件类型分布"
-              action={
-                !loading && eventTotal > 0 ? (
-                  <span className="text-xs tabular-nums text-ink-muted">
-                    共 {formatCount(eventTotal)} 次
-                  </span>
-                ) : undefined
-              }
-            >
-              {loading ? (
-                <div className="space-y-3">
-                  {[0, 1, 2, 3].map((index) => (
-                    <Skeleton key={index} className="h-6 rounded bg-surface-muted" />
-                  ))}
-                </div>
-              ) : !stats || Object.keys(stats.eventsByType).length === 0 ? (
-                <Empty title="本月暂无 SSO 事件" className="py-8" />
-              ) : (
-                <div className="space-y-3">
-                  {Object.entries(stats.eventsByType)
-                    .sort((a, b) => b[1] - a[1])
-                    .map(([type, count]) => (
-                      <div key={type} className="flex items-center gap-3">
-                        <div className="flex w-28 shrink-0 items-center gap-1.5 text-xs text-ink-secondary sm:w-32">
-                          <Activity className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
-                          <span className="truncate">{EVENT_LABELS[type] || type}</span>
-                        </div>
-                        <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-surface-hover">
-                          <div
-                            className="h-full rounded-full bg-brand-primary/70 transition-all"
-                            style={{ width: `${(count / maxEventCount) * 100}%` }}
-                          />
-                        </div>
-                        <span className="w-12 shrink-0 text-right text-xs tabular-nums text-ink-secondary">
-                          {formatCount(count)}
-                        </span>
-                      </div>
-                    ))}
-                </div>
-              )}
+          {/* 空数据引导 */}
+          {!loading && isEmpty && (
+            <PanelCard>
+              <Empty
+                title="还没有任何 SSO 数据"
+                description="创建第一个 Client 开始接入 SSO"
+                action={
+                  <Link href="/admin/oauth-clients/wizard">
+                    <Button size="sm" leftIcon={<Plus className="h-4 w-4" />}>
+                      创建 Client
+                    </Button>
+                  </Link>
+                }
+                className="py-8"
+              />
             </PanelCard>
-          </>
-        )}
-      </PageStack>
-    </RequirePermission>
+          )}
+
+          {/* 事件类型分布 */}
+          <PanelCard
+            title="本月事件类型分布"
+            action={
+              !loading && eventTotal > 0 ? (
+                <span className="text-xs tabular-nums text-ink-muted">
+                  共 {formatCount(eventTotal)} 次
+                </span>
+              ) : undefined
+            }
+          >
+            {loading ? (
+              <div className="space-y-3">
+                {[0, 1, 2, 3].map((index) => (
+                  <Skeleton key={index} className="h-6 rounded bg-surface-muted" />
+                ))}
+              </div>
+            ) : !stats || Object.keys(stats.eventsByType).length === 0 ? (
+              <Empty title="本月暂无 SSO 事件" className="py-8" />
+            ) : (
+              <div className="space-y-3">
+                {Object.entries(stats.eventsByType)
+                  .sort((a, b) => b[1] - a[1])
+                  .map(([type, count]) => (
+                    <div key={type} className="flex items-center gap-3">
+                      <div className="flex w-28 shrink-0 items-center gap-1.5 text-xs text-ink-secondary sm:w-32">
+                        <Activity className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
+                        <span className="truncate">{EVENT_LABELS[type] || type}</span>
+                      </div>
+                      <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-surface-hover">
+                        <div
+                          className="h-full rounded-full bg-brand-primary/70 transition-all"
+                          style={{ width: `${(count / maxEventCount) * 100}%` }}
+                        />
+                      </div>
+                      <span className="w-12 shrink-0 text-right text-xs tabular-nums text-ink-secondary">
+                        {formatCount(count)}
+                      </span>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </PanelCard>
+        </>
+      )}
+    </PageStack>
   );
 }

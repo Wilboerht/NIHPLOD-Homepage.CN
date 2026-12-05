@@ -14,6 +14,14 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 
+const subsiteSessionMocks = vi.hoisted(() => ({
+  revokeSubsiteAdminSessionsSafe: vi.fn().mockResolvedValue([]),
+}));
+
+vi.mock("@/lib/subsites-admin-session", () => ({
+  revokeSubsiteAdminSessionsSafe: subsiteSessionMocks.revokeSubsiteAdminSessionsSafe,
+}));
+
 vi.mock("@/lib/prisma", () => {
   const prisma: Record<string, unknown> = {
     admin: {
@@ -550,9 +558,27 @@ describe("PUT /api/admin/admins（自锁与凭证安全）", () => {
       expect.objectContaining({ roleBefore: "admin", roleAfter: "ops" }),
       TARGET_ID
     );
+    expect(subsiteSessionMocks.revokeSubsiteAdminSessionsSafe).toHaveBeenCalledWith(
+      expect.objectContaining({ id: TARGET_ID, role: "ops" }),
+      "AdminAdmins:update",
+      expect.objectContaining({
+        reason: "admin_update",
+        actor: expect.objectContaining({ id: OWNER.id }),
+      })
+    );
   });
 
   it("权限覆盖变更：写入 permissions 并审计 permissionsChanged", async () => {
+    (prisma.admin.update as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: TARGET_ID,
+      email: "target@test.com",
+      name: "Target",
+      role: "admin",
+      permissions: ["spent:review", "!products:write"],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
     const res = await PUT(
       createRequest({
         id: TARGET_ID,
@@ -577,6 +603,17 @@ describe("PUT /api/admin/admins（自锁与凭证安全）", () => {
         permissionOverrides: ["spent:review", "!products:write"],
       }),
       TARGET_ID
+    );
+    expect(subsiteSessionMocks.revokeSubsiteAdminSessionsSafe).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: TARGET_ID,
+        permissionOverrides: ["spent:review", "!products:write"],
+      }),
+      "AdminAdmins:update",
+      expect.objectContaining({
+        reason: "admin_update",
+        actor: expect.objectContaining({ id: OWNER.id }),
+      })
     );
   });
 
@@ -638,6 +675,14 @@ describe("PUT /api/admin/admins（自锁与凭证安全）", () => {
       }),
       TARGET_ID
     );
+    expect(subsiteSessionMocks.revokeSubsiteAdminSessionsSafe).toHaveBeenCalledWith(
+      expect.objectContaining({ id: TARGET_ID, role: "admin" }),
+      "AdminAdmins:update",
+      expect.objectContaining({
+        reason: "admin_update",
+        actor: expect.objectContaining({ id: OWNER.id }),
+      })
+    );
   });
 
   it("改密码：撤销会话并记录 passwordChanged", async () => {
@@ -658,6 +703,14 @@ describe("PUT /api/admin/admins（自锁与凭证安全）", () => {
       expect.objectContaining({ passwordChanged: true, tokensRevoked: true }),
       TARGET_ID
     );
+    expect(subsiteSessionMocks.revokeSubsiteAdminSessionsSafe).toHaveBeenCalledWith(
+      expect.objectContaining({ id: TARGET_ID }),
+      "AdminAdmins:update",
+      expect.objectContaining({
+        reason: "admin_update",
+        actor: expect.objectContaining({ id: OWNER.id }),
+      })
+    );
   });
 
   it("仅改姓名：不撤销会话", async () => {
@@ -675,5 +728,6 @@ describe("PUT /api/admin/admins（自锁与凭证安全）", () => {
       expect.objectContaining({ tokensRevoked: false, passwordChanged: false }),
       TARGET_ID
     );
+    expect(subsiteSessionMocks.revokeSubsiteAdminSessionsSafe).not.toHaveBeenCalled();
   });
 });

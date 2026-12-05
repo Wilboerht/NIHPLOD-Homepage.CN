@@ -16,6 +16,7 @@ export interface DeletedAdminSummary {
   email: string;
   name: string;
   role: AdminRoleValue;
+  permissionOverrides: string[];
 }
 
 export type DeleteAdminsResult =
@@ -137,6 +138,7 @@ export async function deleteAdminsSafely(params: {
         email: t.email,
         name: t.name,
         role: t.role as AdminRoleValue,
+        permissionOverrides: t.permissions ?? [],
       })),
       selfSkipped,
     };

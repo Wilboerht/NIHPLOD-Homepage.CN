@@ -7,6 +7,7 @@ import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { Modal } from "@/components/ui/Modal";
 import { Switch } from "@/components/ui/Switch";
+import { Empty } from "@/components/ui/Empty";
 import { useToast } from "@/components/ui/Toast";
 import { apiDelete, apiPatch, apiPost, getApiErrorMessage } from "@/lib/api-client";
 import { createClientRequestId } from "@/lib/request-id";
@@ -196,49 +197,70 @@ export function AddressCorrectionPanel({
   };
   return (
     <>
-      <div className="flex justify-end pb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
+        <p className="text-xs text-ink-muted">共 {addresses.length} 条收货地址</p>
         <Button size="sm" disabled={!canReadSensitive} onClick={() => setEditing(null)}>
           新增地址
         </Button>
       </div>
       {!canReadSensitive && (
-        <p className="py-3 text-xs text-status-warning-strong">
+        <p className="pb-3 text-xs text-status-warning-strong">
           地址纠错需要完整手机号与地址查看权限，请先完成敏感信息访问验证。
         </p>
       )}
-      <div className="divide-y divide-line">
-        {addresses.map((address) => (
-          <div key={address.id} className="py-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <p className="text-sm font-medium text-ink">{address.recipient}</p>
-              <span className="text-xs text-ink-muted">{address.phone}</span>
-              {address.isDefault && <span className="text-xs text-brand-primary">默认地址</span>}
-              <div className="ml-auto flex gap-2">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  disabled={!canReadSensitive}
-                  onClick={() => setEditing(address)}
-                >
-                  编辑
-                </Button>
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  className="text-status-danger-fg"
-                  disabled={!canReadSensitive}
-                  onClick={() => setDeleting(address)}
-                >
-                  删除
-                </Button>
+      {addresses.length === 0 ? (
+        <Empty
+          title="暂无收货地址"
+          description="该用户还没有维护收货地址"
+          variant="plain"
+          className="py-8"
+        />
+      ) : (
+        <div className="grid gap-2 sm:grid-cols-2">
+          {addresses.map((address) => (
+            <div
+              key={address.id}
+              className="flex min-w-0 flex-col rounded-control border border-line p-3"
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="text-sm font-medium text-ink">{address.recipient}</p>
+                    <span className="text-xs text-ink-muted">{address.phone}</span>
+                    {address.isDefault && (
+                      <span className="rounded bg-brand-primary/10 px-1.5 py-0.5 text-xs text-brand-primary">
+                        默认
+                      </span>
+                    )}
+                  </div>
+                </div>
+                <div className="flex shrink-0 gap-1">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    disabled={!canReadSensitive}
+                    onClick={() => setEditing(address)}
+                  >
+                    编辑
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    className="text-status-danger-fg"
+                    disabled={!canReadSensitive}
+                    onClick={() => setDeleting(address)}
+                  >
+                    删除
+                  </Button>
+                </div>
               </div>
+              <p className="mt-2 text-xs leading-5 text-ink-secondary">
+                {address.region} {address.detail}
+              </p>
             </div>
-            <p className="mt-1 text-xs text-ink-secondary">
-              {address.region} {address.detail}
-            </p>
-          </div>
-        ))}
-      </div>
+          ))}
+        </div>
+      )}
       {editing !== undefined && (
         <AddressFormModal
           userId={userId}

@@ -80,7 +80,7 @@ describe("LegalDocumentEditor", () => {
       </ToastProvider>
     );
 
-    expect(await screen.findByText("服务条款 · 法务文档")).toBeInTheDocument();
+    expect(await screen.findByText("服务条款")).toBeInTheDocument();
     expect(screen.getByText("基本信息")).toBeInTheDocument();
     expect(screen.getByLabelText("页面描述")).toHaveValue("使用前请阅读");
     expect(screen.getByLabelText("章节标题")).toHaveValue("1. 隐私权");
@@ -156,7 +156,7 @@ describe("LegalDocumentEditor", () => {
       </ToastProvider>
     );
 
-    await screen.findByText("服务条款 · 法务文档");
+    await screen.findByText("服务条款");
     fireEvent.click(screen.getByRole("button", { name: "丢弃草稿" }));
     const dialog = await screen.findByRole("alertdialog");
     fireEvent.click(within(dialog).getByRole("button", { name: "丢弃草稿" }));
@@ -191,7 +191,7 @@ describe("LegalDocumentEditor", () => {
       </ToastProvider>
     );
 
-    expect(await screen.findByText("服务条款 · 法务文档")).toBeInTheDocument();
+    expect(await screen.findByText("服务条款")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /保存草稿/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /^发布$/ })).toBeNull();
     expect(screen.getByText("只读")).toBeInTheDocument();

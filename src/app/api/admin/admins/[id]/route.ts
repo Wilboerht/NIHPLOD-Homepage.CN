@@ -8,6 +8,7 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { beginAuditLog, finishAuditLog } from "@/lib/audit";
 import { deleteAdminsSafely } from "@/lib/admin-safety";
+import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { isAdminApprovalEnforced } from "@/lib/admin-approval-guard";
 import { apiConsole } from "@/lib/logger";
@@ -111,11 +112,34 @@ export const DELETE = withAuth(
       // deleteAdminsSafely 已在事务内递增 tokenVersion 并置 DISABLED/deletedAt，
       // 旧 token 立即永久失效；不再写用户级黑名单（避免新登录被误拦）。
 
+      const subsiteRevocations = await revokeSubsiteAdminSessionsSafe(
+        {
+          id: deletedAdmin.id,
+          email: deletedAdmin.email,
+          name: deletedAdmin.name,
+          role: deletedAdmin.role,
+          permissionOverrides: deletedAdmin.permissionOverrides,
+        },
+        "AdminAdmins:delete",
+        {
+          actor: {
+            id: admin.id,
+            email: admin.email,
+            name: admin.name,
+            role: admin.role,
+            permissionOverrides: admin.permissionOverrides ?? [],
+          },
+          reason: "admin_delete",
+          targets: ["ba"],
+        }
+      );
+
       await finishAuditLog(auditId, "SUCCESS", {
         email: deletedAdmin.email,
         name: deletedAdmin.name,
         role: deletedAdmin.role,
         reason: reason || null,
+        subsiteRevocations,
       });
 
       return NextResponse.json({ success: true });
