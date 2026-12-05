@@ -237,6 +237,7 @@ const RULE_FILE_ALLOWLIST: Record<string, string[]> = {
     "admin/charts/HorizontalBarChart.tsx",
     "admin/charts/ActivityCalendar.tsx",
     "admin/TrendPanel.tsx",
+    "admin/advisor/AdvisorSubsiteCharts.tsx",
   ],
   // 表单决策卡/权限勾选沿用原生 input，批量选择已统一 TableCheckbox
   "raw-checkbox": [

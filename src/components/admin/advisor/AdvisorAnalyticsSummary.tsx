@@ -6,8 +6,10 @@ import { Activity, AlertTriangle, BarChart3, ExternalLink, Filter, RefreshCw } f
 import { apiGet } from "@/lib/api-client";
 import { formatMonthDayTime } from "@/lib/format";
 import { buildAdvisorAdminLink } from "@/lib/advisor-admin-link";
+import { ADVISOR_DEGRADED_MESSAGES } from "@/lib/advisor-degraded";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { PanelCard } from "@/components/admin/PanelCard";
+import { SectionHeading } from "@/components/admin/SectionHeading";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import type {
@@ -17,13 +19,6 @@ import type {
   AdvisorReportQualitySummary,
 } from "@/types/advisor-analytics";
 import { Alert } from "../Alert";
-
-const DEGRADED_MESSAGES: Record<string, string> = {
-  not_configured: "未配置测肤子站内部接口密钥",
-  unauthorized: "主站与测肤子站之间的内部鉴权失败",
-  rate_limited: "测肤子站请求过于频繁，请稍后重试",
-  upstream_error: "测肤子站暂时不可用",
-};
 
 function requestAnalytics(): Promise<AdvisorAnalyticsPayload> {
   return apiGet<AdvisorAnalyticsPayload>("/api/admin/subsites/advisor/analytics");
@@ -71,7 +66,7 @@ function SummaryCard({
   onRetry: () => void;
 }) {
   return (
-    <div className="flex flex-col rounded-card border border-line bg-surface-subtle p-3 sm:p-4">
+    <PanelCard className="flex h-full flex-col">
       <div className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-center gap-2">
           <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-brand-primary/10 text-brand-primary">
@@ -95,7 +90,7 @@ function SummaryCard({
           </Button>
         </div>
       ) : (
-        <dl className="mt-4 grid grid-cols-2 gap-x-3 gap-y-3">
+        <dl className="mt-4 grid flex-1 grid-cols-2 gap-x-3 gap-y-3">
           {metrics.map((metric) => (
             <div key={metric.label} className="min-w-0">
               <dt className="truncate text-xs text-ink-muted">{metric.label}</dt>
@@ -116,16 +111,16 @@ function SummaryCard({
             href={buildAdvisorAdminLink(href)}
             target="_blank"
             rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-primary hover:underline"
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-primary hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
           >
             查看完整数据
-            <ExternalLink className="h-3.5 w-3.5" />
+            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
           </a>
         ) : (
           <span className="text-xs text-ink-faint">需要测肤子站访问权限查看详情</span>
         )}
       </div>
-    </div>
+    </PanelCard>
   );
 }
 
@@ -133,7 +128,7 @@ function SummarySkeleton() {
   return (
     <div className="grid gap-3 lg:grid-cols-3">
       {Array.from({ length: 3 }).map((_, index) => (
-        <div key={index} className="rounded-card border border-line bg-surface-subtle p-4">
+        <div key={index} className="rounded-card bg-surface p-4 ring-1 ring-line">
           <div className="flex items-center justify-between gap-2">
             <Skeleton className="h-4 w-24 rounded bg-surface-hover" />
             <Skeleton className="h-4 w-14 rounded bg-surface-hover" />
@@ -274,20 +269,24 @@ export function AdvisorAnalyticsSummary({
 
   const analytics = payload?.analytics ?? null;
   const degradedMessage = payload?.degraded
-    ? DEGRADED_MESSAGES[payload.reason || ""] || "测肤子站暂不可用"
+    ? payload.reason
+      ? ADVISOR_DEGRADED_MESSAGES[payload.reason]
+      : "测肤子站暂不可用"
     : "";
 
   return (
-    <PanelCard
-      title="数据分析摘要"
-      action={
-        analytics?.generatedAt ? (
-          <span className="text-xs text-ink-faint">
-            更新 {formatMonthDayTime(analytics.generatedAt)}
-          </span>
-        ) : undefined
-      }
-    >
+    <section className="flex flex-col gap-3">
+      <SectionHeading
+        title="数据分析摘要"
+        size="md"
+        action={
+          analytics?.generatedAt ? (
+            <span className="text-xs text-ink-faint">
+              更新 {formatMonthDayTime(analytics.generatedAt)}
+            </span>
+          ) : undefined
+        }
+      />
       {loading ? (
         <SummarySkeleton />
       ) : error || degradedMessage || !analytics ? (
@@ -377,6 +376,6 @@ export function AdvisorAnalyticsSummary({
           />
         </div>
       )}
-    </PanelCard>
+    </section>
   );
 }

@@ -30,7 +30,7 @@ export function SystemAlertsPanel({ alerts, className }: SystemAlertsPanelProps)
       }
       action={<span className="text-xs text-ink-muted">共 {total} 项</span>}
       padding="none"
-      headerClassName="mb-0 border-b border-line px-4 pb-3 pt-4 sm:px-5 sm:pt-5"
+      headerClassName="mb-0 border-b border-line px-4 py-3 sm:px-5"
       className={className}
     >
       <div className={cn("grid gap-px bg-line", columnsCls)}>
@@ -39,7 +39,7 @@ export function SystemAlertsPanel({ alerts, className }: SystemAlertsPanelProps)
             key={alert.key}
             href={alert.href}
             className={cn(
-              "group flex min-h-[60px] items-center gap-3 bg-surface px-4 py-3 transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-brand-primary/40 sm:px-5",
+              "group flex items-center gap-3 bg-surface px-4 py-2.5 transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-brand-primary/40 sm:px-5",
               lastWide && index === alerts.length - 1 && "sm:col-span-2"
             )}
           >

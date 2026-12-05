@@ -1,52 +1,34 @@
 "use client";
 import { Skeleton } from "@/components/ui/Skeleton";
 
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, ExternalLink, Lock, RefreshCw } from "lucide-react";
 import { apiGet, ApiError } from "@/lib/api-client";
 import { formatMonthDayTime } from "@/lib/format";
 import { buildAdvisorAdminLink } from "@/lib/advisor-admin-link";
+import { ADVISOR_DEGRADED_MESSAGES } from "@/lib/advisor-degraded";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { deferInEffect } from "@/hooks/deferInEffect";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { PanelCard } from "@/components/admin/PanelCard";
 import { StatStrip } from "@/components/admin/StatStrip";
 import { AdvisorAnalyticsSummary } from "@/components/admin/advisor/AdvisorAnalyticsSummary";
+import {
+  SkinTypeDonutChart,
+  WEEKLY_COMPLETED_COLOR,
+  WEEKLY_STARTED_COLOR,
+  WeeklyGrowthChart,
+} from "@/components/admin/advisor/AdvisorSubsiteCharts";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { useToast } from "@/components/ui/Toast";
 import type {
   AdvisorAIHealth,
   AdvisorDashboardPayload,
   AdvisorSubsiteDashboard,
 } from "@/types/advisor-dashboard";
 import { PageStack } from "@/components/admin";
-
-const DEGRADED_MESSAGES: Record<string, string> = {
-  not_configured: "未配置测肤子站内部接口密钥",
-  unauthorized: "主站与测肤子站之间的内部鉴权失败",
-  rate_limited: "测肤子站请求过于频繁，请稍后重试",
-  upstream_error: "测肤子站暂时不可用",
-};
-
-const SKIN_TYPE_LABELS: Record<string, string> = {
-  dry: "干性",
-  oily: "油性",
-  combination: "混合性",
-  combination_dry: "混合偏干",
-  combination_oily: "混合偏油",
-  sensitive: "敏感肌",
-  normal: "中性",
-};
-
-const WEEKDAY_LABELS: Record<string, string> = {
-  Mon: "周一",
-  Tue: "周二",
-  Wed: "周三",
-  Thu: "周四",
-  Fri: "周五",
-  Sat: "周六",
-  Sun: "周日",
-};
 
 const QUICK_LINKS = [
   { label: "子站仪表盘", path: "/admin", description: "测肤子站数据总览" },
@@ -73,7 +55,7 @@ function healthBadge(health: AdvisorAIHealth | null | undefined) {
 
 function PageSkeleton() {
   return (
-    <PageStack className="gap-3">
+    <>
       <PanelCard padding="sm">
         <div className="grid gap-4 xl:grid-cols-12">
           <div className="xl:col-span-7">
@@ -110,7 +92,7 @@ function PageSkeleton() {
           ))}
         </div>
       </PanelCard>
-    </PageStack>
+    </>
   );
 }
 
@@ -132,10 +114,14 @@ function QuickLinks({ canOpenAdvisor }: { canOpenAdvisor: boolean }) {
           target="_blank"
           rel="noopener noreferrer"
           title={link.description}
-          className="group inline-flex items-center gap-1.5 rounded-control border border-line px-2.5 py-1.5 text-sm font-medium text-ink-secondary transition-colors hover:border-brand-primary/30 hover:bg-brand-primary/5 hover:text-brand-primary"
+          aria-label={`${link.label}（${link.description}，新标签页打开）`}
+          className="group inline-flex items-center gap-1.5 rounded-control border border-line px-2.5 py-1.5 text-sm font-medium text-ink-secondary transition-colors hover:border-brand-primary/30 hover:bg-brand-primary/5 hover:text-brand-primary focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
         >
           {link.label}
-          <ExternalLink className="h-3 w-3 text-ink-faint group-hover:text-brand-primary" />
+          <ExternalLink
+            className="h-3 w-3 text-ink-faint group-hover:text-brand-primary"
+            aria-hidden="true"
+          />
         </a>
       ))}
     </div>
@@ -155,6 +141,7 @@ function BudgetBar({
 }) {
   const configured = budget > 0;
   const width = configured ? Math.min(Math.max(percent, 0), 100) : 0;
+  const percentLabel = `${Math.round(percent * 10) / 10}%`;
   const color =
     percent >= 100
       ? "bg-status-danger-fg"
@@ -168,7 +155,7 @@ function BudgetBar({
         <span className="text-ink-muted">{label}</span>
         <span className="font-mono tabular-nums text-ink/80">
           ¥{usage.toFixed(2)}
-          {configured ? ` / ¥${budget.toFixed(2)} · ${percent}%` : " · 未配置"}
+          {configured ? ` / ¥${budget.toFixed(2)} · ${percentLabel}` : " · 未配置"}
         </span>
       </div>
       <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-surface-hover">
@@ -178,7 +165,13 @@ function BudgetBar({
   );
 }
 
-function AIHealthSummary({ health }: { health: AdvisorAIHealth | null }) {
+function AIHealthSummary({
+  health,
+  canOpenAdvisor,
+}: {
+  health: AdvisorAIHealth | null;
+  canOpenAdvisor: boolean;
+}) {
   if (!health) {
     return (
       <div>
@@ -202,9 +195,22 @@ function AIHealthSummary({ health }: { health: AdvisorAIHealth | null }) {
     <div>
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-sm font-medium text-ink">AI 健康</h2>
-        <Badge variant={badge.variant} size="sm">
-          {badge.label}
-        </Badge>
+        <div className="flex items-center gap-2">
+          {canOpenAdvisor && (
+            <a
+              href={buildAdvisorAdminLink("/admin/ai-costs")}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1 text-xs font-medium text-brand-primary hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+            >
+              AI 成本
+              <ExternalLink className="h-3 w-3" aria-hidden="true" />
+            </a>
+          )}
+          <Badge variant={badge.variant} size="sm">
+            {badge.label}
+          </Badge>
+        </div>
       </div>
       <div className="mt-2 space-y-2">
         <BudgetBar
@@ -254,102 +260,6 @@ function AIHealthSummary({ health }: { health: AdvisorAIHealth | null }) {
   );
 }
 
-function SkinDistribution({ items }: { items: AdvisorSubsiteDashboard["skinTypeDistribution"] }) {
-  const total = items.reduce((sum, item) => sum + item.value, 0);
-
-  if (total === 0) {
-    return <p className="text-xs text-ink-muted">暂无肤质数据</p>;
-  }
-
-  return (
-    <div>
-      <div className="flex h-2.5 overflow-hidden rounded-full bg-surface-hover">
-        {items.map((item) => {
-          const percent = (item.value / total) * 100;
-          if (percent <= 0) return null;
-          return (
-            <div
-              key={item.key}
-              title={`${SKIN_TYPE_LABELS[item.key] || item.name} ${item.value}`}
-              style={{ width: `${percent}%`, backgroundColor: item.fill }}
-            />
-          );
-        })}
-      </div>
-      <div className="mt-2.5 grid grid-cols-2 gap-x-4 gap-y-1.5">
-        {items.map((item) => {
-          const percent = Math.round((item.value / total) * 100);
-          return (
-            <div key={item.key} className="flex items-center justify-between gap-2 text-xs">
-              <span className="flex min-w-0 items-center gap-1.5">
-                <span
-                  className="h-2 w-2 shrink-0 rounded-full"
-                  style={{ backgroundColor: item.fill }}
-                />
-                <span className="truncate text-ink-secondary">
-                  {SKIN_TYPE_LABELS[item.key] || item.name}
-                </span>
-              </span>
-              <span className="font-mono tabular-nums text-ink-muted">
-                {item.value} · {percent}%
-              </span>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
-function WeeklyTrend({ items }: { items: AdvisorSubsiteDashboard["weeklyGrowth"] }) {
-  const max = Math.max(1, ...items.map((item) => Math.max(item.started, item.completed)));
-
-  if (items.length === 0) {
-    return <p className="text-xs text-ink-muted">暂无趋势数据</p>;
-  }
-
-  return (
-    <div>
-      <div className="space-y-1.5">
-        {items.map((item) => (
-          <div key={item.day} className="flex items-center gap-2 text-xs">
-            <span className="w-8 shrink-0 text-ink-muted">
-              {WEEKDAY_LABELS[item.day] || item.day}
-            </span>
-            <div className="flex flex-1 items-center gap-1">
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-hover">
-                <div
-                  className="h-full rounded-full bg-brand-charcoal/40"
-                  style={{ width: `${(item.started / max) * 100}%` }}
-                />
-              </div>
-              <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-surface-hover">
-                <div
-                  className="h-full rounded-full bg-status-success-fg"
-                  style={{ width: `${(item.completed / max) * 100}%` }}
-                />
-              </div>
-            </div>
-            <span className="w-12 shrink-0 text-right font-mono tabular-nums text-ink-muted">
-              {item.started}/{item.completed}
-            </span>
-          </div>
-        ))}
-      </div>
-      <div className="mt-2 flex items-center gap-3 text-xs text-ink-muted">
-        <span className="inline-flex items-center gap-1">
-          <span className="h-1.5 w-2.5 rounded-full bg-brand-charcoal/40" />
-          开始
-        </span>
-        <span className="inline-flex items-center gap-1">
-          <span className="h-1.5 w-2.5 rounded-full bg-status-success-fg" />
-          完成
-        </span>
-      </div>
-    </div>
-  );
-}
-
 function DashboardContent({
   dashboard,
   canOpenAdvisor,
@@ -361,20 +271,22 @@ function DashboardContent({
   const skinTotal = dashboard.skinTypeDistribution.reduce((sum, item) => sum + item.value, 0);
 
   return (
-    <PageStack className="gap-3">
+    <>
       <PanelCard padding="sm">
         <div className="grid gap-4 xl:grid-cols-12">
           <div className="xl:col-span-7">
             <div className="mb-2 flex items-center justify-between gap-2">
               <h2 className="text-sm font-medium text-ink">运行概览</h2>
-              <span className="text-xs text-ink-faint">子站实时数据</span>
+              <span className="text-xs text-ink-faint">
+                产品库 {overview.totalProducts.toLocaleString("zh-CN")} · 每分钟自动刷新
+              </span>
             </div>
             <StatStrip
               items={[
                 {
                   label: "测肤用户",
                   value: overview.totalUsers.toLocaleString("zh-CN"),
-                  description: `产品库 ${overview.totalProducts.toLocaleString("zh-CN")}`,
+                  description: "累计注册",
                 },
                 {
                   label: "累计测肤",
@@ -395,7 +307,7 @@ function DashboardContent({
             />
           </div>
           <div className="border-t border-line pt-3 xl:col-span-5 xl:border-l xl:border-t-0 xl:pl-4 xl:pt-0">
-            <AIHealthSummary health={health} />
+            <AIHealthSummary health={health} canOpenAdvisor={canOpenAdvisor} />
           </div>
         </div>
 
@@ -415,18 +327,35 @@ function DashboardContent({
               <h2 className="text-sm font-medium text-ink">肤质分布</h2>
               <span className="text-xs text-ink-faint">共 {skinTotal} 条</span>
             </div>
-            <SkinDistribution items={dashboard.skinTypeDistribution} />
+            <SkinTypeDonutChart items={dashboard.skinTypeDistribution} total={skinTotal} />
           </section>
           <section className="border-t border-line pt-3 lg:border-l lg:border-t-0 lg:pl-4 lg:pt-0">
             <div className="mb-2 flex items-center justify-between gap-2">
               <h2 className="text-sm font-medium text-ink">近 7 日趋势</h2>
-              <span className="text-xs text-ink-faint">开始 / 完成</span>
+              <span className="flex items-center gap-3 text-xs text-ink-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: WEEKLY_STARTED_COLOR }}
+                    aria-hidden="true"
+                  />
+                  开始
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: WEEKLY_COMPLETED_COLOR }}
+                    aria-hidden="true"
+                  />
+                  完成
+                </span>
+              </span>
             </div>
-            <WeeklyTrend items={dashboard.weeklyGrowth} />
+            <WeeklyGrowthChart items={dashboard.weeklyGrowth} />
           </section>
         </div>
       </PanelCard>
-    </PageStack>
+    </>
   );
 }
 
@@ -466,18 +395,18 @@ function NoticePanel({
 function PageFrame({
   children,
   canReadStats,
-  loading,
+  refreshing,
   updatedAt,
   onRefresh,
 }: {
   children: ReactNode;
   canReadStats: boolean;
-  loading: boolean;
+  refreshing: boolean;
   updatedAt?: string;
   onRefresh?: () => void;
 }) {
   return (
-    <PageStack className="gap-5">
+    <PageStack className="gap-4">
       <PageHeader
         title="测肤子站"
         description="smart.nihplod.cn 的运行概览、分析摘要与后台入口"
@@ -493,7 +422,7 @@ function PageFrame({
                 variant="outline"
                 size="sm"
                 onClick={onRefresh}
-                loading={loading}
+                loading={refreshing}
                 leftIcon={<RefreshCw className="h-4 w-4" />}
               >
                 刷新
@@ -509,58 +438,69 @@ function PageFrame({
 
 export default function AdvisorSubsitePage() {
   const { can, loading: sessionLoading } = useAdminPermissions();
+  const toast = useToast();
   const takeLatest = useLatestRequest();
+  const payloadRef = useRef<AdvisorDashboardPayload | null>(null);
   const [payload, setPayload] = useState<AdvisorDashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
   const [summaryRefreshKey, setSummaryRefreshKey] = useState(0);
 
   const canReadStats = can("advisor:stats:read");
   const canOpenAdvisor = can("advisor:access") || can("advisor:admin");
 
+  const load = useCallback(
+    async (mode: "initial" | "refresh" | "poll") => {
+      const isLatest = takeLatest();
+      if (mode === "initial") setLoading(true);
+      if (mode === "refresh") setRefreshing(true);
+      try {
+        const data = await requestDashboard();
+        if (!isLatest()) return;
+        payloadRef.current = data;
+        setPayload(data);
+        setError("");
+      } catch (err) {
+        if (!isLatest()) return;
+        const message = err instanceof ApiError ? err.message : "加载测肤子站概览失败，请稍后重试";
+        if (payloadRef.current) {
+          // 已有数据时刷新失败：保留上次快照，仅手动刷新提示
+          if (mode === "refresh") toast.error("刷新失败，展示上次数据");
+          return;
+        }
+        setPayload(null);
+        setError(message);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [takeLatest, toast]
+  );
+
   useEffect(() => {
     if (sessionLoading || !canReadStats) return;
-    const isLatest = takeLatest();
-    requestDashboard()
-      .then((data) => {
-        if (!isLatest()) return;
-        setPayload(data);
-        setError("");
-      })
-      .catch((err) => {
-        if (!isLatest()) return;
-        setPayload(null);
-        setError(err instanceof ApiError ? err.message : "加载测肤子站概览失败，请稍后重试");
-      })
-      .finally(() => {
-        if (isLatest()) setLoading(false);
-      });
-  }, [canReadStats, sessionLoading, takeLatest]);
+    deferInEffect(() => load("initial"));
+  }, [canReadStats, sessionLoading, load]);
+
+  // 概览是快照数据：页面可见时每分钟静默刷新一次，失败不打扰用户
+  useEffect(() => {
+    if (sessionLoading || !canReadStats) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void load("poll");
+    }, 60_000);
+    return () => window.clearInterval(timer);
+  }, [canReadStats, sessionLoading, load]);
 
   const reload = useCallback(() => {
-    const isLatest = takeLatest();
-    setLoading(true);
-    setError("");
     setSummaryRefreshKey((key) => key + 1);
-    requestDashboard()
-      .then((data) => {
-        if (!isLatest()) return;
-        setPayload(data);
-        setError("");
-      })
-      .catch((err) => {
-        if (!isLatest()) return;
-        setPayload(null);
-        setError(err instanceof ApiError ? err.message : "加载测肤子站概览失败，请稍后重试");
-      })
-      .finally(() => {
-        if (isLatest()) setLoading(false);
-      });
-  }, [takeLatest]);
+    void load("refresh");
+  }, [load]);
 
   if (sessionLoading) {
     return (
-      <PageFrame canReadStats={false} loading>
+      <PageFrame canReadStats={false} refreshing={false}>
         <PageSkeleton />
       </PageFrame>
     );
@@ -568,7 +508,7 @@ export default function AdvisorSubsitePage() {
 
   if (!canReadStats) {
     return (
-      <PageFrame canReadStats={false} loading={false}>
+      <PageFrame canReadStats={false} refreshing={false}>
         <NoticePanel
           icon={<Lock className="h-4 w-4 text-ink-faint" />}
           title="无权查看测肤子站概览"
@@ -581,7 +521,7 @@ export default function AdvisorSubsitePage() {
 
   if (loading) {
     return (
-      <PageFrame canReadStats loading>
+      <PageFrame canReadStats refreshing={false}>
         <PageSkeleton />
       </PageFrame>
     );
@@ -589,13 +529,13 @@ export default function AdvisorSubsitePage() {
 
   if (error) {
     return (
-      <PageFrame canReadStats loading={false} onRefresh={reload}>
+      <PageFrame canReadStats refreshing={refreshing} onRefresh={reload}>
         <NoticePanel
           icon={<AlertTriangle className="h-4 w-4 text-status-warning-fg" />}
           title="加载测肤子站概览失败"
           description={error}
           action={
-            <Button size="sm" variant="outline" onClick={reload}>
+            <Button size="sm" variant="outline" loading={refreshing} onClick={reload}>
               重试
             </Button>
           }
@@ -607,16 +547,17 @@ export default function AdvisorSubsitePage() {
 
   if (!payload || payload.degraded || !payload.dashboard) {
     return (
-      <PageFrame canReadStats loading={false} onRefresh={reload}>
+      <PageFrame canReadStats refreshing={refreshing} onRefresh={reload}>
         <NoticePanel
           icon={<AlertTriangle className="h-4 w-4 text-status-warning-fg" />}
           title="测肤子站暂不可用"
-          description={DEGRADED_MESSAGES[payload?.reason || ""] || "请稍后重试"}
+          description={payload?.reason ? ADVISOR_DEGRADED_MESSAGES[payload.reason] : "请稍后重试"}
           action={
             <Button
               size="sm"
               variant="outline"
               leftIcon={<RefreshCw className="h-4 w-4" />}
+              loading={refreshing}
               onClick={reload}
             >
               重新加载
@@ -631,7 +572,7 @@ export default function AdvisorSubsitePage() {
   return (
     <PageFrame
       canReadStats
-      loading={false}
+      refreshing={refreshing}
       updatedAt={payload.dashboard.generatedAt}
       onRefresh={reload}
     >

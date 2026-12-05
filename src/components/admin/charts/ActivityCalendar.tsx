@@ -17,7 +17,7 @@ const METRIC_DESCRIPTION: Record<AdminActivityMetricKey, string> = {
 };
 
 const WEEKDAYS = ["一", "", "三", "", "五", "", "日"];
-const CELL = 12;
+const CELL = 10;
 const GAP = 3;
 
 type DayCell = {
@@ -272,12 +272,26 @@ export function ActivityCalendar({ activity }: { activity: AdminActivity }) {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <p className="min-w-0 text-sm text-ink-muted">
-          {hovered
-            ? `${hovered.date} · ${metricMeta?.label ?? ""} ${hovered.value.toLocaleString("zh-CN")}`
-            : METRIC_DESCRIPTION[metric]}
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-1">
+          <p className="min-w-0 text-sm text-ink-muted">
+            {hovered
+              ? `${hovered.date} · ${metricMeta?.label ?? ""} ${hovered.value.toLocaleString("zh-CN")}`
+              : METRIC_DESCRIPTION[metric]}
+          </p>
+          <div className="ml-auto flex items-center gap-1.5 text-xs text-ink-muted">
+            <span>少</span>
+            {levelColors.map((levelColor) => (
+              <span
+                key={levelColor}
+                className="h-2.5 w-2.5 rounded-[2px]"
+                style={{ backgroundColor: levelColor }}
+                aria-hidden="true"
+              />
+            ))}
+            <span>多</span>
+          </div>
+        </div>
         <div
           className="inline-flex items-center rounded-control bg-surface-muted p-[3px]"
           role="group"
@@ -306,13 +320,13 @@ export function ActivityCalendar({ activity }: { activity: AdminActivity }) {
       </div>
 
       <div className="flex min-w-0 items-stretch gap-5">
-        <div className="flex min-w-0 flex-1 gap-2 overflow-x-auto pb-1">
+        <div className="flex min-w-0 items-start gap-2 overflow-x-auto pb-1">
           <div
             className="mt-5 grid shrink-0 grid-rows-7 gap-[3px] text-xs leading-none text-ink-muted"
             aria-hidden="true"
           >
             {WEEKDAYS.map((label, index) => (
-              <span key={index} className="flex h-3 w-4 items-center justify-end pr-1">
+              <span key={index} className="flex h-2.5 w-4 items-center justify-end pr-1">
                 {label}
               </span>
             ))}
@@ -370,10 +384,10 @@ export function ActivityCalendar({ activity }: { activity: AdminActivity }) {
           </div>
         </div>
 
-        <div className="hidden w-56 shrink-0 flex-col justify-between gap-3 border-l border-line pl-5 xl:flex">
-          <div>
+        <div className="hidden min-w-0 flex-1 items-stretch gap-5 border-l border-line pl-5 xl:flex">
+          <div className="flex shrink-0 flex-col gap-2">
             <p className="text-xs leading-none text-ink-muted">近一年</p>
-            <div className="mt-2 grid grid-cols-2 gap-x-6 gap-y-2">
+            <div className="mt-1 grid grid-cols-2 gap-x-8 gap-y-2">
               <div>
                 <p className="text-xs leading-none text-ink-muted">累计</p>
                 <p className="mt-1 text-base font-semibold tabular-nums leading-tight">
@@ -409,27 +423,17 @@ export function ActivityCalendar({ activity }: { activity: AdminActivity }) {
               </div>
             </div>
           </div>
-          <div className="flex h-20 flex-col">
-            <WeekTrend
-              weeks={recentWeeks}
-              color={color}
-              label={`活跃 ${recentWeeks.filter((week) => week.value > 0).length} 周`}
-            />
+          <div className="hidden min-w-0 flex-1 items-stretch gap-3 2xl:flex">
+            <span aria-hidden="true" className="my-1 w-px shrink-0 bg-line" />
+            <div className="flex min-w-0 flex-1 flex-col justify-center gap-2">
+              <WeekTrend
+                weeks={recentWeeks}
+                color={color}
+                label={`活跃 ${recentWeeks.filter((week) => week.value > 0).length} 周`}
+              />
+            </div>
           </div>
         </div>
-      </div>
-
-      <div className="flex items-center gap-1.5 text-xs text-ink-muted">
-        <span>少</span>
-        {levelColors.map((levelColor) => (
-          <span
-            key={levelColor}
-            className="h-2.5 w-2.5 rounded-[2px]"
-            style={{ backgroundColor: levelColor }}
-            aria-hidden="true"
-          />
-        ))}
-        <span>多</span>
       </div>
 
       <table className="sr-only">

@@ -98,7 +98,9 @@ export function HorizontalBarChart({
     ...items.map((item) => (total > 0 ? (item.count / total) * 100 : 0))
   );
   const scaleMax = Math.max(10, Math.ceil(maxPercent / 10) * 10);
-  const height = Math.max(180, rows.length * 38);
+  /** 固定高度对齐 Co-data 仪表盘分布图，分类更多时压缩行高而不是拉长卡片 */
+  const height = 220;
+  const barSize = Math.min(22, Math.floor(height / Math.max(rows.length, 1)) - 6);
 
   return (
     <>
@@ -132,7 +134,7 @@ export function HorizontalBarChart({
               dataKey="percent"
               fill="var(--chart-1)"
               isAnimationActive={false}
-              barSize={22}
+              barSize={barSize}
               radius={[0, 4, 4, 0]}
               className={hasLinks ? "cursor-pointer" : undefined}
               onClick={(entry) => {

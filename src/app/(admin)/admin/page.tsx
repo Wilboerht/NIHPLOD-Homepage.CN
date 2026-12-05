@@ -37,7 +37,7 @@ export default async function AdminDashboard() {
   }
 
   return (
-    <PageStack>
+    <PageStack className="gap-4">
       <Suspense fallback={<DashboardHeaderSkeleton />}>
         <DashboardHeaderSection admin={admin} />
       </Suspense>

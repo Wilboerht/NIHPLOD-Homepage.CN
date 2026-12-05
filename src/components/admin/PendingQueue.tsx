@@ -73,7 +73,7 @@ export function PendingQueue({ items, className }: PendingQueueProps) {
       }
       action={<span className="text-xs text-ink-muted">共 {total} 项</span>}
       padding="none"
-      headerClassName="mb-0 border-b border-line px-4 pb-3 pt-4 sm:px-5 sm:pt-5"
+      headerClassName="mb-0 border-b border-line px-4 py-3 sm:px-5"
       className={className}
     >
       <div className={cn("grid gap-px bg-line", columnsCls)}>
@@ -90,7 +90,7 @@ export function PendingQueue({ items, className }: PendingQueueProps) {
               href={item.href}
               aria-label={`${item.label} ${item.count} 项`}
               className={cn(
-                "group flex min-h-[80px] min-w-0 items-center gap-3 bg-surface p-4 transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-brand-primary/40",
+                "group flex min-h-[72px] min-w-0 items-center gap-3 bg-surface p-3 transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-brand-primary/40",
                 spanLast && "sm:col-span-2 xl:col-span-1"
               )}
             >
