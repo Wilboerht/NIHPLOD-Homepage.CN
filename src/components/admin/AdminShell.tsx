@@ -372,6 +372,21 @@ export function AdminShell({
       >
         <header className="sticky top-0 z-nav hidden h-16 shrink-0 border-b border-line bg-surface lg:block lg:rounded-t-card">
           <div className="flex h-full w-full items-center gap-3 px-8">
+            <button
+              type="button"
+              onClick={toggleCollapsed}
+              aria-label={collapsed ? "展开侧边栏" : "折叠菜单"}
+              aria-expanded={!collapsed}
+              aria-controls="admin-sidebar"
+              title={collapsed ? "展开侧边栏 · Ctrl+B" : "折叠侧边栏 · Ctrl+B"}
+              className="-ml-2 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+            >
+              {collapsed ? (
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
             <nav aria-label="面包屑" className="min-w-0 flex-1">
               <ol className="flex min-w-0 items-center gap-1.5 text-sm">
                 {breadcrumbs.map((crumb, index) => {
@@ -405,22 +420,7 @@ export function AdminShell({
               </ol>
             </nav>
 
-            <div className="ml-auto flex shrink-0 items-center gap-2">
-              <button
-                type="button"
-                onClick={toggleCollapsed}
-                aria-label={collapsed ? "展开侧边栏" : "折叠菜单"}
-                aria-expanded={!collapsed}
-                aria-controls="admin-sidebar"
-                title={collapsed ? "展开侧边栏 · Ctrl+B" : "折叠侧边栏 · Ctrl+B"}
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink transition-colors hover:bg-surface-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
-              >
-                {collapsed ? (
-                  <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
-                )}
-              </button>
+            <div className="-mr-2 ml-auto flex shrink-0 items-center gap-2">
               {systemAlerts.length > 0 && (
                 <>
                   <SystemAlertIndicator alerts={systemAlerts} align="end" />

@@ -140,46 +140,44 @@ function LegalDocumentsContent() {
                   </div>
                 </div>
 
-                <div className="mx-4 mb-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-ink-muted sm:mx-5 sm:mb-5">
-                  <span>
-                    最近发布：{" "}
-                    <span className="font-medium text-ink/80">
-                      {document.publishedAt ? (
-                        <time
-                          dateTime={document.publishedAt}
-                          title={formatDateTime(document.publishedAt)}
-                        >
-                          {formatRelativeTime(document.publishedAt)}
-                        </time>
-                      ) : (
-                        "—"
-                      )}
-                    </span>
-                    {document.publishedBy ? (
-                      <span className="text-ink-faint"> · {document.publishedBy}</span>
-                    ) : null}
-                  </span>
-                  <span>
-                    草稿最后编辑：{" "}
-                    <span className="font-medium text-ink/80">
-                      {document.draftUpdatedAt ? (
-                        <time
-                          dateTime={document.draftUpdatedAt}
-                          title={formatDateTime(document.draftUpdatedAt)}
-                        >
-                          {formatRelativeTime(document.draftUpdatedAt)}
-                        </time>
-                      ) : (
-                        "—"
-                      )}
-                    </span>
-                    {document.draftUpdatedBy ? (
-                      <span className="text-ink-faint"> · {document.draftUpdatedBy}</span>
-                    ) : null}
-                  </span>
-                </div>
+                {(document.publishedAt || document.draftUpdatedAt) && (
+                  <div className="mx-4 mb-4 flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-ink-muted sm:mx-5 sm:mb-5">
+                    {document.publishedAt && (
+                      <span>
+                        最近发布：{" "}
+                        <span className="font-medium text-ink/80">
+                          <time
+                            dateTime={document.publishedAt}
+                            title={formatDateTime(document.publishedAt)}
+                          >
+                            {formatRelativeTime(document.publishedAt)}
+                          </time>
+                        </span>
+                        {document.publishedBy ? (
+                          <span className="text-ink-faint"> · {document.publishedBy}</span>
+                        ) : null}
+                      </span>
+                    )}
+                    {document.draftUpdatedAt && (
+                      <span>
+                        草稿最后编辑：{" "}
+                        <span className="font-medium text-ink/80">
+                          <time
+                            dateTime={document.draftUpdatedAt}
+                            title={formatDateTime(document.draftUpdatedAt)}
+                          >
+                            {formatRelativeTime(document.draftUpdatedAt)}
+                          </time>
+                        </span>
+                        {document.draftUpdatedBy ? (
+                          <span className="text-ink-faint"> · {document.draftUpdatedBy}</span>
+                        ) : null}
+                      </span>
+                    )}
+                  </div>
+                )}
 
-                <div className="mt-auto flex items-center justify-between gap-2 border-t border-line px-4 py-3 sm:px-5">
+                <div className="mt-auto flex items-center justify-between gap-2 border-t border-line px-4 py-2.5 sm:px-5">
                   <a
                     href={meta.href}
                     target="_blank"
@@ -193,7 +191,7 @@ function LegalDocumentsContent() {
                     />
                   </a>
                   <Button
-                    variant={canWrite ? "primary" : "outline"}
+                    variant="outline"
                     size="sm"
                     onClick={() => router.push(`/admin/legal/${document.slug}`)}
                     leftIcon={<Pencil className="h-4 w-4" />}

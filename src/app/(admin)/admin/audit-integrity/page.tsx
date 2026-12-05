@@ -222,8 +222,6 @@ function IntegrityContent() {
         }
       />
 
-      <AdminHubTabs section="audit" />
-
       {data && !data.chainVerified && (
         <InlineError
           message={
@@ -240,6 +238,9 @@ function IntegrityContent() {
       )}
 
       <PanelCard>
+        <div className="mb-4 border-b border-line pb-3">
+          <AdminHubTabs section="audit" />
+        </div>
         <StatStrip
           items={[
             {

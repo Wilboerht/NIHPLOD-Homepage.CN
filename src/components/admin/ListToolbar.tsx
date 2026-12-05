@@ -8,6 +8,8 @@ import { PanelCard } from "./PanelCard";
 
 interface ListToolbarProps {
   children: ReactNode;
+  /** 标题区（如域中心页签），渲染在筛选行上方 */
+  heading?: ReactNode;
   /** 高级筛选内容；提供后自动显示展开按钮 */
   advanced?: ReactNode;
   /** 高级筛选已生效数量 */
@@ -28,6 +30,7 @@ interface ListToolbarProps {
  */
 export function ListToolbar({
   children,
+  heading,
   advanced,
   advancedCount = 0,
   activeCount = 0,
@@ -41,6 +44,8 @@ export function ListToolbar({
 
   return (
     <PanelCard padding="sm" className={cn("space-y-3", className)}>
+      {heading && <div className="border-b border-line pb-3">{heading}</div>}
+
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{children}</div>
 

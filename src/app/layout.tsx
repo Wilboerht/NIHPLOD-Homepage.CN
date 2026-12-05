@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist } from "next/font/google";
+import localFont from "next/font/local";
 import { ViewTransitionsGate } from "@/components/providers/ViewTransitionsGate";
 import "./globals.css";
 import { MotionProvider } from "@/components/providers/MotionProvider";
@@ -12,11 +12,15 @@ import { AuthProvider } from "@/contexts/AuthContext";
 import { SITE_URL as baseUrl } from "@/lib/site-url";
 
 // 仅用于管理端；C 端继续使用 Futura。preload:false 避免 C 端多拉一份字体。
-const geist = Geist({
-  subsets: ["latin"],
+// 自托管 Geist，避免构建阶段访问 fonts.googleapis.com 导致国内服务器构建长时间卡住。
+const geist = localFont({
+  src: "./fonts/geist-latin-variable.woff2",
+  weight: "100 900",
+  style: "normal",
   variable: "--font-geist",
   display: "swap",
   preload: false,
+  fallback: ["PingFang SC", "Microsoft YaHei", "sans-serif"],
 });
 
 export const metadata: Metadata = {

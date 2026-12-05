@@ -587,9 +587,8 @@ function AuditLogsContent() {
         }
       />
 
-      <AdminHubTabs section="audit" />
-
       <ListToolbar
+        heading={<AdminHubTabs section="audit" />}
         activeCount={activeFilterCount}
         advancedCount={advancedFilterCount}
         onClear={clearFilters}

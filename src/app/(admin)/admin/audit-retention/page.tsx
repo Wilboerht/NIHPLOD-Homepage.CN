@@ -298,9 +298,10 @@ function RetentionContent() {
         }
       />
 
-      <AdminHubTabs section="audit" />
-
       <PanelCard>
+        <div className="mb-4 border-b border-line pb-3">
+          <AdminHubTabs section="audit" />
+        </div>
         <StatStrip
           items={[
             { label: "可删除记录", value: data?.preview.expectedCount ?? 0 },
