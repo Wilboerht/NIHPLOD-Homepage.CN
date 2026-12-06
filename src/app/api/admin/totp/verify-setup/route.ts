@@ -17,6 +17,7 @@ import { revokeAllAdminStepUpGrants } from "@/lib/admin-step-up";
 import { rateLimit } from "@/lib/ratelimit";
 import { signToken } from "@/lib/jwt";
 import { AUTH_COOKIE_NAME, COOKIE_OPTIONS } from "@/types/auth";
+import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
 
 const verifySchema = z.object({
   code: z.string().length(6, "请输入6位验证码"),
@@ -134,6 +135,16 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
       });
     await revokeAllAdminStepUpGrants(admin.id).catch((err) =>
       apiConsole.warn("[TOTP Verify Setup] step-up grant 清理失败:", err)
+    );
+    await revokeSubsiteAdminSessionsSafe(
+      {
+        id: admin.id,
+        email: admin.email,
+        name: adminPayload.name,
+        role: adminPayload.role,
+      },
+      "TOTP Verify Setup",
+      { reason: "admin_totp_enabled" }
     );
 
     await finishAuditLog(auditId, "SUCCESS", { action: "totp_enabled" });

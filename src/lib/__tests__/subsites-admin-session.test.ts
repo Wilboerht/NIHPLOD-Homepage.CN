@@ -105,7 +105,10 @@ describe("subsite admin session revocation", () => {
       "/api/internal/admin/session/revoke",
       expect.objectContaining({
         query: { externalAdminId: "target-1" },
-        body: { reason: "admin_update" },
+        body: expect.objectContaining({
+          reason: "admin_update",
+          eventAt: expect.any(String),
+        }),
       })
     );
   });
@@ -140,10 +143,11 @@ describe("subsite admin session revocation", () => {
       "/api/internal/admin/session/revoke",
       expect.objectContaining({
         query: { externalAdminId: "target-1" },
-        body: {
+        body: expect.objectContaining({
           reason: "admin_update",
           operatorExternalAdminId: "operator-1",
-        },
+          eventAt: expect.any(String),
+        }),
       })
     );
   });

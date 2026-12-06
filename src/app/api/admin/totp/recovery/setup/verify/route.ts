@@ -13,6 +13,7 @@ import { consumeAccessTokenOnce } from "@/lib/token-blacklist";
 import { revokeAllAdminStepUpGrants } from "@/lib/admin-step-up";
 import { beginAuditLog, finishAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
+import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
 
 export const dynamic = "force-dynamic";
 
@@ -168,6 +169,11 @@ export async function POST(request: NextRequest) {
     });
     await revokeAllAdminStepUpGrants(admin.id).catch((err) =>
       apiConsole.warn("[AdminTOTPRecovery] 启用后清理 step-up 失败:", err)
+    );
+    await revokeSubsiteAdminSessionsSafe(
+      { id: admin.id, email: admin.email, name: admin.name ?? "", role: admin.role },
+      "AdminTOTPRecovery",
+      { reason: "admin_totp_recovery_reset" }
     );
     await finishAuditLog(auditId, "SUCCESS", auditDetail);
 

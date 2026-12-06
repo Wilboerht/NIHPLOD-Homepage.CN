@@ -125,7 +125,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
   const [internalNoteDraft, setInternalNoteDraft] = useState("");
   const [replying, setReplying] = useState(false);
   const isNoteDirty = !!detailMessage && internalNoteDraft !== (detailMessage.internalNote ?? "");
-  const { confirmClose: confirmCloseReply } = useUnsavedChanges(isNoteDirty);
+  const { guardClose: guardCloseReply } = useUnsavedChanges(isNoteDirty);
 
   // 删除确认
   const [deleteTarget, setDeleteTarget] = useState<Message | null>(null);
@@ -843,7 +843,13 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
         size="lg"
         mobileFullScreen
         closeOnBackdrop={false}
-        closeGuard={() => !replying && confirmCloseReply()}
+        closeGuard={() =>
+          !replying &&
+          guardCloseReply(() => {
+            setDetailMessage(null);
+            setRevealedPhone(null);
+          })
+        }
         footer={
           detailMessage && canWriteMessages ? (
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -987,6 +993,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
                 rows={4}
                 maxLength={5000}
                 disabled={!canWriteMessages}
+                aria-label="内部备注"
                 placeholder="仅供后台回访跟进，不会发送给用户"
                 className="w-full resize-y rounded-control border border-line-strong bg-surface px-3 py-2 text-sm text-ink placeholder:text-ink-muted focus:border-brand-primary focus:outline-none focus:ring-3 focus:ring-brand-primary disabled:cursor-not-allowed disabled:opacity-60"
               />

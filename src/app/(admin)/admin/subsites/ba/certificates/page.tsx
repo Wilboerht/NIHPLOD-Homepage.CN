@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileCheck2, Maximize2, Plus, RefreshCw } from "lucide-react";
 import { apiGet, apiPost, apiRequest, getApiErrorMessage } from "@/lib/api-client";
+import { getStatusLabel } from "@/lib/admin-status";
 import { downloadFromUrl } from "@/lib/client-download";
 import { formatDateTime } from "@/lib/format";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
@@ -48,15 +49,6 @@ import {
   type BaCertificateListData,
   type BaCertificateMeta,
 } from "@/lib/ba-certificates";
-
-const STATUS_LABELS: Record<string, string> = {
-  PENDING: "待审核",
-  ISSUED: "已签发",
-  UPCOMING: "待生效",
-  EXPIRED: "已过期",
-  REVOKED: "已吊销",
-  REJECTED: "已拒绝",
-};
 
 const ACTION_META = {
   reject: {
@@ -566,7 +558,7 @@ function CertificatesContent() {
         <StatusBadge
           domain="baCertificate"
           status={item.displayStatus}
-          label={STATUS_LABELS[item.displayStatus]}
+          label={getStatusLabel("baCertificate", item.displayStatus)}
         />
       ),
     },
@@ -629,7 +621,7 @@ function CertificatesContent() {
           <StatusBadge
             domain="baCertificate"
             status={item.displayStatus}
-            label={STATUS_LABELS[item.displayStatus]}
+            label={getStatusLabel("baCertificate", item.displayStatus)}
           />
         </div>
         <p className="mt-2 truncate text-xs text-ink-secondary" title={item.scopeText}>
@@ -739,9 +731,9 @@ function CertificatesContent() {
                   { value: "PENDING", label: "待审核" },
                   { value: "UPCOMING", label: "待生效" },
                   { value: "ISSUED", label: "已签发" },
-                  { value: "EXPIRED", label: STATUS_LABELS.EXPIRED },
-                  { value: "REVOKED", label: STATUS_LABELS.REVOKED },
-                  { value: "REJECTED", label: STATUS_LABELS.REJECTED },
+                  { value: "EXPIRED", label: getStatusLabel("baCertificate", "EXPIRED") },
+                  { value: "REVOKED", label: getStatusLabel("baCertificate", "REVOKED") },
+                  { value: "REJECTED", label: getStatusLabel("baCertificate", "REJECTED") },
                 ]}
               />
             </div>
@@ -1005,7 +997,7 @@ function CertificatesContent() {
                   <StatusBadge
                     domain="baCertificate"
                     status={detail.certificate.displayStatus}
-                    label={STATUS_LABELS[detail.certificate.displayStatus]}
+                    label={getStatusLabel("baCertificate", detail.certificate.displayStatus)}
                   />
                 </DescriptionItem>
                 <DescriptionItem label="有效期">
@@ -1078,7 +1070,7 @@ function CertificatesContent() {
                     <StatusBadge
                       domain="baCertificate"
                       status={detail.certificate.displayStatus}
-                      label={STATUS_LABELS[detail.certificate.displayStatus]}
+                      label={getStatusLabel("baCertificate", detail.certificate.displayStatus)}
                     />
                   </div>
                   <p className="mt-0.5 text-xs text-ink-muted">

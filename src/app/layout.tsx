@@ -8,6 +8,7 @@ import { OrganizationJsonLd, WebSiteJsonLd, BrandJsonLd } from "@/components/seo
 import { Analytics } from "@/components/seo/Analytics";
 import { CookieConsent } from "@/components/website/CookieConsent";
 import { ToastProvider } from "@/components/ui/Toast";
+import { ConfirmProvider } from "@/components/ui/ConfirmProvider";
 import { AuthProvider } from "@/contexts/AuthContext";
 import { SITE_URL as baseUrl } from "@/lib/site-url";
 
@@ -204,8 +205,10 @@ export default function RootLayout({
             <MotionProvider>
               <AuthProvider>
                 <ToastProvider>
-                  <CookieConsent />
-                  <div id="app-root">{children}</div>
+                  <ConfirmProvider>
+                    <CookieConsent />
+                    <div id="app-root">{children}</div>
+                  </ConfirmProvider>
                 </ToastProvider>
               </AuthProvider>
             </MotionProvider>

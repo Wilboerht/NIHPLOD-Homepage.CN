@@ -14,6 +14,10 @@ const mocks = vi.hoisted(() => ({
   ledgerUpdate: vi.fn(),
   levelCreate: vi.fn(),
   advisorRequest: vi.fn(),
+  userFindMany: vi.fn(),
+  mergeOperationFindUnique: vi.fn(),
+  mergeOperationUpsert: vi.fn(),
+  mergeOperationUpdate: vi.fn(),
   audit: vi.fn(),
   notify: vi.fn(),
   deletionFindUnique: vi.fn(),
@@ -70,18 +74,21 @@ const tx = {
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     $queryRaw: mocks.queryRaw,
-    user: { findUnique: mocks.userFindUnique },
+    user: { findUnique: mocks.userFindUnique, findMany: mocks.userFindMany },
     userAddress: { count: mocks.addressCount },
     pointBalance: { findUnique: mocks.balanceFindUnique },
     accountDeletionRequest: { findUnique: mocks.deletionFindUnique },
+    adminAccountMergeOperation: {
+      findUnique: mocks.mergeOperationFindUnique,
+      upsert: mocks.mergeOperationUpsert,
+      update: mocks.mergeOperationUpdate,
+    },
     $transaction: vi.fn(async (callback: (client: unknown) => unknown) => callback(tx)),
   },
 }));
 vi.mock("@/lib/advisor-internal", () => ({
   advisorRequest: mocks.advisorRequest,
-  getSubsitePurgeTargets: () => [
-    { name: "advisor", baseUrl: "https://smart.test", purgePath: "/api/internal/user-data/purge" },
-  ],
+  advisorBaseUrl: () => "https://smart.test",
 }));
 vi.mock("@/lib/audit", () => ({ createAuditLogTx: mocks.audit }));
 vi.mock("@/lib/security-notify", () => ({ enqueueSecurityActionNotification: mocks.notify }));
@@ -142,6 +149,13 @@ describe("admin account merge", () => {
     mocks.userFindUnique.mockImplementation(({ where }: { where: { id: string } }) =>
       Promise.resolve(where.id === source.id ? source : where.id === target.id ? target : null)
     );
+    mocks.userFindMany.mockResolvedValue([
+      { id: source.id, phone: source.phone },
+      { id: target.id, phone: target.phone },
+    ]);
+    mocks.mergeOperationFindUnique.mockResolvedValue(null);
+    mocks.mergeOperationUpsert.mockResolvedValue({});
+    mocks.mergeOperationUpdate.mockResolvedValue({ attempts: 1 });
     mocks.queryRaw.mockImplementation((strings: TemplateStringsArray) => {
       const sql = strings.join(" ");
       if (sql.includes('FROM "User"')) return Promise.resolve([source, target]);

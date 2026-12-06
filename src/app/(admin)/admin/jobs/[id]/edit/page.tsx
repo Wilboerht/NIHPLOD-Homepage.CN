@@ -3,16 +3,17 @@
 import { useEffect, useState } from "react";
 import { useRouter, useParams, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, AlertTriangle } from "lucide-react";
+import { ArrowLeft } from "lucide-react";
 import { JobForm } from "@/components/admin/JobForm";
 import { IconButton } from "@/components/admin/IconButton";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { Spinner } from "@/components/ui/Spinner";
+import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { apiGet, ApiError } from "@/lib/api-client";
 import { apiConsole } from "@/lib/logger";
-import { PageStack } from "@/components/admin";
+import { ErrorState, PageStack } from "@/components/admin";
 
 interface JobData {
   id: string;
@@ -73,20 +74,17 @@ function EditJobContent() {
 
   if (!job) {
     return (
-      <div className="flex flex-col items-center justify-center py-16">
-        <div className="rounded-full bg-status-warning-soft p-4">
-          <AlertTriangle className="h-8 w-8 text-status-warning-fg" />
-        </div>
-        <h2 className="mt-4 text-base font-medium text-ink">职位未找到</h2>
-        <p className="mt-1 text-sm text-ink-muted">该职位可能已被删除或不存在</p>
-        <Link
-          href="/admin/jobs"
-          className="mt-4 inline-flex items-center gap-2 rounded-control bg-brand-primary px-4 py-2 text-sm font-medium text-white hover:bg-brand-primary/90"
-        >
-          <ArrowLeft className="h-4 w-4" />
-          返回职位列表
-        </Link>
-      </div>
+      <PageStack>
+        <ErrorState
+          title="职位未找到"
+          description="该职位可能已被删除或不存在。"
+          action={
+            <Button asChild variant="outline" size="sm">
+              <Link href="/admin/jobs">返回职位列表</Link>
+            </Button>
+          }
+        />
+      </PageStack>
     );
   }
 

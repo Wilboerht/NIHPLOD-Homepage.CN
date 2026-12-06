@@ -207,6 +207,8 @@ const RULE_FILE_ALLOWLIST: Record<string, string[]> = {
     "spent-adjustments/page.tsx",
     "spent-adjustments/SpentOnBehalf.tsx",
     "legal/LegalVersionDiff.tsx",
+    // 简历详情抽屉的状态/分类是即时动作按钮组（点选即提交），不是列表筛选项
+    "admin/applications/page.tsx",
     // 日历指标切换是图表内部控件，与通用列表筛选语义不同
     "admin/charts/ActivityCalendar.tsx",
   ],

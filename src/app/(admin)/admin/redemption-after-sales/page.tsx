@@ -18,6 +18,7 @@ import { formatDateTimeNumeric } from "@/lib/format";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useListQuery } from "@/hooks/useListQuery";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import {
   AdminHubTabs,
@@ -35,6 +36,7 @@ import {
 import { ApprovalRequestAction } from "@/components/admin/ApprovalRequestAction";
 import { RedemptionTimelineModal } from "@/components/admin/RedemptionTimelineModal";
 import { APPROVAL_THRESHOLDS } from "@/lib/admin-approval-policy";
+import { getStatusLabel } from "@/lib/admin-status";
 
 type Status =
   | "AFTER_SALES_REQUESTED"
@@ -104,16 +106,6 @@ const TABS: { key: Status; label: string }[] = [
   { key: "AFTER_SALES_CLOSED", label: "已关闭" },
 ];
 
-const STATUS_LABELS: Record<Status, string> = {
-  AFTER_SALES_REQUESTED: "待审核",
-  AFTER_SALES_APPROVED: "待寄回",
-  RETURNING: "退货中",
-  RETURNED: "待退款",
-  AFTER_SALES_REJECTED: "已驳回",
-  AFTER_SALES_CLOSED: "已关闭",
-  REFUNDED: "已退款",
-};
-
 const columns: Column<Item>[] = [
   {
     key: "productName",
@@ -136,7 +128,7 @@ const columns: Column<Item>[] = [
       <StatusBadge
         domain="redemptionAfterSales"
         status={row.status}
-        label={STATUS_LABELS[row.status]}
+        label={getStatusLabel("redemptionAfterSales", row.status)}
       />
     ),
   },
@@ -201,7 +193,9 @@ function AfterSalesContent() {
   const [submittingAction, setSubmittingAction] = useState(false);
   const [timelineId, setTimelineId] = useState<string | null>(null);
 
+  const takeLatest = useLatestRequest();
   const load = useCallback(async () => {
+    const isLatest = takeLatest();
     setLoading(true);
     try {
       const result = await apiGet<ListData>("/api/admin/point-redemptions", {
@@ -212,15 +206,17 @@ function AfterSalesContent() {
         dateFrom: dateFrom || undefined,
         dateTo: dateTo || undefined,
       });
+      if (!isLatest()) return;
       setData(result);
       setLoadError(false);
     } catch {
+      if (!isLatest()) return;
       setLoadError(true);
       toast.error("加载售后列表失败");
     } finally {
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
-  }, [dateFrom, dateTo, page, search, tab, toast]);
+  }, [dateFrom, dateTo, page, search, tab, toast, takeLatest]);
 
   useEffect(() => {
     deferInEffect(load);
@@ -488,7 +484,7 @@ function AfterSalesContent() {
               <StatusBadge
                 domain="redemptionAfterSales"
                 status={item.status}
-                label={STATUS_LABELS[item.status]}
+                label={getStatusLabel("redemptionAfterSales", item.status)}
               />
             </div>
             <p className="text-xs text-ink-muted">

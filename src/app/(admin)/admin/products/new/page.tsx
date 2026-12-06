@@ -1,15 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowLeft } from "lucide-react";
 import { ProductForm } from "@/components/admin/ProductForm";
 import { IconButton } from "@/components/admin/IconButton";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { Spinner } from "@/components/ui/Spinner";
+import { Button } from "@/components/ui/Button";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { apiGet } from "@/lib/api-client";
-import { useToast } from "@/components/ui/Toast";
-import { PageStack } from "@/components/admin";
+import { deferInEffect } from "@/hooks/deferInEffect";
+import { ErrorState, PageStack } from "@/components/admin";
 
 interface Category {
   id: string;
@@ -20,21 +21,43 @@ interface Category {
 function NewProductContent() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
-  const { error: showError } = useToast();
+  const [loadError, setLoadError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const loadCategories = useCallback(() => {
+    setLoading(true);
+    setLoadError(null);
     // 使用管理端接口：包含隐藏分类（公开接口仅返回 visible 分类）
     apiGet<Category[]>("/api/admin/categories")
       .then((data) => setCategories(data))
-      .catch(() => showError("加载分类列表失败"))
+      .catch(() => setLoadError("分类列表加载失败，请重试"))
       .finally(() => setLoading(false));
-  }, [showError]);
+  }, []);
+
+  useEffect(() => {
+    deferInEffect(loadCategories);
+  }, [loadCategories]);
 
   if (loading) {
     return (
       <div className="flex h-64 items-center justify-center">
         <Spinner size="lg" label="页面加载中" />
       </div>
+    );
+  }
+
+  if (loadError) {
+    return (
+      <PageStack>
+        <ErrorState
+          title={loadError}
+          description="新增产品依赖分类数据，加载成功后才能继续。"
+          action={
+            <Button variant="outline" size="sm" onClick={loadCategories}>
+              重新加载
+            </Button>
+          }
+        />
+      </PageStack>
     );
   }
 

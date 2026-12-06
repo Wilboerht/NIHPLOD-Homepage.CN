@@ -169,7 +169,10 @@ export function AdminShell({
     const refresh = () => setNavCountsVersion((v) => v + 1);
     window.addEventListener("admin:nav-counts-refresh", refresh);
     // 新简历/新兑换没有实时推送，低频轮询 + 回到页面时刷新作为兜底
-    const timer = window.setInterval(refresh, 60_000);
+    const timer = window.setInterval(() => {
+      // 标签页隐藏时跳过轮询；focus 监听仍在用户回到页面时刷新
+      if (document.visibilityState === "visible") refresh();
+    }, 60_000);
     window.addEventListener("focus", refresh);
     return () => {
       window.removeEventListener("admin:nav-counts-refresh", refresh);
@@ -756,10 +759,11 @@ function SidebarContent({
             content={`系统${alertCount > 0 ? `告警 ${alertCount} 项` : "运行正常"} · v${APP_VERSION}`}
             side="right"
           >
-            <button
-              type="button"
+            <span
+              tabIndex={0}
+              role="status"
               aria-label={`系统${alertCount > 0 ? `告警 ${alertCount} 项` : "运行正常"}，版本 ${APP_VERSION}`}
-              className="mt-2 flex h-8 w-full items-center justify-center rounded-md hover:bg-surface-muted"
+              className="mt-2 flex h-8 w-full items-center justify-center rounded-md outline-none hover:bg-surface-muted focus-visible:ring-3 focus-visible:ring-brand-primary/40"
             >
               <span
                 className={cn(
@@ -767,7 +771,7 @@ function SidebarContent({
                   alertCount > 0 ? "bg-status-warning-fg" : "bg-status-success-fg"
                 )}
               />
-            </button>
+            </span>
           </AdminTooltip>
         ) : (
           <div className="mt-2 rounded-control border border-line p-2 text-xs">

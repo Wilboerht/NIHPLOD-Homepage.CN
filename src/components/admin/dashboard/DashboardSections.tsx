@@ -47,6 +47,8 @@ import { OwnerGovernanceCard } from "@/components/admin/OwnerGovernanceCard";
 import { RecentMessagesList, RecentMessagesPreview } from "@/components/admin/RecentMessagesList";
 import { SecurityMonitor } from "@/components/admin/SecurityMonitor";
 import { DashboardAutoRefresh } from "./DashboardAutoRefresh";
+import { DashboardViewTabs } from "./DashboardViewTabs";
+import type { DashboardView } from "./dashboard-views";
 
 const getBaseStatsForRequest = cache(getAdminBaseStats);
 const getInsightsForRequest = cache(getAdminInsights);
@@ -138,11 +140,19 @@ function buildPendingQueueItems(stats: AdminBaseStats): PendingQueueItem[] {
   });
 }
 
-export async function DashboardHeaderSection({ admin }: { admin: AdminUser }) {
+export async function DashboardHeaderSection({
+  admin,
+  view,
+}: {
+  admin: AdminUser;
+  view: DashboardView;
+}) {
   let updatedAt: string | null = null;
+  let generatedAt: string | undefined;
   let queues: { total: number; known: number } | null = null;
   try {
     const stats = await getBaseStatsForRequest(admin);
+    generatedAt = stats.generatedAt;
     if (stats.generatedAt) {
       updatedAt = new Intl.DateTimeFormat("zh-CN", {
         timeZone: "Asia/Shanghai",
@@ -169,7 +179,19 @@ export async function DashboardHeaderSection({ admin }: { admin: AdminUser }) {
   );
 
   return (
-    <PageHeader title="仪表盘" description={description} actions={<DashboardStatsRefresh />} />
+    <>
+      <PageHeader
+        title="仪表盘"
+        description={description}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <DashboardViewTabs value={view} />
+            <DashboardStatsRefresh />
+          </div>
+        }
+      />
+      <DashboardAutoRefresh generatedAt={generatedAt} />
+    </>
   );
 }
 
@@ -287,22 +309,41 @@ export async function DashboardOverviewSection({ admin }: { admin: AdminUser }) 
           ))}
         </div>
       )}
-
-      <DashboardAutoRefresh generatedAt={stats.generatedAt} />
     </>
   );
 }
 
-export async function DashboardInsightsSection({ admin }: { admin: AdminUser }) {
-  let base: Awaited<ReturnType<typeof getAdminBaseStats>> | null = null;
+export async function DashboardDistributionsSection({ admin }: { admin: AdminUser }) {
   let distributions: Awaited<ReturnType<typeof getAdminInsights>>["distributions"] = [];
   try {
-    const [baseResult, insights] = await Promise.all([
-      getBaseStatsForRequest(admin),
-      getInsightsForRequest(admin),
-    ]);
-    base = baseResult;
-    distributions = insights.distributions ?? [];
+    distributions = (await getInsightsForRequest(admin)).distributions ?? [];
+  } catch {
+    return null;
+  }
+  if (distributions.length === 0) return null;
+
+  return (
+    <div
+      className={cn(
+        "grid grid-cols-1 gap-4",
+        distributions.length === 2
+          ? "lg:grid-cols-2"
+          : distributions.length >= 3
+            ? "lg:grid-cols-3"
+            : ""
+      )}
+    >
+      {distributions.map((distribution) => (
+        <DistributionCard key={distribution.key} distribution={distribution} />
+      ))}
+    </div>
+  );
+}
+
+export async function DashboardTrendSection({ admin }: { admin: AdminUser }) {
+  let base: Awaited<ReturnType<typeof getAdminBaseStats>> | null = null;
+  try {
+    base = await getBaseStatsForRequest(admin);
   } catch {
     return null;
   }
@@ -331,29 +372,9 @@ export async function DashboardInsightsSection({ admin }: { admin: AdminUser }) 
     });
   }
 
-  if (distributions.length === 0 && trendSeries.length === 0) return null;
+  if (trendSeries.length === 0) return null;
 
-  return (
-    <>
-      {distributions.length > 0 && (
-        <div
-          className={cn(
-            "grid grid-cols-1 gap-4",
-            distributions.length === 2
-              ? "lg:grid-cols-2"
-              : distributions.length >= 3
-                ? "lg:grid-cols-3"
-                : ""
-          )}
-        >
-          {distributions.map((distribution) => (
-            <DistributionCard key={distribution.key} distribution={distribution} />
-          ))}
-        </div>
-      )}
-      {trendSeries.length > 0 && <TrendPanel days={trendDays} series={trendSeries} />}
-    </>
-  );
+  return <TrendPanel days={trendDays} series={trendSeries} />;
 }
 
 export async function DashboardActivitySection({ admin }: { admin: AdminUser }) {

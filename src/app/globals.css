@@ -53,6 +53,9 @@
   --radius-surface: 12px;
   --radius-card: 12px;
 
+  /* 法务条款/隐私页与后台预览共用的纸张底色 */
+  --legal-paper: #fefcf8;
+
   /* 语义色 RGB：默认保持品牌深海蓝，C 端不受影响 */
   --brand-charcoal-rgb: 0 38 62;
   --brand-charcoal-light-rgb: 74 98 114;

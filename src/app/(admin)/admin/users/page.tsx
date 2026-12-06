@@ -690,8 +690,8 @@ function AdminUsersContent() {
     : "";
   const isAdjustDirty = adjustOpen && (adjustAmount !== "" || adjustNote !== "");
   const isBirthdayDirty = birthdayEditOpen && birthdayInput !== initialBirthday;
-  const { confirmClose: confirmCloseAdjust } = useUnsavedChanges(isAdjustDirty);
-  const { confirmClose: confirmCloseBirthday } = useUnsavedChanges(isBirthdayDirty);
+  const { guardClose: guardCloseAdjust } = useUnsavedChanges(isAdjustDirty);
+  const { guardClose: guardCloseBirthday } = useUnsavedChanges(isBirthdayDirty);
   const [revealedPhone, setRevealedPhone] = useState("");
   const [revealingPhone, setRevealingPhone] = useState(false);
   const {
@@ -2790,15 +2790,12 @@ function AdminUsersContent() {
         }}
         title="调整用户积分"
         closeOnBackdrop={false}
-        closeGuard={() => !adjusting && confirmCloseAdjust()}
+        closeGuard={() => !adjusting && guardCloseAdjust(closeAdjustModal)}
         footer={
           <div className="flex flex-wrap justify-end gap-3">
             <Button
               variant="outline"
-              onClick={() => {
-                if (!confirmCloseAdjust()) return;
-                closeAdjustModal();
-              }}
+              onClick={() => guardCloseAdjust(closeAdjustModal)}
               disabled={adjusting}
             >
               取消
@@ -2825,10 +2822,11 @@ function AdminUsersContent() {
             placeholder="如 100 或 -50"
           />
           <div>
-            <label className="mb-1 block text-sm font-medium text-ink/80">
+            <label htmlFor="adjust-note" className="mb-1 block text-sm font-medium text-ink/80">
               调整原因<span className="ml-0.5 text-status-danger-fg">*</span>
             </label>
             <textarea
+              id="adjust-note"
               value={adjustNote}
               onChange={(e) => setAdjustNote(e.target.value)}
               rows={3}
@@ -2848,7 +2846,7 @@ function AdminUsersContent() {
         }}
         title="修改用户生日"
         closeOnBackdrop={false}
-        closeGuard={() => !birthdaySaving && confirmCloseBirthday()}
+        closeGuard={() => !birthdaySaving && guardCloseBirthday(() => setBirthdayEditOpen(false))}
         footer={
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Button
@@ -2862,7 +2860,7 @@ function AdminUsersContent() {
               <Button
                 variant="outline"
                 onClick={() => {
-                  if (confirmCloseBirthday()) setBirthdayEditOpen(false);
+                  guardCloseBirthday(() => setBirthdayEditOpen(false));
                 }}
                 disabled={birthdaySaving}
               >

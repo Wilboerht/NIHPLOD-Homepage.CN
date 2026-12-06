@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useParams, useSearchParams } from "next/navigation";
+import { useParams, useSearchParams } from "next/navigation";
 import { ArrowLeft, ExternalLink } from "lucide-react";
 import { ProductForm } from "@/components/admin/ProductForm";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -17,7 +17,7 @@ import { isPurchasePlatformKey } from "@/lib/purchase-platforms";
 import { parseGeoFaqs } from "@/lib/product-faqs";
 import type { PurchaseLinkItem } from "@/lib/purchase-link-form";
 import type { GeoFaq } from "@/schemas/product";
-import { PageStack } from "@/components/admin";
+import { ErrorState, PageStack } from "@/components/admin";
 
 interface Category {
   id: string;
@@ -54,7 +54,6 @@ interface ProductData {
 }
 
 function EditProductContent() {
-  const router = useRouter();
   const params = useParams();
   const searchParams = useSearchParams();
   const id = params.id as string;
@@ -129,15 +128,17 @@ function EditProductContent() {
 
   if (error || !product) {
     return (
-      <div className="flex h-64 flex-col items-center justify-center gap-4">
-        <p className="text-ink-muted">{error || "产品不存在"}</p>
-        <button
-          onClick={() => router.push("/admin/products")}
-          className="text-brand-primary hover:underline"
-        >
-          返回产品列表
-        </button>
-      </div>
+      <PageStack>
+        <ErrorState
+          title={error || "产品不存在"}
+          description="请返回产品列表后重试。"
+          action={
+            <Button asChild variant="outline" size="sm">
+              <Link href="/admin/products">返回产品列表</Link>
+            </Button>
+          }
+        />
+      </PageStack>
     );
   }
 
@@ -158,15 +159,16 @@ function EditProductContent() {
             }
             actions={
               product.published ? (
-                <Link href={`/products/${product.slug}`} target="_blank" rel="noreferrer">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    leftIcon={<ExternalLink className="h-4 w-4" />}
-                  >
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<ExternalLink className="h-4 w-4" />}
+                >
+                  <Link href={`/products/${product.slug}`} target="_blank" rel="noreferrer">
                     查看前台
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               ) : undefined
             }
           />

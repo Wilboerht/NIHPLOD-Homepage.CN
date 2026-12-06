@@ -8,6 +8,7 @@ import { useToast } from "@/components/ui/Toast";
 import { apiGet, apiPost } from "@/lib/api-client";
 import { formatDateTimeSeconds as formatDate } from "@/lib/format";
 import { deferInEffect } from "@/hooks/deferInEffect";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
 import {
   DataTable,
   ErrorState,
@@ -74,19 +75,23 @@ function IntegrityContent() {
   const [loadError, setLoadError] = useState(false);
   const [verifying, setVerifying] = useState<string | null>(null);
 
+  const takeLatest = useLatestRequest();
   const load = useCallback(async () => {
+    const isLatest = takeLatest();
     setLoading(true);
     try {
       const result = await apiGet<IntegrityData>("/api/admin/audit-integrity");
+      if (!isLatest()) return;
       setData(result);
       setLoadError(false);
     } catch {
+      if (!isLatest()) return;
       setLoadError(true);
       toast.error("加载审计完整性失败");
     } finally {
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
-  }, [toast]);
+  }, [toast, takeLatest]);
 
   useEffect(() => {
     deferInEffect(load);

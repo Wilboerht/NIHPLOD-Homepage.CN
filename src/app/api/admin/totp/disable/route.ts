@@ -23,6 +23,7 @@ import {
   revokeAllAdminStepUpGrants,
 } from "@/lib/admin-step-up";
 import { AUTH_COOKIE_NAME, COOKIE_OPTIONS } from "@/types/auth";
+import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
 
 const disableSchema = z.object({
   password: z.string().min(1, "请输入密码"),
@@ -204,6 +205,16 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
 
     await revokeAllAdminStepUpGrants(admin.id).catch((err) =>
       apiConsole.warn("[TOTP Disable] step-up grant 清理失败:", err)
+    );
+    await revokeSubsiteAdminSessionsSafe(
+      {
+        id: admin.id,
+        email: adminPayload.email,
+        name: adminPayload.name,
+        role: adminPayload.role,
+      },
+      "TOTP Disable",
+      { reason: "admin_totp_disabled" }
     );
 
     await finishAuditLog(auditId, "SUCCESS", { action: "totp_disabled" });

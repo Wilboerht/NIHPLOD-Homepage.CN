@@ -19,6 +19,7 @@ import { retryFailedBackchannelLogouts } from "./backchannel-logout";
 import { retryFailedWebhookDeliveries } from "./profile-webhook";
 import { retryFailedStatusWebhooks } from "./webhook";
 import { retryFailedSubsiteAdminSessionRevocations } from "./subsites-admin-session";
+import { retryPendingAdminAccountMerges } from "./admin-account-merge";
 import { processMediaDeletionTasks } from "./media-deletion";
 import { cleanupRateLimitRecords } from "./ratelimit";
 import { grantBirthdayRewards } from "./points-ledger";
@@ -112,6 +113,7 @@ const TASK_KEYS: Record<string, string> = {
   "Audit Retention Eligibility Alert": "audit-retention-eligibility-alert",
   "Retry Failed Backchannel Logout Notifications": "retry-failed-backchannel-logout-notifications",
   "Retry Failed Webhook Deliveries": "retry-failed-webhook-deliveries",
+  "Retry Admin Account Merge Subsites": "retry-admin-account-merge-subsites",
   "Grant Birthday Points": "grant-birthday-points",
   "Cancel Stale Point Redemptions": "cancel-stale-point-redemptions",
   "Expire Points": "expire-points",
@@ -627,6 +629,24 @@ const tasks: ScheduledTask[] = [
         }
       } catch (error) {
         apiConsole.error("[Cron] 资料变更 Webhook 重投任务失败:", error);
+        throw error;
+      }
+    },
+  },
+  {
+    name: "Retry Admin Account Merge Subsites",
+    cronExpression: "*/15 * * * *",
+    isCleanup: true,
+    handler: async () => {
+      try {
+        const result = await retryPendingAdminAccountMerges(20);
+        if (result.retried > 0) {
+          apiConsole.info(
+            `[Cron] 管理员账户合并子站补偿完成: 重试 ${result.retried} 条, 成功 ${result.completed} 条, 失败 ${result.failed} 条`
+          );
+        }
+      } catch (error) {
+        apiConsole.error("[Cron] 管理员账户合并子站补偿失败:", error);
         throw error;
       }
     },

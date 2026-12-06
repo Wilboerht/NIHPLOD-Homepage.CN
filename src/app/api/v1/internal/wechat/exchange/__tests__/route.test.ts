@@ -5,16 +5,23 @@ const {
   verifyWechatExchangeToken,
   releaseWechatExchangeToken,
   resolveWechatBinding,
+  issueOAuthTokens,
   userFindFirst,
+  oAuthClientFindUnique,
 } = vi.hoisted(() => ({
   verifyWechatExchangeToken: vi.fn(),
   releaseWechatExchangeToken: vi.fn(),
   resolveWechatBinding: vi.fn(),
+  issueOAuthTokens: vi.fn(),
   userFindFirst: vi.fn(),
+  oAuthClientFindUnique: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { user: { findFirst: userFindFirst } },
+  prisma: {
+    user: { findFirst: userFindFirst },
+    oAuthClient: { findUnique: oAuthClientFindUnique },
+  },
 }));
 vi.mock("@/lib/jwt", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/jwt")>();
@@ -26,7 +33,7 @@ vi.mock("@/lib/jwt", async (importOriginal) => {
     signRefreshToken: vi.fn(),
   };
 });
-vi.mock("@/lib/wechat-binding", () => ({ resolveWechatBinding }));
+vi.mock("@/lib/wechat-binding", () => ({ resolveWechatBinding, issueOAuthTokens }));
 vi.mock("@/lib/ratelimit", () => ({
   rateLimit: vi.fn().mockResolvedValue({ success: true }),
   getClientIP: vi.fn().mockReturnValue("127.0.0.1"),
@@ -78,6 +85,17 @@ describe("微信 exchange 两阶段绑定", () => {
     });
     releaseWechatExchangeToken.mockResolvedValue(undefined);
     userFindFirst.mockResolvedValue(null);
+    oAuthClientFindUnique.mockResolvedValue({
+      clientId: "advisor-client",
+      isActive: true,
+      scopes: ["openid", "profile", "phone", "membership"],
+      accessTokenTtlSeconds: 28800,
+    });
+    issueOAuthTokens.mockResolvedValue({
+      accessToken: "oauth-at",
+      refreshToken: "oauth-rt",
+      expiresIn: 28800,
+    });
   });
 
   it("bindingRequired 探测后释放占用，允许携带同一 token 继续绑定", async () => {
@@ -128,5 +146,47 @@ describe("微信 exchange 两阶段绑定", () => {
 
     expect(res.status).toBe(200);
     expect(releaseWechatExchangeToken).not.toHaveBeenCalled();
+  });
+
+  it("传入 oauthClientId 时把 OAuth 签发参数传给绑定流程", async () => {
+    resolveWechatBinding.mockResolvedValue({
+      success: true,
+      data: {
+        user: { id: "user-1", phone: "13800138000", nickname: null, avatar: null },
+        accessToken: "oauth-at",
+        refreshToken: "oauth-rt",
+        expiresIn: 28800,
+        passwordGenerated: false,
+        message: "绑定成功",
+      },
+    });
+    const res = await POST(
+      request({
+        wechatExchangeToken: "exchange-4",
+        phone: "13800138000",
+        code: "123456",
+        oauthClientId: "advisor-client",
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(oAuthClientFindUnique).toHaveBeenCalledWith({
+      where: { clientId: "advisor-client" },
+      select: {
+        clientId: true,
+        isActive: true,
+        scopes: true,
+        accessTokenTtlSeconds: true,
+      },
+    });
+    expect(resolveWechatBinding).toHaveBeenCalledWith(
+      expect.objectContaining({
+        oauth: {
+          clientId: "advisor-client",
+          scope: "openid profile phone membership",
+          accessTokenTtlSeconds: 28800,
+        },
+      })
+    );
   });
 });

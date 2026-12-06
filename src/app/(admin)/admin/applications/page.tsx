@@ -440,8 +440,8 @@ function AdminApplicationsContent() {
     (folderForm.name !== folderBaseline.name ||
       folderForm.description !== folderBaseline.description);
   const isNotesDirty = !!detailApplication && editingNotes !== (detailApplication.notes ?? "");
-  const { confirmClose: confirmCloseFolder } = useUnsavedChanges(isFolderDirty);
-  const { confirmClose: confirmCloseNotes } = useUnsavedChanges(isNotesDirty);
+  const { guardClose: guardCloseFolder } = useUnsavedChanges(isFolderDirty);
+  const { guardClose: guardCloseNotes } = useUnsavedChanges(isNotesDirty);
   const revealPhone = async () => {
     if (!detailApplication || revealingPhone) return;
     setRevealingPhone(true);
@@ -1372,7 +1372,13 @@ function AdminApplicationsContent() {
         drawerStyle="floating"
         mobileFullScreen
         closeOnBackdrop={false}
-        closeGuard={() => !savingNotes && confirmCloseNotes()}
+        closeGuard={() =>
+          !savingNotes &&
+          guardCloseNotes(() => {
+            closeDetail();
+            closeApplicationUrl();
+          })
+        }
       >
         {detailApplication && detailLoading ? (
           <div className="flex items-center justify-center gap-2 py-12 text-sm text-ink-muted">
@@ -1522,12 +1528,13 @@ function AdminApplicationsContent() {
             {/* 状态更新 */}
             <div>
               <p className="mb-2 text-sm font-medium text-ink">更新状态</p>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2" role="group" aria-label="更新申请状态">
                 {APPLICATION_STATUSES.map((key) => (
                   <button
                     key={key}
                     onClick={() => updateStatus(detailApplication, key)}
                     disabled={!canWrite || detailApplication.status === key}
+                    aria-pressed={detailApplication.status === key}
                     className={cn(
                       "rounded-full px-4 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed",
                       detailApplication.status === key
@@ -1544,10 +1551,11 @@ function AdminApplicationsContent() {
             {/* 分类夹 */}
             <div>
               <p className="mb-2 text-sm font-medium text-ink">分类</p>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex flex-wrap gap-2" role="group" aria-label="申请分类">
                 <button
                   onClick={() => updateApplicationFolder(detailApplication, null)}
                   disabled={!canWrite || !detailApplication.folderId}
+                  aria-pressed={!detailApplication.folderId}
                   className={cn(
                     "rounded-full px-4 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed",
                     !detailApplication.folderId
@@ -1562,6 +1570,7 @@ function AdminApplicationsContent() {
                     key={folder.id}
                     onClick={() => updateApplicationFolder(detailApplication, folder.id)}
                     disabled={!canWrite || detailApplication.folderId === folder.id}
+                    aria-pressed={detailApplication.folderId === folder.id}
                     className={cn(
                       "rounded-full px-4 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed",
                       detailApplication.folderId === folder.id
@@ -1853,13 +1862,13 @@ function AdminApplicationsContent() {
         onClose={() => setShowFolderModal(false)}
         title={editingFolder ? "编辑分类" : "新建分类"}
         closeOnBackdrop={false}
-        closeGuard={() => !savingFolder && confirmCloseFolder()}
+        closeGuard={() => !savingFolder && guardCloseFolder(() => setShowFolderModal(false))}
         footer={
           <div className="flex flex-wrap justify-end gap-3">
             <Button
               variant="outline"
               onClick={() => {
-                if (confirmCloseFolder()) setShowFolderModal(false);
+                guardCloseFolder(() => setShowFolderModal(false));
               }}
               disabled={savingFolder}
             >

@@ -41,6 +41,9 @@ export function AuditExportDialog({
   const [history, setHistory] = useState<ExportJob[]>([]);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const pollFailuresRef = useRef(0);
+  // 轮询序号：关闭/重开时递增，使在途请求的响应失效
+  const pollSeqRef = useRef(0);
+  const pollInFlightRef = useRef(false);
 
   const loadHistory = useCallback(async () => {
     try {
@@ -59,6 +62,7 @@ export function AuditExportDialog({
   }, [open, loadHistory]);
 
   const stopPolling = useCallback(() => {
+    pollSeqRef.current += 1;
     if (pollRef.current) {
       clearInterval(pollRef.current);
       pollRef.current = null;
@@ -66,6 +70,11 @@ export function AuditExportDialog({
   }, []);
 
   useEffect(() => () => stopPolling(), [stopPolling]);
+
+  // 弹窗被外部关闭时同样停止轮询（handleClose 已覆盖用户主动关闭）
+  useEffect(() => {
+    if (!open) stopPolling();
+  }, [open, stopPolling]);
 
   const handleClose = useCallback(() => {
     if (creating) return;
@@ -113,8 +122,14 @@ export function AuditExportDialog({
       stopPolling();
       pollFailuresRef.current = 0;
       pollRef.current = setInterval(async () => {
+        // 标签页隐藏或上一次查询未返回时跳过本轮，避免请求堆积
+        if (document.visibilityState !== "visible") return;
+        if (pollInFlightRef.current) return;
+        const seq = pollSeqRef.current;
+        pollInFlightRef.current = true;
         try {
           const data = await apiGet<ExportJob>(`/api/admin/audit-logs/exports/${created.id}`);
+          if (seq !== pollSeqRef.current) return;
           pollFailuresRef.current = 0;
           setJob(data);
           if (
@@ -126,6 +141,7 @@ export function AuditExportDialog({
             void loadHistory();
           }
         } catch {
+          if (seq !== pollSeqRef.current) return;
           // 单次网络抖动不应让任务永久卡在 QUEUED/RUNNING；
           // 连续失败 5 次才停止轮询并提示用户可从历史列表继续下载。
           pollFailuresRef.current += 1;
@@ -134,8 +150,10 @@ export function AuditExportDialog({
             toast.error("导出状态查询连续失败，请稍后从历史任务中查看结果");
             void loadHistory();
           }
+        } finally {
+          pollInFlightRef.current = false;
         }
-      }, 1500);
+      }, 4000);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "创建导出任务失败");
     } finally {

@@ -136,7 +136,7 @@ export async function GET(request: NextRequest) {
     // 4. 定位用户：userId 优先（稳定，支持微信占位号/换绑后账号），phone 兼容回退
     const user = await prisma.user.findUnique({
       where: parsed.data.userId ? { id: parsed.data.userId } : { phone: parsed.data.phone ?? "" },
-      select: { id: true, membershipLevel: true, status: true },
+      select: { id: true, membershipLevel: true, totalSpent: true, status: true },
     });
     if (!user) {
       return NextResponse.json(
@@ -163,6 +163,7 @@ export async function GET(request: NextRequest) {
         nextReleaseAt: balance.nextReleaseAt?.toISOString() ?? null,
         redeemRate: POINT_REDEEM_RATES[user.membershipLevel],
         membershipLevel: user.membershipLevel,
+        totalSpent: user.totalSpent,
       },
     });
   } catch (error) {

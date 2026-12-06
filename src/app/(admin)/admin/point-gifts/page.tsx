@@ -36,6 +36,7 @@ import {
 import { ApprovalRequestAction } from "@/components/admin/ApprovalRequestAction";
 import { RedemptionTimelineModal } from "@/components/admin/RedemptionTimelineModal";
 import { APPROVAL_THRESHOLDS } from "@/lib/admin-approval-policy";
+import { getStatusLabel } from "@/lib/admin-status";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { DateRangeFilter } from "@/components/admin/DateRangeFilter";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
@@ -74,20 +75,6 @@ interface RedemptionItem {
 }
 
 type StatusTab = "PENDING" | "FULFILLED" | "CANCELLED" | "ALL";
-
-const STATUS_LABELS: Record<string, string> = {
-  PENDING: "待履约",
-  FULFILLED: "已发货",
-  COMPLETED: "已完成",
-  AFTER_SALES_REQUESTED: "售后待审核",
-  AFTER_SALES_APPROVED: "售后待寄回",
-  AFTER_SALES_REJECTED: "售后已驳回",
-  RETURNING: "退货中",
-  RETURNED: "待退款",
-  REFUNDED: "已退款",
-  AFTER_SALES_CLOSED: "售后已关闭",
-  CANCELLED: "已取消",
-};
 
 function redeemLimitLabel(
   item: Pick<RedeemableProductItem, "redeemLimitPerUser" | "redeemLimitWindowDays">
@@ -175,7 +162,7 @@ function AdminPointGiftsContent() {
   const [submittingFulfill, setSubmittingFulfill] = useState(false);
   const isFulfillDirty =
     !!fulfillTarget && waybillInput !== (fulfillTarget.redemption.waybillNo ?? "");
-  const { confirmClose: confirmCloseFulfill } = useUnsavedChanges(isFulfillDirty);
+  const { guardClose: guardCloseFulfill } = useUnsavedChanges(isFulfillDirty);
   const [cancelTarget, setCancelTarget] = useState<RedemptionItem | null>(null);
   const [cancelNote, setCancelNote] = useState("");
   const [cancelling, setCancelling] = useState(false);
@@ -969,7 +956,7 @@ function AdminPointGiftsContent() {
         <StatusBadge
           domain="redemption"
           status={redemption.status}
-          label={STATUS_LABELS[redemption.status]}
+          label={getStatusLabel("redemptionFulfillment", redemption.status)}
         />
       ),
     },
@@ -1225,7 +1212,7 @@ function AdminPointGiftsContent() {
                 <StatusBadge
                   domain="redemption"
                   status={redemption.status}
-                  label={STATUS_LABELS[redemption.status]}
+                  label={getStatusLabel("redemptionFulfillment", redemption.status)}
                   className="shrink-0"
                 />
               </div>
@@ -1353,13 +1340,13 @@ function AdminPointGiftsContent() {
             : "填写或更新顺丰运单号（留空并保存可清除）。"
         }
         closeOnBackdrop={false}
-        closeGuard={() => !submittingFulfill && confirmCloseFulfill()}
+        closeGuard={() => !submittingFulfill && guardCloseFulfill(() => setFulfillTarget(null))}
         footer={
           <div className="flex flex-wrap justify-end gap-3">
             <Button
               variant="outline"
               onClick={() => {
-                if (confirmCloseFulfill()) setFulfillTarget(null);
+                guardCloseFulfill(() => setFulfillTarget(null));
               }}
               disabled={submittingFulfill}
             >

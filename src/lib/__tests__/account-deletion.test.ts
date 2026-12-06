@@ -15,6 +15,8 @@ const mockFindUnique = vi.fn();
 const mockFindMany = vi.fn();
 const mockRequestUpdate = vi.fn();
 const mockUserFindUnique = vi.fn();
+const mockUserFindFirst = vi.fn();
+const mockUserUpdate = vi.fn();
 const mockTransaction = vi.fn();
 // 事务内操作
 const mockTxIdentityDeleteMany = vi.fn();
@@ -70,7 +72,11 @@ vi.mock("@/lib/prisma", () => ({
       findMany: (...args: unknown[]) => mockFindMany(...args),
       update: (...args: unknown[]) => mockRequestUpdate(...args),
     },
-    user: { findUnique: (...args: unknown[]) => mockUserFindUnique(...args) },
+    user: {
+      findUnique: (...args: unknown[]) => mockUserFindUnique(...args),
+      findFirst: (...args: unknown[]) => mockUserFindFirst(...args),
+      update: (...args: unknown[]) => mockUserUpdate(...args),
+    },
     spentAdjustmentApplication: {
       findMany: (...args: unknown[]) => mockSpentProofFindMany(...args),
     },
@@ -228,8 +234,14 @@ describe("executeAccountDeletion", () => {
     vi.clearAllMocks();
     // 默认：抢占成功 + 用户 ACTIVE + 子站 purge 成功 + 事务成功
     mockUpdateMany.mockResolvedValue({ count: 1 });
-    mockFindUnique.mockResolvedValue({ userId: "user-1", phoneHash: expectedHash("13800138000") });
+    mockFindUnique.mockResolvedValue({
+      userId: "user-1",
+      phoneHash: expectedHash("13800138000"),
+      subsitesPurgedAt: null,
+    });
     mockUserFindUnique.mockResolvedValue(activeUser);
+    mockUserFindFirst.mockResolvedValue(null);
+    mockUserUpdate.mockResolvedValue({});
     mockPurgeUserFromSubsites.mockResolvedValue({ ok: true });
     mockPurgeAvatarAssets.mockResolvedValue({ failed: 0 });
     mockKfFindMany.mockResolvedValue([]);
@@ -307,7 +319,9 @@ describe("executeAccountDeletion", () => {
     // 注销前置只静默撤销会话，不改变状态、不发 deleted webhook
     expect(mockQuiesce).toHaveBeenCalledWith("user-1");
     // 子站 purge 携带 userId（多目标遍历逻辑由 purgeUserFromSubsites 内部负责）
-    expect(mockPurgeUserFromSubsites).toHaveBeenCalledWith("user-1");
+    expect(mockPurgeUserFromSubsites).toHaveBeenCalledWith("user-1", {
+      phone: "13800138000",
+    });
 
     // 事务内：ExternalIdentity 删除 + PII 衍生数据清理
     expect(mockTxIdentityDeleteMany).toHaveBeenCalledWith({ where: { userId: "user-1" } });
@@ -650,8 +664,13 @@ describe("executeAccountDeletion", () => {
     expect(mockError).toHaveBeenCalledWith(expect.stringContaining("转人工处理"));
   });
 
-  it("用户已 DELETED：幂等重入直接置 COMPLETED，不重复执行", async () => {
+  it("用户已 DELETED 且子站已清理：幂等重入直接置 COMPLETED，不重复执行", async () => {
     mockUserFindUnique.mockResolvedValue({ ...activeUser, status: "DELETED" });
+    mockFindUnique.mockResolvedValue({
+      userId: "user-1",
+      phoneHash: expectedHash("13800138000"),
+      subsitesPurgedAt: new Date(),
+    });
 
     const result = await executeAccountDeletion("req-1");
 

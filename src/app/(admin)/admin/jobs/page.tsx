@@ -418,11 +418,11 @@ function AdminJobsContent() {
           description={`共 ${total} 个职位`}
           actions={
             canWriteJobs ? (
-              <Link href={`/admin/jobs/new?returnTo=${encodeURIComponent(returnTo)}`}>
-                <Button variant="outline" size="sm" leftIcon={<Plus className="h-4 w-4" />}>
+              <Button asChild variant="outline" size="sm" leftIcon={<Plus className="h-4 w-4" />}>
+                <Link href={`/admin/jobs/new?returnTo=${encodeURIComponent(returnTo)}`}>
                   新增职位
-                </Button>
-              </Link>
+                </Link>
+              </Button>
             ) : undefined
           }
         />

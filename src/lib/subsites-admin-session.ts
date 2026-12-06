@@ -21,6 +21,8 @@ export interface SubsiteRevokeResult {
 export interface SubsiteRevokeOptions {
   actor?: SubsiteAdminIdentity;
   reason?: string;
+  /** 撤销事件发生时间（ISO）。重试必须沿用原事件时间，不能刷新为新时间。 */
+  eventAt?: string;
   targets?: Array<SubsiteRevokeResult["target"]>;
 }
 
@@ -35,12 +37,13 @@ async function requestSubsiteRevocation(
   options: SubsiteRevokeOptions = {}
 ): Promise<SubsiteRevokeResult> {
   const actor = options.actor ?? admin;
+  const eventAt = options.eventAt ?? new Date().toISOString();
   try {
     if (target === "ba") {
       const result = await baActorRequest<{ revoked: boolean }>(actor, BA_REVOKE_PATH, {
         method: "POST",
         query: { externalAdminId: admin.id },
-        body: { reason: options.reason ?? null },
+        body: { reason: options.reason ?? null, eventAt },
         timeoutMs: 3000,
       });
       return result.ok
@@ -53,6 +56,7 @@ async function requestSubsiteRevocation(
       query: { externalAdminId: admin.id },
       body: {
         reason: options.reason ?? null,
+        eventAt,
         operatorExternalAdminId: options.actor?.id ?? null,
       },
       signQuery: true,
@@ -96,6 +100,7 @@ async function enqueueFailedRevocation(
       permissionOverrides: actor.permissionOverrides ?? [],
     },
     reason: options.reason ?? null,
+    eventAt: options.eventAt ?? new Date().toISOString(),
     lastError: result.message ?? result.code ?? "revocation_failed",
   };
   const existing = await prisma.webhookDeliveryFailure.findFirst({
@@ -140,15 +145,21 @@ export async function revokeSubsiteAdminSessions(
     targets.push("advisor");
   }
 
+  // 同一次撤销的所有目标与补偿队列必须共享同一个事件时间，否则重试时
+  // 用“失败时刻”会误杀事件之后重新登录的会话。
+  const effectiveOptions: SubsiteRevokeOptions = {
+    ...options,
+    eventAt: options.eventAt ?? new Date().toISOString(),
+  };
   const results = await Promise.all(
-    targets.map((target) => requestSubsiteRevocation(admin, target, options))
+    targets.map((target) => requestSubsiteRevocation(admin, target, effectiveOptions))
   );
   await Promise.all(
     results
       .filter((result) => !result.ok)
       .map(async (result) => {
         try {
-          await enqueueFailedRevocation(admin, result, options);
+          await enqueueFailedRevocation(admin, result, effectiveOptions);
         } catch (error) {
           apiConsole.warn("[SubsiteAdminSession] 撤销失败记录入队失败", {
             target: result.target,
@@ -207,6 +218,7 @@ export async function retryFailedSubsiteAdminSessionRevocations(limit = 50): Pro
       admin?: SubsiteAdminIdentity;
       actor?: SubsiteAdminIdentity;
       reason?: string | null;
+      eventAt?: string | null;
     };
     if (
       (payload.target !== "ba" && payload.target !== "advisor") ||
@@ -223,6 +235,7 @@ export async function retryFailedSubsiteAdminSessionRevocations(limit = 50): Pro
     const result = await requestSubsiteRevocation(payload.admin, payload.target, {
       actor: payload.actor?.id ? payload.actor : undefined,
       reason: payload.reason ?? undefined,
+      eventAt: payload.eventAt ?? undefined,
     });
     if (result.ok) {
       await prisma.webhookDeliveryFailure.delete({ where: { id: failure.id } });

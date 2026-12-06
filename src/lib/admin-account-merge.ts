@@ -2,7 +2,7 @@ import { randomUUID } from "crypto";
 import type { NextRequest } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { advisorRequest, getSubsitePurgeTargets } from "@/lib/advisor-internal";
+import { advisorBaseUrl, advisorRequest } from "@/lib/advisor-internal";
 import { createAuditLogTx } from "@/lib/audit";
 import { calculateLevel, invalidateProfileCache, pushMembershipUpdateWebhook } from "@/lib/points";
 import { enqueueSecurityActionNotification } from "@/lib/security-notify";
@@ -15,6 +15,19 @@ interface MergeConflict {
   code: string;
   message: string;
   references?: string[];
+}
+
+function isMergeResult(value: unknown): value is {
+  pointsAfter: number;
+  totalSpentAfter: number;
+  levelAfter: "REGULAR" | "SILVER" | "GOLD" | "DIAMOND";
+} {
+  return (
+    !!value &&
+    typeof value === "object" &&
+    typeof (value as { pointsAfter?: unknown }).pointsAfter === "number" &&
+    typeof (value as { totalSpentAfter?: unknown }).totalSpentAfter === "number"
+  );
 }
 
 interface MergeUsers {
@@ -149,44 +162,62 @@ async function referenceConflicts(
   return conflicts;
 }
 
+const ADVISOR_MERGE_PATH = "/api/internal/user-data/merge";
+
+/**
+ * 账户合并只对 advisor 子站执行。
+ *
+ * 不能从 SUBSITE_PURGE_TARGETS 推导：该注册表是给注销用的，可能包含 BA/KF 等
+ * 不支持 merge 的子站；把 merge 请求发过去会直接阻断主站账户合并。
+ */
 async function callSubsiteMerge(
   sourceUserId: string,
   targetUserId: string,
   operationId: string,
-  mode: "preflight" | "execute"
+  mode: "preflight" | "execute",
+  phones: { sourcePhone: string; targetPhone: string }
 ) {
-  for (const target of getSubsitePurgeTargets()) {
-    const mergePath = target.purgePath.endsWith("/purge")
-      ? `${target.purgePath.slice(0, -"/purge".length)}/merge`
-      : "/api/internal/user-data/merge";
-    const result = await advisorRequest<{
-      success?: boolean;
-      canMerge?: boolean;
-      message?: string;
-      error?: { message?: string };
-    }>(mergePath, {
-      method: "POST",
-      query: { sourceUserId, targetUserId, operationId, mode },
-      body: { sourceUserId, targetUserId, operationId, mode },
-      baseUrl: target.baseUrl,
-      project: target.project ?? target.name,
-      signQuery: true,
-      timeoutMs: 15_000,
-    });
-    if (!result.ok) {
-      throw new AccountSecurityError(
-        "SUBSITE_MERGE_UNAVAILABLE",
-        `子站 ${target.name} 不支持或无法完成账户合并${mode === "preflight" ? "预检" : ""}：${result.message}`,
-        409
-      );
-    }
-    if (result.data?.success !== true || (mode === "preflight" && result.data.canMerge !== true)) {
-      throw new AccountSecurityError(
-        "SUBSITE_MERGE_REJECTED",
-        `子站 ${target.name} 拒绝账户合并：${result.data?.message || result.data?.error?.message || "未确认可合并"}`,
-        409
-      );
-    }
+  const result = await advisorRequest<{
+    success?: boolean;
+    canMerge?: boolean;
+    message?: string;
+    error?: { message?: string };
+  }>(ADVISOR_MERGE_PATH, {
+    method: "POST",
+    query: {
+      sourceUserId,
+      targetUserId,
+      operationId,
+      mode,
+      sourcePhone: phones.sourcePhone,
+      targetPhone: phones.targetPhone,
+    },
+    body: {
+      sourceUserId,
+      targetUserId,
+      operationId,
+      mode,
+      sourcePhone: phones.sourcePhone,
+      targetPhone: phones.targetPhone,
+    },
+    baseUrl: advisorBaseUrl(),
+    project: "advisor",
+    signQuery: true,
+    timeoutMs: 60_000,
+  });
+  if (!result.ok) {
+    throw new AccountSecurityError(
+      "SUBSITE_MERGE_UNAVAILABLE",
+      `测肤子站不支持或无法完成账户合并${mode === "preflight" ? "预检" : ""}：${result.message}`,
+      409
+    );
+  }
+  if (result.data?.success !== true || (mode === "preflight" && result.data.canMerge !== true)) {
+    throw new AccountSecurityError(
+      "SUBSITE_MERGE_REJECTED",
+      `测肤子站拒绝账户合并：${result.data?.message || result.data?.error?.message || "未确认可合并"}`,
+      409
+    );
   }
 }
 
@@ -273,7 +304,13 @@ export async function getAccountMergePreflight(
     conflicts.push({ code: "NUMBER_LIMIT", message: "合并后的积分或消费额超出系统上限" });
   }
   if ((options.checkSubsites ?? true) && conflicts.length === 0) {
-    await callSubsiteMerge(sourceUserId, targetUserId, `preflight:${randomUUID()}`, "preflight");
+    await callSubsiteMerge(
+      sourceUserId,
+      targetUserId,
+      `preflight:${randomUUID()}`,
+      "preflight",
+      { sourcePhone: source.phone, targetPhone: target.phone }
+    );
   }
   return {
     canMerge: conflicts.length === 0,
@@ -384,7 +421,73 @@ export async function mergeUserAccounts(input: {
   ) {
     throw new AccountSecurityError("STALE", "账户资料已变化，请重新预检");
   }
-  await callSubsiteMerge(input.sourceUserId, input.targetUserId, operationId, "execute");
+
+  const rawUsers = await prisma.user.findMany({
+    where: { id: { in: [input.sourceUserId, input.targetUserId] } },
+    select: { id: true, phone: true },
+  });
+  const rawSourcePhone = rawUsers.find((item) => item.id === input.sourceUserId)?.phone ?? "";
+  const rawTargetPhone = rawUsers.find((item) => item.id === input.targetUserId)?.phone ?? "";
+
+  const existingOperation = await prisma.adminAccountMergeOperation.findUnique({
+    where: { operationId },
+  });
+  if (existingOperation?.status === "COMPLETED") {
+    return {
+      operationId,
+      sourceUserId: input.sourceUserId,
+      targetUserId: input.targetUserId,
+      ...(isMergeResult(existingOperation.result) ? existingOperation.result : {}),
+      subsiteSynced: true,
+      duplicated: true,
+    };
+  }
+  const staleRunning =
+    existingOperation?.status === "RUNNING" &&
+    !existingOperation.mainCommittedAt &&
+    existingOperation.updatedAt < new Date(Date.now() - 10 * 60 * 1000);
+  if (
+    existingOperation &&
+    existingOperation.status !== "FAILED" &&
+    !staleRunning
+  ) {
+    throw new AccountSecurityError(
+      "MERGE_IN_PROGRESS",
+      "账户合并正在执行或等待测肤子站同步，请稍后重试",
+      409
+    );
+  }
+  if (existingOperation?.mainCommittedAt) {
+    throw new AccountSecurityError(
+      "MERGE_SUBSITE_PENDING",
+      "主站账户已合并，测肤子站同步待重试，请勿重复合并",
+      409
+    );
+  }
+
+  await prisma.adminAccountMergeOperation.upsert({
+    where: { operationId },
+    create: {
+      operationId,
+      sourceUserId: input.sourceUserId,
+      targetUserId: input.targetUserId,
+      status: "RUNNING",
+      sourcePhone: rawSourcePhone || null,
+      targetPhone: rawTargetPhone || null,
+      actorId: input.actor.id,
+      actorEmail: input.actor.email,
+      actorName: input.actor.name,
+      reason: input.reason,
+    },
+    update: {
+      status: "RUNNING",
+      lastError: null,
+      sourcePhone: rawSourcePhone || null,
+      targetPhone: rawTargetPhone || null,
+      mainCommittedAt: null,
+      completedAt: null,
+    },
+  });
 
   const now = new Date();
   const result = await prisma.$transaction(
@@ -681,7 +784,72 @@ export async function mergeUserAccounts(input: {
       };
     },
     { timeout: 30_000, maxWait: 10_000 }
-  );
+  ).catch(async (error) => {
+    await prisma.adminAccountMergeOperation
+      .update({
+        where: { operationId },
+        data: {
+          status: "FAILED",
+          attempts: { increment: 1 },
+          lastError: (error instanceof Error ? error.message : String(error)).slice(0, 500),
+        },
+      })
+      .catch(() => {});
+    throw error;
+  });
+
+  await prisma.adminAccountMergeOperation.update({
+    where: { operationId },
+    data: {
+      status: "MAIN_MERGED",
+      mainCommittedAt: now,
+      result: {
+        pointsAfter: result.pointsAfter,
+        totalSpentAfter: result.totalSpentAfter,
+        levelAfter: result.levelAfter,
+      },
+      lastError: null,
+    },
+  });
+
+  let subsiteSynced = true;
+  let subsiteError: string | null = null;
+  try {
+    await callSubsiteMerge(
+      input.sourceUserId,
+      input.targetUserId,
+      operationId,
+      "execute",
+      { sourcePhone: result.sourcePhone, targetPhone: result.targetPhone }
+    );
+    await prisma.adminAccountMergeOperation.update({
+      where: { operationId },
+      data: {
+        status: "COMPLETED",
+        completedAt: new Date(),
+        sourcePhone: null,
+        targetPhone: null,
+        lastError: null,
+      },
+    });
+  } catch (error) {
+    subsiteSynced = false;
+    subsiteError = error instanceof Error ? error.message : String(error);
+    const retry = await prisma.adminAccountMergeOperation.update({
+      where: { operationId },
+      data: {
+        status: "FAILED",
+        attempts: { increment: 1 },
+        lastError: subsiteError.slice(0, 500),
+      },
+      select: { attempts: true },
+    }).catch(() => null);
+    apiConsole.error("[AdminAccountMerge] 测肤子站合并失败，已写入重试台账", {
+      operationId,
+      attempts: retry?.attempts,
+      error: subsiteError,
+    });
+  }
 
   await Promise.all([
     enqueueSecurityActionNotification({
@@ -711,5 +879,131 @@ export async function mergeUserAccounts(input: {
     pointsAfter: result.pointsAfter,
     totalSpentAfter: result.totalSpentAfter,
     levelAfter: result.levelAfter,
+    subsiteSynced,
+    ...(subsiteError ? { subsiteError } : {}),
   };
+}
+
+const MAX_ADMIN_MERGE_SUBSITE_ATTEMPTS = 10;
+
+/**
+ * cron 重试：主站事务已提交、Skin 合并失败的账户合并操作。
+ *
+ * 只重试 mainCommittedAt 非空的操作；主站事务失败（mainCommittedAt 为空）
+ * 不能在这里重放 Skin，否则会绕过主站账本一致性检查。
+ */
+export async function retryPendingAdminAccountMerges(limit = 20): Promise<{
+  retried: number;
+  completed: number;
+  failed: number;
+}> {
+  const staleBefore = new Date(Date.now() - 10 * 60 * 1000);
+  const operations = await prisma.adminAccountMergeOperation.findMany({
+    where: {
+      OR: [
+        {
+          status: { in: ["MAIN_MERGED", "FAILED"] },
+          mainCommittedAt: { not: null },
+          attempts: { lt: MAX_ADMIN_MERGE_SUBSITE_ATTEMPTS },
+        },
+        // 进程在“主站事务已提交、operation 状态未写”之间崩溃的恢复窗口。
+        {
+          status: "RUNNING",
+          mainCommittedAt: null,
+          updatedAt: { lt: staleBefore },
+        },
+      ],
+    },
+    orderBy: { updatedAt: "asc" },
+    take: limit,
+  });
+
+  let retried = 0;
+  let completed = 0;
+  let failed = 0;
+  for (const operation of operations) {
+    let mainCommittedAt = operation.mainCommittedAt;
+    if (!mainCommittedAt) {
+      const source = await prisma.user.findUnique({
+        where: { id: operation.sourceUserId },
+        select: { status: true },
+      });
+      if (source?.status !== "DELETED") {
+        await prisma.adminAccountMergeOperation
+          .update({
+            where: { operationId: operation.operationId },
+            data: {
+              status: "FAILED",
+              lastError: "stale_before_main_commit",
+            },
+          })
+          .catch(() => {});
+        continue;
+      }
+      mainCommittedAt = new Date();
+      await prisma.adminAccountMergeOperation.update({
+        where: { operationId: operation.operationId },
+        data: {
+          status: "MAIN_MERGED",
+          mainCommittedAt,
+        },
+      });
+    }
+
+    retried += 1;
+    try {
+      await callSubsiteMerge(
+        operation.sourceUserId,
+        operation.targetUserId,
+        operation.operationId,
+        "execute",
+        {
+          sourcePhone: operation.sourcePhone ?? "",
+          targetPhone: operation.targetPhone ?? "",
+        }
+      );
+      await prisma.adminAccountMergeOperation.update({
+        where: { operationId: operation.operationId },
+        data: {
+          status: "COMPLETED",
+          completedAt: new Date(),
+          sourcePhone: null,
+          targetPhone: null,
+          lastError: null,
+        },
+      });
+      completed += 1;
+    } catch (error) {
+      failed += 1;
+      const message = (error instanceof Error ? error.message : String(error)).slice(0, 500);
+      const updated = await prisma.adminAccountMergeOperation
+        .update({
+          where: { operationId: operation.operationId },
+          data: {
+            status: "FAILED",
+            attempts: { increment: 1 },
+            lastError: message,
+          },
+          select: { attempts: true },
+        })
+        .catch(() => null);
+      if (
+        updated &&
+        updated.attempts >= MAX_ADMIN_MERGE_SUBSITE_ATTEMPTS
+      ) {
+        apiConsole.error("[AdminAccountMerge] 测肤子站合并重试达到上限，转人工", {
+          operationId: operation.operationId,
+          attempts: updated.attempts,
+          error: message,
+        });
+      } else {
+        apiConsole.warn("[AdminAccountMerge] 测肤子站合并重试失败", {
+          operationId: operation.operationId,
+          attempts: updated?.attempts,
+          error: message,
+        });
+      }
+    }
+  }
+  return { retried, completed, failed };
 }

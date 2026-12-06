@@ -282,9 +282,10 @@ export function CategoryForm({ open, onClose, onSuccess, category }: CategoryFor
               type="button"
               role="switch"
               aria-checked={formData.visible}
+              aria-label="前台展示"
               onClick={() => setFormData((prev) => ({ ...prev, visible: !prev.visible }))}
               className={cn(
-                "relative h-6 w-11 rounded-full transition-colors",
+                "relative h-6 w-11 rounded-full transition-colors after:absolute after:left-1/2 after:top-1/2 after:h-11 after:w-11 after:-translate-x-1/2 after:-translate-y-1/2 after:content-['']",
                 formData.visible ? "bg-brand-primary" : "bg-brand-charcoal/25"
               )}
             >

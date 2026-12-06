@@ -277,11 +277,16 @@ export type SubsitePurgeResult =
  * - 已配置目标不可达/报错：立即返回失败（含目标名，供人工队列定位），
  *   由调用方置 FAILED 等下次 cron 重试——数据合规口径不放松。
  */
-export async function purgeUserFromSubsites(userId: string): Promise<SubsitePurgeResult> {
+export async function purgeUserFromSubsites(
+  userId: string,
+  options: { phone?: string } = {}
+): Promise<SubsitePurgeResult> {
   for (const target of getSubsitePurgeTargets()) {
     const result = await advisorRequest(target.purgePath, {
       method: "POST",
-      query: { userId },
+      // phone 用于兼容 SSO 前的本地历史账号（id 与主站 SSO sub 不一致）。
+      // 仅通过签名请求传给子站，不写日志。
+      query: { userId, ...(options.phone ? { phone: options.phone } : {}) },
       baseUrl: target.baseUrl,
       project: target.project ?? target.name,
       signQuery: true,

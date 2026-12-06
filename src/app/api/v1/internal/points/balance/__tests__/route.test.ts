@@ -96,7 +96,11 @@ describe("GET /api/v1/internal/points/balance（商城查询积分）", () => {
     process.env.INTERNAL_API_KEYS = JSON.stringify([{ project: "mall", key: KEY, secret: SECRET }]);
     mockRateLimit.mockResolvedValue({ success: true });
     (getClientIP as ReturnType<typeof vi.fn>).mockReturnValue("127.0.0.1");
-    mockUserFindUnique.mockResolvedValue({ id: "user-1", membershipLevel: "GOLD" });
+    mockUserFindUnique.mockResolvedValue({
+      id: "user-1",
+      membershipLevel: "GOLD",
+      totalSpent: 6000,
+    });
     txClient.pointLedger.findMany.mockResolvedValue([]);
     txClient.pointLedger.findFirst.mockResolvedValue(null);
     txClient.pointBalance.findUnique.mockResolvedValue({ available: 800, frozen: 0 });
@@ -163,10 +167,11 @@ describe("GET /api/v1/internal/points/balance（商城查询积分）", () => {
       nextReleaseAt: null,
       redeemRate: 1.3,
       membershipLevel: "GOLD",
+      totalSpent: 6000,
     });
     expect(mockUserFindUnique).toHaveBeenCalledWith({
       where: { phone: "13800138000" },
-      select: { id: true, membershipLevel: true, status: true },
+      select: { id: true, membershipLevel: true, totalSpent: true, status: true },
     });
   });
 
@@ -178,7 +183,7 @@ describe("GET /api/v1/internal/points/balance（商城查询积分）", () => {
     expect(data.data.userId).toBe("user-1");
     expect(mockUserFindUnique).toHaveBeenCalledWith({
       where: { id: "user-1" },
-      select: { id: true, membershipLevel: true, status: true },
+      select: { id: true, membershipLevel: true, totalSpent: true, status: true },
     });
   });
 

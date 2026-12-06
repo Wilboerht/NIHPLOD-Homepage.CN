@@ -340,7 +340,7 @@ function AdminAdminsContent() {
     () => getPermissionDiff(form.role, selectedPermissions),
     [form.role, selectedPermissions]
   );
-  const { confirmClose } = useUnsavedChanges(isModalDirty);
+  const { guardClose } = useUnsavedChanges(isModalDirty);
   const isEditingSelf = !!editing && editing.id === currentAdminId;
   const [submitting, setSubmitting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<AdminItem | null>(null);
@@ -356,6 +356,8 @@ function AdminAdminsContent() {
     }[]
   >([]);
   const [historyLoading, setHistoryLoading] = useState(false);
+  // 邮箱历史请求令牌：切换编辑对象/关闭弹窗后丢弃过期响应
+  const emailHistoryRequestRef = useRef(0);
   const [deleting, setDeleting] = useState(false);
   const [recoveryTarget, setRecoveryTarget] = useState<AdminItem | null>(null);
   const [recoveryReason, setRecoveryReason] = useState("");
@@ -491,6 +493,7 @@ function AdminAdminsContent() {
     setShowModal(true);
 
     setHistoryLoading(true);
+    const requestId = ++emailHistoryRequestRef.current;
     apiGet<{
       history: {
         id: string;
@@ -500,11 +503,24 @@ function AdminAdminsContent() {
         reason: string | null;
       }[];
     }>(`/api/admin/admins/${admin.id}/email-history`)
-      .then((data) => setEmailHistory(data.history))
+      .then((data) => {
+        // 过期响应（已切换到其他管理员或已关闭弹窗）直接丢弃
+        if (requestId !== emailHistoryRequestRef.current) return;
+        setEmailHistory(data.history);
+      })
       .catch(() => {
         // 历史邮箱失败不阻断编辑
       })
-      .finally(() => setHistoryLoading(false));
+      .finally(() => {
+        if (requestId === emailHistoryRequestRef.current) setHistoryLoading(false);
+      });
+  };
+
+  /** 关闭弹窗：作废在途邮箱历史请求，避免关闭后仍写回状态 */
+  const closeModal = () => {
+    emailHistoryRequestRef.current += 1;
+    setHistoryLoading(false);
+    setShowModal(false);
   };
 
   /** 角色变化时重置为模板默认权限（owner 恒为全部） */
@@ -572,7 +588,7 @@ function AdminAdminsContent() {
         editing ? apiPut("/api/admin/admins", body) : apiPost("/api/admin/admins", body)
       );
       if (saved === null) return;
-      setShowModal(false);
+      closeModal();
       fetchAdmins();
       success(editing ? "更新成功" : "创建成功");
     } catch (err) {
@@ -1037,7 +1053,7 @@ function AdminAdminsContent() {
 
         <Modal
           open={showModal}
-          onClose={() => setShowModal(false)}
+          onClose={closeModal}
           title={editing ? "编辑管理员" : "新增管理员"}
           description={
             editing
@@ -1047,14 +1063,14 @@ function AdminAdminsContent() {
           size="lg"
           mobileFullScreen
           closeOnBackdrop={false}
-          closeGuard={() => !submitting && confirmClose()}
+          closeGuard={() => !submitting && guardClose(closeModal)}
           footer={
             <div className="flex flex-wrap justify-end gap-3">
               <Button
                 type="button"
                 variant="outline"
                 onClick={() => {
-                  if (confirmClose()) setShowModal(false);
+                  guardClose(closeModal);
                 }}
                 disabled={submitting}
               >

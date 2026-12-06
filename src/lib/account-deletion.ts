@@ -139,7 +139,7 @@ export async function executeAccountDeletion(
   try {
     const request = await prisma.accountDeletionRequest.findUnique({
       where: { id: requestId },
-      select: { userId: true, phoneHash: true },
+      select: { userId: true, phoneHash: true, subsitesPurgedAt: true },
     });
     if (!request) {
       throw new Error("request_not_found");
@@ -151,8 +151,10 @@ export async function executeAccountDeletion(
       select: { id: true, phone: true, avatar: true, status: true },
     });
 
-    // 用户不存在或已是 DELETED：无可执行对象，直接收尾（幂等重入安全）
-    if (!user || user.status === "DELETED") {
+    // 用户物理不存在：无可执行对象，直接收尾（幂等重入安全）。
+    // 已是 DELETED 但 subsitesPurgedAt 为空时不能直接完成：说明上次执行已
+    // tombstone 用户，但主站匿名化/子站清理未完成，需要继续重试。
+    if (!user || (user.status === "DELETED" && request.subsitesPurgedAt)) {
       const finalized = await prisma.accountDeletionRequest.updateMany({
         where: { id: requestId, status: DELETION_STATUS.RUNNING, leaseToken },
         data: {
@@ -163,15 +165,18 @@ export async function executeAccountDeletion(
         },
       });
       if (finalized.count === 0) return "skipped";
-      apiConsole.warn("[AccountDeletion] 用户不存在或已注销，申请直接置完成", {
+      apiConsole.warn("[AccountDeletion] 用户不存在或已完成子站清理，申请直接置完成", {
         requestId,
         userId,
       });
       return "completed";
     }
 
+    const alreadyTombstoned = user.status === "DELETED";
     const originalPhone = user.phone;
-    const originalStatus = user.status;
+    // 已 tombstone 的重试仍按原状态发送 deleted webhook 会得到 deleted→deleted；
+    // 这里对外统一为 active→deleted（真正状态以本次删除申请为准）。
+    const originalStatus = alreadyTombstoned ? "ACTIVE" : user.status;
     const placeholderPhone = anonymizedPhone(originalPhone, userId);
 
     const actor = options.auditActor;
@@ -192,13 +197,35 @@ export async function executeAccountDeletion(
       throw new Error("account_deletion_audit_unavailable");
     }
 
-    // 2. 静默撤销全部会话（不改变 User.status、不发送 deleted webhook）：
-    //    若后续子站 purge/匿名化失败，用户保持 ACTIVE，可重新登录；不会向子站误报“已删除”。
-    await quiesceUserSessions(userId);
+    // 2. 先撤销会话并 tombstone 主站账号，再清子站。
+    //    这样即使后续子站 purge / 匿名化事务失败，用户也不会在主站仍可登录、
+    //    而测肤数据已被删除；重试时仍可按原手机号定位历史账号。
+    if (!alreadyTombstoned) {
+      await quiesceUserSessions(userId);
+      await prisma.user.update({
+        where: { id: userId },
+        data: {
+          status: "DELETED",
+          sessionsInvalidatedAt: new Date(),
+        },
+      });
+    }
 
-    // 3. 子站数据删除（主站匿名化事务之前）：失败则终止，主站数据未动，等下次 cron 重试。
+    // 3. 子站数据删除：失败则终止，主站保持 DELETED tombstone，等下次 cron 重试。
     // 失败详情含目标名（subsite_purge_failed:<target>:<code>），供人工队列定位故障子站。
-    const purge = await purgeUserFromSubsites(userId);
+    // 手机号可能已回收给新用户：只有未被占用时才把手机号用于历史账号映射，
+    // 避免误删新主人的 Skin 数据。
+    const phoneReusedBeforePurge = await prisma.user.findFirst({
+      where: {
+        phone: originalPhone,
+        id: { not: userId },
+        status: { not: "DELETED" },
+      },
+      select: { id: true },
+    });
+    const purge = await purgeUserFromSubsites(userId, {
+      phone: phoneReusedBeforePurge ? undefined : originalPhone,
+    });
     if (!purge.ok) {
       throw new Error(`subsite_purge_failed:${purge.target}:${purge.code}:${purge.message}`);
     }
@@ -482,6 +509,7 @@ export async function executeAccountDeletion(
       data: {
         status: DELETION_STATUS.COMPLETED,
         completedAt: new Date(),
+        subsitesPurgedAt: new Date(),
         reason: null,
         lockedAt: null,
         leaseToken: null,

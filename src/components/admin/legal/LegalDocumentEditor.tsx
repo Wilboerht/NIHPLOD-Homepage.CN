@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { AlertCircle, ExternalLink, Eye, History, Plus, RefreshCw, Save, Send } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
+import { PageStack } from "@/components/admin/PageStack";
 import { PanelCard } from "@/components/admin/PanelCard";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -391,7 +392,7 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
   const publicHref = `/${document.slug}`;
 
   return (
-    <div className="space-y-5">
+    <PageStack className="gap-5">
       <PageHeader
         title={document.title}
         description="先保存草稿并预览，确认无误后再发布。公开页与嵌入页会同步更新。"
@@ -692,6 +693,6 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
       />
 
       {totpModal}
-    </div>
+    </PageStack>
   );
 }

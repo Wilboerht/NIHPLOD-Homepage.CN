@@ -441,6 +441,7 @@ export default function AdvisorSubsitePage() {
   const toast = useToast();
   const takeLatest = useLatestRequest();
   const payloadRef = useRef<AdvisorDashboardPayload | null>(null);
+  const pollInFlightRef = useRef(false);
   const [payload, setPayload] = useState<AdvisorDashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
@@ -488,7 +489,12 @@ export default function AdvisorSubsitePage() {
   useEffect(() => {
     if (sessionLoading || !canReadStats) return;
     const timer = window.setInterval(() => {
-      if (document.visibilityState === "visible") void load("poll");
+      if (document.visibilityState !== "visible") return;
+      if (pollInFlightRef.current) return;
+      pollInFlightRef.current = true;
+      void load("poll").finally(() => {
+        pollInFlightRef.current = false;
+      });
     }, 60_000);
     return () => window.clearInterval(timer);
   }, [canReadStats, sessionLoading, load]);

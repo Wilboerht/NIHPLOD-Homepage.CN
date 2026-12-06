@@ -2,7 +2,7 @@
 
 import { useState, FormEvent, useEffect, useCallback, useRef } from "react";
 import { useMounted } from "@/hooks/useMounted";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import { Eye, EyeOff, AlertCircle, ArrowLeft, Check, ShieldCheck } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -30,6 +30,7 @@ function validateEmail(email: string): boolean {
 
 export default function LoginPage() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const rawRedirect = searchParams.get("redirect");
   const redirectTo =
     rawRedirect &&
@@ -210,7 +211,8 @@ export default function LoginPage() {
           ...(code ? { totpCode: code } : {}),
         });
         if (data.totpSetupRequired) {
-          window.location.href = "/admin-login/totp-recovery";
+          // 站内跳转走客户端路由；末尾的 redirectTo 仍用 window.location 以支持站外绝对地址
+          router.push("/admin-login/totp-recovery");
           return;
         }
         if (isTotpStep) setTotpStatus("success");
@@ -278,6 +280,7 @@ export default function LoginPage() {
       loginSuccess,
       password,
       redirectTo,
+      router,
       shakeForm,
       startCooldownFromMessage,
       step,

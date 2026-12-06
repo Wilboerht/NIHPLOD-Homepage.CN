@@ -76,11 +76,11 @@ export function ApprovalRequestDialog({
     adminId,
     reason,
   ].some((value) => value.trim().length > 0);
-  const { confirmClose } = useUnsavedChanges(isDirty, "审批申请尚未提交，确定要关闭吗？");
+  const { guardClose } = useUnsavedChanges(isDirty, "审批申请尚未提交，确定要关闭吗？");
 
   const handleClose = () => {
     if (submitting) return;
-    if (confirmClose()) onClose();
+    guardClose(onClose);
   };
 
   const policy = APPROVAL_POLICIES[policyKey];

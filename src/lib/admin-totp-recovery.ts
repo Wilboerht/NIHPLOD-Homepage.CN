@@ -11,6 +11,7 @@ import { createHash, randomBytes } from "crypto";
 import { SignJWT, jwtVerify } from "jose";
 import { prisma } from "@/lib/prisma";
 import { getIssuer } from "@/lib/oauth-constants";
+import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
 
 export const ADMIN_TOTP_RECOVERY_TTL_MINUTES = 10;
 export const ADMIN_TOTP_RECOVERY_TTL_MS = ADMIN_TOTP_RECOVERY_TTL_MINUTES * 60 * 1000;
@@ -110,7 +111,7 @@ export async function consumeAdminTotpRecoveryAndReset(
   const normalized = code.trim().toLowerCase();
   if (!isAdminTotpRecoveryCodeFormat(normalized)) return null;
 
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const consumed = await tx.adminTotpRecovery.updateMany({
       where: {
         adminId,
@@ -136,6 +137,21 @@ export async function consumeAdminTotpRecoveryAndReset(
 
     return { tokenVersion: updated.tokenVersion };
   });
+
+  if (result) {
+    const admin = await prisma.admin.findUnique({
+      where: { id: adminId },
+      select: { id: true, email: true, name: true, role: true },
+    });
+    if (admin) {
+      await revokeSubsiteAdminSessionsSafe(
+        { id: admin.id, email: admin.email, name: admin.name ?? "", role: admin.role },
+        "AdminTOTPRecovery",
+        { reason: "admin_totp_recovery_reset" }
+      );
+    }
+  }
+  return result;
 }
 
 export async function cleanupExpiredAdminTotpRecoveries(): Promise<number> {

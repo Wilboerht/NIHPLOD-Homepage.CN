@@ -9,6 +9,7 @@ import { useToast } from "@/components/ui/Toast";
 import { apiGet, apiPatch, ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { deferInEffect } from "@/hooks/deferInEffect";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
 
 const STAGE_LABELS: Record<string, string> = {
   pending: "待处理",
@@ -60,22 +61,26 @@ export function ApplicationBoard({
   const [movingId, setMovingId] = useState<string | null>(null);
   const filterKey = JSON.stringify(filters);
 
+  const takeLatest = useLatestRequest();
   const load = useCallback(async () => {
+    const isLatest = takeLatest();
     setLoading(true);
     try {
       const data = await apiGet<{ columns: BoardColumn[] }>("/api/admin/applications/board", {
         ...filters,
       });
+      if (!isLatest()) return;
       setColumns(data.columns);
       setError(false);
     } catch {
+      if (!isLatest()) return;
       setError(true);
       toast.error("加载招聘看板失败");
     } finally {
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [filterKey, toast]);
+  }, [filterKey, takeLatest, toast]);
 
   useEffect(() => {
     deferInEffect(load);

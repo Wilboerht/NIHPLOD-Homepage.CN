@@ -48,7 +48,11 @@ import { saveRefreshToken, extractDeviceInfo } from "@/lib/auth-security";
 import { upsertIdentity } from "@/lib/external-identity";
 import { checkUserStatus } from "@/lib/auth";
 import { passwordSchema } from "@/lib/password";
-import { resolveWechatBinding } from "@/lib/wechat-binding";
+import {
+  issueOAuthTokens,
+  resolveWechatBinding,
+  type WechatOAuthIssueOptions,
+} from "@/lib/wechat-binding";
 import { sanitizeProviderNickname } from "@/lib/nickname-policy";
 import { auditNicknameBlocked } from "@/lib/nickname-audit";
 import { resolveSsoAvatar } from "@/lib/default-avatar";
@@ -69,10 +73,63 @@ const exchangeSchema = z.object({
     .optional(),
   password: passwordSchema.optional(),
   allowAutoPassword: z.boolean().default(false),
+  /**
+   * 可选：为子站签发 OAuth access/refresh token（而不是内部 user token）。
+   * 仅允许 project=advisor 的调用方使用，client 必须存在且启用。
+   */
+  oauthClientId: z.string().min(1).max(128).optional(),
 });
 
 // 本端点允许的 project 白名单：微信授权兑换对所有已接入子站开放
 const ALLOWED_PROJECTS = ["advisor", "mall"] as const;
+
+/**
+ * 解析子站 OAuth 签发参数。
+ *
+ * 只有 advisor 子站拥有 C 端 OAuth client；其他子站继续使用内部 user token。
+ * 调用方不能凭一个 advisor HMAC key 为任意 client 签发 token：client 必须
+ * 已存在、启用，且由主站配置的 advisor OAuth client 白名单约束。
+ */
+async function resolveWechatOAuthOptions(
+  clientId: string | undefined,
+  project: string
+): Promise<WechatOAuthIssueOptions | null> {
+  if (!clientId) return null;
+  if (project !== "advisor") {
+    throw new Error("OAUTH_CLIENT_NOT_ALLOWED");
+  }
+  const allowedClientId = process.env.ADVISOR_OAUTH_CLIENT_ID || clientId;
+  if (clientId !== allowedClientId) {
+    throw new Error("OAUTH_CLIENT_NOT_ALLOWED");
+  }
+  const client = await prisma.oAuthClient.findUnique({
+    where: { clientId },
+    select: {
+      clientId: true,
+      isActive: true,
+      scopes: true,
+      accessTokenTtlSeconds: true,
+    },
+  });
+  if (!client || !client.isActive) {
+    throw new Error("OAUTH_CLIENT_INACTIVE");
+  }
+  const requiredAccountScopes = ["phone:write", "password:write"];
+  const missingScopes = requiredAccountScopes.filter(
+    (scope) => !client.scopes.includes(scope)
+  );
+  if (missingScopes.length > 0) {
+    apiConsole.warn("[WechatExchange] advisor OAuth client 缺少账号写权限 scope", {
+      clientId: client.clientId,
+      missingScopes,
+    });
+  }
+  return {
+    clientId: client.clientId,
+    scope: client.scopes.join(" "),
+    accessTokenTtlSeconds: client.accessTokenTtlSeconds,
+  };
+}
 
 export const dynamic = "force-dynamic";
 
@@ -182,7 +239,25 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { wechatExchangeToken, phone, code, password, allowAutoPassword } = parsed.data;
+    const { wechatExchangeToken, phone, code, password, allowAutoPassword, oauthClientId } =
+      parsed.data;
+
+    let oauth: WechatOAuthIssueOptions | null = null;
+    try {
+      oauth = await resolveWechatOAuthOptions(oauthClientId, config.project);
+    } catch (error) {
+      const code =
+        error instanceof Error && error.message === "OAUTH_CLIENT_INACTIVE"
+          ? "OAUTH_CLIENT_INACTIVE"
+          : "OAUTH_CLIENT_NOT_ALLOWED";
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code, message: "子站 OAuth client 无效或未启用" },
+        },
+        { status: 403 }
+      );
+    }
 
     // 5. 验证并暂时消费 exchange token；需要继续绑定或业务失败时释放，成功后保持已消费状态
     const wechatInfo = await verifyWechatExchangeToken(wechatExchangeToken);
@@ -220,6 +295,7 @@ export async function POST(request: NextRequest) {
         wechatInfo,
         request,
         nicknameSource: "wechat_exchange",
+        oauth: oauth ?? undefined,
       });
 
       if (!bindingResult.success) {
@@ -254,7 +330,14 @@ export async function POST(request: NextRequest) {
     }
 
     // 9. 已绑定有效账户，直接登录
-    return await finalizeLogin(oldWechatUser, wechatInfo, false, request, wechatExchangeToken);
+    return await finalizeLogin(
+      oldWechatUser,
+      wechatInfo,
+      false,
+      request,
+      wechatExchangeToken,
+      oauth ?? undefined
+    );
   } catch (error) {
     await releaseConsumedToken().catch((releaseError) => {
       apiConsole.warn("[InternalApiV1] 释放未完成兑换的 token 失败:", releaseError);
@@ -282,7 +365,8 @@ async function finalizeLogin(
   },
   passwordGenerated: boolean,
   request: NextRequest,
-  exchangeToken?: string
+  exchangeToken?: string,
+  oauth?: WechatOAuthIssueOptions
 ) {
   // 校验账号状态
   const statusCheck = await checkUserStatus(user.id);
@@ -338,11 +422,23 @@ async function finalizeLogin(
     );
   });
 
-  // 签发双 Token
-  const accessToken = await signUserToken({ id: user.id });
-  const refreshToken = await signRefreshToken({ id: user.id });
-  const refreshTokenExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
-  await saveRefreshToken(user.id, refreshToken, refreshTokenExpiresAt, extractDeviceInfo(request));
+  // 签发双 Token：advisor 子站使用 OAuth access/refresh token，其余调用方保持
+  // 内部 user token（C 端接口鉴权口径不同，不能混用）。
+  let accessToken: string;
+  let refreshToken: string;
+  let expiresIn: number | undefined;
+  if (oauth) {
+    ({ accessToken, refreshToken, expiresIn } = await issueOAuthTokens(
+      { id: user.id, phone: user.phone },
+      oauth,
+      request
+    ));
+  } else {
+    accessToken = await signUserToken({ id: user.id });
+    refreshToken = await signRefreshToken({ id: user.id });
+    const refreshTokenExpiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    await saveRefreshToken(user.id, refreshToken, refreshTokenExpiresAt, extractDeviceInfo(request));
+  }
 
   logAuthEvent("user_login", {
     userId: user.id,
@@ -368,6 +464,7 @@ async function finalizeLogin(
       },
       accessToken,
       refreshToken,
+      ...(expiresIn !== undefined ? { expiresIn } : {}),
       bindingRequired: false,
       passwordGenerated,
       message: passwordGenerated

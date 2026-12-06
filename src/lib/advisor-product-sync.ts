@@ -21,7 +21,9 @@ import {
 } from "@/lib/purchase-platforms";
 
 const SYNC_PATH = "/api/internal/admin/products/sync";
-const SYNC_TIMEOUT_MS = 15_000;
+// Skin 的最终批次合并允许 60s 路由 / 120s 事务；客户端必须覆盖服务端耗时，
+// 否则大目录会在子站已提交后仍被主站判为超时。
+const SYNC_TIMEOUT_MS = 65_000;
 const MAX_IMAGES = 5;
 const MAX_IMAGE_URL_LENGTH = 500;
 const MAX_DESCRIPTION_LENGTH = 5000;

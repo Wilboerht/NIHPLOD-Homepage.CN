@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => {
     tx,
     prisma: {
       $transaction: vi.fn(),
+      admin: { findUnique: vi.fn() },
     },
   };
 });
@@ -38,6 +39,12 @@ describe("admin-totp-recovery", () => {
     mocks.prisma.$transaction.mockImplementation(async (fn: (tx: typeof mocks.tx) => unknown) =>
       fn(mocks.tx)
     );
+    mocks.prisma.admin.findUnique.mockResolvedValue({
+      id: "admin-1",
+      email: "admin@example.com",
+      name: "Admin",
+      role: "owner",
+    });
   });
 
   it("生成 32 位十六进制恢复码", () => {

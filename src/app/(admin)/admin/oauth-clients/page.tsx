@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useCallback, Suspense } from "react";
-import { useSearchParams } from "next/navigation";
+import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
   Plus,
@@ -376,6 +376,7 @@ function isInRotationGrace(secretRotatedAt: string | null | undefined): boolean 
 
 function OAuthClientsPage() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const toast = useToast();
   const { requireTotp, totpModal } = useTotpConfirm();
   const { can: canAdmin } = useAdminPermissions();
@@ -503,8 +504,8 @@ function OAuthClientsPage() {
       formCodeTtl !== String(editClient.codeTtlSeconds ?? 300) ||
       formAccessTokenTtl !== String(editClient.accessTokenTtlSeconds ?? 28800));
 
-  const { confirmClose: confirmCloseCreate } = useUnsavedChanges(isCreateDirty);
-  const { confirmClose: confirmCloseEdit } = useUnsavedChanges(isEditDirty);
+  const { guardClose: guardCloseCreate } = useUnsavedChanges(isCreateDirty);
+  const { guardClose: guardCloseEdit } = useUnsavedChanges(isEditDirty);
 
   const takeLatestClients = useLatestRequest();
   const fetchClients = useCallback(async () => {
@@ -541,8 +542,11 @@ function OAuthClientsPage() {
     if (page !== 1) params.set("page", String(page));
     else params.delete("page");
     const newUrl = `${window.location.pathname}${params.toString() ? `?${params.toString()}` : ""}`;
-    window.history.replaceState(null, "", newUrl);
-  }, [debouncedSearch, page]);
+    // 用 App Router 同步 URL；与当前地址一致时跳过，避免无意义的软导航
+    if (newUrl !== `${window.location.pathname}${window.location.search}`) {
+      router.replace(newUrl, { scroll: false });
+    }
+  }, [debouncedSearch, page, router]);
 
   const resetForm = () => {
     setFormName("");
@@ -1068,11 +1072,9 @@ if (!payload) {
           <>
             {canWrite && (
               <>
-                <Link href="/admin/oauth-clients/wizard">
-                  <Button variant="outline" size="sm">
-                    向导创建
-                  </Button>
-                </Link>
+                <Button asChild variant="outline" size="sm">
+                  <Link href="/admin/oauth-clients/wizard">向导创建</Link>
+                </Button>
                 <Button size="sm" onClick={openCreate} leftIcon={<Plus className="h-4 w-4" />}>
                   新建 Client
                 </Button>
@@ -1218,7 +1220,9 @@ if (!payload) {
         closeOnBackdrop={false}
         closeOnEscape={!newSecret}
         showCloseButton={!newSecret}
-        closeGuard={newSecret ? undefined : () => !saving && confirmCloseCreate()}
+        closeGuard={
+          newSecret ? undefined : () => !saving && guardCloseCreate(() => setShowCreate(false))
+        }
         footer={
           newSecret ? (
             <div className="flex justify-end">
@@ -1238,7 +1242,7 @@ if (!payload) {
               <Button
                 variant="outline"
                 onClick={() => {
-                  if (confirmCloseCreate()) setShowCreate(false);
+                  guardCloseCreate(() => setShowCreate(false));
                 }}
                 disabled={saving}
               >
@@ -1334,13 +1338,13 @@ if (!payload) {
         size="lg"
         mobileFullScreen
         closeOnBackdrop={false}
-        closeGuard={() => !saving && confirmCloseEdit()}
+        closeGuard={() => !saving && guardCloseEdit(() => setShowEdit(false))}
         footer={
           <div className="flex flex-wrap justify-end gap-3">
             <Button
               variant="outline"
               onClick={() => {
-                if (confirmCloseEdit()) setShowEdit(false);
+                guardCloseEdit(() => setShowEdit(false));
               }}
               disabled={saving}
             >
@@ -1565,10 +1569,14 @@ if (!payload) {
           </Alert>
           <div className="space-y-3">
             <div>
-              <label className="mb-1 block text-xs font-medium text-ink-secondary">
+              <label
+                htmlFor="oauth-test-secret"
+                className="mb-1 block text-xs font-medium text-ink-secondary"
+              >
                 Client Secret
               </label>
               <Input
+                id="oauth-test-secret"
                 type="password"
                 autoComplete="off"
                 value={testSecret}
@@ -1582,8 +1590,14 @@ if (!payload) {
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-ink-secondary">回调地址</label>
+              <label
+                htmlFor="oauth-test-redirect-uri"
+                className="mb-1 block text-xs font-medium text-ink-secondary"
+              >
+                回调地址
+              </label>
               <Input
+                id="oauth-test-redirect-uri"
                 value={testRedirectUri}
                 onChange={(e) => {
                   setTestRedirectUri(e.target.value);

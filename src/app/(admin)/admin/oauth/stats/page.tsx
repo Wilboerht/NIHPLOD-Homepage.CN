@@ -231,11 +231,9 @@ function OAuthStatsContent() {
                 title="还没有任何 SSO 数据"
                 description="创建第一个 Client 开始接入 SSO"
                 action={
-                  <Link href="/admin/oauth-clients/wizard">
-                    <Button size="sm" leftIcon={<Plus className="h-4 w-4" />}>
-                      创建 Client
-                    </Button>
-                  </Link>
+                  <Button asChild size="sm" leftIcon={<Plus className="h-4 w-4" />}>
+                    <Link href="/admin/oauth-clients/wizard">创建 Client</Link>
+                  </Button>
                 }
                 className="py-8"
               />

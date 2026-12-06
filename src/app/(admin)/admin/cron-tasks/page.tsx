@@ -5,7 +5,7 @@
  * - 展示任务清单与最近运行状态（成功/失败/耗时）
  * - 支持手动触发（写审计 run_cron_task）
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { RefreshCw, Play } from "lucide-react";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -28,6 +28,7 @@ import { apiGet, apiPost, ApiError } from "@/lib/api-client";
 import { getStatusLabel } from "@/lib/admin-status";
 import { formatDateTimeSeconds } from "@/lib/format";
 import { deferInEffect } from "@/hooks/deferInEffect";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 
@@ -118,8 +119,22 @@ function AdminCronTasksContent() {
   const [triggering, setTriggering] = useState(false);
   const [runFilter, setRunFilter] = useState<"" | CronRunStatus>("");
 
+  // 轮询保护：丢弃过期响应、避免轮询请求重叠、卸载后不再写状态
+  const takeLatest = useLatestRequest();
+  const inFlightRef = useRef(0);
+  const mountedRef = useRef(true);
+
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
   const fetchTasks = useCallback(
     async (silent = false) => {
+      const isLatest = takeLatest();
+      inFlightRef.current += 1;
       if (!silent) setLoading(true);
       try {
         const data = await apiGet<{
@@ -131,20 +146,23 @@ function AdminCronTasksContent() {
           runStatus: runFilter || undefined,
           runLimit: 50,
         });
+        if (!mountedRef.current || !isLatest()) return;
         setTasks(data.tasks);
         setRecentRuns(data.recentRuns);
         setCronMode(data.cronMode);
         setLoadError(false);
       } catch (err) {
+        if (!mountedRef.current || !isLatest()) return;
         if (!silent) {
           setLoadError(true);
           showError(err instanceof Error ? err.message : "加载定时任务失败");
         }
       } finally {
-        if (!silent) setLoading(false);
+        inFlightRef.current = Math.max(0, inFlightRef.current - 1);
+        if (mountedRef.current && isLatest() && !silent) setLoading(false);
       }
     },
-    [showError, runFilter]
+    [showError, runFilter, takeLatest]
   );
 
   const hasRunning = recentRuns.some((run) => runStatus(run) === "RUNNING");
@@ -152,6 +170,9 @@ function AdminCronTasksContent() {
   useEffect(() => {
     if (!hasRunning) return;
     const timer = window.setInterval(() => {
+      // 上一轮请求未返回时跳过本轮；标签页隐藏时也暂停轮询
+      if (inFlightRef.current > 0) return;
+      if (document.visibilityState !== "visible") return;
       void fetchTasks(true);
     }, 8000);
     return () => window.clearInterval(timer);

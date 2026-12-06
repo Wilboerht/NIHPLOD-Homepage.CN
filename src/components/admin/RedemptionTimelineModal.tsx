@@ -5,9 +5,11 @@ import { Modal } from "@/components/ui/Modal";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { apiGet } from "@/lib/api-client";
+import { getStatusLabel } from "@/lib/admin-status";
 import { formatDateTimeSeconds } from "@/lib/format";
 import { receiptImageSrc } from "@/lib/spent-adjustment-meta";
 import { deferInEffect } from "@/hooks/deferInEffect";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
 
 interface TimelineEvent {
   id: string;
@@ -35,23 +37,9 @@ interface RedemptionTimeline {
   events: TimelineEvent[];
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  PENDING: "待履约",
-  FULFILLED: "已发货",
-  COMPLETED: "已完成",
-  AFTER_SALES_REQUESTED: "售后待审核",
-  AFTER_SALES_APPROVED: "售后待寄回",
-  AFTER_SALES_REJECTED: "售后已驳回",
-  RETURNING: "退货中",
-  RETURNED: "待退款",
-  REFUNDED: "已退款",
-  AFTER_SALES_CLOSED: "售后已关闭",
-  CANCELLED: "已取消",
-};
-
 function eventLabel(event: TimelineEvent): string {
   if (event.reasonCode === "waybill_updated") return "运单信息更新";
-  return STATUS_LABELS[event.toStatus] ?? event.toStatus;
+  return getStatusLabel("redemptionFulfillment", event.toStatus);
 }
 
 export function RedemptionTimelineModal({
@@ -64,22 +52,30 @@ export function RedemptionTimelineModal({
   const [data, setData] = useState<RedemptionTimeline | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
+  const takeLatest = useLatestRequest();
 
   const load = useCallback(async () => {
-    if (!redemptionId) return;
+    // 先取令牌再判断 id：关闭弹窗（id 为 null）时也会作废在途请求
+    const isLatest = takeLatest();
+    if (!redemptionId) {
+      setLoading(false);
+      return;
+    }
     setLoading(true);
     setError(false);
     try {
       const result = await apiGet<RedemptionTimeline>(
         `/api/admin/point-redemptions/${redemptionId}`
       );
+      if (!isLatest()) return;
       setData(result);
     } catch {
+      if (!isLatest()) return;
       setError(true);
     } finally {
-      setLoading(false);
+      if (isLatest()) setLoading(false);
     }
-  }, [redemptionId]);
+  }, [redemptionId, takeLatest]);
 
   useEffect(() => {
     deferInEffect(() => {
@@ -115,7 +111,7 @@ export function RedemptionTimelineModal({
           <div className="rounded-control bg-surface-muted p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-medium text-ink">{data.productName}</p>
-              <Badge>{STATUS_LABELS[data.status] ?? data.status}</Badge>
+              <Badge>{getStatusLabel("redemptionFulfillment", data.status)}</Badge>
             </div>
             <p className="mt-2 text-sm text-ink-secondary">
               ¥{Number(data.priceYuan).toLocaleString()} · {data.points.toLocaleString()} 积分

@@ -57,6 +57,20 @@ const STATUS_DOMAINS = {
     REFUNDED: { label: "已退款", variant: "success" },
     AFTER_SALES_CLOSED: { label: "售后已关闭", variant: "neutral" },
   },
+  /** 积分兑换履约列表/时间线的业务口径（与 redemption 的“已发货”文案一致） */
+  redemptionFulfillment: {
+    PENDING: { label: "待履约", variant: "warning" },
+    FULFILLED: { label: "已发货", variant: "success" },
+    COMPLETED: { label: "已完成", variant: "success" },
+    CANCELLED: { label: "已取消", variant: "neutral" },
+    AFTER_SALES_REQUESTED: { label: "售后待审核", variant: "warning" },
+    AFTER_SALES_APPROVED: { label: "售后待寄回", variant: "info" },
+    AFTER_SALES_REJECTED: { label: "售后已驳回", variant: "danger" },
+    RETURNING: { label: "退货中", variant: "info" },
+    RETURNED: { label: "待退款", variant: "info" },
+    REFUNDED: { label: "已退款", variant: "success" },
+    AFTER_SALES_CLOSED: { label: "售后已关闭", variant: "neutral" },
+  },
   redemptionAfterSales: {
     AFTER_SALES_REQUESTED: { label: "待审核", variant: "warning" },
     AFTER_SALES_APPROVED: { label: "待寄回", variant: "info" },
@@ -114,7 +128,7 @@ const STATUS_DOMAINS = {
   baCertificate: {
     PENDING: { label: "待审核", variant: "warning" },
     ISSUED: { label: "已签发", variant: "success" },
-    UPCOMING: { label: "待生成", variant: "warning" },
+    UPCOMING: { label: "待生效", variant: "warning" },
     EXPIRED: { label: "已过期", variant: "secondary" },
     REVOKED: { label: "已吊销", variant: "danger" },
     REJECTED: { label: "已拒绝", variant: "danger" },

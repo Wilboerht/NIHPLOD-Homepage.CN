@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Clock } from "lucide-react";
@@ -87,26 +87,31 @@ export function RecentMessagesPreview({
 export function RecentMessagesList({ messages }: RecentMessagesListProps) {
   const router = useRouter();
   const toast = useToast();
-  const [items, setItems] = useState(messages);
+  const [readIds, setReadIds] = useState<Set<string>>(() => new Set());
   const [expandedId, setExpandedId] = useState<string | null>(null);
+  const items = useMemo(
+    () =>
+      messages.map((message) => (readIds.has(message.id) ? { ...message, read: true } : message)),
+    [messages, readIds]
+  );
 
   const openMessage = (message: RecentMessageItem) => {
     setExpandedId((current) => (current === message.id ? null : message.id));
-    if (message.read) return;
+    if (message.read || readIds.has(message.id)) return;
 
-    // 乐观更新已读状态；失败时回滚并提示
-    setItems((prev) =>
-      prev.map((item) => (item.id === message.id ? { ...item, read: true } : item))
-    );
+    // 乐观更新已读状态；失败时回滚并提示。以 props 为准，避免服务端刷新后仍显示旧数据。
+    setReadIds((prev) => new Set(prev).add(message.id));
     void apiPatch(`/api/admin/messages/${message.id}`, { read: true })
       .then(() => {
         window.dispatchEvent(new Event("admin:nav-counts-refresh"));
         router.refresh();
       })
       .catch((error) => {
-        setItems((prev) =>
-          prev.map((item) => (item.id === message.id ? { ...item, read: false } : item))
-        );
+        setReadIds((prev) => {
+          const next = new Set(prev);
+          next.delete(message.id);
+          return next;
+        });
         toast.apiError(error, "标记已读失败");
       });
   };

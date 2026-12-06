@@ -107,8 +107,11 @@ export function SsoStepUpForm({
           </code>
         </div>
 
-        <label className="mt-5 block text-sm font-medium text-ink">身份验证器验证码</label>
+        <label htmlFor="sso-step-up-code" className="mt-5 block text-sm font-medium text-ink">
+          身份验证器验证码
+        </label>
         <Input
+          id="sso-step-up-code"
           className="mt-2"
           inputMode="numeric"
           autoComplete="one-time-code"

@@ -16,7 +16,9 @@
  */
 import dotenv from "dotenv";
 
+dotenv.config({ path: ".env.production.local" });
 dotenv.config({ path: ".env.local" });
+dotenv.config({ path: ".env.production" });
 dotenv.config({ path: ".env" });
 
 const args = new Set(process.argv.slice(2));

@@ -43,7 +43,7 @@ export function useFreshTotpConfirm() {
       closeOnBackdrop={false}
     >
       <div className="space-y-4">
-        <p className="text-sm text-brand-charcoal/65">{hint}</p>
+        <p className="text-sm text-ink-muted">{hint}</p>
         <Input
           label="验证码"
           value={code}

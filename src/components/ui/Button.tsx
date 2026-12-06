@@ -1,6 +1,7 @@
 "use client";
 
-import { ButtonHTMLAttributes, forwardRef, ReactNode } from "react";
+import { ButtonHTMLAttributes, ForwardedRef, forwardRef, ReactNode } from "react";
+import { Slot as SlotPrimitive } from "radix-ui";
 import { Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -11,6 +12,8 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   loading?: boolean;
   leftIcon?: ReactNode;
   rightIcon?: ReactNode;
+  /** 将按钮样式合并到唯一子元素（如 Link），避免 <a><button> 非法嵌套 */
+  asChild?: boolean;
 }
 
 /**
@@ -25,6 +28,7 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       loading = false,
       leftIcon,
       rightIcon,
+      asChild = false,
       disabled,
       children,
       ...props
@@ -53,13 +57,31 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
       lg: "h-[var(--btn-h-lg,3rem)] max-sm:min-h-11 px-[var(--btn-px-lg,1.5rem)] text-[length:var(--btn-font-lg,1rem)]",
     };
 
+    const classes = cn(baseStyles, variantStyles[variant], sizeStyles[size], className);
+
+    if (asChild) {
+      // asChild：由子元素（如 Link）承载样式；loading/disabled 不注入子元素，交由调用方处理
+      return (
+        <SlotPrimitive.Root
+          ref={ref as ForwardedRef<HTMLElement>}
+          className={classes}
+          aria-busy={loading || undefined}
+          {...props}
+        >
+          {!loading && leftIcon && <span className="flex-shrink-0">{leftIcon}</span>}
+          <SlotPrimitive.Slottable>{children}</SlotPrimitive.Slottable>
+          {!loading && rightIcon && <span className="flex-shrink-0">{rightIcon}</span>}
+        </SlotPrimitive.Root>
+      );
+    }
+
     return (
       <button
         ref={ref}
         type="button"
         disabled={disabled || loading}
         aria-busy={loading || undefined}
-        className={cn(baseStyles, variantStyles[variant], sizeStyles[size], className)}
+        className={classes}
         {...props}
       >
         {loading ? (

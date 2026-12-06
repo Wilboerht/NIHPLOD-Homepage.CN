@@ -88,7 +88,7 @@ export function AdminSearchInput({
             submitImmediately("");
           }}
           aria-label="清除搜索"
-          className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
+          className="absolute right-3 top-1/2 flex -translate-y-1/2 items-center justify-center rounded-full p-0.5 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink max-sm:min-h-11 max-sm:min-w-11"
         >
           <X className="h-4 w-4" />
         </button>

@@ -99,7 +99,7 @@ export function useTotpConfirm() {
       closeOnBackdrop={false}
     >
       <div className="space-y-4">
-        <p className="text-sm text-brand-charcoal/60">{hint}</p>
+        <p className="text-sm text-ink-muted">{hint}</p>
         <Input
           label="验证码"
           value={code}
@@ -113,7 +113,7 @@ export function useTotpConfirm() {
           disabled={submitting}
         />
         {error && (
-          <p className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+          <p className="rounded-control border border-status-danger-line bg-status-danger-soft px-3 py-2 text-xs text-status-danger-strong">
             {error}
           </p>
         )}

@@ -1,14 +1,22 @@
 "use client";
 
 import { useCallback, useEffect } from "react";
+import { useRouter } from "next/navigation";
+import { useConfirmDialog } from "@/components/ui/ConfirmProvider";
 
 /**
  * 未保存更改守卫
  *
- * - `beforeunload`：拦截刷新 / 关闭标签页 / 外链跳转
- * - `guard(action)`：包装站内导航动作（返回按钮等），dirty 时先 confirm
+ * - `beforeunload`：拦截刷新 / 关闭标签页（浏览器原生提示，行为不可自定义）
+ * - `guard(action)`：站内导航动作（返回按钮等）dirty 时先弹主题化确认，确认后执行
+ * - `confirmClose()`：异步确认，供 async 流程使用
+ * - `guardClose(onConfirm)`：供 Modal 的 closeGuard 等同步守卫使用，dirty 时返回 false
+ *   并弹窗，确认后执行 onConfirm
  */
 export function useUnsavedChanges(isDirty: boolean, message = "当前修改尚未保存，确定要离开吗？") {
+  const confirm = useConfirmDialog();
+  const router = useRouter();
+
   useEffect(() => {
     if (!isDirty) return;
     const handler = (e: BeforeUnloadEvent) => {
@@ -20,11 +28,14 @@ export function useUnsavedChanges(isDirty: boolean, message = "当前修改尚�
   }, [isDirty]);
 
   // 站内 Link（侧边栏、面包屑等）导航守卫：beforeunload 不会拦截 SPA 跳转。
-  // 这是最后一道兜底，表单的取消/关闭按钮仍应使用 guard/confirmClose。
+  // 捕获阶段拦截，确认后走 router.push；外链与带 modifier 的点击交给浏览器。
   useEffect(() => {
     if (!isDirty) return;
     const handleLinkClick = (event: MouseEvent) => {
       if (event.defaultPrevented) return;
+      if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+        return;
+      }
       const target = event.target as Element | null;
       const anchor = target?.closest("a[href]") as HTMLAnchorElement | null;
       if (!anchor) return;
@@ -33,32 +44,63 @@ export function useUnsavedChanges(isDirty: boolean, message = "当前修改尚�
       if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) {
         return;
       }
-      // 只拦截站内路径，外链交给 beforeunload / 浏览器
       if (!href.startsWith("/") || href.startsWith("//")) return;
-      if (!window.confirm(message)) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
+      event.preventDefault();
+      event.stopPropagation();
+      void confirm({
+        title: "离开当前页面？",
+        description: message,
+        confirmText: "放弃修改",
+        type: "warning",
+      }).then((ok) => {
+        if (ok) router.push(href);
+      });
     };
     document.addEventListener("click", handleLinkClick, true);
     return () => document.removeEventListener("click", handleLinkClick, true);
-  }, [isDirty, message]);
+  }, [confirm, isDirty, message, router]);
 
   const guard = useCallback(
     <T>(action: () => T): T | undefined => {
-      if (isDirty && typeof window !== "undefined" && !window.confirm(message)) {
-        return undefined;
-      }
-      return action();
+      if (!isDirty) return action();
+      void confirm({
+        title: "离开当前页面？",
+        description: message,
+        confirmText: "放弃修改",
+        type: "warning",
+      }).then((ok) => {
+        if (ok) action();
+      });
+      return undefined;
     },
-    [isDirty, message]
+    [confirm, isDirty, message]
   );
 
-  const confirmClose = useCallback(() => {
+  const confirmClose = useCallback(async (): Promise<boolean> => {
     if (!isDirty) return true;
-    if (typeof window === "undefined") return false;
-    return window.confirm(message);
-  }, [isDirty, message]);
+    return confirm({
+      title: "放弃未保存的修改？",
+      description: message,
+      confirmText: "放弃修改",
+      type: "warning",
+    });
+  }, [confirm, isDirty, message]);
 
-  return { guard, confirmClose };
+  const guardClose = useCallback(
+    (onConfirm: () => void): boolean => {
+      if (!isDirty) return true;
+      void confirm({
+        title: "放弃未保存的修改？",
+        description: message,
+        confirmText: "放弃修改",
+        type: "warning",
+      }).then((ok) => {
+        if (ok) onConfirm();
+      });
+      return false;
+    },
+    [confirm, isDirty, message]
+  );
+
+  return { guard, confirmClose, guardClose };
 }

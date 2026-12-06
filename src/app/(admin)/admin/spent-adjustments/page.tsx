@@ -200,7 +200,7 @@ function AdminSpentAdjustmentsContent() {
     (decision !== "approve" ||
       reviewNote.trim() !== "" ||
       reviewAmount !== (detail.amountClaimed != null ? String(detail.amountClaimed) : ""));
-  const { confirmClose: confirmCloseReview } = useUnsavedChanges(isReviewDirty);
+  const { guardClose: guardCloseReview } = useUnsavedChanges(isReviewDirty);
 
   const takeLatestSpent = useLatestRequest();
   const fetchData = useCallback(async () => {
@@ -773,14 +773,14 @@ function AdminSpentAdjustmentsContent() {
         size="lg"
         mobileFullScreen
         closeOnBackdrop={false}
-        closeGuard={() => !saving && confirmCloseReview()}
+        closeGuard={() => !saving && guardCloseReview(() => setDetail(null))}
         footer={
           detail?.status === "PENDING" && canReview && !isSelfSubmitted ? (
             <div className="flex flex-wrap justify-end gap-3">
               <Button
                 variant="outline"
                 onClick={() => {
-                  if (confirmCloseReview()) setDetail(null);
+                  guardCloseReview(() => setDetail(null));
                 }}
                 disabled={saving}
               >

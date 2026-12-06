@@ -5,6 +5,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(""),
+  useRouter: () => ({ push: vi.fn() }),
 }));
 
 vi.mock("@/lib/api-client", async () => {

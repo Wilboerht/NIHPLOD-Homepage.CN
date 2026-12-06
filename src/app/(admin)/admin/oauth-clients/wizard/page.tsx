@@ -129,7 +129,7 @@ function OAuthWizardContent() {
   const [redirectUri, setRedirectUri] = useState("");
   const [isPublic, setIsPublic] = useState(false);
   const wizardDirty = step < 4 && Boolean(appName.trim() || redirectUri.trim() || step > 1);
-  const { confirmClose } = useUnsavedChanges(wizardDirty);
+  const { guardClose } = useUnsavedChanges(wizardDirty);
 
   // Step 2: Scopes
   const [selectedScopes, setSelectedScopes] = useState<string[]>(["openid", "profile"]);
@@ -339,7 +339,7 @@ const user = await userRes.json();`;
             size="sm"
             leftIcon={<ArrowLeft className="h-4 w-4" />}
             onClick={() => {
-              if (confirmClose()) router.push("/admin/oauth-clients");
+              guardClose(() => router.push("/admin/oauth-clients"));
             }}
           >
             退出向导

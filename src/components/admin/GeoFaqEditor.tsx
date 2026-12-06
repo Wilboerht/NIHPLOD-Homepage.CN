@@ -101,7 +101,7 @@ export function GeoFaqEditor({ value, onChange, errors }: GeoFaqEditorProps) {
                     type="button"
                     onClick={() => removeFaq(index)}
                     aria-label={`删除问答 ${index + 1}`}
-                    className="flex-shrink-0 rounded-full p-1.5 text-ink-muted hover:bg-status-danger-soft hover:text-status-danger-fg"
+                    className="flex flex-shrink-0 items-center justify-center rounded-full p-1.5 text-ink-muted hover:bg-status-danger-soft hover:text-status-danger-fg max-sm:min-h-11 max-sm:min-w-11"
                   >
                     <Trash2 className="h-3.5 w-3.5" />
                   </button>

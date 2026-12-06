@@ -452,6 +452,10 @@ model AccountDeletionRequest {
   id          String                @id @default(cuid())
   userId      String                @unique // 同一用户仅一条进行中的申请
   status      AccountDeletionStatus @default(PENDING)
+  // 子站数据清理水位：主站匿名化事务提交后，子站 purge 成功才写此字段。
+  // 失败重试时据此判断是否需要继续清理，避免“用户已 DELETED 就直接 COMPLETED”
+  // 而漏掉仍持有 PII 的子站。
+  subsitesPurgedAt DateTime?
   // 执行租约：抢占时写入，完成/失败必须带 leaseToken 条件更新，
   // 防止两个 worker 并发执行、慢失败覆盖 COMPLETED。
   lockedAt    DateTime?
@@ -471,6 +475,38 @@ model AccountDeletionRequest {
 
   @@index([status, scheduledAt])
   @@index([status, lockedAt])
+}
+
+/**
+ * 管理员账户合并操作台账（outbox）。
+ *
+ * 主站 User 合并事务必须先提交，再调用 Skin merge；Skin 失败时本表保留
+ * MAIN_MERGED/FAILED 状态与临时手机号，由 cron 幂等重试。这样不会出现
+ * “Skin 已删源账号、主站事务回滚”的不可逆状态。
+ */
+model AdminAccountMergeOperation {
+  operationId    String    @id
+  sourceUserId   String
+  targetUserId   String
+  status         String    @default("RUNNING") // RUNNING | MAIN_MERGED | COMPLETED | FAILED
+  result         Json?
+  lastError      String?
+  attempts       Int       @default(0)
+  // 仅用于跨系统历史账号/手机号映射；完成或最终失败后清空。
+  sourcePhone    String?
+  targetPhone    String?
+  mainCommittedAt DateTime?
+  completedAt    DateTime?
+  actorId        String?
+  actorEmail     String?
+  actorName      String?
+  reason         String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
+
+  @@index([status, updatedAt])
+  @@index([sourceUserId])
+  @@index([targetUserId])
 }
 
 // ============================================

@@ -128,6 +128,7 @@
 
 ## 仪表盘信息层级
 
+- 仪表盘按「概览 / 洞察 / 治理」三个视图组织（`/admin?tab=insights|governance`，默认概览）：概览只保留系统告警、业务待办、KPI 与近 7 日趋势，保证 1080p 一屏可见；分布与年度日历放在「洞察」，Owner 治理、安全监控与最近留言/SSO 放在「治理」。
 - 顺序固定为「系统告警 → 业务待办 → KPI 指标 → 近 7 日趋势 → Owner 治理/安全监控 → 最近留言/SSO」，行动优先于展示；次要模块首屏展示摘要，完整内容点击弹窗查看。
 - 系统异常同时使用页头 `SystemAlertIndicator` 与首屏 `SystemAlertsPanel`：前者用于全站常驻入口，后者在仪表盘展示逐项明细；不要混进业务待办。
 - 系统告警按处理权限显示：注销失败需 `users:security:write`，Webhook 需 `webhooks:read`，定时任务需 `cron:read`。
@@ -316,6 +317,11 @@ npm run build
 ```
 
 `check:admin-tokens` 已覆盖：原生色板、任意字号、低对比度、状态提示条、手写卡片（页面级）、手写表格、原生 checkbox、手写状态胶囊、手动图标间距、12px 标题、`focus:ring-1`、`shadow-sm/lg/2xl`、`z-50`、`rounded-lg/xl`、`text-brand-charcoal`、`animate-pulse`、`bg-white/xx` 等。新增例外必须写进脚本 allowlist 并注明原因，不允许无理由整文件跳过。
+
+## 交互与测试基线
+
+- 离开页面 / 丢弃草稿 / 撤回类操作统一使用全局 `ConfirmProvider`（`useConfirmDialog`），禁止再用 `window.confirm`；`useUnsavedChanges` 已提供 `guard` / `confirmClose` / `guardClose` 三种形态，分别用于导航动作、异步流程与 Modal 的 `closeGuard`。
+- 高风险页面（含写操作或敏感数据）必须有页面级测试：正常加载、权限门禁、主操作 API、空态/错误态；复用 `src/app/(admin)/admin/__tests__/test-helpers.tsx` 的 `renderAdminPage`（已内置 Toast/Confirm Provider）。
 
 ## 验证
 

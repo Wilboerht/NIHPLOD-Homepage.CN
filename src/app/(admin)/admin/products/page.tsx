@@ -261,11 +261,11 @@ function AdminProductsContent() {
                 >
                   同步到测肤子站
                 </Button>
-                <Link href={`/admin/products/new?returnTo=${encodeURIComponent(returnTo)}`}>
-                  <Button variant="outline" size="sm" leftIcon={<Plus className="h-4 w-4" />}>
+                <Button asChild variant="outline" size="sm" leftIcon={<Plus className="h-4 w-4" />}>
+                  <Link href={`/admin/products/new?returnTo=${encodeURIComponent(returnTo)}`}>
                     新增产品
-                  </Button>
-                </Link>
+                  </Link>
+                </Button>
               </div>
             ) : undefined
           }

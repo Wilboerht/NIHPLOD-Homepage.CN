@@ -170,7 +170,7 @@ export function SpentOnBehalfModal({
       purchasedAt !== "" ||
       images.length > 0 ||
       note.trim() !== "");
-  const { confirmClose } = useUnsavedChanges(isDirty && open);
+  const { guardClose } = useUnsavedChanges(isDirty && open);
 
   const handleUpload = async (files: FileList | null) => {
     if (!files || files.length === 0 || !selectedUser) return;
@@ -306,13 +306,13 @@ export function SpentOnBehalfModal({
       size="lg"
       mobileFullScreen
       closeOnBackdrop={false}
-      closeGuard={() => !submitting && !uploading && confirmClose()}
+      closeGuard={() => !submitting && !uploading && guardClose(onClose)}
       footer={
         <div className="flex flex-wrap justify-end gap-3">
           <Button
             variant="outline"
             onClick={() => {
-              if (confirmClose()) onClose();
+              guardClose(onClose);
             }}
             disabled={submitting}
           >

@@ -34,7 +34,7 @@ export function FilterChips({ items, onClearAll, className }: FilterChipsProps) 
             type="button"
             onClick={item.onRemove}
             aria-label={`移除筛选：${item.label}`}
-            className="flex h-5 w-5 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
+            className="flex h-5 w-5 items-center justify-center rounded-full text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink max-sm:min-h-11 max-sm:min-w-11"
           >
             <X className="h-3 w-3" aria-hidden="true" />
           </button>

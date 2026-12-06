@@ -95,7 +95,7 @@ export function AdminHubTabs({
       </nav>
       <span
         aria-hidden="true"
-        className="pointer-events-none absolute inset-y-1 right-1 w-8 rounded-r-lg bg-gradient-to-l from-surface-muted to-transparent"
+        className="pointer-events-none absolute inset-y-1 right-1 w-8 rounded-r-control bg-gradient-to-l from-surface-muted to-transparent"
       />
     </div>
   );
