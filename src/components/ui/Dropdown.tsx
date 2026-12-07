@@ -18,11 +18,38 @@ export interface DropdownItem {
   icon?: ReactNode;
   /** 分隔线；传 label 时渲染为菜单头部信息块 + 分隔线 */
   divider?: boolean;
+  /** 追加到条目上的样式（如行内次要操作的 flex-none / text-xs） */
+  className?: string;
+}
+
+/** 菜单条目：普通条目，或同一行并排的条目组（如站点前台 + 管理端） */
+export type DropdownEntry = DropdownItem | { row: DropdownItem[] };
+
+function renderItem(item: DropdownItem, key: string, rowClassName?: string) {
+  return (
+    <DropdownMenuPrimitive.Item
+      key={key}
+      disabled={item.disabled}
+      onSelect={() => item.onClick?.()}
+      className={cn(
+        "flex min-h-10 cursor-default select-none items-center gap-2 rounded-control px-2 py-2 text-sm outline-none",
+        "focus:bg-surface-subtle data-[disabled]:pointer-events-none data-[disabled]:opacity-40",
+        item.danger
+          ? "text-status-danger-fg focus:bg-status-danger-soft focus:text-status-danger-strong"
+          : "text-ink focus:bg-surface-subtle",
+        rowClassName,
+        item.className
+      )}
+    >
+      {item.icon && <span className="shrink-0 [&_svg]:h-4 [&_svg]:w-4">{item.icon}</span>}
+      <span className="min-w-0 flex-1 truncate">{item.label}</span>
+    </DropdownMenuPrimitive.Item>
+  );
 }
 
 interface DropdownProps {
   trigger: ReactNode;
-  items: DropdownItem[];
+  items: DropdownEntry[];
   align?: "start" | "end";
   /** 菜单展开方向；侧边栏底部使用 top */
   side?: "bottom" | "top";
@@ -74,7 +101,13 @@ export function Dropdown({
           )}
         >
           {items.map((item, index) =>
-            item.divider ? (
+            "row" in item ? (
+              <div key={`row-${index}`} className="flex gap-1">
+                {item.row.map((cell, cellIndex) =>
+                  renderItem(cell, `${index}-${cellIndex}`, "min-w-0 flex-1")
+                )}
+              </div>
+            ) : item.divider ? (
               <div key={`divider-${index}`}>
                 {item.label !== undefined && item.label !== null && (
                   <DropdownMenuPrimitive.Label className="px-2 py-1.5 text-xs text-ink-muted">
@@ -84,21 +117,7 @@ export function Dropdown({
                 <DropdownMenuPrimitive.Separator className="-mx-1 my-1 h-px bg-line" />
               </div>
             ) : (
-              <DropdownMenuPrimitive.Item
-                key={index}
-                disabled={item.disabled}
-                onSelect={() => item.onClick?.()}
-                className={cn(
-                  "flex min-h-10 cursor-default select-none items-center gap-2 rounded-control px-2 py-2 text-sm outline-none",
-                  "focus:bg-surface-subtle data-[disabled]:pointer-events-none data-[disabled]:opacity-40",
-                  item.danger
-                    ? "text-status-danger-fg focus:bg-status-danger-soft focus:text-status-danger-strong"
-                    : "text-ink focus:bg-surface-subtle"
-                )}
-              >
-                {item.icon && <span className="shrink-0 [&_svg]:h-4 [&_svg]:w-4">{item.icon}</span>}
-                <span className="min-w-0 flex-1 truncate">{item.label}</span>
-              </DropdownMenuPrimitive.Item>
+              renderItem(item, String(index))
             )
           )}
         </DropdownMenuPrimitive.Content>

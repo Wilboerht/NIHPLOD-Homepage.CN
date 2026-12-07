@@ -88,6 +88,10 @@ function OverviewSection({
     skinTotal > 0
       ? `肤质以 ${topSkinLabel} 为主（共 ${skinTotal.toLocaleString("zh-CN")} 条）· 近 7 日趋势`
       : "暂无肤质分布数据";
+  const weeklyStarted = dashboard.weeklyGrowth.reduce((sum, item) => sum + item.started, 0);
+  const weeklyCompleted = dashboard.weeklyGrowth.reduce((sum, item) => sum + item.completed, 0);
+  const weeklyCompletionRate =
+    weeklyStarted > 0 ? Math.round((weeklyCompleted / weeklyStarted) * 100) : 0;
 
   return (
     <>
@@ -132,7 +136,7 @@ function OverviewSection({
         summary={chartSummary}
         modalTitle="分布与趋势"
         modalDescription="肤质分布与近 7 日测肤趋势。"
-        modalSize="lg"
+        modalSize="xl"
       >
         <div className="grid gap-5 lg:grid-cols-2">
           <section>
@@ -164,6 +168,18 @@ function OverviewSection({
                 </span>
               </span>
             </div>
+            <p className="mb-3 text-xs text-ink-muted">
+              7 日累计开始{" "}
+              <span className="font-medium tabular-nums text-ink">
+                {weeklyStarted.toLocaleString("zh-CN")}
+              </span>
+              {" · "}完成{" "}
+              <span className="font-medium tabular-nums text-ink">
+                {weeklyCompleted.toLocaleString("zh-CN")}
+              </span>
+              {" · "}完成率{" "}
+              <span className="font-medium tabular-nums text-ink">{weeklyCompletionRate}%</span>
+            </p>
             <WeeklyGrowthChart items={dashboard.weeklyGrowth} />
           </section>
         </div>

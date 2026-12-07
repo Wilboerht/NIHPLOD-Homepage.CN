@@ -35,7 +35,7 @@ import { cn } from "@/lib/utils";
 import { useAdminSession } from "@/contexts/AdminSessionContext";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
-import { Dropdown, type DropdownItem } from "@/components/ui/Dropdown";
+import { Dropdown, type DropdownEntry, type DropdownItem } from "@/components/ui/Dropdown";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Spinner } from "@/components/ui/Spinner";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
@@ -62,23 +62,13 @@ const EMPTY_NAV_COUNTS: NavCounts = {
 function buildSiteMenuItems(
   permissions: readonly string[] | undefined,
   onOpen?: () => void
-): DropdownItem[] {
+): DropdownEntry[] {
   const openSite = (url: string) => {
     onOpen?.();
     window.open(url, "_blank", "noopener,noreferrer");
   };
 
-  const items: DropdownItem[] = [
-    {
-      label: (
-        <span>
-          官网首页
-          <span className="sr-only">（新窗口）</span>
-        </span>
-      ),
-      icon: <Globe className="h-4 w-4" aria-hidden="true" />,
-      onClick: () => openSite("/"),
-    },
+  const advisorRow: DropdownItem[] = [
     {
       label: (
         <span>
@@ -92,43 +82,60 @@ function buildSiteMenuItems(
   ];
 
   if (permissions?.includes("advisor:access") || permissions?.includes("advisor:admin")) {
-    items.push({
+    advisorRow.push({
       label: (
         <span>
-          测肤工作台
+          管理端
           <span className="sr-only">（新窗口）</span>
         </span>
       ),
       icon: <ExternalLink className="h-4 w-4" aria-hidden="true" />,
       onClick: () => openSite(buildAdvisorAdminLink("/admin")),
+      className: "flex-none text-xs text-ink-muted",
     });
   }
 
-  items.push({
-    label: (
-      <span>
-        BA 首页
-        <span className="sr-only">（新窗口）</span>
-      </span>
-    ),
-    icon: <BadgeCheck className="h-4 w-4" aria-hidden="true" />,
-    onClick: () => openSite(BA_URL),
-  });
-
-  if (permissions?.includes("ba:access") || permissions?.includes("ba:admin")) {
-    items.push({
+  const baRow: DropdownItem[] = [
+    {
       label: (
         <span>
-          BA 工作台
+          BA 首页
+          <span className="sr-only">（新窗口）</span>
+        </span>
+      ),
+      icon: <BadgeCheck className="h-4 w-4" aria-hidden="true" />,
+      onClick: () => openSite(BA_URL),
+    },
+  ];
+
+  if (permissions?.includes("ba:access") || permissions?.includes("ba:admin")) {
+    baRow.push({
+      label: (
+        <span>
+          管理端
           <span className="sr-only">（新窗口）</span>
         </span>
       ),
       icon: <ExternalLink className="h-4 w-4" aria-hidden="true" />,
       onClick: () => openSite(buildBaAdminLink("/workbench")),
+      className: "flex-none text-xs text-ink-muted",
     });
   }
 
-  return items;
+  return [
+    {
+      label: (
+        <span>
+          官网首页
+          <span className="sr-only">（新窗口）</span>
+        </span>
+      ),
+      icon: <Globe className="h-4 w-4" aria-hidden="true" />,
+      onClick: () => openSite("/"),
+    },
+    { row: advisorRow },
+    { row: baRow },
+  ];
 }
 
 /**
@@ -515,7 +522,7 @@ export function AdminShell({
               )}
               <Dropdown
                 align="end"
-                menuClassName="w-52"
+                menuClassName="w-64"
                 menuAriaLabel="选择要查看的站点"
                 triggerAriaLabel="查看站点"
                 trigger={
@@ -808,7 +815,6 @@ function SidebarContent({
                   onSecuritySettings();
                 },
               },
-              ...buildSiteMenuItems(permissions, onNavigate),
               { divider: true },
               {
                 label: loggingOut ? "退出中..." : "退出登录",

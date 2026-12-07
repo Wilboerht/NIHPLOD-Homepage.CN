@@ -112,7 +112,8 @@ export function SkinTypeDonutChart({
       label: advisorSkinTypeLabel(item.key, item.name),
       value: item.value,
       color: SKIN_TYPE_COLORS[item.key] ?? item.fill,
-    }));
+    }))
+    .sort((a, b) => b.value - a.value);
 
   if (rows.length === 0 || total <= 0) {
     return <p className="text-xs text-ink-muted">暂无肤质数据</p>;
@@ -152,7 +153,7 @@ export function SkinTypeDonutChart({
         </div>
       </div>
 
-      <ul className="grid min-w-0 flex-1 grid-cols-1 gap-x-4 gap-y-1.5 sm:grid-cols-2">
+      <ul className="grid min-w-0 flex-1 grid-cols-1 gap-y-2">
         {rows.map((row) => (
           <li key={row.key} className="flex items-center justify-between gap-2 text-xs">
             <span className="flex min-w-0 items-center gap-1.5">
@@ -163,7 +164,7 @@ export function SkinTypeDonutChart({
               />
               <span className="truncate text-ink-secondary">{row.label}</span>
             </span>
-            <span className="font-mono tabular-nums text-ink-muted">
+            <span className="shrink-0 font-mono tabular-nums text-ink-muted">
               {row.value.toLocaleString("zh-CN")} · {Math.round((row.value / total) * 100)}%
             </span>
           </li>

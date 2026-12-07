@@ -242,6 +242,18 @@ describe("测肤子站概览页", () => {
     expect(await screen.findByText(/今日预算 85% · 本月 30% · 熔断器全部正常/)).toBeInTheDocument();
   });
 
+  it("打开分布详情后展示完整肤质图例与 7 日累计", async () => {
+    renderAdminPage(<AdvisorSubsitePage />);
+
+    expect(await screen.findByText("分布与趋势")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "查看 分布与趋势 详情" }));
+
+    expect(await screen.findByRole("dialog")).toBeInTheDocument();
+    expect(screen.getAllByText("干性").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("油性").length).toBeGreaterThan(0);
+    expect(screen.getByText(/7 日累计开始/)).toBeInTheDocument();
+  });
+
   it("AI 健康异常时可在弹窗查看预算与熔断明细", async () => {
     const data = JSON.parse(JSON.stringify(overview));
     data.dashboard.health.status = "warning";
