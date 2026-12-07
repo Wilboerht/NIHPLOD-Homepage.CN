@@ -126,7 +126,7 @@ const PENDING_QUEUES: PendingQueueConfig[] = [
   {
     key: "after-sales",
     label: "售后处理中",
-    href: "/admin/redemption-after-sales",
+    href: "/admin/redemption-after-sales?status=ACTIVE",
     icon: RotateCcw,
     stat: "pendingAfterSales",
     oldest: "pendingAfterSalesOldestAt",
@@ -134,7 +134,7 @@ const PENDING_QUEUES: PendingQueueConfig[] = [
   {
     key: "ba-complaints",
     label: "BA 举报待处理",
-    href: "/admin/messages?source=ba",
+    href: "/admin/messages?source=ba&status=PENDING",
     icon: Flag,
     stat: "pendingBaComplaints",
   },

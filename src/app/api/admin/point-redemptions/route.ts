@@ -10,6 +10,11 @@ import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { apiConsole } from "@/lib/logger";
 import { maskPhone, maskAddress } from "@/lib/mask-phone";
 import { hasAdminPermission } from "@/lib/admin-permissions";
+import {
+  AFTER_SALES_QUEUE_STATUSES,
+  AFTER_SALES_STATUSES,
+  isAfterSalesStatus,
+} from "@/lib/redemption-meta";
 import { createAuditLogStrict } from "@/lib/audit";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { getRedemptionProtectionView } from "@/lib/redemption-protection";
@@ -32,6 +37,7 @@ const querySchema = z.object({
       "REFUNDED",
       "AFTER_SALES_CLOSED",
       "CANCELLED",
+      "ACTIVE",
     ])
     .optional(),
   search: z.string().max(100).optional(),
@@ -51,7 +57,9 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    if (!hasAdminPermission(admin, "redemptions:read")) {
+    const canReadAll = hasAdminPermission(admin, "redemptions:read");
+    const canReadAfterSales = hasAdminPermission(admin, "redemptions:after-sales");
+    if (!canReadAll && !canReadAfterSales) {
       return NextResponse.json(
         { success: false, error: { code: "FORBIDDEN", message: "权限不足：兑换记录查看" } },
         { status: 403 }
@@ -62,51 +70,70 @@ export async function GET(request: NextRequest) {
     if (rateLimitResponse) return rateLimitResponse;
 
     const { searchParams } = new URL(request.url);
-const parsed = querySchema.safeParse({
-  page: searchParams.get("page"),
-  pageSize: searchParams.get("pageSize"),
-  status: searchParams.get("status") || undefined,
-  search: searchParams.get("search")?.trim() || undefined,
-  dateFrom: searchParams.get("dateFrom") || undefined,
-  dateTo: searchParams.get("dateTo") || undefined,
-});
-if (!parsed.success) {
-  return NextResponse.json(
-    { success: false, error: { code: "INVALID_PARAMS", message: "参数错误" } },
-    { status: 400 }
-  );
-}
+    const parsed = querySchema.safeParse({
+      page: searchParams.get("page"),
+      pageSize: searchParams.get("pageSize"),
+      status: searchParams.get("status") || undefined,
+      search: searchParams.get("search")?.trim() || undefined,
+      dateFrom: searchParams.get("dateFrom") || undefined,
+      dateTo: searchParams.get("dateTo") || undefined,
+    });
+    if (!parsed.success) {
+      return NextResponse.json(
+        { success: false, error: { code: "INVALID_PARAMS", message: "参数错误" } },
+        { status: 400 }
+      );
+    }
 
-const { page, pageSize, status, search } = parsed.data;
-const range = parseAdminDateRange(parsed.data.dateFrom, parsed.data.dateTo);
-if (!range.ok) {
-  return NextResponse.json(
-    { success: false, error: { code: "INVALID_DATE", message: range.message } },
-    { status: 400 }
-  );
-}
-const baseWhere: Prisma.PointRedemptionWhereInput = {};
-if (search) {
-  baseWhere.OR = [
-    { productName: { contains: search, mode: "insensitive" } },
-    // 手机号仅精确匹配：模糊匹配会让无敏感权限的角色逐位穷举还原完整手机号
-    { user: { phone: { equals: search } } },
-    { user: { nickname: { contains: search, mode: "insensitive" } } },
-  ];
-}
-if (range.from || range.to) {
-  baseWhere.createdAt = {
-    ...(range.from ? { gte: range.from } : {}),
-    ...(range.to ? { lte: range.to } : {}),
-  };
-}
-const where: Prisma.PointRedemptionWhereInput = status
-  ? { AND: [baseWhere, { status }] }
-  : baseWhere;
+    const { page, pageSize, status, search } = parsed.data;
+    const range = parseAdminDateRange(parsed.data.dateFrom, parsed.data.dateTo);
+    if (!range.ok) {
+      return NextResponse.json(
+        { success: false, error: { code: "INVALID_DATE", message: range.message } },
+        { status: 400 }
+      );
+    }
+    const baseWhere: Prisma.PointRedemptionWhereInput = {};
+    if (search) {
+      baseWhere.OR = [
+        { productName: { contains: search, mode: "insensitive" } },
+        // 手机号仅精确匹配：模糊匹配会让无敏感权限的角色逐位穷举还原完整手机号
+        { user: { phone: { equals: search } } },
+        { user: { nickname: { contains: search, mode: "insensitive" } } },
+      ];
+    }
+    if (range.from || range.to) {
+      baseWhere.createdAt = {
+        ...(range.from ? { gte: range.from } : {}),
+        ...(range.to ? { lte: range.to } : {}),
+      };
+    }
+    // 仅售后权限：只允许查看售后相关状态，避免借列表读取普通兑换数据。
+    const afterSalesOnly = !canReadAll;
+    if (afterSalesOnly && status && status !== "ACTIVE" && !isAfterSalesStatus(status)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "FORBIDDEN", message: "权限不足：仅可查看售后记录" },
+        },
+        { status: 403 }
+      );
+    }
+    const scopeWhere: Prisma.PointRedemptionWhereInput = afterSalesOnly
+      ? { AND: [baseWhere, { status: { in: [...AFTER_SALES_STATUSES] } }] }
+      : baseWhere;
+    const statusWhere: Prisma.PointRedemptionWhereInput | null =
+      status === "ACTIVE"
+        ? { status: { in: [...AFTER_SALES_QUEUE_STATUSES] } }
+        : status
+          ? { status }
+          : null;
+    const where: Prisma.PointRedemptionWhereInput = statusWhere
+      ? { AND: [scopeWhere, statusWhere] }
+      : scopeWhere;
     // PII 最小化：列表默认脱敏；履约管理员需显式 reveal=1 并完成 step-up，
     // 才返回完整收件人手机号/地址，且严格审计失败时拒绝返回明文。
     const canFulfill = hasAdminPermission(admin, "redemptions:fulfill");
-    const canReadAfterSales = hasAdminPermission(admin, "redemptions:after-sales");
     const wantsReveal = searchParams.get("reveal") === "1";
     const canViewPii = canFulfill && wantsReveal;
     if (canViewPii) {
@@ -150,7 +177,7 @@ const where: Prisma.PointRedemptionWhereInput = status
         },
       }),
       prisma.pointRedemption.count({ where }),
-      prisma.pointRedemption.groupBy({ by: ["status"], _count: true, where: baseWhere }),
+      prisma.pointRedemption.groupBy({ by: ["status"], _count: true, where: scopeWhere }),
       // 全站可用积分总额（所有用户 PointBalance.available 之和，可为负：含退款超兑债务）
       prisma.pointBalance.aggregate({ _sum: { available: true } }),
     ]);

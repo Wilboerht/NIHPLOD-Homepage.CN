@@ -28,14 +28,16 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/lib/admin-permissions", () => ({
   hasAdminPermission: (...args: unknown[]) => hasPermissionMock(...args),
+  canReadBaComplaints: (...args: unknown[]) => hasPermissionMock(...args),
 }));
 vi.mock("@/lib/ba-internal", () => ({
-  baInternalRequest: vi.fn().mockResolvedValue({ ok: true, status: 200, data: { total: 0 } }),
+  fetchBaPendingComplaintsCount: vi.fn().mockResolvedValue(0),
 }));
 vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn(), log: vi.fn() },
 }));
 
+import { fetchBaPendingComplaintsCount } from "@/lib/ba-internal";
 import { GET } from "../route";
 
 describe("GET /api/admin/nav-counts", () => {
@@ -47,9 +49,9 @@ describe("GET /api/admin/nav-counts", () => {
     prismaMock.pointRedemption.count.mockResolvedValue(4);
     prismaMock.jobApplication.count.mockResolvedValue(6);
     prismaMock.adminApprovalRequest.count.mockResolvedValue(1);
-  prismaMock.webhookDeliveryFailure.count.mockResolvedValue(0);
-  prismaMock.backchannelLogoutFailure.count.mockResolvedValue(0);
-  prismaMock.cronTaskRun.count.mockResolvedValue(0);
+    prismaMock.webhookDeliveryFailure.count.mockResolvedValue(0);
+    prismaMock.backchannelLogoutFailure.count.mockResolvedValue(0);
+    prismaMock.cronTaskRun.count.mockResolvedValue(0);
     hasPermissionMock.mockReturnValue(true);
   });
 
@@ -123,5 +125,6 @@ describe("GET /api/admin/nav-counts", () => {
     expect(prismaMock.pointRedemption.count).not.toHaveBeenCalled();
     expect(prismaMock.jobApplication.count).not.toHaveBeenCalled();
     expect(prismaMock.adminApprovalRequest.count).not.toHaveBeenCalled();
+    expect(fetchBaPendingComplaintsCount).not.toHaveBeenCalled();
   });
 });

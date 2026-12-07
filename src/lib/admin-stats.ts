@@ -15,8 +15,7 @@ import { getSsoOverview } from "./sso-overview";
 import { hasAdminPermission } from "./admin-permissions";
 import type { AdminUser } from "@/types/auth";
 import { getUtc8DateKey } from "./timezone";
-import { baInternalRequest } from "./ba-internal";
-import type { BaComplaintListData } from "./ba-complaints";
+import { getAdminBaPendingComplaints } from "./ba-pending-complaints";
 import {
   buildAdminActivityData,
   buildAdminBaseStatsData,
@@ -53,7 +52,7 @@ export async function collectAdminStatsSnapshot(): Promise<AdminStatsSnapshot> {
 
 const getCachedBaseStats = unstable_cache(
   async (_: string) => collectAdminBaseSnapshot(),
-  ["admin-stats-base-v10"],
+  ["admin-stats-base-v11"],
   { revalidate: STATS_REVALIDATE, tags: [...STATS_CACHE_TAGS] }
 );
 
@@ -133,25 +132,6 @@ async function getApprovalCounts(admin: AdminUser): Promise<AdminApprovalCounts>
   return { pendingApprovals, pendingApprovalsExpiringSoon };
 }
 
-/** BA 举报待处理数；BA 服务异常时按 0 处理，与侧边栏红点口径一致 */
-async function getBaPendingComplaints(admin: AdminUser): Promise<number | undefined> {
-  const canRead =
-    hasAdminPermission(admin, "ba:complaints:read") ||
-    hasAdminPermission(admin, "ba:complaints:write") ||
-    hasAdminPermission(admin, "ba:complaints:delete") ||
-    hasAdminPermission(admin, "ba:complaints:sensitive:read");
-  if (!canRead) return undefined;
-
-  const result = await baInternalRequest<BaComplaintListData>(
-    "/api/internal/admin/complaints",
-    {
-      query: { page: 1, pageSize: 1, status: "PENDING" },
-      timeoutMs: 2000,
-    }
-  ).catch(() => null);
-  return result?.ok ? result.data.total : 0;
-}
-
 /** 基础统计（KPI、趋势、最近留言、审批数量） */
 export async function getAdminBaseStats(
   admin: AdminUser
@@ -163,7 +143,7 @@ export async function getAdminBaseStats(
     getCachedBaseStats(dateKey),
     canReadMessages ? getCachedRecentMessages(dateKey) : Promise.resolve(undefined),
     getApprovalCounts(admin),
-    getBaPendingComplaints(admin),
+    getAdminBaPendingComplaints(admin),
   ]);
 
   const data = buildAdminBaseStatsData(admin, base, recentMessages);

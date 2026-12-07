@@ -1,7 +1,11 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
+const { searchParamsRef } = vi.hoisted(() => ({
+  searchParamsRef: { current: new URLSearchParams() },
+}));
 
 const apiGetMock = vi.fn();
 const apiPostMock = vi.fn();
@@ -10,7 +14,7 @@ const apiDeleteMock = vi.fn();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => searchParamsRef.current,
   usePathname: () => "/admin/messages",
 }));
 
@@ -110,7 +114,27 @@ function mockMessages(items = [message], total = 1) {
 describe("留言管理列表", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    searchParamsRef.current = new URLSearchParams();
     mockMessages();
+  });
+
+  it("BA 深链按 URL 状态加载待处理举报", async () => {
+    searchParamsRef.current = new URLSearchParams("source=ba&status=PENDING");
+    apiGetMock.mockImplementation((url: string) => {
+      if (url.startsWith("/api/admin/subsites/ba/complaints?")) {
+        return Promise.resolve({ items: [], total: 0, page: 1, pageSize: 20 });
+      }
+      return Promise.resolve({});
+    });
+
+    render(<MessagesPage />);
+
+    await waitFor(() => {
+      expect(apiGetMock).toHaveBeenCalledWith(
+        expect.stringContaining("/api/admin/subsites/ba/complaints?")
+      );
+    });
+    expect(apiGetMock).toHaveBeenCalledWith(expect.stringContaining("status=PENDING"));
   });
 
   it("渲染共享 DataTable 与留言信息", async () => {

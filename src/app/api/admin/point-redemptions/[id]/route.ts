@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
+import { isAfterSalesStatus } from "@/lib/redemption-meta";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { getRedemptionTimeline } from "@/lib/redemption-state-machine";
 import { apiConsole } from "@/lib/logger";
@@ -25,7 +26,9 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
         { status: 401 }
       );
     }
-    if (!hasAdminPermission(admin, "redemptions:read")) {
+    const canReadAll = hasAdminPermission(admin, "redemptions:read");
+    const canReadAfterSales = hasAdminPermission(admin, "redemptions:after-sales");
+    if (!canReadAll && !canReadAfterSales) {
       return NextResponse.json(
         { success: false, error: { code: "FORBIDDEN", message: "权限不足：兑换记录查看" } },
         { status: 403 }
@@ -33,7 +36,6 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
     }
     const limit = await checkAdminRateLimit(request, "point-redemptions:detail", admin.id);
     if (limit) return limit;
-    const canReadAfterSales = hasAdminPermission(admin, "redemptions:after-sales");
 
     const { id } = await context.params;
     if (!validateCUID(id)) return invalidIdResponse();
@@ -42,6 +44,12 @@ export async function GET(request: NextRequest, context: { params: Promise<{ id:
       return NextResponse.json(
         { success: false, error: { code: "NOT_FOUND", message: "兑换记录不存在" } },
         { status: 404 }
+      );
+    }
+    if (!canReadAll && !isAfterSalesStatus(detail.status)) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "权限不足：仅可查看售后记录" } },
+        { status: 403 }
       );
     }
     return NextResponse.json({

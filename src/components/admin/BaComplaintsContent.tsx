@@ -3,7 +3,6 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { StaticTable } from "./StaticTable";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   CheckCircle2,
@@ -20,6 +19,7 @@ import { formatDateTime } from "@/lib/format";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { useListQuery } from "@/hooks/useListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { useSensitiveReveal } from "@/hooks/useSensitiveReveal";
 import { useToast } from "@/components/ui/Toast";
@@ -84,7 +84,7 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
   const { requireTotp, totpModal } = useTotpConfirm();
   const sensitiveReveal = useSensitiveReveal();
   const hideSensitiveReveal = sensitiveReveal.hide;
-  const searchParams = useSearchParams();
+  const { searchParams, get, update } = useListQuery();
   const deepLinkId = searchParams.get("id");
   const canWrite = can("ba:complaints:write");
   const canDelete = can("ba:complaints:delete");
@@ -92,11 +92,20 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
   const [items, setItems] = useState<BaComplaintListData["items"]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
-  const [status, setStatus] = useState("ALL");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const takeLatestList = useLatestRequest();
+
+  // 状态写入 URL：仪表盘「BA 举报待处理」深链可直接落到 PENDING 筛选。
+  const statusParam = get("status", "ALL");
+  const status = STATUS_OPTIONS.some((option) => option.value === statusParam)
+    ? statusParam
+    : "ALL";
+  const setStatus = (next: string) => {
+    setPage(1);
+    update({ status: next === "ALL" ? null : next }, { replace: true, resetPage: false });
+  };
 
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [detail, setDetail] = useState<BaComplaintDetailData | null>(null);
@@ -221,6 +230,9 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
       );
       await loadDetail(selectedId);
       await loadList();
+      if (nextStatus) {
+        window.dispatchEvent(new Event("admin:nav-counts-refresh"));
+      }
     } catch (err) {
       showError(err instanceof ApiError ? err.message : "操作失败");
       if (err instanceof ApiError && err.status === 409) {
@@ -255,6 +267,7 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
       setDeleteOpen(false);
       setSelectedId(null);
       await loadList();
+      window.dispatchEvent(new Event("admin:nav-counts-refresh"));
     } catch (err) {
       showError(err instanceof ApiError ? err.message : "删除失败");
     } finally {

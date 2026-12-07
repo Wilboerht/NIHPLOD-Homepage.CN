@@ -4,6 +4,11 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
+import {
+  AFTER_SALES_QUEUE_STATUSES,
+  AFTER_SALES_STATUSES,
+  isAfterSalesStatus,
+} from "@/lib/redemption-meta";
 import { createAuditLogStrict } from "@/lib/audit";
 import { maskPhone } from "@/lib/mask-phone";
 import { escapeCSV } from "@/lib/csv";
@@ -26,6 +31,7 @@ const querySchema = z.object({
       "REFUNDED",
       "AFTER_SALES_CLOSED",
       "CANCELLED",
+      "ACTIVE",
     ])
     .optional(),
   search: z.string().max(100).optional(),
@@ -42,7 +48,9 @@ export async function GET(request: NextRequest) {
         { status: 401 }
       );
     }
-    if (!hasAdminPermission(admin, "redemptions:read")) {
+    const canReadAll = hasAdminPermission(admin, "redemptions:read");
+    const canReadAfterSales = hasAdminPermission(admin, "redemptions:after-sales");
+    if (!canReadAll && !canReadAfterSales) {
       return NextResponse.json({ success: false, error: { code: "FORBIDDEN" } }, { status: 403 });
     }
     const limited = await checkAdminRateLimit(request, "point-redemptions:export", admin.id);
@@ -81,9 +89,30 @@ export async function GET(request: NextRequest) {
         ...(range.to ? { lte: range.to } : {}),
       };
     }
-    const where: Prisma.PointRedemptionWhereInput = parsed.data.status
-      ? { AND: [baseWhere, { status: parsed.data.status }] }
+    const afterSalesOnly = !canReadAll;
+    if (
+      afterSalesOnly &&
+      parsed.data.status &&
+      parsed.data.status !== "ACTIVE" &&
+      !isAfterSalesStatus(parsed.data.status)
+    ) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "仅可导出售后记录" } },
+        { status: 403 }
+      );
+    }
+    const scopeWhere: Prisma.PointRedemptionWhereInput = afterSalesOnly
+      ? { AND: [baseWhere, { status: { in: [...AFTER_SALES_STATUSES] } }] }
       : baseWhere;
+    const statusWhere: Prisma.PointRedemptionWhereInput | null =
+      parsed.data.status === "ACTIVE"
+        ? { status: { in: [...AFTER_SALES_QUEUE_STATUSES] } }
+        : parsed.data.status
+          ? { status: parsed.data.status }
+          : null;
+    const where: Prisma.PointRedemptionWhereInput = statusWhere
+      ? { AND: [scopeWhere, statusWhere] }
+      : scopeWhere;
     const rows = await prisma.pointRedemption.findMany({
       where,
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],

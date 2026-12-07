@@ -36,9 +36,10 @@ import {
 import { ApprovalRequestAction } from "@/components/admin/ApprovalRequestAction";
 import { RedemptionTimelineModal } from "@/components/admin/RedemptionTimelineModal";
 import { APPROVAL_THRESHOLDS } from "@/lib/admin-approval-policy";
+import { AFTER_SALES_QUEUE_STATUSES } from "@/lib/redemption-meta";
 import { getStatusLabel } from "@/lib/admin-status";
 
-type Status =
+type AfterSalesStatus =
   | "AFTER_SALES_REQUESTED"
   | "AFTER_SALES_APPROVED"
   | "RETURNING"
@@ -47,11 +48,14 @@ type Status =
   | "AFTER_SALES_CLOSED"
   | "REFUNDED";
 
+/** 页面 tab：ACTIVE 为「待审核 + 退货中 + 待退款」聚合视图 */
+type Status = AfterSalesStatus | "ACTIVE";
+
 interface Item {
   id: string;
   productName: string;
   points: number;
-  status: Status;
+  status: AfterSalesStatus;
   createdAt: string;
   afterSalesRequestedAt: string | null;
   afterSalesReason: string | null;
@@ -97,6 +101,7 @@ const ACTION_CONFIRM_LABELS: Record<ActionKind, string> = {
 };
 
 const TABS: { key: Status; label: string }[] = [
+  { key: "ACTIVE", label: "处理中" },
   { key: "AFTER_SALES_REQUESTED", label: "待审核" },
   { key: "AFTER_SALES_APPROVED", label: "待寄回" },
   { key: "RETURNING", label: "退货中" },
@@ -386,6 +391,11 @@ function AfterSalesContent() {
     );
   };
 
+  const activeCount = AFTER_SALES_QUEUE_STATUSES.reduce(
+    (sum, key) => sum + (data?.counts[key] ?? 0),
+    0
+  );
+
   return (
     <PageStack>
       <PageHeader
@@ -426,7 +436,7 @@ function AfterSalesContent() {
             options={TABS.map((item) => ({
               value: item.key,
               label: item.label,
-              count: data?.counts[item.key] ?? 0,
+              count: item.key === "ACTIVE" ? activeCount : (data?.counts[item.key] ?? 0),
             }))}
           />
           <div className="flex w-full flex-col gap-2 sm:flex-row lg:ml-auto lg:w-auto">

@@ -529,7 +529,7 @@ export function ProductDrawer({
                                     key={link.id}
                                     href={link.url}
                                     target="_blank"
-                                    rel="noopener noreferrer"
+                                    rel="noopener noreferrer sponsored"
                                     aria-label={`在${link.platform}购买`}
                                     className="flex items-center gap-2 text-[14px] text-brand-charcoal transition-opacity hover:opacity-60"
                                   >
@@ -721,7 +721,7 @@ export function ProductDrawer({
                               key={link.id}
                               href={link.url}
                               target="_blank"
-                              rel="noopener noreferrer"
+                              rel="noopener noreferrer sponsored"
                               aria-label={`在${link.platform}购买`}
                               className="flex items-center gap-1.5 rounded-full bg-[#FFFFFF] px-3 py-1.5 text-[12px] text-brand-charcoal"
                             >

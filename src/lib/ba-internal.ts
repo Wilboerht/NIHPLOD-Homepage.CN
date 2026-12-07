@@ -6,6 +6,7 @@
  */
 import { canonicalizeQuery, createSignedInternalRequestHeaders } from "@/lib/internal-api";
 import { apiConsole } from "@/lib/logger";
+import type { BaComplaintListData } from "./ba-complaints";
 
 const DEFAULT_TIMEOUT_MS = 5000;
 const DEFAULT_BASE = "http://127.0.0.1:3001";
@@ -50,8 +51,7 @@ export async function baInternalRequest<T>(
   const bodyText = options.body !== undefined ? JSON.stringify(options.body) : "";
   const { search, canonical } = buildQuery(options.query);
   const actorHeader =
-    options.headers?.["x-internal-actor"] ??
-    options.headers?.["X-Internal-Actor"];
+    options.headers?.["x-internal-actor"] ?? options.headers?.["X-Internal-Actor"];
 
   const headers = createSignedInternalRequestHeaders("ba", method, path, bodyText, {
     query: canonical,
@@ -108,6 +108,15 @@ export async function baInternalRequest<T>(
   }
 }
 
+/** 待处理 BA 举报总数；BA 不可达/未配置时按 0 处理，调用方自行决定权限门禁 */
+export async function fetchBaPendingComplaintsCount(timeoutMs = 2000): Promise<number> {
+  const result = await baInternalRequest<BaComplaintListData>("/api/internal/admin/complaints", {
+    query: { page: 1, pageSize: 1, status: "PENDING" },
+    timeoutMs,
+  }).catch(() => null);
+  return result?.ok && typeof result.data.total === "number" ? result.data.total : 0;
+}
+
 /** 只读场景降级封装：失败返回 null */
 export async function baJson<T>(
   path: string,
@@ -130,8 +139,7 @@ export async function baInternalStream(
   const bodyText = options.body !== undefined ? JSON.stringify(options.body) : "";
   const { search, canonical } = buildQuery(options.query);
   const actorHeader =
-    options.headers?.["x-internal-actor"] ??
-    options.headers?.["X-Internal-Actor"];
+    options.headers?.["x-internal-actor"] ?? options.headers?.["X-Internal-Actor"];
   const headers = createSignedInternalRequestHeaders("ba", method, path, bodyText, {
     query: canonical,
     forceQueryBinding: true,

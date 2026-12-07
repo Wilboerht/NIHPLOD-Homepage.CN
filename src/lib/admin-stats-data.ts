@@ -108,7 +108,7 @@ export interface AdminStatsData {
   pendingApplicationsOldestAt?: string;
   /** 售后处理中的兑换数（redemptions:after-sales） */
   pendingAfterSales?: number;
-  /** 最早一条售后处理中记录时间（redemptions:after-sales） */
+  /** 最早一条售后申请时间（redemptions:after-sales） */
   pendingAfterSalesOldestAt?: string;
   /** BA 举报待处理数（ba:complaints:*，由 BA 服务返回） */
   pendingBaComplaints?: number;

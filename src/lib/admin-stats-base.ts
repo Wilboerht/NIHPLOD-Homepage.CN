@@ -1,5 +1,6 @@
 import prisma from "./prisma";
 import type { AdminBaseSnapshot } from "./admin-stats-data";
+import { AFTER_SALES_QUEUE_STATUSES } from "./redemption-meta";
 import { getUtc8DateKey, getUtc8DayStart } from "./timezone";
 
 const toIsoString = (value: Date | null | undefined): string | undefined =>
@@ -60,8 +61,8 @@ export async function collectAdminBaseSnapshot(): Promise<AdminBaseSnapshot> {
     }),
     prisma.pointRedemption.aggregate({
       _count: true,
-      _min: { createdAt: true },
-      where: { status: { in: ["AFTER_SALES_REQUESTED", "RETURNING", "RETURNED"] } },
+      _min: { afterSalesRequestedAt: true },
+      where: { status: { in: [...AFTER_SALES_QUEUE_STATUSES] } },
     }),
     prisma.accountDeletionRequest.count({ where: { status: "FAILED" } }),
     Promise.all([
@@ -126,7 +127,7 @@ export async function collectAdminBaseSnapshot(): Promise<AdminBaseSnapshot> {
     pendingApplicationsCount: pendingApplicationsAgg._count,
     pendingApplicationsOldestAt: toIsoString(pendingApplicationsAgg._min.createdAt),
     pendingAfterSalesCount: pendingAfterSalesAgg._count,
-    pendingAfterSalesOldestAt: toIsoString(pendingAfterSalesAgg._min.createdAt),
+    pendingAfterSalesOldestAt: toIsoString(pendingAfterSalesAgg._min.afterSalesRequestedAt),
     failedAccountDeletionsCount,
     webhookFailuresCount,
     cronFailures24hCount,

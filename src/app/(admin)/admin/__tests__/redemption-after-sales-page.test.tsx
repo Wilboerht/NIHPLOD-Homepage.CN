@@ -3,6 +3,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
+const { searchParamsRef } = vi.hoisted(() => ({
+  searchParamsRef: { current: new URLSearchParams() },
+}));
+
 const apiGetMock = vi.fn();
 const apiPostMock = vi.fn();
 vi.mock("@/lib/api-client", () => ({
@@ -36,7 +40,7 @@ vi.mock("@/components/ui/Toast", () => ({
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn() }),
   usePathname: () => "/admin/redemption-after-sales",
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => searchParamsRef.current,
 }));
 
 import RedemptionAfterSalesPage from "../redemption-after-sales/page";
@@ -70,11 +74,33 @@ function mockList(item = baseItem) {
 describe("兑换售后页面", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    searchParamsRef.current = new URLSearchParams();
     canMock.mockImplementation((permission: string) =>
       ["redemptions:after-sales", "approvals:request"].includes(permission)
     );
     apiPostMock.mockResolvedValue({});
     mockList();
+  });
+
+  it("ACTIVE 深链展示处理中 tab 并聚合三个状态计数", async () => {
+    searchParamsRef.current = new URLSearchParams("status=ACTIVE");
+    apiGetMock.mockResolvedValue({
+      redemptions: [baseItem],
+      counts: { AFTER_SALES_REQUESTED: 1, RETURNING: 1, RETURNED: 1 },
+      pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
+    });
+
+    render(<RedemptionAfterSalesPage />);
+
+    const activeTab = await screen.findByRole("button", { name: /处理中/ });
+    expect(activeTab).toHaveAttribute("aria-pressed", "true");
+    expect(activeTab).toHaveTextContent("3");
+    await waitFor(() => {
+      expect(apiGetMock).toHaveBeenCalledWith(
+        "/api/admin/point-redemptions",
+        expect.objectContaining({ status: "ACTIVE" })
+      );
+    });
   });
 
   it("审核通过使用正式弹窗提交，而不是原生 prompt", async () => {

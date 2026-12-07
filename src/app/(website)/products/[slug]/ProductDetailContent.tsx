@@ -401,7 +401,7 @@ export function ProductDetailContent({ product, faqs }: ProductDetailContentProp
         key={link.id}
         href={link.url}
         target="_blank"
-        rel="noopener noreferrer"
+        rel="noopener noreferrer sponsored"
         aria-label={`在${link.platform}购买`}
         onClick={() =>
           trackEvent("purchase_click", {
