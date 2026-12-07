@@ -8,6 +8,7 @@ import {
   Activity,
   AlertTriangle,
   BarChart3,
+  ChevronDown,
   Download,
   ExternalLink,
   Filter,
@@ -104,15 +105,16 @@ function buildMetricDelta(
   }
 
   const diff = current - previous;
-  if (Math.abs(diff) < 0.05) return undefined;
-
   const label =
     options.mode === "points"
       ? `${diff >= 0 ? "+" : ""}${diff.toFixed(1)}pp`
       : `${diff >= 0 ? "+" : ""}${((diff / previous) * 100).toFixed(1)}%`;
+  const significant =
+    options.mode === "points" ? Math.abs(diff) >= 1 : Math.abs((diff / previous) * 100) >= 1;
+  if (!significant) return undefined;
 
   const tone: MetricTrendTone =
-    Math.abs(diff) < 0.05 || options.direction === "neutral"
+    options.direction === "neutral"
       ? "neutral"
       : diff > 0 === (options.direction === "up-good")
         ? "good"
@@ -511,7 +513,7 @@ export function AdvisorAnalyticsSummary({
       <SectionHeading
         title="数据分析摘要"
         size="md"
-        description="统计口径以测肤子站为准；环比对比上一个同长度周期，缺失时自动隐藏。"
+        description="统计口径以测肤子站为准；环比仅展示 ±1% 及以上的显著变化。"
         action={
           <div className="flex flex-wrap items-center justify-end gap-2">
             <div className="w-28">
@@ -526,6 +528,46 @@ export function AdvisorAnalyticsSummary({
                 onChange={handlePeriodChange}
               />
             </div>
+            {recentFallbacks.length > 0 && (
+              <details className="group relative">
+                <summary className="flex cursor-pointer list-none items-center gap-1 rounded-control px-2 py-1 text-xs font-medium text-brand-primary transition-colors hover:bg-brand-primary/5 [&::-webkit-details-marker]:hidden">
+                  最近兜底 {recentFallbacks.length} 条
+                  <ChevronDown className="h-3.5 w-3.5 transition-transform group-open:rotate-180" />
+                </summary>
+                <div className="absolute right-0 top-full z-dropdown mt-1 w-[min(22rem,calc(100vw-2rem))] overflow-hidden rounded-surface border border-line bg-surface p-2 shadow-popover">
+                  <ul className="divide-y divide-line-subtle">
+                    {recentFallbacks.map((item) => (
+                      <li
+                        key={item.sessionId}
+                        className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0"
+                      >
+                        <div className="min-w-0">
+                          <p className="text-xs text-ink">{formatMonthDayTime(item.createdAt)}</p>
+                          <p
+                            className="mt-0.5 truncate text-xs text-ink-muted"
+                            title={item.fallbackReason ?? ""}
+                          >
+                            {item.fallbackReason || "规则兜底"}
+                          </p>
+                        </div>
+                        {item.userId ? (
+                          <Link
+                            href={`/admin/subsites/advisor/reports/${encodeURIComponent(
+                              item.sessionId
+                            )}?userId=${encodeURIComponent(item.userId)}`}
+                            className="shrink-0 text-xs font-medium text-brand-primary hover:underline"
+                          >
+                            查看报告
+                          </Link>
+                        ) : (
+                          <span className="shrink-0 text-xs text-ink-faint">缺少用户信息</span>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </details>
+            )}
             {(analytics?.generatedAt || refreshing) && (
               <time
                 dateTime={analytics?.generatedAt}
@@ -686,45 +728,6 @@ export function AdvisorAnalyticsSummary({
               onRetry={reload}
             />
           </div>
-          {recentFallbacks.length > 0 && (
-            <PanelCard
-              padding="sm"
-              title="最近兜底报告"
-              titleAs="h3"
-              description="点击查看完整报告；打开前需要完成二次验证。"
-            >
-              <ul className="divide-y divide-line-subtle">
-                {recentFallbacks.map((item) => (
-                  <li
-                    key={item.sessionId}
-                    className="flex flex-wrap items-center justify-between gap-2 py-2.5 first:pt-0 last:pb-0"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-sm text-ink">{formatMonthDayTime(item.createdAt)}</p>
-                      <p
-                        className="mt-0.5 truncate text-xs text-ink-muted"
-                        title={item.fallbackReason ?? ""}
-                      >
-                        {item.fallbackReason || "规则兜底"}
-                      </p>
-                    </div>
-                    {item.userId ? (
-                      <Link
-                        href={`/admin/subsites/advisor/reports/${encodeURIComponent(
-                          item.sessionId
-                        )}?userId=${encodeURIComponent(item.userId)}`}
-                        className="text-xs font-medium text-brand-primary hover:underline"
-                      >
-                        查看报告
-                      </Link>
-                    ) : (
-                      <span className="text-xs text-ink-faint">缺少用户信息</span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </PanelCard>
-          )}
         </>
       )}
     </section>

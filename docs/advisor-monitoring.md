@@ -72,7 +72,7 @@ cacheMode?: "redis" | "memory";
 
 `reportQuality.recentFallbacks` 返回最多 5 条 `{ sessionId, userId, createdAt, fallbackReason }`（不含姓名/手机）。
 - 主站 BFF 仅对同时具备 `users:read` + `advisor:report:read` 的管理员返回该字段；
-- 主站页面「最近兜底报告」链接到 `/admin/subsites/advisor/reports/[sessionId]?userId=...`；
+- 主站页面在分析摘要操作区以「最近兜底 N 条」计数入口折叠展示，展开后链接到 `/admin/subsites/advisor/reports/[sessionId]?userId=...`；
 - 报告详情复用现有 `/api/admin/users/[id]/advisor/reports/[sessionId]`（TOTP step-up + `advisor_report_view` 审计），页面规则为 `users:read + advisor:report:read`。
 
 ## 2. 阈值配置（子站）

@@ -313,10 +313,45 @@ describe("测肤子站概览页", () => {
     expect(screen.getAllByText(/\+25.0%/).length).toBeGreaterThan(0);
   });
 
-  it("有报告权限时展示最近兜底报告并链接详情", async () => {
+  it("隐藏 ±1% 以下的环比变化", async () => {
+    const close = JSON.parse(JSON.stringify(analytics));
+    close.analytics.funnel.previous = {
+      totalSessions: 499.8,
+      reportCompleted: 399.8,
+      resultViewed: 299.8,
+      reportCompletionRate: 79.9,
+    };
+    close.analytics.reportQuality.previous = {
+      totalReports: 399.8,
+      aiNarrative: 349.8,
+      fallback: 49.8,
+      fallbackRate: 12.49,
+      avgDurationMs: 1199,
+    };
+    close.analytics.aiCosts.previous = {
+      totalCost: 12.48,
+      totalCalls: 99.8,
+      failedCalls: 1.99,
+      successRate: 89.9,
+      avgDurationMs: 999,
+    };
+    apiGetMock.mockImplementation((url: string) => {
+      if (url === "/api/admin/subsites/advisor/overview") return Promise.resolve(overview);
+      if (url === "/api/admin/subsites/advisor/analytics") return Promise.resolve(close);
+      return Promise.resolve({});
+    });
+
     renderAdminPage(<AdvisorSubsitePage />);
 
-    expect(await screen.findByText("最近兜底报告")).toBeInTheDocument();
+    expect(await screen.findByText("AI 成本")).toBeInTheDocument();
+    expect(screen.queryAllByText(/较上期/)).toHaveLength(0);
+  });
+
+  it("有报告权限时展示最近兜底计数并链接详情", async () => {
+    renderAdminPage(<AdvisorSubsitePage />);
+
+    expect(await screen.findByText("最近兜底 1 条")).toBeInTheDocument();
+    fireEvent.click(screen.getByText("最近兜底 1 条"));
     expect(screen.getByRole("link", { name: "查看报告" })).toHaveAttribute(
       "href",
       "/admin/subsites/advisor/reports/session-1?userId=user-1"
@@ -330,7 +365,7 @@ describe("测肤子站概览页", () => {
     renderAdminPage(<AdvisorSubsitePage />);
 
     expect(await screen.findByText("兜底偏高")).toBeInTheDocument();
-    expect(screen.queryByText("最近兜底报告")).not.toBeInTheDocument();
+    expect(screen.queryByText(/最近兜底/)).not.toBeInTheDocument();
   });
 
   it("切换周期后按 days=7 请求分析接口", async () => {
