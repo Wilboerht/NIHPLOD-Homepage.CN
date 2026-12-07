@@ -32,9 +32,9 @@ import {
   type AdvisorAnalyticsPeriod,
 } from "@/lib/advisor-analytics-period";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
-import { CollapsiblePanel } from "@/components/admin/CollapsiblePanel";
 import { PanelCard } from "@/components/admin/PanelCard";
 import { SectionHeading } from "@/components/admin/SectionHeading";
+import { SummaryModalCard } from "@/components/admin/SummaryModalCard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
@@ -146,7 +146,7 @@ function SummaryCard({
   onRetry: () => void;
 }) {
   return (
-    <CollapsiblePanel
+    <SummaryModalCard
       title={
         <span className="flex min-w-0 items-center gap-2">
           <span className="shrink-0 text-brand-primary [&_svg]:h-4 [&_svg]:w-4">{icon}</span>
@@ -159,7 +159,9 @@ function SummaryCard({
         </span>
       }
       summary={summary}
-      defaultOpen={unavailable}
+      modalTitle={title}
+      modalDescription={warning ? `${warning} · ${summary}` : summary}
+      modalSize="md"
     >
       <div className="space-y-3">
         {unavailable ? (
@@ -212,7 +214,7 @@ function SummaryCard({
           )}
         </div>
       </div>
-    </CollapsiblePanel>
+    </SummaryModalCard>
   );
 }
 
@@ -222,14 +224,14 @@ function SummarySkeleton() {
       {Array.from({ length: 3 }).map((_, index) => (
         <PanelCard key={index} padding="sm">
           <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0 space-y-2">
+            <div className="min-w-0 flex-1 space-y-2">
               <div className="flex items-center gap-2">
                 <Skeleton className="h-4 w-4 rounded bg-surface-hover" />
                 <Skeleton className="h-4 w-20 rounded bg-surface-hover" />
               </div>
               <Skeleton className="h-3 w-48 rounded bg-surface-muted" />
             </div>
-            <Skeleton className="h-4 w-4 rounded bg-surface-hover" />
+            <Skeleton className="h-3 w-12 rounded bg-surface-hover" />
           </div>
         </PanelCard>
       ))}

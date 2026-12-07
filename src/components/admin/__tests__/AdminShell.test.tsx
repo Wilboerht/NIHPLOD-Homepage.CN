@@ -254,7 +254,43 @@ describe("AdminShell 导航反馈", () => {
       ctrlKey: false,
       pointerType: "mouse",
     });
-    expect(screen.getByRole("menuitem", { name: /查看站点/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /官网首页/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /测肤首页/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /BA 首页/ })).toBeInTheDocument();
+    expect(screen.queryByRole("menuitem", { name: /测肤工作台/ })).toBeNull();
+    expect(screen.queryByRole("menuitem", { name: /BA 工作台/ })).toBeNull();
     expect(screen.getByRole("menuitem", { name: /退出登录/ })).toBeInTheDocument();
+  });
+
+  it("站点菜单按权限提供官网、子站首页与工作台", async () => {
+    mockPermissions = new Set(ADMIN_PERMISSIONS);
+    const openSpy = vi.spyOn(window, "open").mockImplementation(() => null);
+
+    render(
+      <ToastProvider>
+        <AdminShell>
+          <div>仪表盘内容</div>
+        </AdminShell>
+      </ToastProvider>
+    );
+
+    fireEvent.pointerDown(screen.getByRole("button", { name: "查看站点" }), {
+      button: 0,
+      ctrlKey: false,
+      pointerType: "mouse",
+    });
+
+    expect(await screen.findByRole("menuitem", { name: /官网首页/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /测肤首页/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /测肤工作台/ })).toBeInTheDocument();
+    expect(screen.getByRole("menuitem", { name: /BA 首页/ })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("menuitem", { name: /BA 工作台/ }));
+
+    expect(openSpy).toHaveBeenCalledWith(
+      expect.stringContaining("/api/admin/auth/sso/start"),
+      "_blank",
+      "noopener,noreferrer"
+    );
+    openSpy.mockRestore();
   });
 });

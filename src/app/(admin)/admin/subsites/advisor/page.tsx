@@ -27,7 +27,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { AdvisorDashboardPayload, AdvisorSubsiteDashboard } from "@/types/advisor-dashboard";
-import { CollapsiblePanel, PageStack } from "@/components/admin";
+import { PageStack, SummaryModalCard } from "@/components/admin";
 
 function requestDashboard(): Promise<AdvisorDashboardPayload> {
   return apiGet<AdvisorDashboardPayload>("/api/admin/subsites/advisor/overview");
@@ -64,7 +64,7 @@ function PageSkeleton() {
             <Skeleton className="h-4 w-24 bg-surface-hover" />
             <Skeleton className="h-3 w-56 bg-surface-muted" />
           </div>
-          <Skeleton className="h-4 w-4 bg-surface-hover" />
+          <Skeleton className="h-3 w-12 bg-surface-hover" />
         </div>
       </PanelCard>
     </>
@@ -127,7 +127,13 @@ function OverviewSection({
         </div>
       </PanelCard>
 
-      <CollapsiblePanel title="分布与趋势" summary={chartSummary}>
+      <SummaryModalCard
+        title="分布与趋势"
+        summary={chartSummary}
+        modalTitle="分布与趋势"
+        modalDescription="肤质分布与近 7 日测肤趋势。"
+        modalSize="lg"
+      >
         <div className="grid gap-5 lg:grid-cols-2">
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
@@ -161,7 +167,7 @@ function OverviewSection({
             <WeeklyGrowthChart items={dashboard.weeklyGrowth} />
           </section>
         </div>
-      </CollapsiblePanel>
+      </SummaryModalCard>
     </>
   );
 }

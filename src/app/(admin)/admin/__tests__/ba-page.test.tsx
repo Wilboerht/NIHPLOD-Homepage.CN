@@ -146,6 +146,7 @@ describe("BA 子站概览页", () => {
     expect(screen.getByText("有效证书")).toBeInTheDocument();
     expect(screen.getByText("运营概况")).toBeInTheDocument();
     expect(screen.getByText("应急账号")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "查看 最近举报 详情" }));
     expect(await screen.findByText("发现假冒授权证书")).toBeInTheDocument();
     expect(screen.getByText("最近审计")).toBeInTheDocument();
     expect(screen.getByText(/最新：生成证书文件/)).toBeInTheDocument();
@@ -255,7 +256,7 @@ describe("BA 子站概览页", () => {
     expect(await screen.findByText("应急账号")).toBeInTheDocument();
     expect(screen.getByText(/已启用 · TOTP 已配置 · 本地账号/)).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText("应急账号"));
+    fireEvent.click(screen.getByRole("button", { name: "查看 应急账号 详情" }));
     fireEvent.click(screen.getByRole("button", { name: "重置密码" }));
 
     const dialog = await screen.findByRole("alertdialog", { name: "重置 BA 应急密码" });

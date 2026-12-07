@@ -28,7 +28,6 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import {
   Alert,
-  CollapsiblePanel,
   DescriptionItem,
   DescriptionList,
   ErrorState,
@@ -38,6 +37,7 @@ import {
   StatusBadge,
   StatsCard,
   StatsSkeleton,
+  SummaryModalCard,
   type StatStripItem,
 } from "@/components/admin";
 import { Badge } from "@/components/ui/Badge";
@@ -97,21 +97,21 @@ function EmergencyAccountCard({
     account.authSource !== "local";
 
   return (
-    <CollapsiblePanel
+    <SummaryModalCard
       title={
-        <span className="flex items-center gap-2">
+        <span className="flex flex-wrap items-center gap-2">
           <KeyRound className="h-4 w-4 text-ink-muted" aria-hidden="true" />
           应急账号
+          {needsAttention && <Badge variant="warning">需处理</Badge>}
         </span>
       }
       summary={summary}
-      defaultOpen={needsAttention}
+      modalTitle="应急账号"
+      modalDescription="主站登录异常时的 break-glass 备用访问；敏感操作会写入审计日志。"
+      modalSize="md"
     >
       {account.exists ? (
         <div className="space-y-4">
-          <p className="text-sm text-ink-muted">
-            主站登录异常时的 break-glass 备用访问；敏感操作会写入审计日志。
-          </p>
           <div className="flex flex-wrap items-center gap-1.5">
             {account.isBanned ? (
               <Badge variant="danger">已禁用</Badge>
@@ -127,7 +127,7 @@ function EmergencyAccountCard({
               {account.authSource === "local" ? "本地账号" : "非本地账号"}
             </Badge>
           </div>
-          <DescriptionList columns={3} density="compact">
+          <DescriptionList columns={2} density="compact">
             <DescriptionItem label="用户名" mono>
               {account.username}
             </DescriptionItem>
@@ -136,7 +136,7 @@ function EmergencyAccountCard({
             </DescriptionItem>
             <DescriptionItem label="BA 角色">{account.role ?? "—"}</DescriptionItem>
           </DescriptionList>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-xs text-ink-muted">
               密码只保存哈希，无法查看原密码；重置后新密码只显示一次，请立即保存。
             </p>
@@ -160,7 +160,7 @@ function EmergencyAccountCard({
           初始化后再回到本页查看。
         </Alert>
       )}
-    </CollapsiblePanel>
+    </SummaryModalCard>
   );
 }
 
@@ -174,7 +174,18 @@ function RecentComplaintsPanel({ items }: { items: BaComplaintListItem[] }) {
   );
 
   return (
-    <CollapsiblePanel title="最近举报" summary={summary} defaultOpen={needsAttention}>
+    <SummaryModalCard
+      title={
+        <span className="flex flex-wrap items-center gap-2">
+          最近举报
+          {needsAttention && <Badge variant="warning">待处理</Badge>}
+        </span>
+      }
+      summary={summary}
+      modalTitle="最近举报"
+      modalDescription="最新 BA 举报与处理状态。"
+      modalSize="lg"
+    >
       {items.length === 0 ? (
         <p className="text-sm text-ink-muted">新的 BA 举报会显示在这里。</p>
       ) : (
@@ -213,7 +224,7 @@ function RecentComplaintsPanel({ items }: { items: BaComplaintListItem[] }) {
           </div>
         </div>
       )}
-    </CollapsiblePanel>
+    </SummaryModalCard>
   );
 }
 
@@ -232,7 +243,13 @@ function RecentAuditPanel({
     : "暂无审计记录";
 
   return (
-    <CollapsiblePanel title="最近审计" summary={summary}>
+    <SummaryModalCard
+      title="最近审计"
+      summary={summary}
+      modalTitle="最近审计"
+      modalDescription="BA 工作台最近的管理操作。"
+      modalSize="lg"
+    >
       {items.length === 0 ? (
         <p className="text-sm text-ink-muted">BA 工作台的管理操作会显示在这里。</p>
       ) : (
@@ -268,7 +285,7 @@ function RecentAuditPanel({
           )}
         </div>
       )}
-    </CollapsiblePanel>
+    </SummaryModalCard>
   );
 }
 
@@ -311,7 +328,7 @@ function BaDashboardSkeleton({
               <Skeleton className="h-4 w-20" />
               <Skeleton className="h-3 w-48" />
             </div>
-            <Skeleton className="h-4 w-4" />
+            <Skeleton className="h-3 w-12" />
           </div>
         </PanelCard>
       )}
@@ -323,7 +340,7 @@ function BaDashboardSkeleton({
                 <Skeleton className="h-4 w-20" />
                 <Skeleton className="h-3 w-48" />
               </div>
-              <Skeleton className="h-4 w-4" />
+              <Skeleton className="h-3 w-12" />
             </div>
           </PanelCard>
         ))}

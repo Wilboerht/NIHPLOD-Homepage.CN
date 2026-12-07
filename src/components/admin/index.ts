@@ -35,6 +35,7 @@ export { AdminHubTabs } from "./AdminHubTabs";
 export { StatsCard } from "./StatsCard";
 export { StatStrip, type StatStripItem } from "./StatStrip";
 export { CollapsiblePanel } from "./CollapsiblePanel";
+export { SummaryModalCard } from "./SummaryModalCard";
 export { DashboardModalCard } from "./DashboardModalCard";
 export { TrendPanel, type TrendSeries } from "./TrendPanel";
 export { ProductsTable } from "./ProductsTable";

@@ -242,7 +242,7 @@ describe("测肤子站概览页", () => {
     expect(await screen.findByText(/今日预算 85% · 本月 30% · 熔断器全部正常/)).toBeInTheDocument();
   });
 
-  it("AI 健康异常时直接展开预算与熔断明细", async () => {
+  it("AI 健康异常时可在弹窗查看预算与熔断明细", async () => {
     const data = JSON.parse(JSON.stringify(overview));
     data.dashboard.health.status = "warning";
     data.dashboard.health.dailyUsagePercent = 92;
@@ -258,6 +258,11 @@ describe("测肤子站概览页", () => {
     renderAdminPage(<AdvisorSubsitePage />);
 
     expect((await screen.findAllByText("注意")).length).toBeGreaterThan(0);
+    expect(screen.getByText(/1 个熔断器异常/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "查看 AI 健康详情" }));
+
+    expect(await screen.findByText("AI 健康详情")).toBeInTheDocument();
     expect(await screen.findByText(/deepseek 已熔断/)).toBeInTheDocument();
     expect(screen.getByText("今日预算")).toBeInTheDocument();
   });
@@ -275,13 +280,13 @@ describe("测肤子站概览页", () => {
     });
 
     renderAdminPage(<AdvisorSubsitePage />);
-    expect(await screen.findByText("报告完成率")).toBeInTheDocument();
+    expect(await screen.findByText(/500 次会话/)).toBeInTheDocument();
 
     failAnalytics = true;
     fireEvent.click(screen.getByRole("button", { name: "刷新全部" }));
 
     expect(await screen.findByText("分析摘要刷新失败，展示上次数据")).toBeInTheDocument();
-    expect(screen.getByText("报告完成率")).toBeInTheDocument();
+    expect(screen.getByText(/500 次会话/)).toBeInTheDocument();
     expect(screen.getByText("分析接口超时")).toBeInTheDocument();
   });
 
@@ -311,6 +316,9 @@ describe("测肤子站概览页", () => {
 
     expect(await screen.findByText("兜底偏高")).toBeInTheDocument();
     expect(screen.getByText("成功率偏低")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "查看 AI 成本 详情" }));
+
     expect(screen.getAllByText(/较上期/).length).toBeGreaterThan(0);
     expect(screen.getAllByText(/\+25.0%/).length).toBeGreaterThan(0);
   });
@@ -346,6 +354,9 @@ describe("测肤子站概览页", () => {
     renderAdminPage(<AdvisorSubsitePage />);
 
     expect(await screen.findByText("AI 成本")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "查看 转化漏斗 详情" }));
+
     expect(screen.queryAllByText(/较上期/)).toHaveLength(0);
   });
 

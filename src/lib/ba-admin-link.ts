@@ -1,4 +1,7 @@
-const BA_URL = (process.env.NEXT_PUBLIC_BA_URL || "https://ba.nihplod.cn").replace(/\/+$/, "");
+export const BA_URL = (process.env.NEXT_PUBLIC_BA_URL || "https://ba.nihplod.cn").replace(
+  /\/+$/,
+  ""
+);
 
 /**
  * 主站管理员 → BA 工作台 SSO 深链。

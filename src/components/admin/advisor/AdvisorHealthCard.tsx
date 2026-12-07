@@ -1,8 +1,10 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
+import { useState } from "react";
+import { ChevronRight } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import { Alert } from "@/components/admin/Alert";
+import { Button } from "@/components/ui/Button";
+import { Modal } from "@/components/ui/Modal";
 import { cn } from "@/lib/utils";
 import type { AdvisorAIHealth } from "@/types/advisor-dashboard";
 
@@ -185,60 +187,74 @@ function HealthDetails({ health }: { health: AdvisorAIHealth }) {
 }
 
 /**
- * 紧凑健康条：嵌入「运行概览」卡底部，健康时只占一行，异常时展开明细。
+ * 紧凑健康条：嵌入「运行概览」卡底部，只展示一行摘要；完整明细在弹窗中查看。
  */
 export function AdvisorHealthStrip({ health }: { health: AdvisorAIHealth | null }) {
+  const [open, setOpen] = useState(false);
   const badge = advisorHealthBadge(health);
   const healthy = isAdvisorHealthHealthy(health);
   const budgetSummary = health ? buildHealthBudgetSummary(health) : "";
+  const activeCircuits =
+    health?.circuits.filter((circuit) => circuit.failureCount > 0 || circuit.state !== "closed") ??
+    [];
+  const issueSummary = health?.exhausted
+    ? "预算已耗尽"
+    : activeCircuits.length > 0
+      ? `${activeCircuits.length} 个熔断器异常`
+      : "需要关注";
+  const summaryText = !health
+    ? "数据暂不可用"
+    : healthy
+      ? `${budgetSummary} · 熔断器全部正常`
+      : `${budgetSummary} · ${issueSummary}`;
 
-  if (!health) {
-    return (
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
-        <span className="font-medium text-ink">AI 健康</span>
-        <Badge variant="secondary" size="sm">
-          未知
-        </Badge>
-        <span className="text-ink-muted">数据暂不可用</span>
-      </div>
-    );
-  }
-
-  if (healthy) {
-    return (
+  return (
+    <>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
         <span className="font-medium text-ink">AI 健康</span>
         <Badge variant={badge.variant} size="sm">
           {badge.label}
         </Badge>
-        <details className="group min-w-0 flex-1">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-control py-0.5 text-ink-secondary outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 [&::-webkit-details-marker]:hidden">
-            <span className="min-w-0 truncate tabular-nums">{budgetSummary} · 熔断器全部正常</span>
-            <ChevronDown
-              className="h-3.5 w-3.5 shrink-0 text-ink-faint transition-transform group-open:rotate-180"
-              aria-hidden="true"
-            />
-          </summary>
-          <div className="mt-2 rounded-control border border-line bg-surface-subtle p-3">
+        <span
+          className={cn(
+            "min-w-0 flex-1 truncate tabular-nums",
+            healthy ? "text-ink-secondary" : "text-status-warning-strong"
+          )}
+        >
+          {summaryText}
+        </span>
+        {health && (
+          <Button
+            variant="ghost"
+            size="sm"
+            className="shrink-0"
+            onClick={() => setOpen(true)}
+            aria-haspopup="dialog"
+            aria-label="查看 AI 健康详情"
+          >
+            查看详情
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Button>
+        )}
+      </div>
+
+      {health && (
+        <Modal
+          open={open}
+          onClose={() => setOpen(false)}
+          title="AI 健康详情"
+          description="预算消耗、队列积压与熔断状态。"
+          size="md"
+        >
+          <div className="space-y-4">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant={badge.variant}>{badge.label}</Badge>
+              <span className="text-xs text-ink-muted">{summaryText}</span>
+            </div>
             <HealthDetails health={health} />
           </div>
-        </details>
-      </div>
-    );
-  }
-
-  return (
-    <div className="text-xs">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-        <span className="font-medium text-ink">AI 健康</span>
-        <Badge variant={badge.variant} size="sm">
-          {badge.label}
-        </Badge>
-        <span className="text-status-warning-strong">需要关注</span>
-      </div>
-      <Alert tone="warning" density="sm" icon={null} className="mt-2">
-        <HealthDetails health={health} />
-      </Alert>
-    </div>
+        </Modal>
+      )}
+    </>
   );
 }

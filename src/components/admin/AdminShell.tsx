@@ -5,6 +5,8 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, Suspense } from "react";
 import {
+  BadgeCheck,
+  ChevronDown,
   ChevronRight,
   ChevronUp,
   ExternalLink,
@@ -14,6 +16,7 @@ import {
   Menu,
   PanelLeftClose,
   PanelLeftOpen,
+  ScanFace,
   X,
 } from "lucide-react";
 import {
@@ -24,12 +27,15 @@ import {
 } from "@/config/admin-nav";
 import { getAdminRoleLabel } from "@/lib/admin-display";
 import { ADMIN_SESSION_EXPIRED_EVENT, apiGet, apiPost } from "@/lib/api-client";
+import { buildAdvisorAdminLink } from "@/lib/advisor-admin-link";
+import { BA_URL, buildBaAdminLink } from "@/lib/ba-admin-link";
+import { ADVISOR_URL } from "@/lib/diary-utils";
 import { apiConsole } from "@/lib/logger";
 import { cn } from "@/lib/utils";
 import { useAdminSession } from "@/contexts/AdminSessionContext";
 import { useToast } from "@/components/ui/Toast";
 import { Button } from "@/components/ui/Button";
-import { Dropdown } from "@/components/ui/Dropdown";
+import { Dropdown, type DropdownItem } from "@/components/ui/Dropdown";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Spinner } from "@/components/ui/Spinner";
 import { useFocusTrap } from "@/hooks/useFocusTrap";
@@ -52,6 +58,78 @@ const EMPTY_NAV_COUNTS: NavCounts = {
   applications: 0,
   approvals: 0,
 };
+
+function buildSiteMenuItems(
+  permissions: readonly string[] | undefined,
+  onOpen?: () => void
+): DropdownItem[] {
+  const openSite = (url: string) => {
+    onOpen?.();
+    window.open(url, "_blank", "noopener,noreferrer");
+  };
+
+  const items: DropdownItem[] = [
+    {
+      label: (
+        <span>
+          官网首页
+          <span className="sr-only">（新窗口）</span>
+        </span>
+      ),
+      icon: <Globe className="h-4 w-4" aria-hidden="true" />,
+      onClick: () => openSite("/"),
+    },
+    {
+      label: (
+        <span>
+          测肤首页
+          <span className="sr-only">（新窗口）</span>
+        </span>
+      ),
+      icon: <ScanFace className="h-4 w-4" aria-hidden="true" />,
+      onClick: () => openSite(ADVISOR_URL),
+    },
+  ];
+
+  if (permissions?.includes("advisor:access") || permissions?.includes("advisor:admin")) {
+    items.push({
+      label: (
+        <span>
+          测肤工作台
+          <span className="sr-only">（新窗口）</span>
+        </span>
+      ),
+      icon: <ExternalLink className="h-4 w-4" aria-hidden="true" />,
+      onClick: () => openSite(buildAdvisorAdminLink("/admin")),
+    });
+  }
+
+  items.push({
+    label: (
+      <span>
+        BA 首页
+        <span className="sr-only">（新窗口）</span>
+      </span>
+    ),
+    icon: <BadgeCheck className="h-4 w-4" aria-hidden="true" />,
+    onClick: () => openSite(BA_URL),
+  });
+
+  if (permissions?.includes("ba:access") || permissions?.includes("ba:admin")) {
+    items.push({
+      label: (
+        <span>
+          BA 工作台
+          <span className="sr-only">（新窗口）</span>
+        </span>
+      ),
+      icon: <ExternalLink className="h-4 w-4" aria-hidden="true" />,
+      onClick: () => openSite(buildBaAdminLink("/workbench")),
+    });
+  }
+
+  return items;
+}
 
 /**
  * 管理端壳：16rem 侧边栏（折叠 4rem）+ 移动端抽屉 + 统一页面边距
@@ -435,17 +513,20 @@ export function AdminShell({
                   <span aria-hidden="true" className="h-4 w-px bg-line" />
                 </>
               )}
-              <Link
-                href="/"
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label="查看站点（新窗口）"
-                title="查看站点"
-                className="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
-              >
-                <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden xl:inline">查看站点</span>
-              </Link>
+              <Dropdown
+                align="end"
+                menuClassName="w-52"
+                menuAriaLabel="选择要查看的站点"
+                triggerAriaLabel="查看站点"
+                trigger={
+                  <span className="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink">
+                    <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span className="hidden xl:inline">查看站点</span>
+                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                  </span>
+                }
+                items={buildSiteMenuItems(permissionList)}
+              />
             </div>
           </div>
         </header>
@@ -525,6 +606,22 @@ function SidebarContent({
   const alertCount = systemAlerts.reduce((sum, alert) => sum + alert.count, 0);
   const userLabel = `${displayName} · ${roleLabel}`;
   const initials = displayName.trim().slice(0, 1).toUpperCase() || "管";
+
+  // 折叠态触发器只剩头像，菜单里补身份信息；展开态触发器已展示，避免重复
+  const identityItem: DropdownItem = {
+    divider: true,
+    label: (
+      <span className="flex items-center gap-2">
+        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-primary/10 text-xs font-semibold text-brand-primary">
+          {initials}
+        </span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-medium text-ink">{displayName}</span>
+          <span className="mt-0.5 block truncate text-xs text-ink-muted">{roleLabel}</span>
+        </span>
+      </span>
+    ),
+  };
 
   const itemCls =
     "flex min-h-11 items-center gap-2 rounded-md p-2 text-sm transition-colors duration-fast focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 lg:h-8 lg:min-h-0 lg:py-0";
@@ -664,8 +761,8 @@ function SidebarContent({
         {(userName || userRole) && (
           <Dropdown
             className="w-full"
-            triggerClassName="w-full"
-            menuClassName="w-60"
+            triggerClassName="group w-full"
+            menuClassName={collapsed ? "w-60" : "w-[var(--radix-dropdown-menu-trigger-width)]"}
             menuAriaLabel="账号菜单"
             side="top"
             align="start"
@@ -674,7 +771,7 @@ function SidebarContent({
               <span
                 title={collapsed ? (loggingOut ? "正在退出登录" : userLabel) : undefined}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-md text-left transition-colors hover:bg-surface-muted",
+                  "flex w-full items-center gap-2 rounded-md text-left transition-colors hover:bg-surface-muted group-data-[state=open]:bg-surface-muted",
                   collapsed ? "h-8 justify-center p-0" : "p-2"
                 )}
               >
@@ -692,31 +789,17 @@ function SidebarContent({
                     {loggingOut ? (
                       <Spinner className="h-4 w-4 shrink-0 text-ink-muted" />
                     ) : (
-                      <ChevronUp className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+                      <ChevronUp
+                        className="h-4 w-4 shrink-0 text-ink-muted transition-transform duration-fast group-data-[state=open]:rotate-180"
+                        aria-hidden="true"
+                      />
                     )}
                   </>
                 )}
               </span>
             }
             items={[
-              {
-                divider: true,
-                label: (
-                  <span className="flex items-center gap-2">
-                    <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-primary/10 text-xs font-semibold text-brand-primary">
-                      {initials}
-                    </span>
-                    <span className="min-w-0">
-                      <span className="block truncate text-sm font-medium text-ink">
-                        {displayName}
-                      </span>
-                      <span className="mt-0.5 block truncate text-xs text-ink-muted">
-                        {roleLabel}
-                      </span>
-                    </span>
-                  </span>
-                ),
-              },
+              ...(collapsed ? [identityItem] : []),
               {
                 label: "安全设置",
                 icon: <KeyRound className="h-4 w-4" aria-hidden="true" />,
@@ -725,19 +808,7 @@ function SidebarContent({
                   onSecuritySettings();
                 },
               },
-              {
-                label: (
-                  <span>
-                    查看站点
-                    <span className="sr-only">（新窗口）</span>
-                  </span>
-                ),
-                icon: <Globe className="h-4 w-4" aria-hidden="true" />,
-                onClick: () => {
-                  onNavigate?.();
-                  window.open("/", "_blank", "noopener,noreferrer");
-                },
-              },
+              ...buildSiteMenuItems(permissions, onNavigate),
               { divider: true },
               {
                 label: loggingOut ? "退出中..." : "退出登录",
