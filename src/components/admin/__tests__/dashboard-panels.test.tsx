@@ -133,6 +133,18 @@ describe("管理端仪表盘组件", () => {
     expect(trendSection?.parentElement).toHaveClass("grid-cols-1");
   });
 
+  it("TrendPanel 无数据时使用紧凑空态", () => {
+    render(
+      <TrendPanel
+        days={["2026-11-29", "2026-11-30"]}
+        series={[{ key: "users", label: "新增用户", values: [0, 0] }]}
+      />
+    );
+
+    expect(screen.getByText("暂无新增")).toBeInTheDocument();
+    expect(screen.getByText(/近 7 日新增用户走势/)).toBeInTheDocument();
+  });
+
   it("SystemAlertsPanel 单条告警保持整行宽度，不产生空白网格", () => {
     const { container } = render(
       <SystemAlertsPanel

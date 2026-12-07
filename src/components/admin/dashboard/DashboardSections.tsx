@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { cache, type ComponentProps } from "react";
+import { cache, type ReactNode } from "react";
 import {
   BadgeCheck,
   CheckCircle2,
@@ -31,7 +31,6 @@ import {
   PanelCard,
   PendingQueue,
   StatStrip,
-  StatsCard,
   SystemAlertsPanel,
   TrendPanel,
   type PendingQueueItem,
@@ -56,6 +55,15 @@ const getActivityForRequest = cache(getAdminActivity);
 const getSsoStatsForRequest = cache(getSsoStats);
 
 type AdminBaseStats = Awaited<ReturnType<typeof getAdminBaseStats>>;
+
+type DashboardOverviewMetric = {
+  title: string;
+  value: string;
+  icon: ReactNode;
+  description: ReactNode;
+  descriptionTone?: "muted" | "positive";
+  href: string;
+};
 
 interface PendingQueueConfig {
   key: string;
@@ -257,7 +265,7 @@ export async function DashboardOverviewSection({ admin }: { admin: AdminUser }) 
     });
   }
 
-  const overviewCards: ComponentProps<typeof StatsCard>[] = [];
+  const overviewCards: DashboardOverviewMetric[] = [];
   if (stats.totalUsers !== undefined) {
     overviewCards.push({
       title: "用户总数",
@@ -303,11 +311,42 @@ export async function DashboardOverviewSection({ admin }: { admin: AdminUser }) 
       <PendingQueue items={pendingQueueItems} />
 
       {overviewCards.length > 0 && (
-        <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {overviewCards.map((card) => (
-            <StatsCard key={card.title} {...card} />
-          ))}
-        </div>
+        <PanelCard padding="sm">
+          <div className="grid grid-cols-1 divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+            {overviewCards.map((card) => (
+              <Link
+                key={card.title}
+                href={card.href}
+                className="group flex min-w-0 items-center gap-3 rounded-control px-3 py-3 transition-colors first:pt-0 last:pb-0 hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2 sm:px-4 sm:py-0 sm:first:pl-0 sm:last:pr-0"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                    <span className="text-xs text-ink-muted">{card.title}</span>
+                    <span className="text-2xl font-semibold tabular-nums tracking-tight text-ink">
+                      {card.value}
+                    </span>
+                  </div>
+                  <p
+                    className={cn(
+                      "mt-0.5 truncate text-xs",
+                      card.descriptionTone === "positive"
+                        ? "text-status-success-fg"
+                        : "text-ink-muted"
+                    )}
+                  >
+                    {card.description}
+                  </p>
+                </div>
+                <span
+                  className="shrink-0 text-ink-muted [&_svg]:h-4 [&_svg]:w-4"
+                  aria-hidden="true"
+                >
+                  {card.icon}
+                </span>
+              </Link>
+            ))}
+          </div>
+        </PanelCard>
       )}
     </>
   );

@@ -3,7 +3,6 @@
 import { useId } from "react";
 import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { PanelCard } from "./PanelCard";
-import { Empty } from "@/components/ui/Empty";
 import { cn } from "@/lib/utils";
 
 export interface TrendSeries {
@@ -124,13 +123,14 @@ export function TrendPanel({ days, series }: TrendPanelProps) {
 
   if (!hasData) {
     return (
-      <PanelCard title="近 7 日趋势" description={description}>
-        <Empty
-          variant="plain"
-          className="py-8"
-          title="近 7 日暂无新增数据"
-          description="有新用户、留言、消费申报或兑换后会显示在这里"
-        />
+      <PanelCard
+        title="近 7 日趋势"
+        description={description}
+        action={<span className="text-xs text-ink-muted">暂无新增</span>}
+        padding="sm"
+        headerClassName="mb-0"
+      >
+        <span className="sr-only">近 7 日暂无新增数据</span>
       </PanelCard>
     );
   }

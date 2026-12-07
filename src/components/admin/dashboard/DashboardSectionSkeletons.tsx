@@ -25,15 +25,20 @@ export function DashboardOverviewSkeleton() {
           </div>
         </div>
       </PanelCard>
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 3 }).map((_, index) => (
-          <div key={index} className="rounded-card bg-surface p-3 ring-1 ring-line">
-            <Skeleton className="h-3 w-16" />
-            <Skeleton className="mt-3 h-8 w-24" />
-            <Skeleton className="mt-2 h-3 w-28" />
-          </div>
-        ))}
-      </div>
+      <PanelCard padding="sm">
+        <div className="grid grid-cols-1 divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          {Array.from({ length: 3 }).map((_, index) => (
+            <div
+              key={index}
+              className="space-y-2 px-3 py-3 first:pt-0 last:pb-0 sm:px-4 sm:py-0 sm:first:pl-0 sm:last:pr-0"
+            >
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-6 w-24" />
+              <Skeleton className="h-3 w-28" />
+            </div>
+          ))}
+        </div>
+      </PanelCard>
     </div>
   );
 }
