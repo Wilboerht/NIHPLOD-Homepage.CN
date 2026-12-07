@@ -5,6 +5,8 @@ import { cn } from "@/lib/utils";
 
 interface SwitchProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "onChange"> {
   label?: string;
+  /** 无可见 label 时的无障碍名称（如紧凑工具栏开关） */
+  ariaLabel?: string;
   description?: string;
   checked?: boolean;
   onChange?: (checked: boolean) => void;
@@ -14,7 +16,10 @@ interface SwitchProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "type"
  * 开关切换组件
  */
 export const Switch = forwardRef<HTMLInputElement, SwitchProps>(
-  ({ className, label, description, checked = false, onChange, disabled, id, ...props }, ref) => {
+  (
+    { className, label, ariaLabel, description, checked = false, onChange, disabled, id, ...props },
+    ref
+  ) => {
     // 未显式传 id 时自动生成，使 label 点击可切换开关
     const generatedId = useId();
     const switchId = id ?? generatedId;
@@ -30,7 +35,7 @@ export const Switch = forwardRef<HTMLInputElement, SwitchProps>(
           type="button"
           role="switch"
           aria-checked={checked}
-          aria-label={label}
+          aria-label={ariaLabel ?? label}
           disabled={disabled}
           onClick={handleChange}
           className={cn(

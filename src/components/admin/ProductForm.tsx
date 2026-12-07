@@ -868,7 +868,7 @@ export function ProductForm({ mode, initialData, categories }: ProductFormProps)
           <GeoFaqEditor value={formData.geoFaqs} onChange={updateGeoFaqs} errors={errors} />
         </div>
 
-        <aside className="hidden xl:sticky xl:top-6 xl:flex xl:flex-col xl:gap-5">
+        <aside className="hidden xl:sticky xl:top-[calc(var(--admin-header-h)+1.5rem)] xl:flex xl:flex-col xl:gap-5">
           <PanelCard
             padding="sm"
             title="发布"

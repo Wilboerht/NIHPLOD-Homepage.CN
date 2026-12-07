@@ -271,7 +271,7 @@ export function AdminShell({
   const pageTitle = breadcrumbs[breadcrumbs.length - 1]?.title ?? "管理面板";
 
   return (
-    <div className="admin-theme min-h-dvh bg-surface lg:bg-surface-page lg:p-2">
+    <div className="admin-theme flex min-h-dvh flex-col bg-surface lg:bg-surface-page lg:p-2">
       <a href="#admin-main" className="skip-link">
         跳到主内容
       </a>
@@ -313,7 +313,7 @@ export function AdminShell({
       <header
         inert={drawerOpen || undefined}
         aria-hidden={drawerOpen || undefined}
-        className="sticky top-0 z-nav flex min-h-[calc(4rem_+_env(safe-area-inset-top,0px))] items-center gap-3 border-b border-line bg-surface/80 px-4 pt-[env(safe-area-inset-top,0px)] backdrop-blur lg:hidden"
+        className="sticky top-0 z-nav flex min-h-[calc(var(--admin-header-h)_+_env(safe-area-inset-top,0px))] items-center gap-3 border-b border-line bg-surface/80 px-4 pt-[env(safe-area-inset-top,0px)] backdrop-blur lg:hidden"
       >
         <IconButton label="打开导航菜单" onClick={() => setDrawerOpen(true)} className="-ml-2">
           <Menu className="h-5 w-5" />
@@ -369,12 +369,12 @@ export function AdminShell({
         aria-hidden={drawerOpen || undefined}
         className={cn(
           "outline-none",
-          "flex min-h-dvh flex-col px-4 pb-[calc(1.5rem_+_env(safe-area-inset-bottom,0px))] pt-6 transition-[margin] duration-slow sm:px-6",
-          "lg:min-h-[calc(100dvh-1rem)] lg:rounded-card lg:bg-surface lg:px-0 lg:pb-0 lg:pt-0 lg:shadow-panel",
+          "flex min-h-0 flex-1 flex-col px-4 pb-[calc(1.5rem_+_env(safe-area-inset-bottom,0px))] pt-6 transition-[margin] duration-slow sm:px-6",
+          "lg:min-h-[calc(100dvh_-_1rem)] lg:rounded-card lg:bg-surface lg:px-0 lg:pb-0 lg:pt-0 lg:shadow-panel",
           collapsed ? "lg:ml-16" : "lg:ml-64"
         )}
       >
-        <header className="sticky top-0 z-nav hidden h-16 shrink-0 border-b border-line bg-surface lg:block lg:rounded-t-card">
+        <header className="sticky top-0 z-nav hidden h-[var(--admin-header-h)] shrink-0 border-b border-line bg-surface lg:block lg:rounded-t-card">
           <div className="flex h-full w-full items-center gap-3 px-8">
             <button
               type="button"
@@ -427,7 +427,11 @@ export function AdminShell({
             <div className="-mr-2 ml-auto flex shrink-0 items-center gap-2">
               {systemAlerts.length > 0 && (
                 <>
-                  <SystemAlertIndicator alerts={systemAlerts} align="end" />
+                  <SystemAlertIndicator
+                    alerts={systemAlerts}
+                    align="end"
+                    showHistoryLink={permissions?.has("audit:read") ?? false}
+                  />
                   <span aria-hidden="true" className="h-4 w-px bg-line" />
                 </>
               )}
@@ -533,7 +537,7 @@ function SidebarContent({
       {/* 品牌区 */}
       <div
         className={cn(
-          "flex h-[calc(4rem_+_env(safe-area-inset-top,0px))] items-center pt-[env(safe-area-inset-top,0px)]",
+          "flex h-[calc(var(--admin-header-h)_+_env(safe-area-inset-top,0px))] items-center pt-[env(safe-area-inset-top,0px)]",
           collapsed ? "justify-center px-1" : "justify-between px-4"
         )}
       >
@@ -751,7 +755,11 @@ function SidebarContent({
         )}
         {systemAlerts.length > 0 && (
           <div className={cn("mt-1 lg:hidden", collapsed && "px-1")}>
-            <SystemAlertIndicator alerts={systemAlerts} showLabel={!collapsed} />
+            <SystemAlertIndicator
+              alerts={systemAlerts}
+              showLabel={!collapsed}
+              showHistoryLink={permissions?.includes("audit:read") ?? false}
+            />
           </div>
         )}
         {collapsed ? (

@@ -238,7 +238,7 @@ describe("AdminShell 导航反馈", () => {
 
     const collapseButton = screen.getByRole("button", { name: "折叠菜单" });
     expect(collapseButton).toHaveAttribute("aria-controls", "admin-sidebar");
-    expect(collapseButton.closest("header")).toHaveClass("h-16");
+    expect(collapseButton.closest("header")).toHaveClass("h-[var(--admin-header-h)]");
 
     fireEvent.click(collapseButton);
 

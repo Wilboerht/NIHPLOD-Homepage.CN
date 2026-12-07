@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ADMIN_SECTIONS,
   getVisibleSectionTabs,
@@ -41,25 +41,55 @@ export function AdminHubTabs({
 }) {
   const pathname = usePathname();
   const { permissions, loading } = useAdminPermissions();
+  const navRef = useRef<HTMLElement>(null);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
   const tabs = useMemo(
     () => getVisibleSectionTabs(section, Array.from(permissions ?? [])),
     [permissions, section]
   );
   const activeHref = useMemo(() => getActiveTabHref(tabs, pathname), [pathname, tabs]);
 
+  useEffect(() => {
+    const nav = navRef.current;
+    if (!nav) return;
+
+    const updateScrollHint = () => {
+      const maxScroll = nav.scrollWidth - nav.clientWidth;
+      setCanScrollLeft(nav.scrollLeft > 1);
+      setCanScrollRight(maxScroll > 1 && nav.scrollLeft < maxScroll - 1);
+    };
+
+    const frame = window.requestAnimationFrame(updateScrollHint);
+    let observer: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      observer = new ResizeObserver(updateScrollHint);
+      observer.observe(nav);
+    }
+    window.addEventListener("resize", updateScrollHint);
+    nav.addEventListener("scroll", updateScrollHint, { passive: true });
+
+    return () => {
+      window.cancelAnimationFrame(frame);
+      observer?.disconnect();
+      window.removeEventListener("resize", updateScrollHint);
+      nav.removeEventListener("scroll", updateScrollHint);
+    };
+  }, [loading, tabs]);
+
   if (loading) {
     return (
       <div
         aria-hidden="true"
         className={cn(
-          "flex min-h-11 items-center gap-1 rounded-control bg-surface-muted p-1 sm:h-8 sm:min-h-0 sm:p-[3px]",
+          "flex min-h-11 w-fit max-w-full items-center gap-1 self-start rounded-control bg-surface-muted p-1 sm:h-8 sm:min-h-0 sm:p-[3px]",
           className
         )}
       >
         {Array.from({ length: 3 }).map((_, index) => (
           <Skeleton
             key={index}
-            className="h-9 flex-1 rounded-control bg-surface-active sm:h-full sm:w-24 sm:flex-none"
+            className="h-9 w-24 flex-none rounded-control bg-surface-active sm:h-full"
           />
         ))}
       </div>
@@ -69,10 +99,11 @@ export function AdminHubTabs({
   if (tabs.length < 2) return null;
 
   return (
-    <div className={cn("relative", className)}>
+    <div className={cn("relative w-fit max-w-full self-start", className)}>
       <nav
+        ref={navRef}
         aria-label={`${ADMIN_SECTIONS[section].title}分区`}
-        className="scrollbar-hide flex min-h-11 items-center gap-1 overflow-x-auto rounded-control bg-surface-muted p-1 sm:h-8 sm:min-h-0 sm:p-[3px]"
+        className="scrollbar-hide flex min-h-11 max-w-full items-center gap-1 overflow-x-auto rounded-control bg-surface-muted p-1 sm:h-8 sm:min-h-0 sm:p-[3px]"
       >
         {tabs.map((tab) => {
           const active = tab.href === activeHref;
@@ -93,10 +124,18 @@ export function AdminHubTabs({
           );
         })}
       </nav>
-      <span
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-y-1 right-1 w-8 rounded-r-control bg-gradient-to-l from-surface-muted to-transparent"
-      />
+      {canScrollLeft && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-1 left-1 w-8 rounded-l-control bg-gradient-to-r from-surface-muted to-transparent"
+        />
+      )}
+      {canScrollRight && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-1 right-1 w-8 rounded-r-control bg-gradient-to-l from-surface-muted to-transparent"
+        />
+      )}
     </div>
   );
 }

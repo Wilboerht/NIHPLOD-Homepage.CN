@@ -68,6 +68,7 @@ import {
   sendOpsDailyDigest,
   sendRedemptionExpiryReminders,
 } from "./ops-alert";
+import { scanAdvisorAlerts } from "./advisor-alert";
 
 export type CronTaskTrigger = "cron" | "manual" | "external";
 export type CronTaskRunStatus = "RUNNING" | "SUCCESS" | "FAILED" | "TIMEOUT" | "SKIPPED";
@@ -124,6 +125,7 @@ const TASK_KEYS: Record<string, string> = {
   "Anonymize Deleted Admins": "anonymize-deleted-admins",
   "Ops Daily Digest": "ops-daily-digest",
   "Gift Low Stock Alert": "gift-low-stock-alert",
+  "Advisor Health Alert": "advisor-health-alert",
   "Send Redemption Expiry Reminders": "send-redemption-expiry-reminders",
   "Send Retest Reminders": "send-retest-reminders",
   "Process Media Deletion Tasks": "process-media-deletion-tasks",
@@ -839,6 +841,19 @@ const tasks: ScheduledTask[] = [
       } catch (error) {
         apiConsole.error("[Cron] 礼品库存预警发送失败:", error);
         throw error;
+      }
+    },
+  },
+  {
+    name: "Advisor Health Alert",
+    // 每 30 分钟检查测肤子站 AI 健康/预算/兜底率/成功率；告警内部去重，失败不额外刷屏
+    cronExpression: "*/30 * * * *",
+    isCleanup: true,
+    suppressFailureAlert: true,
+    handler: async () => {
+      const result = await scanAdvisorAlerts();
+      if (result.alerted) {
+        apiConsole.warn(`[Cron] 测肤子站健康告警触发: ${result.issues.length} 项`);
       }
     },
   },

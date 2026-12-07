@@ -169,3 +169,7 @@ BA_STEP_UP_GRANT_TTL_SECONDS=120
 NEXT_PUBLIC_MAIN_ADMIN_URL=https://nihplod.cn/admin
 OFFICIAL_API_URL=http://127.0.0.1:3000
 ```
+
+## 7. 测肤子站监控契约
+
+测肤子站控制中台的 7/30/90 天周期、上一周期对比、AI 健康阈值与主站告警约定见 [docs/advisor-monitoring.md](./advisor-monitoring.md)。子站需先发布内部接口的 `days`/`previous`/`thresholds` 字段；主站对缺少这些字段的旧子站自动降级。

@@ -137,6 +137,7 @@ export type AuditAction =
   | "notification_outbox_retry"
   | "notification_outbox_drop"
   | "alert_delivery_failed"
+  | "admin_alert_sent"
   | "user_set_password"
   | "admin_login"
   | "admin_logout"
@@ -366,6 +367,7 @@ export const AUDIT_ACTIONS = [
   "notification_outbox_retry",
   "notification_outbox_drop",
   "alert_delivery_failed",
+  "admin_alert_sent",
   "user_set_password",
   "user_phone_changed",
   "admin_login",

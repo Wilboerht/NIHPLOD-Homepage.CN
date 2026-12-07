@@ -89,7 +89,7 @@ describe("alert-notify", () => {
     expect(mockSend).toHaveBeenCalledTimes(1);
   });
 
-  it("发送成功时不写告警失败审计", async () => {
+  it("发送成功时写入站内告警历史，不写失败审计", async () => {
     notifyWithCooldown({
       ruleKey: "cron-failure:audit-ok",
       count: 1,
@@ -99,8 +99,19 @@ describe("alert-notify", () => {
       lines: ["- 任务：test"],
     });
 
-    await vi.waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
-    expect(mockAudit).not.toHaveBeenCalled();
+    await vi.waitFor(() => expect(mockAudit).toHaveBeenCalledTimes(1));
+    expect(mockAudit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: "admin_alert_sent",
+        targetType: "notification",
+        targetId: "cron-failure:audit-ok",
+        outcome: "SUCCESS",
+        source: "SYSTEM",
+      })
+    );
+    expect(mockAudit).not.toHaveBeenCalledWith(
+      expect.objectContaining({ action: "alert_delivery_failed" })
+    );
   });
 
   it("告警投递失败时落审计，避免通知系统故障全链路静默", async () => {
@@ -115,7 +126,7 @@ describe("alert-notify", () => {
       lines: ["- 新增死信：2 条"],
     });
 
-    await vi.waitFor(() => expect(mockAudit).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(mockAudit).toHaveBeenCalledTimes(2));
     expect(mockAudit).toHaveBeenCalledWith(
       expect.objectContaining({
         action: "alert_delivery_failed",

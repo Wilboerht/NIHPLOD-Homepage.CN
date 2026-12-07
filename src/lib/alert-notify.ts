@@ -28,6 +28,23 @@ function recordAlertDeliveryFailure(
   }).catch((auditError) => apiConsole.error("[AlertNotify] 告警失败审计写入异常:", auditError));
 }
 
+/** 成功触发告警后写入站内告警历史（best-effort，不影响企业微信发送）。 */
+async function recordAlertSent(
+  title: string,
+  type: WecomNotificationType,
+  ruleKey: string | null,
+  lines: string[]
+): Promise<void> {
+  await createAuditLog({
+    action: "admin_alert_sent",
+    targetType: "notification",
+    targetId: ruleKey ?? undefined,
+    detail: { ruleKey, type, title, lines },
+    outcome: "SUCCESS",
+    source: "SYSTEM",
+  }).catch((auditError) => apiConsole.error("[AlertNotify] 告警历史审计写入异常:", auditError));
+}
+
 /** 响应返回后执行；非请求上下文（cron/测试）直接 fire-and-forget */
 export function runAfterResponse(task: () => Promise<void>, context = "告警"): void {
   const run = () => {
@@ -63,6 +80,7 @@ export async function claimAlert(
 /** 发送 Markdown 告警（响应后异步；失败记录日志并落审计，避免告警通道故障时静默） */
 export function sendAlert(type: WecomNotificationType, title: string, lines: string[]): void {
   runAfterResponse(async () => {
+    await recordAlertSent(title, type, null, lines);
     const content = [`## ${title}`, "", ...lines].join("\n");
     const result = await sendWecomNotification(content, type);
     if (!result.success) {
@@ -91,6 +109,7 @@ export function notifyWithCooldown(params: {
       apiConsole.warn("[AlertNotify] 告警去重检查失败，继续发送:", error);
     }
     if (!shouldSend) return;
+    await recordAlertSent(title, type, ruleKey, lines);
     const content = [`## ${title}`, "", ...lines].join("\n");
     const result = await sendWecomNotification(content, type);
     if (!result.success) {

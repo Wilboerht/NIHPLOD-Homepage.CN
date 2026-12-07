@@ -19,6 +19,8 @@ interface SystemAlertIndicatorProps {
   showLabel?: boolean;
   /** 弹层对齐方向；顶部栏右侧使用 end，避免溢出视口 */
   align?: "start" | "end";
+  /** 仅对具备 audit:read 的管理员展示告警历史入口 */
+  showHistoryLink?: boolean;
 }
 
 /**
@@ -30,6 +32,7 @@ export function SystemAlertIndicator({
   alerts,
   showLabel = false,
   align = "start",
+  showHistoryLink = false,
 }: SystemAlertIndicatorProps) {
   const detailsRef = useRef<HTMLDetailsElement>(null);
 
@@ -111,6 +114,16 @@ export function SystemAlertIndicator({
             </Link>
           ))}
         </div>
+        {showHistoryLink && (
+          <div className="mt-1 border-t border-line px-2.5 pb-1 pt-2">
+            <Link
+              href="/admin/alerts"
+              className="text-xs font-medium text-brand-primary hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40"
+            >
+              查看告警历史
+            </Link>
+          </div>
+        )}
       </div>
     </details>
   );

@@ -138,6 +138,7 @@ export const ADMIN_PAGE_RULES: readonly AdminPageRule[] = [
 
   // 审计
   { match: (pathname) => pathname === "/admin/audit-logs", allOf: ["audit:read"] },
+  { match: (pathname) => pathname === "/admin/alerts", allOf: ["audit:read"] },
   { match: (pathname) => pathname === "/admin/audit-integrity", allOf: ["audit:read"] },
   {
     match: (pathname) => pathname === "/admin/audit-retention",
@@ -173,6 +174,10 @@ export const ADMIN_PAGE_RULES: readonly AdminPageRule[] = [
   {
     match: (pathname) => pathname === "/admin/subsites/advisor",
     anyOf: ["advisor:stats:read", "advisor:access", "advisor:admin"],
+  },
+  {
+    match: (pathname) => pathname.startsWith("/admin/subsites/advisor/reports/"),
+    allOf: ["users:read", "advisor:report:read"],
   },
   {
     match: (pathname) => pathname === "/admin/subsites/ba",

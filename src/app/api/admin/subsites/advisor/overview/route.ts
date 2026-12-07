@@ -1,8 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { z } from "zod";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { advisorRequest } from "@/lib/advisor-internal";
+import { advisorDashboardSchema } from "@/lib/advisor-internal-schema";
 import { mapAdvisorDegradedReason } from "@/lib/advisor-degraded";
 import { apiConsole } from "@/lib/logger";
 import type { AdvisorDashboardPayload, AdvisorSubsiteDashboard } from "@/types/advisor-dashboard";
@@ -11,60 +11,7 @@ export const dynamic = "force-dynamic";
 
 const DASHBOARD_PATH = "/api/internal/admin/dashboard";
 const DASHBOARD_TIMEOUT_MS = 4000;
-
-const costPairSchema = z.object({
-  dailyTokens: z.number(),
-  dailyCost: z.number(),
-  monthlyTokens: z.number(),
-  monthlyCost: z.number(),
-});
-
-const dashboardSchema = z.object({
-  overview: z.object({
-    totalUsers: z.number(),
-    totalProducts: z.number(),
-    totalSessions: z.number(),
-    completedSessions: z.number(),
-    todaySessions: z.number(),
-    todayCompletions: z.number(),
-    completionRate: z.number(),
-  }),
-  skinTypeDistribution: z.array(
-    z.object({
-      key: z.string(),
-      name: z.string(),
-      value: z.number(),
-      fill: z.string(),
-    })
-  ),
-  weeklyGrowth: z.array(
-    z.object({
-      day: z.string(),
-      started: z.number(),
-      completed: z.number(),
-    })
-  ),
-  health: z
-    .object({
-      budget: costPairSchema,
-      usage: costPairSchema,
-      dailyUsagePercent: z.number(),
-      monthlyUsagePercent: z.number(),
-      exhausted: z.boolean(),
-      exhaustedReason: z.string().nullable(),
-      circuits: z.array(
-        z.object({
-          service: z.string(),
-          state: z.string(),
-          failureCount: z.number(),
-          isBlocked: z.boolean(),
-        })
-      ),
-      status: z.enum(["healthy", "warning", "critical"]),
-    })
-    .nullable(),
-  generatedAt: z.string(),
-});
+const NO_STORE_HEADERS = { "Cache-Control": "no-store" };
 
 /**
  * 主站控制中台：测肤子站概览（只读）
@@ -105,10 +52,10 @@ export async function GET(request: NextRequest) {
         degraded: true,
         reason: mapAdvisorDegradedReason(result.code, result.status),
       };
-      return NextResponse.json({ success: true, data: payload });
+      return NextResponse.json({ success: true, data: payload }, { headers: NO_STORE_HEADERS });
     }
 
-    const parsed = dashboardSchema.safeParse(result.data?.data);
+    const parsed = advisorDashboardSchema.safeParse(result.data?.data);
     if (!parsed.success) {
       apiConsole.warn("[AdminAdvisorDashboard] 子站返回结构异常", parsed.error.flatten());
       const payload: AdvisorDashboardPayload = {
@@ -116,11 +63,11 @@ export async function GET(request: NextRequest) {
         degraded: true,
         reason: "upstream_error",
       };
-      return NextResponse.json({ success: true, data: payload });
+      return NextResponse.json({ success: true, data: payload }, { headers: NO_STORE_HEADERS });
     }
 
     const payload: AdvisorDashboardPayload = { dashboard: parsed.data, degraded: false };
-    return NextResponse.json({ success: true, data: payload });
+    return NextResponse.json({ success: true, data: payload }, { headers: NO_STORE_HEADERS });
   } catch (error) {
     apiConsole.error("[AdminAdvisorDashboard] 异常:", error);
     return NextResponse.json(

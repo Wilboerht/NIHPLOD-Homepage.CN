@@ -21,6 +21,14 @@ export interface AdvisorWeeklyGrowthItem {
   completed: number;
 }
 
+export interface AdvisorQueueStats {
+  queueLength: number;
+  runningCount: number;
+  maxConcurrent: number;
+  estimatedWaitSeconds: number;
+  isBusy: boolean;
+}
+
 export interface AdvisorAIHealth {
   budget: {
     dailyTokens: number;
@@ -44,6 +52,15 @@ export interface AdvisorAIHealth {
     failureCount: number;
     isBlocked: boolean;
   }>;
+  thresholds?: {
+    budgetWarningPercent: number;
+  };
+  queues?: {
+    general: AdvisorQueueStats;
+    vision: AdvisorQueueStats;
+    analysis: AdvisorQueueStats;
+  };
+  cacheMode?: "redis" | "memory";
   status: "healthy" | "warning" | "critical";
 }
 

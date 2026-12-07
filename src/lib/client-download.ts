@@ -99,3 +99,25 @@ export async function downloadFromUrl(
     setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
   }
 }
+
+/** 客户端直接下载内存中的文本文件（CSV 等，不经过接口）。 */
+export function downloadTextFile(
+  filename: string,
+  content: string,
+  mime = "text/csv;charset=utf-8"
+): void {
+  const blob = new Blob([content], { type: mime });
+  const objectUrl = URL.createObjectURL(blob);
+  try {
+    const anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = filename;
+    anchor.rel = "noopener";
+    anchor.style.display = "none";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+  } finally {
+    setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+  }
+}

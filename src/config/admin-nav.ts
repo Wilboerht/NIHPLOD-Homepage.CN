@@ -171,6 +171,13 @@ export const adminNavGroups: NavGroup[] = [
         section: "audit",
         activePrefixes: ["/admin/audit-integrity", "/admin/audit-retention"],
       },
+      {
+        title: "告警历史",
+        href: "/admin/alerts",
+        icon: Bell,
+        permission: "audit:read",
+        section: "audit",
+      },
     ],
   },
   {

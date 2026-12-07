@@ -13,13 +13,13 @@ interface FormActionsProps {
 
 export function FormActions({ children, start, sticky = false, className }: FormActionsProps) {
   const stickyBar =
-    "sticky bottom-0 -mx-4 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur-sm pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))]";
+    "sticky bottom-0 -mx-4 border-t border-line bg-surface/95 px-4 py-3 backdrop-blur-sm pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8";
   return (
     <div
       className={cn(
         "z-20 mt-6 flex flex-wrap items-center gap-2",
         sticky
-          ? cn(stickyBar, "sm:mx-0 sm:rounded-card sm:border sm:px-4 sm:py-3")
+          ? cn(stickyBar, "sm:rounded-none")
           : cn(
               stickyBar,
               "sm:static sm:mx-0 sm:justify-end sm:border-0 sm:bg-transparent sm:p-0 sm:backdrop-blur-none"

@@ -86,6 +86,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   notification_outbox_retry: "重试事务通知",
   notification_outbox_drop: "丢弃事务通知",
   alert_delivery_failed: "告警投递失败",
+  admin_alert_sent: "管理端告警",
   user_login: "用户登录",
   user_logout: "用户登出",
   user_register: "用户注册",

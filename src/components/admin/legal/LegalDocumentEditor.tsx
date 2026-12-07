@@ -408,7 +408,7 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
         }
       />
 
-      <div className="sticky top-[calc(4rem+env(safe-area-inset-top,0px))] z-nav -mx-4 border-y border-line bg-surface/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:top-16 lg:-mx-0 lg:rounded-card lg:border lg:px-4 lg:py-3">
+      <div className="sticky top-[calc(var(--admin-header-h)+env(safe-area-inset-top,0px))] z-nav -mx-4 border-y border-line bg-surface/95 px-4 py-2 backdrop-blur sm:-mx-6 sm:px-6 lg:top-[var(--admin-header-h)] lg:-mx-8 lg:px-8 lg:py-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <LegalStatusPills document={document} isDirty={isDirty} />
           <div className="flex flex-wrap items-center gap-2">
@@ -631,7 +631,7 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
           ) : null}
         </div>
 
-        <aside className="order-first space-y-4 lg:sticky lg:top-[8.5rem] lg:order-none lg:self-start">
+        <aside className="order-first space-y-4 lg:sticky lg:top-[calc(var(--admin-header-h)+4.5rem)] lg:order-none lg:self-start">
           <LegalPublishStatusCard document={document} isDirty={isDirty} localDraft={localDraft} />
           <LegalSectionOutline
             sections={content.sections}
