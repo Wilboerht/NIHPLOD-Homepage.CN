@@ -288,7 +288,7 @@
 - 圆角：控件 `rounded-control`、浮层 `rounded-surface`、卡片 `rounded-card`。
 - 浮层阴影：`shadow-popover` / `shadow-modal`；卡片使用 `ring-1 ring-line`，不加投影。
 - 行高：默认 44px，紧凑 40px；不再使用 36px 数据行。
-- 页面级吸顶/吸底操作栏必须与主内容区同宽；桌面端吸顶偏移统一引用 `var(--admin-header-h)`（4rem），不要再套圆角卡片导致内缩。
+- 页面级吸顶/吸底操作栏必须与主内容区同宽；桌面端吸顶偏移统一引用 `var(--admin-header-h)`（4rem），法务编辑器工具栏/侧栏另引用 `var(--legal-toolbar-h)` / `var(--legal-toolbar-gap)`，不要再套圆角卡片导致内缩。
 - 焦点：`focus-visible:ring-3 ring-brand-primary/40 ring-offset-2`，鼠标点击不显示焦点环。共享组件通过 `--focus-ring-width` 变量控制，C 端保持 2px。
 - 对比度：正文/说明 ≥ `/70`，辅助 ≥ `/65`；`/45` 以下只允许装饰图标。
 

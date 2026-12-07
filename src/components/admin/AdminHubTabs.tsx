@@ -82,7 +82,7 @@ export function AdminHubTabs({
       <div
         aria-hidden="true"
         className={cn(
-          "flex min-h-11 w-fit max-w-full items-center gap-1 self-start rounded-control bg-surface-muted p-1 sm:h-8 sm:min-h-0 sm:p-[3px]",
+          "flex min-h-11 w-fit min-w-0 max-w-full items-center gap-1 self-start rounded-control bg-surface-muted p-1 max-sm:w-full max-sm:self-stretch sm:h-8 sm:min-h-0 sm:p-[3px]",
           className
         )}
       >
@@ -99,11 +99,16 @@ export function AdminHubTabs({
   if (tabs.length < 2) return null;
 
   return (
-    <div className={cn("relative w-fit max-w-full self-start", className)}>
+    <div
+      className={cn(
+        "relative w-fit min-w-0 max-w-full self-start max-sm:w-full max-sm:self-stretch",
+        className
+      )}
+    >
       <nav
         ref={navRef}
         aria-label={`${ADMIN_SECTIONS[section].title}分区`}
-        className="scrollbar-hide flex min-h-11 max-w-full items-center gap-1 overflow-x-auto rounded-control bg-surface-muted p-1 sm:h-8 sm:min-h-0 sm:p-[3px]"
+        className="scrollbar-hide flex min-h-11 min-w-0 max-w-full items-center gap-1 overflow-x-auto rounded-control bg-surface-muted p-1 sm:h-8 sm:min-h-0 sm:p-[3px]"
       >
         {tabs.map((tab) => {
           const active = tab.href === activeHref;
@@ -127,12 +132,14 @@ export function AdminHubTabs({
       {canScrollLeft && (
         <span
           aria-hidden="true"
+          data-testid="admin-hub-tabs-fade-left"
           className="pointer-events-none absolute inset-y-1 left-1 w-8 rounded-l-control bg-gradient-to-r from-surface-muted to-transparent"
         />
       )}
       {canScrollRight && (
         <span
           aria-hidden="true"
+          data-testid="admin-hub-tabs-fade-right"
           className="pointer-events-none absolute inset-y-1 right-1 w-8 rounded-r-control bg-gradient-to-l from-surface-muted to-transparent"
         />
       )}
