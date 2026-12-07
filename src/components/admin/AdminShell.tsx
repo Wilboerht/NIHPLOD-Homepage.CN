@@ -767,9 +767,8 @@ function SidebarContent({
       <div className="px-4 pb-[calc(1rem_+_env(safe-area-inset-bottom,0px))] pt-2">
         {(userName || userRole) && (
           <Dropdown
-            className="w-full"
             triggerClassName="group w-full"
-            menuClassName={collapsed ? "w-60" : "w-[var(--radix-dropdown-menu-trigger-width)]"}
+            menuClassName="w-60"
             menuAriaLabel="账号菜单"
             side="top"
             align="start"

@@ -28,6 +28,8 @@ const base: AdminBaseSnapshot = {
   pendingSpentAdjustmentsCount: 6,
   pendingSpentAmount: 1200,
   pendingRedemptionsCount: 2,
+  pendingApplicationsCount: 3,
+  pendingAfterSalesCount: 1,
   failedAccountDeletionsCount: 1,
   webhookFailuresCount: 7,
   cronFailures24hCount: 2,

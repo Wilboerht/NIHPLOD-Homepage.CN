@@ -102,6 +102,16 @@ export interface AdminStatsData {
   pendingRedemptions?: number;
   /** 最早一条待履约兑换时间（redemptions:read） */
   pendingRedemptionsOldestAt?: string;
+  /** 待处理简历数（applications:read） */
+  pendingApplications?: number;
+  /** 最早一条待处理简历时间（applications:read） */
+  pendingApplicationsOldestAt?: string;
+  /** 售后处理中的兑换数（redemptions:after-sales） */
+  pendingAfterSales?: number;
+  /** 最早一条售后处理中记录时间（redemptions:after-sales） */
+  pendingAfterSalesOldestAt?: string;
+  /** BA 举报待处理数（ba:complaints:*，由 BA 服务返回） */
+  pendingBaComplaints?: number;
   /** 注销失败人工队列数（users:read，与注销队列页面权限一致） */
   failedAccountDeletions?: number;
   /** Webhook 失败队列条数（webhooks:read） */
@@ -128,6 +138,10 @@ export interface AdminStatsSnapshot {
   pendingSpentAdjustmentsOldestAt?: string;
   pendingRedemptionsCount: number;
   pendingRedemptionsOldestAt?: string;
+  pendingApplicationsCount: number;
+  pendingApplicationsOldestAt?: string;
+  pendingAfterSalesCount: number;
+  pendingAfterSalesOldestAt?: string;
   failedAccountDeletionsCount: number;
   webhookFailuresCount: number;
   cronFailures24hCount: number;
@@ -192,6 +206,8 @@ const EMPTY_BASE: AdminBaseSnapshot = {
   pendingSpentAdjustmentsCount: 0,
   pendingSpentAmount: 0,
   pendingRedemptionsCount: 0,
+  pendingApplicationsCount: 0,
+  pendingAfterSalesCount: 0,
   failedAccountDeletionsCount: 0,
   webhookFailuresCount: 0,
   cronFailures24hCount: 0,
@@ -251,6 +267,14 @@ export function buildAdminStatsData(
     data.pendingRedemptions = counts.pendingRedemptionsCount;
     data.pendingRedemptionsOldestAt = counts.pendingRedemptionsOldestAt;
     data.redemptionTrend = trend(counts.redemptionTrendValues);
+  }
+  if (can("applications:read")) {
+    data.pendingApplications = counts.pendingApplicationsCount;
+    data.pendingApplicationsOldestAt = counts.pendingApplicationsOldestAt;
+  }
+  if (can("redemptions:after-sales")) {
+    data.pendingAfterSales = counts.pendingAfterSalesCount;
+    data.pendingAfterSalesOldestAt = counts.pendingAfterSalesOldestAt;
   }
   if (can("webhooks:read")) data.webhookFailures = counts.webhookFailuresCount;
   if (can("cron:read")) data.cronFailures24h = counts.cronFailures24hCount;

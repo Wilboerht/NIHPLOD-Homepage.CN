@@ -234,6 +234,20 @@ describe("管理端仪表盘组件", () => {
     expect(links[4]).toHaveClass("sm:col-span-2", "xl:col-span-1");
   });
 
+  it("PendingQueue 超过 5 个队列时保持四列网格", () => {
+    const items: PendingQueueItem[] = Array.from({ length: 6 }, (_, index) => ({
+      key: `queue-${index}`,
+      label: `队列 ${index + 1}`,
+      count: index + 1,
+      href: `/admin/queue-${index}`,
+      icon: MessageSquare,
+    }));
+
+    const { container } = render(<PendingQueue items={items} />);
+
+    expect(container.querySelector(".grid")).toHaveClass("xl:grid-cols-4");
+  });
+
   it("PendingQueue 只渲染有积压的队列，并展示金额与时效", () => {
     const items: PendingQueueItem[] = [
       {

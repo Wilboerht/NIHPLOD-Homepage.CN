@@ -5,9 +5,12 @@ import {
   CheckCircle2,
   ChevronRight,
   ClipboardCheck,
+  FileText,
+  Flag,
   Gift,
   MessageSquare,
   Package,
+  RotateCcw,
   Shield,
   TrendingUp,
   Users,
@@ -111,6 +114,29 @@ const PENDING_QUEUES: PendingQueueConfig[] = [
     href: "/admin/approvals?status=PENDING",
     icon: BadgeCheck,
     stat: "pendingApprovals",
+  },
+  {
+    key: "applications",
+    label: "待处理简历",
+    href: "/admin/applications?status=pending",
+    icon: FileText,
+    stat: "pendingApplications",
+    oldest: "pendingApplicationsOldestAt",
+  },
+  {
+    key: "after-sales",
+    label: "售后处理中",
+    href: "/admin/redemption-after-sales",
+    icon: RotateCcw,
+    stat: "pendingAfterSales",
+    oldest: "pendingAfterSalesOldestAt",
+  },
+  {
+    key: "ba-complaints",
+    label: "BA 举报待处理",
+    href: "/admin/messages?source=ba",
+    icon: Flag,
+    stat: "pendingBaComplaints",
   },
 ];
 
@@ -312,7 +338,16 @@ export async function DashboardOverviewSection({ admin }: { admin: AdminUser }) 
 
       {overviewCards.length > 0 && (
         <PanelCard padding="sm">
-          <div className="grid grid-cols-1 divide-y divide-line sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+          <div
+            className={cn(
+              "grid grid-cols-1 divide-y divide-line sm:divide-x sm:divide-y-0",
+              overviewCards.length === 1
+                ? "sm:grid-cols-1"
+                : overviewCards.length === 2
+                  ? "sm:grid-cols-2"
+                  : "sm:grid-cols-3"
+            )}
+          >
             {overviewCards.map((card) => (
               <Link
                 key={card.title}

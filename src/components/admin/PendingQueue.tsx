@@ -59,7 +59,9 @@ export function PendingQueue({ items, className }: PendingQueueProps) {
           ? "grid-cols-1 sm:grid-cols-3"
           : visibleItems.length === 4
             ? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4"
-            : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-5";
+            : visibleItems.length === 5
+              ? "grid-cols-1 sm:grid-cols-2 xl:grid-cols-5"
+              : "grid-cols-1 sm:grid-cols-2 xl:grid-cols-4";
 
   if (visibleItems.length === 0) return null;
 

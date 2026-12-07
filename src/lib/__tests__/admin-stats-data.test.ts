@@ -28,6 +28,10 @@ const snapshot: AdminStatsSnapshot = {
   pendingSpentAdjustmentsOldestAt: "2026-10-21T00:00:00.000Z",
   pendingRedemptionsCount: 2,
   pendingRedemptionsOldestAt: "2026-10-22T00:00:00.000Z",
+  pendingApplicationsCount: 3,
+  pendingApplicationsOldestAt: "2026-10-19T00:00:00.000Z",
+  pendingAfterSalesCount: 1,
+  pendingAfterSalesOldestAt: "2026-10-18T00:00:00.000Z",
   failedAccountDeletionsCount: 1,
   webhookFailuresCount: 7,
   cronFailures24hCount: 2,
@@ -85,6 +89,8 @@ describe("buildAdminStatsData 权限裁剪", () => {
     expect(data.pendingSpentAdjustments).toBe(6);
     expect(data.pendingSpentAmount).toBe(1200);
     expect(data.pendingRedemptions).toBe(2);
+    expect(data.pendingApplications).toBe(3);
+    expect(data.pendingAfterSales).toBe(1);
     expect(data.failedAccountDeletions).toBe(1);
     expect(data.webhookFailures).toBe(7);
     expect(data.cronFailures24h).toBe(2);
@@ -99,8 +105,10 @@ describe("buildAdminStatsData 权限裁剪", () => {
     expect(data.unreadMessages).toBe(4);
     expect(data.pendingSpentAdjustments).toBe(6);
     expect(data.pendingRedemptions).toBe(2);
+    expect(data.pendingAfterSales).toBe(1);
     expect(data.recentMessages).toEqual([]);
 
+    expect(data.pendingApplications).toBeUndefined();
     expect(data.products).toBeUndefined();
     expect(data.failedAccountDeletions).toBeUndefined();
     expect(data.webhookFailures).toBeUndefined();
@@ -117,15 +125,18 @@ describe("buildAdminStatsData 权限裁剪", () => {
 
     expect(data.totalMessages).toBeUndefined();
     expect(data.recentMessages).toBeUndefined();
+    expect(data.pendingApplications).toBeUndefined();
+    expect(data.pendingAfterSales).toBeUndefined();
     expect(data.products).toBeUndefined();
     expect(data.failedAccountDeletions).toBeUndefined();
     expect(data.webhookFailures).toBeUndefined();
     expect(data.cronFailures24h).toBeUndefined();
   });
 
-  it("hr 不再在仪表盘暴露招聘统计", () => {
+  it("hr 只返回招聘待办，不暴露其他业务统计", () => {
     const data = buildAdminStatsData(admin("hr"), snapshot);
 
+    expect(data.pendingApplications).toBe(3);
     expect(data.distributions).toBeUndefined();
     expect(data.activity).toBeUndefined();
     expect(data.totalUsers).toBeUndefined();
@@ -133,6 +144,7 @@ describe("buildAdminStatsData 权限裁剪", () => {
     expect(data.products).toBeUndefined();
     expect(data.pendingSpentAdjustments).toBeUndefined();
     expect(data.pendingRedemptions).toBeUndefined();
+    expect(data.pendingAfterSales).toBeUndefined();
   });
 
   it("历史 admin 角色不返回需安全写入权限的注销失败与系统告警字段", () => {

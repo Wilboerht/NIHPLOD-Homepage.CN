@@ -15,6 +15,8 @@ import { getSsoOverview } from "./sso-overview";
 import { hasAdminPermission } from "./admin-permissions";
 import type { AdminUser } from "@/types/auth";
 import { getUtc8DateKey } from "./timezone";
+import { baInternalRequest } from "./ba-internal";
+import type { BaComplaintListData } from "./ba-complaints";
 import {
   buildAdminActivityData,
   buildAdminBaseStatsData,
@@ -131,6 +133,25 @@ async function getApprovalCounts(admin: AdminUser): Promise<AdminApprovalCounts>
   return { pendingApprovals, pendingApprovalsExpiringSoon };
 }
 
+/** BA 举报待处理数；BA 服务异常时按 0 处理，与侧边栏红点口径一致 */
+async function getBaPendingComplaints(admin: AdminUser): Promise<number | undefined> {
+  const canRead =
+    hasAdminPermission(admin, "ba:complaints:read") ||
+    hasAdminPermission(admin, "ba:complaints:write") ||
+    hasAdminPermission(admin, "ba:complaints:delete") ||
+    hasAdminPermission(admin, "ba:complaints:sensitive:read");
+  if (!canRead) return undefined;
+
+  const result = await baInternalRequest<BaComplaintListData>(
+    "/api/internal/admin/complaints",
+    {
+      query: { page: 1, pageSize: 1, status: "PENDING" },
+      timeoutMs: 2000,
+    }
+  ).catch(() => null);
+  return result?.ok ? result.data.total : 0;
+}
+
 /** 基础统计（KPI、趋势、最近留言、审批数量） */
 export async function getAdminBaseStats(
   admin: AdminUser
@@ -138,10 +159,11 @@ export async function getAdminBaseStats(
   const dateKey = getUtc8DateKey();
   const canReadMessages = hasAdminPermission(admin, "messages:read");
 
-  const [base, recentMessages, approvals] = await Promise.all([
+  const [base, recentMessages, approvals, baPendingComplaints] = await Promise.all([
     getCachedBaseStats(dateKey),
     canReadMessages ? getCachedRecentMessages(dateKey) : Promise.resolve(undefined),
     getApprovalCounts(admin),
+    getBaPendingComplaints(admin),
   ]);
 
   const data = buildAdminBaseStatsData(admin, base, recentMessages);
@@ -150,6 +172,9 @@ export async function getAdminBaseStats(
   }
   if (approvals.pendingApprovalsExpiringSoon !== undefined) {
     data.pendingApprovalsExpiringSoon = approvals.pendingApprovalsExpiringSoon;
+  }
+  if (baPendingComplaints !== undefined) {
+    data.pendingBaComplaints = baPendingComplaints;
   }
   return data;
 }
