@@ -18,6 +18,7 @@ import { AdvisorAutoRefresh } from "@/components/admin/advisor/AdvisorAutoRefres
 import { AdvisorHealthStrip } from "@/components/admin/advisor/AdvisorHealthCard";
 import { AdvisorEntrances } from "@/components/admin/advisor/AdvisorEntrances";
 import {
+  advisorSkinTypeLabel,
   SkinTypeDonutChart,
   WEEKLY_COMPLETED_COLOR,
   WEEKLY_STARTED_COLOR,
@@ -26,7 +27,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { AdvisorDashboardPayload, AdvisorSubsiteDashboard } from "@/types/advisor-dashboard";
-import { PageStack } from "@/components/admin";
+import { CollapsiblePanel, PageStack } from "@/components/admin";
 
 function requestDashboard(): Promise<AdvisorDashboardPayload> {
   return apiGet<AdvisorDashboardPayload>("/api/admin/subsites/advisor/overview");
@@ -57,15 +58,13 @@ function PageSkeleton() {
           <Skeleton className="h-4 w-56 bg-surface-muted" />
         </div>
       </PanelCard>
-      <PanelCard padding="sm" headerClassName="mb-3">
-        <Skeleton className="mb-3 h-4 w-24 bg-surface-hover" />
-        <div className="grid gap-5 lg:grid-cols-2">
-          {Array.from({ length: 2 }).map((_, index) => (
-            <div key={index} className="space-y-3">
-              <Skeleton className="h-3 w-20 bg-surface-hover" />
-              <Skeleton className="h-24 rounded-control bg-surface-muted" />
-            </div>
-          ))}
+      <PanelCard padding="sm">
+        <div className="flex items-center justify-between gap-2">
+          <div className="space-y-2">
+            <Skeleton className="h-4 w-24 bg-surface-hover" />
+            <Skeleton className="h-3 w-56 bg-surface-muted" />
+          </div>
+          <Skeleton className="h-4 w-4 bg-surface-hover" />
         </div>
       </PanelCard>
     </>
@@ -81,6 +80,14 @@ function OverviewSection({
 }) {
   const { overview, health } = dashboard;
   const skinTotal = dashboard.skinTypeDistribution.reduce((sum, item) => sum + item.value, 0);
+  const topSkin = [...dashboard.skinTypeDistribution]
+    .filter((item) => item.value > 0)
+    .sort((a, b) => b.value - a.value)[0];
+  const topSkinLabel = topSkin ? advisorSkinTypeLabel(topSkin.key, topSkin.name) : "—";
+  const chartSummary =
+    skinTotal > 0
+      ? `肤质以 ${topSkinLabel} 为主（共 ${skinTotal.toLocaleString("zh-CN")} 条）· 近 7 日趋势`
+      : "暂无肤质分布数据";
 
   return (
     <>
@@ -120,12 +127,12 @@ function OverviewSection({
         </div>
       </PanelCard>
 
-      <PanelCard padding="sm" title="分布与趋势" headerClassName="mb-3">
+      <CollapsiblePanel title="分布与趋势" summary={chartSummary}>
         <div className="grid gap-5 lg:grid-cols-2">
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
               <h3 className="text-sm font-medium text-ink">肤质分布</h3>
-              <span className="text-xs text-ink-faint">共 {skinTotal} 条</span>
+              <span className="text-xs text-ink-muted">共 {skinTotal} 条</span>
             </div>
             <SkinTypeDonutChart items={dashboard.skinTypeDistribution} total={skinTotal} />
           </section>
@@ -154,7 +161,7 @@ function OverviewSection({
             <WeeklyGrowthChart items={dashboard.weeklyGrowth} />
           </section>
         </div>
-      </PanelCard>
+      </CollapsiblePanel>
     </>
   );
 }

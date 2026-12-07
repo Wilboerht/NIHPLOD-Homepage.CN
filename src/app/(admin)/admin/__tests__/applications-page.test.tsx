@@ -126,8 +126,11 @@ describe("简历管理页面", () => {
 
     expect(await screen.findByText("简历详情")).toBeInTheDocument();
     await waitFor(() => expect(screen.getByLabelText("评级")).toHaveValue("4"));
+    expect(screen.getByText("梅先生.pdf")).toBeInTheDocument();
+    expect(screen.getByText("1 KB")).toBeInTheDocument();
     expect(screen.getByLabelText("标签（逗号分隔）")).toHaveValue("沟通优秀, 渠道资源");
     expect(screen.getByLabelText("来源")).toHaveValue("官网");
+    expect(screen.getByText("暂无记录")).toBeInTheDocument();
 
     const statusGroup = screen.getByRole("group", { name: "更新申请状态" });
     expect(within(statusGroup).getByRole("button", { name: "初筛通过" })).toHaveAttribute(

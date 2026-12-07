@@ -28,9 +28,9 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import {
   Alert,
+  CollapsiblePanel,
   DescriptionItem,
   DescriptionList,
-  Empty,
   ErrorState,
   PageStack,
   PanelCard,
@@ -65,43 +65,53 @@ const DEGRADED_REASON_LABELS: Record<BaDashboardDegradedReason, string> = {
   upstream_error: "请稍后重试",
 };
 
+const BA_WORKBENCH_ACTION_LABELS: Record<string, string> = {
+  RENDER_CERTIFICATE_ARTIFACT: "生成证书文件",
+  CRON_EXPIRE_CERTIFICATES: "过期证书定时处理",
+  ADMIN_SSO_SYNC_UPDATE: "同步管理员 SSO 资料",
+};
+
 const formatCount = (value: number) => value.toLocaleString("zh-CN");
+
+function baAuditActionLabel(action: string): string {
+  return AUDIT_ACTION_LABELS[action] ?? BA_WORKBENCH_ACTION_LABELS[action] ?? action;
+}
 
 function EmergencyAccountCard({
   account,
   onReset,
-  className,
 }: {
   account: BaEmergencyAccount;
   onReset: () => void;
-  className?: string;
 }) {
+  const statusLabel = account.isBanned ? "已禁用" : account.enabled ? "已启用" : "未启用";
+  const summary = account.exists
+    ? `${statusLabel} · ${account.totpConfigured ? "TOTP 已配置" : "TOTP 未配置"} · ${
+        account.authSource === "local" ? "本地账号" : "非本地账号"
+      }`
+    : "未创建 · 请运行 npm run init:break-glass";
+  const needsAttention =
+    !account.exists ||
+    account.isBanned ||
+    !account.totpConfigured ||
+    account.authSource !== "local";
+
   return (
-    <PanelCard
+    <CollapsiblePanel
       title={
         <span className="flex items-center gap-2">
           <KeyRound className="h-4 w-4 text-ink-muted" aria-hidden="true" />
           应急账号
         </span>
       }
-      description="主站登录异常时的 break-glass 备用访问；敏感操作会写入审计日志。"
-      action={
-        account.exists ? (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onReset}
-            leftIcon={<KeyRound className="h-4 w-4" />}
-          >
-            重置密码
-          </Button>
-        ) : undefined
-      }
-      padding="sm"
-      className={className}
+      summary={summary}
+      defaultOpen={needsAttention}
     >
       {account.exists ? (
-        <div className="space-y-3">
+        <div className="space-y-4">
+          <p className="text-sm text-ink-muted">
+            主站登录异常时的 break-glass 备用访问；敏感操作会写入审计日志。
+          </p>
           <div className="flex flex-wrap items-center gap-1.5">
             {account.isBanned ? (
               <Badge variant="danger">已禁用</Badge>
@@ -117,7 +127,7 @@ function EmergencyAccountCard({
               {account.authSource === "local" ? "本地账号" : "非本地账号"}
             </Badge>
           </div>
-          <DescriptionList columns={2} density="compact">
+          <DescriptionList columns={3} density="compact">
             <DescriptionItem label="用户名" mono>
               {account.username}
             </DescriptionItem>
@@ -126,9 +136,20 @@ function EmergencyAccountCard({
             </DescriptionItem>
             <DescriptionItem label="BA 角色">{account.role ?? "—"}</DescriptionItem>
           </DescriptionList>
-          <p className="text-xs text-ink-muted">
-            密码只保存哈希，无法查看原密码；重置后新密码只显示一次，请立即保存。
-          </p>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-ink-muted">
+              密码只保存哈希，无法查看原密码；重置后新密码只显示一次，请立即保存。
+            </p>
+            <Button
+              variant="outline"
+              size="sm"
+              className="shrink-0 self-start sm:self-auto"
+              onClick={onReset}
+              leftIcon={<KeyRound className="h-4 w-4" />}
+            >
+              重置密码
+            </Button>
+          </div>
         </div>
       ) : (
         <Alert tone="warning" density="sm" title="尚未创建应急账号">
@@ -139,54 +160,60 @@ function EmergencyAccountCard({
           初始化后再回到本页查看。
         </Alert>
       )}
-    </PanelCard>
+    </CollapsiblePanel>
   );
 }
 
 function RecentComplaintsPanel({ items }: { items: BaComplaintListItem[] }) {
+  const latest = items[0];
+  const summary = latest
+    ? `最新：${latest.descriptionPreview} · ${formatRelativeTime(latest.createdAt)}`
+    : "暂无举报";
+  const needsAttention = items.some(
+    (item) => item.status === "PENDING" || item.status === "INVESTIGATING"
+  );
+
   return (
-    <PanelCard
-      title="最近举报"
-      description="最新 BA 举报与处理状态。"
-      padding="sm"
-      action={
-        <Button asChild variant="ghost" size="sm">
-          <Link href="/admin/messages?source=ba" aria-label="查看全部 BA 举报">
-            查看全部
-            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Link>
-        </Button>
-      }
-    >
+    <CollapsiblePanel title="最近举报" summary={summary} defaultOpen={needsAttention}>
       {items.length === 0 ? (
-        <Empty variant="plain" title="暂无举报" description="新的 BA 举报会显示在这里。" />
+        <p className="text-sm text-ink-muted">新的 BA 举报会显示在这里。</p>
       ) : (
-        <ul className="-mx-2 divide-y divide-line-subtle">
-          {items.map((item) => (
-            <li key={item.id}>
-              <Link
-                href={`/admin/messages?source=ba&id=${encodeURIComponent(item.id)}`}
-                className="group flex items-start justify-between gap-3 rounded-control px-2 py-2.5 transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40"
-              >
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium text-ink group-hover:text-brand-primary">
-                    {item.descriptionPreview}
+        <div className="space-y-3">
+          <ul className="-mx-2 divide-y divide-line-subtle">
+            {items.map((item) => (
+              <li key={item.id}>
+                <Link
+                  href={`/admin/messages?source=ba&id=${encodeURIComponent(item.id)}`}
+                  className="group flex items-start justify-between gap-3 rounded-control px-2 py-2.5 transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium text-ink group-hover:text-brand-primary">
+                      {item.descriptionPreview}
+                    </span>
+                    <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
+                      {item.channel && <span className="truncate">{item.channel}</span>}
+                      <time dateTime={item.createdAt} title={formatMonthDayTime(item.createdAt)}>
+                        {formatRelativeTime(item.createdAt)}
+                      </time>
+                      {item.evidenceCount > 0 && <span>{item.evidenceCount} 份证据</span>}
+                    </span>
                   </span>
-                  <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
-                    {item.channel && <span className="truncate">{item.channel}</span>}
-                    <time dateTime={item.createdAt} title={formatMonthDayTime(item.createdAt)}>
-                      {formatRelativeTime(item.createdAt)}
-                    </time>
-                    {item.evidenceCount > 0 && <span>{item.evidenceCount} 份证据</span>}
-                  </span>
-                </span>
-                <StatusBadge domain="baComplaint" status={item.status} className="mt-0.5" />
+                  <StatusBadge domain="baComplaint" status={item.status} className="mt-0.5" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          <div className="flex justify-end border-t border-line pt-2">
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/admin/messages?source=ba" aria-label="查看全部 BA 举报">
+                查看全部
+                <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Link>
-            </li>
-          ))}
-        </ul>
+            </Button>
+          </div>
+        </div>
       )}
-    </PanelCard>
+    </CollapsiblePanel>
   );
 }
 
@@ -197,50 +224,51 @@ function RecentAuditPanel({
   items: BaDashboardData["recentAudit"];
   canViewAudit: boolean;
 }) {
+  const latest = items[0];
+  const summary = latest
+    ? `最新：${baAuditActionLabel(latest.action)} · ${
+        latest.actorName || "系统"
+      } · ${formatRelativeTime(latest.createdAt)}`
+    : "暂无审计记录";
+
   return (
-    <PanelCard
-      title="最近审计"
-      description="BA 工作台最近的管理操作。"
-      padding="sm"
-      action={
-        canViewAudit ? (
-          <Button asChild variant="ghost" size="sm">
-            <a
-              href={buildBaAdminLink("/workbench/audit-logs")}
-              target="_blank"
-              rel="noopener noreferrer"
-            >
-              BA 审计
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-            </a>
-          </Button>
-        ) : undefined
-      }
-    >
+    <CollapsiblePanel title="最近审计" summary={summary}>
       {items.length === 0 ? (
-        <Empty
-          variant="plain"
-          title="暂无审计记录"
-          description="BA 工作台的管理操作会显示在这里。"
-        />
+        <p className="text-sm text-ink-muted">BA 工作台的管理操作会显示在这里。</p>
       ) : (
-        <ul className="divide-y divide-line-subtle">
-          {items.map((item) => (
-            <li key={item.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
-              <span className="min-w-0 flex-1 truncate text-ink">
-                {AUDIT_ACTION_LABELS[item.action] ?? item.action}
-              </span>
-              <span className="flex shrink-0 items-center gap-2 text-xs text-ink-muted">
-                <span className="max-w-32 truncate">{item.actorName || "系统"}</span>
-                <time dateTime={item.createdAt} title={formatMonthDayTime(item.createdAt)}>
-                  {formatRelativeTime(item.createdAt)}
-                </time>
-              </span>
-            </li>
-          ))}
-        </ul>
+        <div className="space-y-3">
+          <ul className="divide-y divide-line-subtle">
+            {items.map((item) => (
+              <li key={item.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+                <span className="min-w-0 flex-1 truncate text-ink">
+                  {baAuditActionLabel(item.action)}
+                </span>
+                <span className="flex shrink-0 items-center gap-2 text-xs text-ink-muted">
+                  <span className="max-w-32 truncate">{item.actorName || "系统"}</span>
+                  <time dateTime={item.createdAt} title={formatMonthDayTime(item.createdAt)}>
+                    {formatRelativeTime(item.createdAt)}
+                  </time>
+                </span>
+              </li>
+            ))}
+          </ul>
+          {canViewAudit && (
+            <div className="flex justify-end border-t border-line pt-2">
+              <Button asChild variant="ghost" size="sm">
+                <a
+                  href={buildBaAdminLink("/workbench/audit-logs")}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  BA 审计
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </Button>
+            </div>
+          )}
+        </div>
       )}
-    </PanelCard>
+    </CollapsiblePanel>
   );
 }
 
@@ -255,51 +283,47 @@ function BaDashboardSkeleton({
     <div className="flex flex-col gap-4" role="status" aria-busy="true">
       <span className="sr-only">正在加载 BA 概览</span>
       <StatsSkeleton count={withComplaints ? 4 : 3} />
-      <div className={cn("grid gap-4", withEmergency && "xl:grid-cols-3")}>
-        <PanelCard className={cn(withEmergency && "xl:col-span-2")} padding="sm">
-          <Skeleton className="h-4 w-20" />
-          <Skeleton className="mt-2 h-3 w-40" />
-          <div
-            className={cn(
-              "mt-4 grid grid-cols-2 gap-4",
-              withComplaints ? "sm:grid-cols-4" : "sm:grid-cols-3"
-            )}
-          >
-            {Array.from({ length: withComplaints ? 4 : 3 }).map((_, index) => (
-              <div key={index} className="space-y-2">
-                <Skeleton className="h-3 w-16" />
-                <Skeleton className="h-5 w-12" />
-              </div>
-            ))}
-          </div>
-          <div className="mt-4 flex items-center gap-3 border-t border-line pt-3">
-            <Skeleton className="h-4 w-16" />
-            <Skeleton className="h-4 w-48" />
+      <PanelCard padding="sm">
+        <Skeleton className="h-4 w-20" />
+        <Skeleton className="mt-2 h-3 w-40" />
+        <div
+          className={cn(
+            "mt-4 grid grid-cols-2 gap-4",
+            withComplaints ? "sm:grid-cols-4" : "sm:grid-cols-3"
+          )}
+        >
+          {Array.from({ length: withComplaints ? 4 : 3 }).map((_, index) => (
+            <div key={index} className="space-y-2">
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-5 w-12" />
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 flex items-center gap-3 border-t border-line pt-3">
+          <Skeleton className="h-4 w-16" />
+          <Skeleton className="h-4 w-48" />
+        </div>
+      </PanelCard>
+      {withEmergency && (
+        <PanelCard padding="sm">
+          <div className="flex items-center justify-between gap-2">
+            <div className="space-y-2">
+              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-3 w-48" />
+            </div>
+            <Skeleton className="h-4 w-4" />
           </div>
         </PanelCard>
-        {withEmergency && (
-          <PanelCard padding="sm">
-            <div className="flex items-center justify-between gap-2">
-              <Skeleton className="h-4 w-20" />
-              <Skeleton className="h-5 w-14" />
-            </div>
-            <Skeleton className="mt-3 h-3 w-full" />
-            <Skeleton className="mt-2 h-3 w-3/4" />
-            <Skeleton className="mt-4 h-8 w-full" />
-          </PanelCard>
-        )}
-      </div>
-      <div className={cn("grid gap-4", withComplaints && "lg:grid-cols-2")}>
+      )}
+      <div className={cn("grid items-start gap-4", withComplaints && "lg:grid-cols-2")}>
         {Array.from({ length: withComplaints ? 2 : 1 }).map((_, index) => (
           <PanelCard key={index} padding="sm">
             <div className="flex items-center justify-between gap-2">
-              <Skeleton className="h-4 w-20" />
-              <Skeleton className="h-5 w-14" />
-            </div>
-            <div className="mt-4 space-y-3">
-              {Array.from({ length: 3 }).map((_, row) => (
-                <Skeleton key={row} className="h-9 w-full" />
-              ))}
+              <div className="space-y-2">
+                <Skeleton className="h-4 w-20" />
+                <Skeleton className="h-3 w-48" />
+              </div>
+              <Skeleton className="h-4 w-4" />
             </div>
           </PanelCard>
         ))}
@@ -625,46 +649,42 @@ function BaDashboardContent() {
             ))}
           </div>
 
-          <div className={cn("grid gap-4", emergencyAccount && "xl:grid-cols-3")}>
-            <PanelCard
-              title="运营概况"
-              description={
-                canReadComplaints
-                  ? "证书、经销商与举报处理的辅助指标。"
-                  : "证书与经销商等基础辅助指标。"
-              }
-              padding="sm"
-              className={cn(emergencyAccount && "xl:col-span-2")}
-            >
-              <StatStrip items={operationalItems} />
-              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-3 text-xs">
+          <PanelCard
+            title="运营概况"
+            description={
+              canReadComplaints
+                ? "证书、经销商与举报处理的辅助指标。"
+                : "证书与经销商等基础辅助指标。"
+            }
+            padding="sm"
+          >
+            <StatStrip items={operationalItems} />
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line pt-3 text-xs">
+              <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <span className="font-medium text-ink">服务状态</span>
                 {serviceStatus && (
                   <Badge variant={serviceStatus.variant} title={serviceStatus.title}>
                     {serviceStatus.label}
                   </Badge>
                 )}
-                {dashboard.generatedAt && (
-                  <time
-                    dateTime={dashboard.generatedAt}
-                    title={`概览更新于 ${formatMonthDayTime(dashboard.generatedAt)}`}
-                    className="text-ink-muted"
-                  >
-                    更新于 {formatRelativeTime(dashboard.generatedAt)}
-                  </time>
-                )}
-              </div>
-            </PanelCard>
-            {emergencyAccount && (
-              <EmergencyAccountCard
-                account={emergencyAccount}
-                onReset={() => setResetOpen(true)}
-                className="h-full"
-              />
-            )}
-          </div>
+              </span>
+              {dashboard.generatedAt && (
+                <time
+                  dateTime={dashboard.generatedAt}
+                  title={`概览更新于 ${formatMonthDayTime(dashboard.generatedAt)}`}
+                  className="text-ink-muted"
+                >
+                  更新于 {formatRelativeTime(dashboard.generatedAt)}
+                </time>
+              )}
+            </div>
+          </PanelCard>
 
-          <div className={cn("grid gap-4", canReadComplaints && "lg:grid-cols-2")}>
+          {emergencyAccount && (
+            <EmergencyAccountCard account={emergencyAccount} onReset={() => setResetOpen(true)} />
+          )}
+
+          <div className={cn("grid items-start gap-4", canReadComplaints && "lg:grid-cols-2")}>
             {canReadComplaints && <RecentComplaintsPanel items={recentComplaints} />}
             <RecentAuditPanel items={recentAudit} canViewAudit={canViewAudit} />
           </div>

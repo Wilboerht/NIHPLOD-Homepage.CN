@@ -96,7 +96,7 @@ const dashboard = {
   recentAudit: [
     {
       id: "audit-1",
-      action: "ba_certificate_issue",
+      action: "RENDER_CERTIFICATE_ARTIFACT",
       actorName: "管理员",
       createdAt: "2026-12-06T07:00:00.000Z",
     },
@@ -148,6 +148,7 @@ describe("BA 子站概览页", () => {
     expect(screen.getByText("应急账号")).toBeInTheDocument();
     expect(await screen.findByText("发现假冒授权证书")).toBeInTheDocument();
     expect(screen.getByText("最近审计")).toBeInTheDocument();
+    expect(screen.getByText(/最新：生成证书文件/)).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /打开 BA 工作台/ })).toHaveAttribute(
       "href",
       expect.stringContaining("/api/admin/auth/sso/start")
@@ -252,7 +253,9 @@ describe("BA 子站概览页", () => {
 
     renderAdminPage(<BaSubsiteDashboardPage />);
     expect(await screen.findByText("应急账号")).toBeInTheDocument();
+    expect(screen.getByText(/已启用 · TOTP 已配置 · 本地账号/)).toBeInTheDocument();
 
+    fireEvent.click(screen.getByText("应急账号"));
     fireEvent.click(screen.getByRole("button", { name: "重置密码" }));
 
     const dialog = await screen.findByRole("alertdialog", { name: "重置 BA 应急密码" });

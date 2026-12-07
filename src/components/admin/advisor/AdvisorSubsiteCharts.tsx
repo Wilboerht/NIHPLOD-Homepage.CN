@@ -48,6 +48,10 @@ const WEEKDAY_LABELS: Record<string, string> = {
   Sun: "周日",
 };
 
+export function advisorSkinTypeLabel(key: string, fallback?: string): string {
+  return SKIN_TYPE_LABELS[key] ?? fallback ?? key;
+}
+
 export const WEEKLY_STARTED_COLOR = "var(--chart-4)";
 export const WEEKLY_COMPLETED_COLOR = "var(--chart-1)";
 
@@ -105,7 +109,7 @@ export function SkinTypeDonutChart({
     .filter((item) => item.value > 0)
     .map((item) => ({
       key: item.key,
-      label: SKIN_TYPE_LABELS[item.key] ?? item.name,
+      label: advisorSkinTypeLabel(item.key, item.name),
       value: item.value,
       color: SKIN_TYPE_COLORS[item.key] ?? item.fill,
     }));

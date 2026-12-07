@@ -64,7 +64,7 @@ export function AdvisorAutoRefresh({
         <Switch checked={enabled} onChange={onToggle} ariaLabel="自动刷新" />
       </div>
       <span
-        className="text-right text-xs text-ink-faint"
+        className="text-right text-xs text-ink-muted"
         title={[lastSuccessAt, lastFailureAt]
           .filter((value): value is string => Boolean(value))
           .map((value) => formatMonthDayTime(value))

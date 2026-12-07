@@ -10,6 +10,7 @@ import {
   FileText,
   User,
   Briefcase,
+  ChevronDown,
   FolderPlus,
   Folder,
   Edit2,
@@ -42,7 +43,6 @@ import { useUrlDetail } from "@/hooks/useUrlDetail";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import {
   AdminSearchInput,
-  CollapsiblePanel,
   DataTable,
   DateRangeFilter,
   ErrorState,
@@ -56,6 +56,7 @@ import {
   StatusBadge,
   type Column,
 } from "@/components/admin";
+import { Alert } from "@/components/admin/Alert";
 import { RecordAccountLinkControl } from "@/components/admin/RecordAccountLinkControl";
 import { getStatusLabel } from "@/lib/admin-status";
 import { ApplicationBoard } from "./ApplicationBoard";
@@ -1320,7 +1321,7 @@ function AdminApplicationsContent() {
             正在加载详情...
           </div>
         ) : detailApplication ? (
-          <div className="space-y-5">
+          <div className="space-y-4">
             {/* 候选人概览 */}
             <div className="flex flex-wrap items-start gap-4">
               <div className="flex h-14 w-14 items-center justify-center rounded-full bg-brand-primary/10 text-xl font-medium text-brand-primary">
@@ -1412,22 +1413,24 @@ function AdminApplicationsContent() {
             </div>
 
             {/* 简历文件 */}
-            <div className="rounded-control bg-surface-muted px-3 py-2.5">
-              <div className="flex flex-wrap items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  leftIcon={<Download className="h-4 w-4" />}
-                  onClick={() => void downloadResume(detailApplication)}
-                  loading={downloadingId === detailApplication.id}
-                  disabled={!detailApplication.hasResume || downloadingId === detailApplication.id}
-                >
-                  下载简历
-                </Button>
-                {detailApplication.hasResume &&
-                  detailApplication.resumeFileName?.toLowerCase().endsWith(".pdf") && (
+            {detailApplication.hasResume ? (
+              <div className="flex flex-wrap items-center gap-2 rounded-control border border-line bg-surface-subtle px-3 py-2">
+                <FileText className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <p
+                    className="truncate text-sm font-medium text-ink"
+                    title={detailApplication.resumeFileName ?? undefined}
+                  >
+                    {detailApplication.resumeFileName || "简历文件（未命名）"}
+                  </p>
+                  <p className="mt-0.5 text-xs text-ink-muted">
+                    {formatFileSize(detailApplication.resumeSize) ?? "附件"}
+                  </p>
+                </div>
+                <div className="flex shrink-0 items-center gap-1">
+                  {detailApplication.resumeFileName?.toLowerCase().endsWith(".pdf") && (
                     <Button
-                      variant="outline"
+                      variant="ghost"
                       size="sm"
                       onClick={() =>
                         window.open(
@@ -1437,90 +1440,103 @@ function AdminApplicationsContent() {
                         )
                       }
                     >
-                      预览简历
+                      预览
                     </Button>
                   )}
-                {detailApplication.resumeFileName && (
-                  <span
-                    className="min-w-0 flex-1 truncate text-xs text-ink-muted"
-                    title={detailApplication.resumeFileName}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<Download className="h-4 w-4" />}
+                    onClick={() => void downloadResume(detailApplication)}
+                    loading={downloadingId === detailApplication.id}
+                    disabled={downloadingId === detailApplication.id}
                   >
-                    {detailApplication.resumeFileName}
-                    {formatFileSize(detailApplication.resumeSize) && (
-                      <span className="ml-1.5 text-ink-faint">
-                        {formatFileSize(detailApplication.resumeSize)}
-                      </span>
-                    )}
-                  </span>
-                )}
+                    下载简历
+                  </Button>
+                </div>
               </div>
-              {!detailApplication.hasResume && (
-                <p className="mt-2 text-sm text-status-warning-fg">简历文件不存在或已被清理。</p>
-              )}
-            </div>
+            ) : (
+              <Alert tone="warning" density="sm" icon={null} role="status">
+                简历文件不存在或已被清理。
+              </Alert>
+            )}
 
-            {/* 状态更新 */}
-            <div>
-              <p className="mb-2 text-sm font-medium text-ink">更新状态</p>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="更新申请状态">
-                {APPLICATION_STATUSES.map((key) => (
+            {/* 状态与分类 */}
+            <div className="space-y-3">
+              <div className="flex items-start gap-3">
+                <p className="w-16 shrink-0 pt-1 text-sm font-medium text-ink">更新状态</p>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="更新申请状态">
+                  {APPLICATION_STATUSES.map((key) => (
+                    <button
+                      key={key}
+                      type="button"
+                      onClick={() => updateStatus(detailApplication, key)}
+                      disabled={!canWrite || detailApplication.status === key}
+                      aria-pressed={detailApplication.status === key}
+                      className={cn(
+                        "rounded-full px-3 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed",
+                        detailApplication.status === key
+                          ? "bg-brand-primary text-white"
+                          : "bg-surface-active text-ink-secondary hover:bg-surface-hover disabled:opacity-60"
+                      )}
+                    >
+                      {getStatusLabel("application", key)}
+                    </button>
+                  ))}
+                </div>
+              </div>
+              <div className="flex items-start gap-3">
+                <p className="w-16 shrink-0 pt-1 text-sm font-medium text-ink">分类</p>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="申请分类">
                   <button
-                    key={key}
-                    onClick={() => updateStatus(detailApplication, key)}
-                    disabled={!canWrite || detailApplication.status === key}
-                    aria-pressed={detailApplication.status === key}
+                    type="button"
+                    onClick={() => updateApplicationFolder(detailApplication, null)}
+                    disabled={!canWrite || !detailApplication.folderId}
+                    aria-pressed={!detailApplication.folderId}
                     className={cn(
-                      "rounded-full px-4 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed",
-                      detailApplication.status === key
+                      "rounded-full px-3 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed",
+                      !detailApplication.folderId
                         ? "bg-brand-primary text-white"
                         : "bg-surface-active text-ink-secondary hover:bg-surface-hover disabled:opacity-60"
                     )}
                   >
-                    {getStatusLabel("application", key)}
+                    未分类
                   </button>
-                ))}
-              </div>
-            </div>
-
-            {/* 分类夹 */}
-            <div>
-              <p className="mb-2 text-sm font-medium text-ink">分类</p>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="申请分类">
-                <button
-                  onClick={() => updateApplicationFolder(detailApplication, null)}
-                  disabled={!canWrite || !detailApplication.folderId}
-                  aria-pressed={!detailApplication.folderId}
-                  className={cn(
-                    "rounded-full px-4 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed",
-                    !detailApplication.folderId
-                      ? "bg-brand-primary text-white"
-                      : "bg-surface-active text-ink-secondary hover:bg-surface-hover disabled:opacity-60"
-                  )}
-                >
-                  未分类
-                </button>
-                {folders.map((folder) => (
-                  <button
-                    key={folder.id}
-                    onClick={() => updateApplicationFolder(detailApplication, folder.id)}
-                    disabled={!canWrite || detailApplication.folderId === folder.id}
-                    aria-pressed={detailApplication.folderId === folder.id}
-                    className={cn(
-                      "rounded-full px-4 py-1.5 text-sm font-medium transition-colors disabled:cursor-not-allowed",
-                      detailApplication.folderId === folder.id
-                        ? "bg-brand-primary text-white"
-                        : "bg-surface-active text-ink-secondary hover:bg-surface-hover disabled:opacity-60"
-                    )}
-                  >
-                    {folder.name}
-                  </button>
-                ))}
+                  {folders.map((folder) => (
+                    <button
+                      key={folder.id}
+                      type="button"
+                      onClick={() => updateApplicationFolder(detailApplication, folder.id)}
+                      disabled={!canWrite || detailApplication.folderId === folder.id}
+                      aria-pressed={detailApplication.folderId === folder.id}
+                      className={cn(
+                        "rounded-full px-3 py-1 text-xs font-medium transition-colors disabled:cursor-not-allowed",
+                        detailApplication.folderId === folder.id
+                          ? "bg-brand-primary text-white"
+                          : "bg-surface-active text-ink-secondary hover:bg-surface-hover disabled:opacity-60"
+                      )}
+                    >
+                      {folder.name}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
             {/* 评价与标签 */}
             <div className="space-y-3 border-t border-line pt-4">
-              <h3 className="text-sm font-medium text-ink">候选人评价</h3>
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-medium text-ink">候选人评价</h3>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  loading={savingEvaluation}
+                  disabled={!canWrite}
+                  onClick={() => void saveEvaluation()}
+                >
+                  保存评价
+                </Button>
+              </div>
               <div className="grid gap-3 sm:grid-cols-3">
                 <Select
                   label="评级"
@@ -1555,17 +1571,6 @@ function AdminApplicationsContent() {
                   }
                   placeholder="官网 / 内推 / 招聘平台"
                 />
-              </div>
-              <div className="flex justify-end">
-                <Button
-                  size="sm"
-                  variant="outline"
-                  loading={savingEvaluation}
-                  disabled={!canWrite}
-                  onClick={() => void saveEvaluation()}
-                >
-                  保存评价
-                </Button>
               </div>
             </div>
 
@@ -1643,8 +1648,19 @@ function AdminApplicationsContent() {
             </div>
 
             {/* 备注 */}
-            <div className="border-t border-line pt-4">
-              <h3 className="mb-2 text-sm font-medium text-ink">备注</h3>
+            <div className="space-y-3 border-t border-line pt-4">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-sm font-medium text-ink">备注</h3>
+                <Button
+                  size="sm"
+                  variant="primary"
+                  onClick={saveNotes}
+                  loading={savingNotes}
+                  disabled={!canWrite || savingNotes}
+                >
+                  保存备注
+                </Button>
+              </div>
               <Textarea
                 aria-label="备注"
                 value={editingNotes}
@@ -1654,31 +1670,24 @@ function AdminApplicationsContent() {
                 maxLength={5000}
                 disabled={!canWrite}
               />
-              <div className="mt-2 flex justify-end">
-                <Button
-                  size="sm"
-                  onClick={saveNotes}
-                  loading={savingNotes}
-                  disabled={!canWrite || savingNotes}
-                >
-                  保存备注
-                </Button>
-              </div>
             </div>
 
             {/* 操作时间线 */}
-            <CollapsiblePanel
-              title="操作时间线"
-              summary={
-                (detailApplication.events ?? []).length > 0
-                  ? `${(detailApplication.events ?? []).length} 条记录`
-                  : "暂无记录"
-              }
-            >
-              {(detailApplication.events ?? []).length === 0 ? (
-                <p className="text-xs text-ink-muted">暂无记录</p>
-              ) : (
-                <ul className="space-y-1.5 text-xs text-ink-muted">
+            {(detailApplication.events ?? []).length > 0 ? (
+              <details className="group border-t border-line pt-4">
+                <summary className="flex cursor-pointer list-none items-center justify-between gap-3 [&::-webkit-details-marker]:hidden">
+                  <div className="min-w-0">
+                    <h3 className="text-sm font-medium text-ink">操作时间线</h3>
+                    <p className="mt-0.5 truncate text-xs text-ink-muted group-open:hidden">
+                      {(detailApplication.events ?? []).length} 条记录
+                    </p>
+                  </div>
+                  <ChevronDown
+                    aria-hidden="true"
+                    className="h-4 w-4 shrink-0 text-ink-muted transition-transform group-open:rotate-180"
+                  />
+                </summary>
+                <ul className="mt-3 space-y-2 text-xs text-ink-muted">
                   {(detailApplication.events ?? []).slice(0, 20).map((event) => (
                     <li key={event.id}>
                       <span className="font-medium text-ink">
@@ -1689,8 +1698,13 @@ function AdminApplicationsContent() {
                     </li>
                   ))}
                 </ul>
-              )}
-            </CollapsiblePanel>
+              </details>
+            ) : (
+              <div className="flex items-center justify-between gap-3 border-t border-line pt-4">
+                <h3 className="text-sm font-medium text-ink">操作时间线</h3>
+                <span className="text-xs text-ink-muted">暂无记录</span>
+              </div>
+            )}
           </div>
         ) : null}
       </Modal>

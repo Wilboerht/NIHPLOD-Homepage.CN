@@ -32,6 +32,7 @@ import {
   type AdvisorAnalyticsPeriod,
 } from "@/lib/advisor-analytics-period";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { CollapsiblePanel } from "@/components/admin/CollapsiblePanel";
 import { PanelCard } from "@/components/admin/PanelCard";
 import { SectionHeading } from "@/components/admin/SectionHeading";
 import { Badge } from "@/components/ui/Badge";
@@ -78,7 +79,7 @@ interface SummaryMetric {
 const deltaToneCls: Record<MetricTrendTone, string> = {
   good: "text-status-success-strong",
   bad: "text-status-danger-fg",
-  neutral: "text-ink-faint",
+  neutral: "text-ink-muted",
 };
 
 function buildMetricDelta(
@@ -125,7 +126,7 @@ function buildMetricDelta(
 
 function SummaryCard({
   title,
-  period,
+  summary,
   icon,
   metrics,
   href,
@@ -135,7 +136,7 @@ function SummaryCard({
   onRetry,
 }: {
   title: string;
-  period: string;
+  summary: string;
   icon: ReactNode;
   metrics: SummaryMetric[];
   href: string;
@@ -145,98 +146,92 @@ function SummaryCard({
   onRetry: () => void;
 }) {
   return (
-    <PanelCard className="flex h-full flex-col">
-      <div className="flex items-start justify-between gap-2">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-brand-primary/10 text-brand-primary">
-            {icon}
-          </span>
-          <h3 className="truncate text-sm font-medium text-ink">{title}</h3>
-        </div>
-        <div className="flex shrink-0 flex-wrap items-center justify-end gap-1">
+    <CollapsiblePanel
+      title={
+        <span className="flex min-w-0 items-center gap-2">
+          <span className="shrink-0 text-brand-primary [&_svg]:h-4 [&_svg]:w-4">{icon}</span>
+          <span className="truncate">{title}</span>
           {warning && (
             <Badge variant="warning" size="sm">
               {warning}
             </Badge>
           )}
-          <Badge variant="secondary" size="sm">
-            {period}
-          </Badge>
-        </div>
-      </div>
-
-      {unavailable ? (
-        <div className="mt-3 flex flex-1 flex-col items-start justify-center gap-2 rounded-control bg-surface-muted px-3 py-4">
-          <p className="flex items-center gap-1.5 text-xs text-ink-muted">
-            <AlertTriangle className="h-3.5 w-3.5 text-status-warning-fg" />
-            暂不可用
-          </p>
-          <Button size="sm" variant="ghost" onClick={onRetry}>
-            重试
-          </Button>
-        </div>
-      ) : (
-        <dl className="mt-3 grid flex-1 grid-cols-2 gap-x-3 gap-y-2.5">
-          {metrics.map((metric) => (
-            <div key={metric.label} className="min-w-0">
-              <dt className="truncate text-xs text-ink-muted">{metric.label}</dt>
-              <dd className="mt-0.5 text-lg font-semibold tabular-nums tracking-tight text-ink">
-                {metric.value}
-              </dd>
-              {metric.description && (
-                <dd className="truncate text-xs text-ink-faint">{metric.description}</dd>
-              )}
-              {metric.delta && (
-                <dd
-                  className={cn("truncate text-xs tabular-nums", deltaToneCls[metric.delta.tone])}
-                  title={`较上一同长度周期 ${metric.delta.label}`}
-                >
-                  较上期 {metric.delta.label}
-                </dd>
-              )}
-            </div>
-          ))}
-        </dl>
-      )}
-
-      <div className="mt-3 border-t border-line pt-2">
-        {canOpenAdvisor ? (
-          <a
-            href={buildAdvisorAdminLink(href)}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-primary hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
-          >
-            查看完整数据
-            <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
-          </a>
+        </span>
+      }
+      summary={summary}
+      defaultOpen={unavailable}
+    >
+      <div className="space-y-3">
+        {unavailable ? (
+          <div className="flex items-center justify-between gap-2">
+            <p className="flex items-center gap-1.5 text-xs text-ink-muted">
+              <AlertTriangle className="h-3.5 w-3.5 text-status-warning-fg" />
+              暂不可用
+            </p>
+            <Button size="sm" variant="ghost" onClick={onRetry}>
+              重试
+            </Button>
+          </div>
         ) : (
-          <span className="text-xs text-ink-faint">需要测肤子站访问权限查看详情</span>
+          <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5">
+            {metrics.map((metric) => (
+              <div key={metric.label} className="min-w-0">
+                <dt className="truncate text-xs text-ink-muted">{metric.label}</dt>
+                <dd className="mt-0.5 text-lg font-semibold tabular-nums tracking-tight text-ink">
+                  {metric.value}
+                </dd>
+                {metric.description && (
+                  <dd className="truncate text-xs text-ink-muted">{metric.description}</dd>
+                )}
+                {metric.delta && (
+                  <dd
+                    className={cn("truncate text-xs tabular-nums", deltaToneCls[metric.delta.tone])}
+                    title={`较上一同长度周期 ${metric.delta.label}`}
+                  >
+                    较上期 {metric.delta.label}
+                  </dd>
+                )}
+              </div>
+            ))}
+          </dl>
         )}
+
+        <div className="border-t border-line pt-2">
+          {canOpenAdvisor ? (
+            <a
+              href={buildAdvisorAdminLink(href)}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-primary hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+            >
+              查看完整数据
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          ) : (
+            <span className="text-xs text-ink-muted">需要测肤子站访问权限查看详情</span>
+          )}
+        </div>
       </div>
-    </PanelCard>
+    </CollapsiblePanel>
   );
 }
 
 function SummarySkeleton() {
   return (
-    <div className="grid gap-3 lg:grid-cols-3">
+    <div className="grid items-start gap-3 lg:grid-cols-3" aria-busy="true">
       {Array.from({ length: 3 }).map((_, index) => (
-        <div key={index} className="rounded-card bg-surface p-4 ring-1 ring-line">
+        <PanelCard key={index} padding="sm">
           <div className="flex items-center justify-between gap-2">
-            <Skeleton className="h-4 w-24 rounded bg-surface-hover" />
-            <Skeleton className="h-4 w-14 rounded bg-surface-hover" />
-          </div>
-          <div className="mt-4 grid grid-cols-2 gap-3">
-            {Array.from({ length: 4 }).map((__, metricIndex) => (
-              <div key={metricIndex} className="space-y-1.5">
-                <Skeleton className="h-2.5 w-12 rounded bg-surface-hover" />
-                <Skeleton className="h-5 w-16 rounded bg-surface-hover" />
+            <div className="min-w-0 space-y-2">
+              <div className="flex items-center gap-2">
+                <Skeleton className="h-4 w-4 rounded bg-surface-hover" />
+                <Skeleton className="h-4 w-20 rounded bg-surface-hover" />
               </div>
-            ))}
+              <Skeleton className="h-3 w-48 rounded bg-surface-muted" />
+            </div>
+            <Skeleton className="h-4 w-4 rounded bg-surface-hover" />
           </div>
-          <Skeleton className="mt-4 h-4 w-20 rounded bg-surface-muted" />
-        </div>
+        </PanelCard>
       ))}
     </div>
   );
@@ -560,7 +555,7 @@ export function AdvisorAnalyticsSummary({
                             查看报告
                           </Link>
                         ) : (
-                          <span className="shrink-0 text-xs text-ink-faint">缺少用户信息</span>
+                          <span className="shrink-0 text-xs text-ink-muted">缺少用户信息</span>
                         )}
                       </li>
                     ))}
@@ -576,7 +571,7 @@ export function AdvisorAnalyticsSummary({
                     ? `更新 ${formatMonthDayTime(analytics.generatedAt)}`
                     : undefined
                 }
-                className="text-xs text-ink-faint"
+                className="text-xs text-ink-muted"
               >
                 {analytics?.generatedAt
                   ? `更新 ${formatRelativeTime(analytics.generatedAt)}`
@@ -667,10 +662,16 @@ export function AdvisorAnalyticsSummary({
               </Button>
             </Alert>
           )}
-          <div className="grid gap-3 lg:grid-cols-3">
+          <div className="grid items-start gap-3 lg:grid-cols-3">
             <SummaryCard
               title="转化漏斗"
-              period={`近 ${analytics.funnel?.days ?? effectivePeriod} 天`}
+              summary={
+                analytics.funnel
+                  ? `近 ${analytics.funnel.days ?? effectivePeriod} 天 · ${formatCount(
+                      analytics.funnel.totalSessions
+                    )} 次会话 · 完成率 ${formatPercent(analytics.funnel.reportCompletionRate)}`
+                  : `近 ${effectivePeriod} 天 · 数据暂不可用`
+              }
               icon={<Filter className="h-4 w-4" />}
               metrics={
                 analytics.funnel
@@ -689,7 +690,13 @@ export function AdvisorAnalyticsSummary({
             />
             <SummaryCard
               title="报告质量"
-              period={`近 ${analytics.reportQuality?.days ?? effectivePeriod} 天`}
+              summary={
+                analytics.reportQuality
+                  ? `近 ${analytics.reportQuality.days ?? effectivePeriod} 天 · ${formatCount(
+                      analytics.reportQuality.totalReports
+                    )} 份报告 · 兜底 ${formatPercent(analytics.reportQuality.fallbackRate)}`
+                  : `近 ${effectivePeriod} 天 · 数据暂不可用`
+              }
               icon={<Activity className="h-4 w-4" />}
               metrics={
                 analytics.reportQuality
@@ -709,7 +716,13 @@ export function AdvisorAnalyticsSummary({
             />
             <SummaryCard
               title="AI 成本"
-              period={`近 ${analytics.aiCosts?.days ?? effectivePeriod} 天`}
+              summary={
+                analytics.aiCosts
+                  ? `近 ${analytics.aiCosts.days ?? effectivePeriod} 天 · ${formatMoney(
+                      analytics.aiCosts.totalCost
+                    )} · 成功率 ${formatPercent(analytics.aiCosts.successRate)}`
+                  : `近 ${effectivePeriod} 天 · 数据暂不可用`
+              }
               icon={<BarChart3 className="h-4 w-4" />}
               metrics={
                 analytics.aiCosts

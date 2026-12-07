@@ -150,8 +150,10 @@ describe("测肤子站概览页", () => {
     renderAdminPage(<AdvisorSubsitePage />);
 
     expect((await screen.findAllByText("测肤用户")).length).toBeGreaterThan(0);
+    expect(await screen.findByText(/肤质以 干性 为主/)).toBeInTheDocument();
     expect(await screen.findByText("数据分析摘要")).toBeInTheDocument();
     expect(await screen.findByText("转化漏斗")).toBeInTheDocument();
+    expect(screen.getByText(/近 30 天 · 500 次会话 · 完成率 80.0%/)).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: /打开测肤工作台/ })[0]).toHaveAttribute(
       "href",
       expect.stringContaining("/api/admin/auth/sso/start")
