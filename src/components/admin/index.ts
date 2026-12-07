@@ -2,7 +2,6 @@ export { AdminShell } from "./AdminShell";
 export { AdminTooltip } from "./AdminTooltip";
 export { MultiSelect, type MultiSelectOption } from "./MultiSelect";
 export { SearchableSelect, type SearchableSelectOption } from "./SearchableSelect";
-export { FilterChips, type FilterChipItem } from "./FilterChips";
 export { ListToolbar } from "./ListToolbar";
 export { ColumnVisibility } from "./ColumnVisibility";
 export { InlineSelect, type InlineSelectOption } from "./InlineSelect";

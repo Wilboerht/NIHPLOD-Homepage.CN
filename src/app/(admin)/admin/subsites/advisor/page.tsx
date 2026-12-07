@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { AlertTriangle, ExternalLink, Lock, RefreshCw } from "lucide-react";
 import { apiGet, ApiError } from "@/lib/api-client";
-import { formatMonthDayTime, formatRelativeTime } from "@/lib/format";
+import { formatMonthDayTime } from "@/lib/format";
 import { buildAdvisorAdminLink } from "@/lib/advisor-admin-link";
 import { ADVISOR_DEGRADED_MESSAGES } from "@/lib/advisor-degraded";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
@@ -15,10 +15,7 @@ import { PanelCard } from "@/components/admin/PanelCard";
 import { StatStrip } from "@/components/admin/StatStrip";
 import { AdvisorAnalyticsSummary } from "@/components/admin/advisor/AdvisorAnalyticsSummary";
 import { AdvisorAutoRefresh } from "@/components/admin/advisor/AdvisorAutoRefresh";
-import {
-  AdvisorHealthCard,
-  advisorHealthBadge,
-} from "@/components/admin/advisor/AdvisorHealthCard";
+import { AdvisorHealthStrip } from "@/components/admin/advisor/AdvisorHealthCard";
 import { AdvisorEntrances } from "@/components/admin/advisor/AdvisorEntrances";
 import {
   SkinTypeDonutChart,
@@ -26,14 +23,9 @@ import {
   WEEKLY_STARTED_COLOR,
   WeeklyGrowthChart,
 } from "@/components/admin/advisor/AdvisorSubsiteCharts";
-import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
-import type {
-  AdvisorAIHealth,
-  AdvisorDashboardPayload,
-  AdvisorSubsiteDashboard,
-} from "@/types/advisor-dashboard";
+import type { AdvisorDashboardPayload, AdvisorSubsiteDashboard } from "@/types/advisor-dashboard";
 import { PageStack } from "@/components/admin";
 
 function requestDashboard(): Promise<AdvisorDashboardPayload> {
@@ -43,37 +35,35 @@ function requestDashboard(): Promise<AdvisorDashboardPayload> {
 function PageSkeleton() {
   return (
     <>
-      <div className="grid gap-4 xl:grid-cols-3">
-        <PanelCard className="xl:col-span-2" padding="sm">
-          <Skeleton className="mb-3 h-4 w-24 bg-surface-hover" />
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {Array.from({ length: 4 }).map((_, index) => (
-              <div key={index} className="space-y-2">
-                <Skeleton className="h-3 w-14 bg-surface-hover" />
-                <Skeleton className="h-6 w-20 bg-surface-hover" />
-                <Skeleton className="h-3 w-16 bg-surface-hover" />
-              </div>
-            ))}
-          </div>
-        </PanelCard>
-        <PanelCard className="h-full" padding="sm">
-          <div className="flex items-center justify-between gap-2">
-            <Skeleton className="h-4 w-20 bg-surface-hover" />
-            <Skeleton className="h-4 w-12 bg-surface-hover" />
-          </div>
-          <div className="mt-4 space-y-3">
-            {Array.from({ length: 3 }).map((_, index) => (
-              <Skeleton key={index} className="h-5 w-full bg-surface-muted" />
-            ))}
-          </div>
-        </PanelCard>
-      </div>
       <PanelCard padding="sm">
+        <div className="flex items-center justify-between gap-2">
+          <div className="space-y-2">
+            <Skeleton className="h-4 w-24 bg-surface-hover" />
+            <Skeleton className="h-3 w-40 bg-surface-muted" />
+          </div>
+          <Skeleton className="h-6 w-20 bg-surface-hover" />
+        </div>
+        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, index) => (
+            <div key={index} className="space-y-2">
+              <Skeleton className="h-3 w-14 bg-surface-hover" />
+              <Skeleton className="h-6 w-20 bg-surface-hover" />
+              <Skeleton className="h-3 w-16 bg-surface-muted" />
+            </div>
+          ))}
+        </div>
+        <div className="mt-4 flex items-center gap-3 border-t border-line pt-3">
+          <Skeleton className="h-4 w-16 bg-surface-hover" />
+          <Skeleton className="h-4 w-56 bg-surface-muted" />
+        </div>
+      </PanelCard>
+      <PanelCard padding="sm" headerClassName="mb-3">
+        <Skeleton className="mb-3 h-4 w-24 bg-surface-hover" />
         <div className="grid gap-5 lg:grid-cols-2">
           {Array.from({ length: 2 }).map((_, index) => (
             <div key={index} className="space-y-3">
-              <Skeleton className="h-4 w-24 bg-surface-hover" />
-              <Skeleton className="h-32 rounded-control bg-surface-muted" />
+              <Skeleton className="h-3 w-20 bg-surface-hover" />
+              <Skeleton className="h-24 rounded-control bg-surface-muted" />
             </div>
           ))}
         </div>
@@ -94,46 +84,43 @@ function OverviewSection({
 
   return (
     <>
-      <div className="grid gap-4 xl:grid-cols-3">
-        <PanelCard
-          className="xl:col-span-2"
-          title="运行概览"
-          description={`产品库 ${overview.totalProducts.toLocaleString("zh-CN")} · 每分钟自动刷新`}
-          action={autoRefreshControl}
-        >
-          <StatStrip
-            items={[
-              {
-                label: "测肤用户",
-                value: overview.totalUsers.toLocaleString("zh-CN"),
-                description: "累计注册",
-              },
-              {
-                label: "累计测肤",
-                value: overview.totalSessions.toLocaleString("zh-CN"),
-                description: `已完成 ${overview.completedSessions.toLocaleString("zh-CN")}`,
-              },
-              {
-                label: "今日测肤",
-                value: overview.todaySessions.toLocaleString("zh-CN"),
-                description: `今日完成 ${overview.todayCompletions.toLocaleString("zh-CN")}`,
-              },
-              {
-                label: "完成率",
-                value: `${overview.completionRate}%`,
-                description: "累计完成占比",
-              },
-            ]}
-          />
-        </PanelCard>
-        <AdvisorHealthCard health={health} />
-      </div>
-
       <PanelCard
         padding="sm"
-        title="分布与趋势"
-        description="近 7 日测肤开始与完成情况，以及累计肤质分布。"
+        title="运行概览"
+        description={`产品库 ${overview.totalProducts.toLocaleString("zh-CN")} · 每分钟自动刷新`}
+        headerClassName="mb-3"
+        action={autoRefreshControl}
       >
+        <StatStrip
+          items={[
+            {
+              label: "测肤用户",
+              value: overview.totalUsers.toLocaleString("zh-CN"),
+              description: "累计注册",
+            },
+            {
+              label: "累计测肤",
+              value: overview.totalSessions.toLocaleString("zh-CN"),
+              description: `已完成 ${overview.completedSessions.toLocaleString("zh-CN")}`,
+            },
+            {
+              label: "今日测肤",
+              value: overview.todaySessions.toLocaleString("zh-CN"),
+              description: `今日完成 ${overview.todayCompletions.toLocaleString("zh-CN")}`,
+            },
+            {
+              label: "完成率",
+              value: `${overview.completionRate}%`,
+              description: "累计完成占比",
+            },
+          ]}
+        />
+        <div className="mt-3 border-t border-line pt-3">
+          <AdvisorHealthStrip health={health} />
+        </div>
+      </PanelCard>
+
+      <PanelCard padding="sm" title="分布与趋势" headerClassName="mb-3">
         <div className="grid gap-5 lg:grid-cols-2">
           <section>
             <div className="mb-2 flex items-center justify-between gap-2">
@@ -204,45 +191,21 @@ function PageFrame({
   canReadStats,
   canOpenAdvisor,
   refreshing,
-  updatedAt,
   onRefresh,
-  health,
-  healthKnown = false,
 }: {
   children: ReactNode;
   canReadStats: boolean;
   canOpenAdvisor: boolean;
   refreshing: boolean;
-  updatedAt?: string;
   onRefresh?: () => void;
-  health?: AdvisorAIHealth | null;
-  healthKnown?: boolean;
 }) {
-  const badge = advisorHealthBadge(health);
-
   return (
     <PageStack className="gap-4">
       <PageHeader
         title="测肤子站"
         description="smart.nihplod.cn 的运行概览、分析摘要与后台入口"
-        accessory={
-          healthKnown ? (
-            <Badge variant={badge.variant} size="sm">
-              {badge.label}
-            </Badge>
-          ) : undefined
-        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {updatedAt && (
-              <time
-                dateTime={updatedAt}
-                title={`概览更新 ${formatMonthDayTime(updatedAt)}`}
-                className="text-xs text-ink-faint"
-              >
-                概览更新 {formatRelativeTime(updatedAt)}
-              </time>
-            )}
             {canReadStats && onRefresh && (
               <Button
                 variant="outline"
@@ -500,10 +463,7 @@ export default function AdvisorSubsitePage() {
       canReadStats
       canOpenAdvisor={canOpenAdvisor}
       refreshing={refreshing}
-      updatedAt={payload.dashboard.generatedAt}
       onRefresh={reload}
-      health={payload.dashboard.health}
-      healthKnown
     >
       {staleError && (
         <NoticePanel

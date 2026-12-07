@@ -489,7 +489,6 @@ function OAuthSessionsPage() {
         minWidth="900px"
         emptyText="暂无会话数据"
         isFiltered={hasFilters}
-        onClearFilters={handleReset}
         ariaLabel="SSO 会话列表"
         pagination={total > 0 ? { page, pageSize, total, onChange: setPage } : undefined}
         mobileCard={(session) => (

@@ -46,7 +46,6 @@ import {
   DataTable,
   DateRangeFilter,
   ErrorState,
-  FilterChips,
   IconButton,
   InlineSelect,
   PageHeader,
@@ -1176,71 +1175,6 @@ function AdminApplicationsContent() {
           </div>
         </div>
       </PanelCard>
-
-      <FilterChips
-        items={[
-          ...(searchParam
-            ? [
-                {
-                  key: "search",
-                  label: `搜索：${searchParam}`,
-                  onRemove: () => update({ search: null }, { replace: true }),
-                },
-              ]
-            : []),
-          ...(viewMode !== "board" && statusFilter !== "all"
-            ? [
-                {
-                  key: "status",
-                  label: `状态：${getStatusLabel("application", statusFilter)}`,
-                  onRemove: () => update({ status: null }),
-                },
-              ]
-            : []),
-          ...(jobFilter !== "all"
-            ? [
-                {
-                  key: "job",
-                  label: `职位：${jobs.find((job) => job.id === jobFilter)?.title ?? jobFilter}`,
-                  onRemove: () => update({ jobId: null }),
-                },
-              ]
-            : []),
-          ...(folderFilter !== "all"
-            ? [
-                {
-                  key: "folder",
-                  label: `分类夹：${
-                    folders.find((folder) => folder.id === folderFilter)?.name ?? folderFilter
-                  }`,
-                  onRemove: () => update({ folderId: null }),
-                },
-              ]
-            : []),
-          ...(dateFrom || dateTo
-            ? [
-                {
-                  key: "date",
-                  label: `时间：${dateFrom || "不限"} ~ ${dateTo || "不限"}`,
-                  onRemove: () => update({ dateFrom: null, dateTo: null }),
-                },
-              ]
-            : []),
-        ]}
-        onClearAll={() =>
-          update(
-            {
-              search: null,
-              status: null,
-              jobId: null,
-              folderId: null,
-              dateFrom: null,
-              dateTo: null,
-            },
-            { replace: true }
-          )
-        }
-      />
 
       {/* 申请列表 */}
       {viewMode === "board" && (

@@ -2,7 +2,7 @@
 
 import { ChevronDown } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
-import { PanelCard } from "@/components/admin/PanelCard";
+import { Alert } from "@/components/admin/Alert";
 import { cn } from "@/lib/utils";
 import type { AdvisorAIHealth } from "@/types/advisor-dashboard";
 
@@ -57,6 +57,19 @@ export function advisorHealthBadge(health: AdvisorAIHealth | null | undefined): 
 
 function formatBudgetPercent(percent: number): string {
   return `${Math.round(percent * 10) / 10}%`;
+}
+
+function buildHealthBudgetSummary(health: AdvisorAIHealth): string {
+  const dailyConfigured = health.budget.dailyCost > 0;
+  const monthlyConfigured = health.budget.monthlyCost > 0;
+  return (
+    [
+      dailyConfigured ? `今日预算 ${formatBudgetPercent(health.dailyUsagePercent)}` : null,
+      monthlyConfigured ? `本月 ${formatBudgetPercent(health.monthlyUsagePercent)}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || "预算未配置"
+  );
 }
 
 function BudgetBar({
@@ -172,51 +185,60 @@ function HealthDetails({ health }: { health: AdvisorAIHealth }) {
 }
 
 /**
- * AI 健康卡：正常时折叠为一行摘要（预算比例 + 熔断状态），
- * 异常/预算耗尽/熔断时自动展开完整预算与熔断明细。
+ * 紧凑健康条：嵌入「运行概览」卡底部，健康时只占一行，异常时展开明细。
  */
-export function AdvisorHealthCard({ health }: { health: AdvisorAIHealth | null }) {
+export function AdvisorHealthStrip({ health }: { health: AdvisorAIHealth | null }) {
   const badge = advisorHealthBadge(health);
   const healthy = isAdvisorHealthHealthy(health);
-  const dailyConfigured = Boolean(health && health.budget.dailyCost > 0);
-  const monthlyConfigured = Boolean(health && health.budget.monthlyCost > 0);
-  const budgetSummary = health
-    ? [
-        dailyConfigured ? `今日预算 ${formatBudgetPercent(health.dailyUsagePercent)}` : null,
-        monthlyConfigured ? `本月 ${formatBudgetPercent(health.monthlyUsagePercent)}` : null,
-      ]
-        .filter(Boolean)
-        .join(" · ") || "预算未配置"
-    : "";
+  const budgetSummary = health ? buildHealthBudgetSummary(health) : "";
 
-  return (
-    <PanelCard
-      className="h-full"
-      title="AI 健康"
-      action={
+  if (!health) {
+    return (
+      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+        <span className="font-medium text-ink">AI 健康</span>
+        <Badge variant="secondary" size="sm">
+          未知
+        </Badge>
+        <span className="text-ink-muted">数据暂不可用</span>
+      </div>
+    );
+  }
+
+  if (healthy) {
+    return (
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs">
+        <span className="font-medium text-ink">AI 健康</span>
         <Badge variant={badge.variant} size="sm">
           {badge.label}
         </Badge>
-      }
-    >
-      {!health ? (
-        <p className="text-xs text-ink-muted">AI 健康数据暂不可用。</p>
-      ) : healthy ? (
-        <details className="group">
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-control py-1 text-xs text-ink-secondary outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 [&::-webkit-details-marker]:hidden">
-            <span className="min-w-0 tabular-nums">{budgetSummary} · 熔断器全部正常</span>
+        <details className="group min-w-0 flex-1">
+          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-control py-0.5 text-ink-secondary outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 [&::-webkit-details-marker]:hidden">
+            <span className="min-w-0 truncate tabular-nums">{budgetSummary} · 熔断器全部正常</span>
             <ChevronDown
               className="h-3.5 w-3.5 shrink-0 text-ink-faint transition-transform group-open:rotate-180"
               aria-hidden="true"
             />
           </summary>
-          <div className="mt-3">
+          <div className="mt-2 rounded-control border border-line bg-surface-subtle p-3">
             <HealthDetails health={health} />
           </div>
         </details>
-      ) : (
+      </div>
+    );
+  }
+
+  return (
+    <div className="text-xs">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <span className="font-medium text-ink">AI 健康</span>
+        <Badge variant={badge.variant} size="sm">
+          {badge.label}
+        </Badge>
+        <span className="text-status-warning-strong">需要关注</span>
+      </div>
+      <Alert tone="warning" density="sm" icon={null} className="mt-2">
         <HealthDetails health={health} />
-      )}
-    </PanelCard>
+      </Alert>
+    </div>
   );
 }

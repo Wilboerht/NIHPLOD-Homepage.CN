@@ -1,27 +1,25 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentProps } from "react";
 import Link from "next/link";
 import {
-  AlertTriangle,
-  Award,
   Building2,
+  CalendarClock,
   Check,
-  Clock,
+  CheckCircle2,
+  ChevronRight,
   Copy,
   ExternalLink,
   FileCheck2,
+  FileClock,
   Info,
   KeyRound,
-  MessageSquare,
+  MessageSquareWarning,
   RefreshCw,
-  ScrollText,
-  ShieldAlert,
   Users,
-  type LucideIcon,
 } from "lucide-react";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
-import { formatMonthDayTime } from "@/lib/format";
+import { formatMonthDayTime, formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
@@ -29,18 +27,22 @@ import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import {
+  Alert,
   DescriptionItem,
   DescriptionList,
-  InlineError,
+  Empty,
+  ErrorState,
   PageStack,
   PanelCard,
+  StatStrip,
+  StatusBadge,
   StatsCard,
   StatsSkeleton,
-  StatusBadge,
-  Alert,
+  type StatStripItem,
 } from "@/components/admin";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
@@ -48,7 +50,13 @@ import { RequirePermission } from "@/components/admin/RequirePermission";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { buildBaAdminLink } from "@/lib/ba-admin-link";
 import { AUDIT_ACTION_LABELS } from "@/lib/audit-labels";
-import type { BaDashboardDegradedReason, BaDashboardPayload } from "@/types/ba-dashboard";
+import type { BaComplaintListItem } from "@/lib/ba-complaints";
+import type {
+  BaDashboardData,
+  BaDashboardDegradedReason,
+  BaDashboardPayload,
+  BaEmergencyAccount,
+} from "@/types/ba-dashboard";
 
 const DEGRADED_REASON_LABELS: Record<BaDashboardDegradedReason, string> = {
   not_configured: "内部 API 未配置",
@@ -57,40 +65,246 @@ const DEGRADED_REASON_LABELS: Record<BaDashboardDegradedReason, string> = {
   upstream_error: "请稍后重试",
 };
 
-function BaActionLink({
-  href,
-  icon: Icon,
-  children,
-  primary = false,
-  external = false,
+const formatCount = (value: number) => value.toLocaleString("zh-CN");
+
+function EmergencyAccountCard({
+  account,
+  onReset,
+  className,
 }: {
-  href: string;
-  icon: LucideIcon;
-  children: React.ReactNode;
-  primary?: boolean;
-  external?: boolean;
+  account: BaEmergencyAccount;
+  onReset: () => void;
+  className?: string;
 }) {
-  const className = cn(
-    "inline-flex h-8 items-center gap-1.5 rounded-control border px-3 text-sm transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2",
-    primary
-      ? "border-brand-primary/30 font-medium text-brand-primary hover:bg-brand-primary/10"
-      : "border-line-strong text-ink/80 hover:bg-surface-muted"
-  );
-
-  if (external) {
-    return (
-      <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
-        <Icon className="h-4 w-4" aria-hidden="true" />
-        {children}
-      </a>
-    );
-  }
-
   return (
-    <Link href={href} className={className}>
-      <Icon className="h-4 w-4" aria-hidden="true" />
-      {children}
-    </Link>
+    <PanelCard
+      title={
+        <span className="flex items-center gap-2">
+          <KeyRound className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+          应急账号
+        </span>
+      }
+      description="主站登录异常时的 break-glass 备用访问；敏感操作会写入审计日志。"
+      action={
+        account.exists ? (
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={onReset}
+            leftIcon={<KeyRound className="h-4 w-4" />}
+          >
+            重置密码
+          </Button>
+        ) : undefined
+      }
+      padding="sm"
+      className={className}
+    >
+      {account.exists ? (
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-1.5">
+            {account.isBanned ? (
+              <Badge variant="danger">已禁用</Badge>
+            ) : account.enabled ? (
+              <Badge variant="success">已启用</Badge>
+            ) : (
+              <Badge variant="secondary">未启用</Badge>
+            )}
+            <Badge variant={account.totpConfigured ? "success" : "warning"}>
+              {account.totpConfigured ? "TOTP 已配置" : "TOTP 未配置"}
+            </Badge>
+            <Badge variant={account.authSource === "local" ? "outline" : "warning"}>
+              {account.authSource === "local" ? "本地账号" : "非本地账号"}
+            </Badge>
+          </div>
+          <DescriptionList columns={2} density="compact">
+            <DescriptionItem label="用户名" mono>
+              {account.username}
+            </DescriptionItem>
+            <DescriptionItem label="最近登录">
+              {formatMonthDayTime(account.lastLoginAt)}
+            </DescriptionItem>
+            <DescriptionItem label="BA 角色">{account.role ?? "—"}</DescriptionItem>
+          </DescriptionList>
+          <p className="text-xs text-ink-muted">
+            密码只保存哈希，无法查看原密码；重置后新密码只显示一次，请立即保存。
+          </p>
+        </div>
+      ) : (
+        <Alert tone="warning" density="sm" title="尚未创建应急账号">
+          请在 BA 服务器运行{" "}
+          <code className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-xs text-ink">
+            npm run init:break-glass
+          </code>{" "}
+          初始化后再回到本页查看。
+        </Alert>
+      )}
+    </PanelCard>
+  );
+}
+
+function RecentComplaintsPanel({ items }: { items: BaComplaintListItem[] }) {
+  return (
+    <PanelCard
+      title="最近举报"
+      description="最新 BA 举报与处理状态。"
+      padding="sm"
+      action={
+        <Button asChild variant="ghost" size="sm">
+          <Link href="/admin/messages?source=ba" aria-label="查看全部 BA 举报">
+            查看全部
+            <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </Link>
+        </Button>
+      }
+    >
+      {items.length === 0 ? (
+        <Empty variant="plain" title="暂无举报" description="新的 BA 举报会显示在这里。" />
+      ) : (
+        <ul className="-mx-2 divide-y divide-line-subtle">
+          {items.map((item) => (
+            <li key={item.id}>
+              <Link
+                href={`/admin/messages?source=ba&id=${encodeURIComponent(item.id)}`}
+                className="group flex items-start justify-between gap-3 rounded-control px-2 py-2.5 transition-colors hover:bg-surface-subtle focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40"
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-sm font-medium text-ink group-hover:text-brand-primary">
+                    {item.descriptionPreview}
+                  </span>
+                  <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-ink-muted">
+                    {item.channel && <span className="truncate">{item.channel}</span>}
+                    <time dateTime={item.createdAt} title={formatMonthDayTime(item.createdAt)}>
+                      {formatRelativeTime(item.createdAt)}
+                    </time>
+                    {item.evidenceCount > 0 && <span>{item.evidenceCount} 份证据</span>}
+                  </span>
+                </span>
+                <StatusBadge domain="baComplaint" status={item.status} className="mt-0.5" />
+              </Link>
+            </li>
+          ))}
+        </ul>
+      )}
+    </PanelCard>
+  );
+}
+
+function RecentAuditPanel({
+  items,
+  canViewAudit,
+}: {
+  items: BaDashboardData["recentAudit"];
+  canViewAudit: boolean;
+}) {
+  return (
+    <PanelCard
+      title="最近审计"
+      description="BA 工作台最近的管理操作。"
+      padding="sm"
+      action={
+        canViewAudit ? (
+          <Button asChild variant="ghost" size="sm">
+            <a
+              href={buildBaAdminLink("/workbench/audit-logs")}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              BA 审计
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          </Button>
+        ) : undefined
+      }
+    >
+      {items.length === 0 ? (
+        <Empty
+          variant="plain"
+          title="暂无审计记录"
+          description="BA 工作台的管理操作会显示在这里。"
+        />
+      ) : (
+        <ul className="divide-y divide-line-subtle">
+          {items.map((item) => (
+            <li key={item.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
+              <span className="min-w-0 flex-1 truncate text-ink">
+                {AUDIT_ACTION_LABELS[item.action] ?? item.action}
+              </span>
+              <span className="flex shrink-0 items-center gap-2 text-xs text-ink-muted">
+                <span className="max-w-32 truncate">{item.actorName || "系统"}</span>
+                <time dateTime={item.createdAt} title={formatMonthDayTime(item.createdAt)}>
+                  {formatRelativeTime(item.createdAt)}
+                </time>
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </PanelCard>
+  );
+}
+
+function BaDashboardSkeleton({
+  withComplaints,
+  withEmergency,
+}: {
+  withComplaints: boolean;
+  withEmergency: boolean;
+}) {
+  return (
+    <div className="flex flex-col gap-4" role="status" aria-busy="true">
+      <span className="sr-only">正在加载 BA 概览</span>
+      <StatsSkeleton count={withComplaints ? 4 : 3} />
+      <div className={cn("grid gap-4", withEmergency && "xl:grid-cols-3")}>
+        <PanelCard className={cn(withEmergency && "xl:col-span-2")} padding="sm">
+          <Skeleton className="h-4 w-20" />
+          <Skeleton className="mt-2 h-3 w-40" />
+          <div
+            className={cn(
+              "mt-4 grid grid-cols-2 gap-4",
+              withComplaints ? "sm:grid-cols-4" : "sm:grid-cols-3"
+            )}
+          >
+            {Array.from({ length: withComplaints ? 4 : 3 }).map((_, index) => (
+              <div key={index} className="space-y-2">
+                <Skeleton className="h-3 w-16" />
+                <Skeleton className="h-5 w-12" />
+              </div>
+            ))}
+          </div>
+          <div className="mt-4 flex items-center gap-3 border-t border-line pt-3">
+            <Skeleton className="h-4 w-16" />
+            <Skeleton className="h-4 w-48" />
+          </div>
+        </PanelCard>
+        {withEmergency && (
+          <PanelCard padding="sm">
+            <div className="flex items-center justify-between gap-2">
+              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-5 w-14" />
+            </div>
+            <Skeleton className="mt-3 h-3 w-full" />
+            <Skeleton className="mt-2 h-3 w-3/4" />
+            <Skeleton className="mt-4 h-8 w-full" />
+          </PanelCard>
+        )}
+      </div>
+      <div className={cn("grid gap-4", withComplaints && "lg:grid-cols-2")}>
+        {Array.from({ length: withComplaints ? 2 : 1 }).map((_, index) => (
+          <PanelCard key={index} padding="sm">
+            <div className="flex items-center justify-between gap-2">
+              <Skeleton className="h-4 w-20" />
+              <Skeleton className="h-5 w-14" />
+            </div>
+            <div className="mt-4 space-y-3">
+              {Array.from({ length: 3 }).map((_, row) => (
+                <Skeleton key={row} className="h-9 w-full" />
+              ))}
+            </div>
+          </PanelCard>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -98,13 +312,16 @@ function BaDashboardContent() {
   const { can } = useAdminPermissions();
   const [payload, setPayload] = useState<BaDashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [staleError, setStaleError] = useState<string | null>(null);
   const [resetOpen, setResetOpen] = useState(false);
   const [resetting, setResetting] = useState(false);
   const [resetResult, setResetResult] = useState<{ username: string; password: string } | null>(
     null
   );
   const [copied, setCopied] = useState(false);
+  const payloadRef = useRef<BaDashboardPayload | null>(null);
   const takeLatest = useLatestRequest();
   const { success, error: showError } = useToast();
   const { requireTotp, totpModal } = useTotpConfirm();
@@ -116,28 +333,63 @@ function BaDashboardContent() {
       if (!isTotpRequired(err)) throw err;
       const verified = await requireTotp(err instanceof ApiError ? err.code : undefined);
       if (!verified) return null;
-      return await action();
+      return action();
     }
   };
 
-  const load = useCallback(async () => {
-    const isLatest = takeLatest();
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await apiGet<BaDashboardPayload>("/api/admin/subsites/ba/overview");
-      if (!isLatest()) return;
-      setPayload(data);
-    } catch (err) {
-      if (!isLatest()) return;
-      setError(err instanceof ApiError ? err.message : "加载 BA 看板失败");
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [takeLatest]);
+  const load = useCallback(
+    async (mode: "initial" | "refresh") => {
+      const isLatest = takeLatest();
+      if (mode === "initial") setLoading(true);
+      else setRefreshing(true);
+      try {
+        const data = await apiGet<BaDashboardPayload>("/api/admin/subsites/ba/overview");
+        if (!isLatest()) return;
+        if (data.degraded || !data.dashboard) {
+          const reason = data.reason ? DEGRADED_REASON_LABELS[data.reason] : "请稍后重试";
+          if (payloadRef.current?.dashboard) {
+            // 已有数据时上游降级：保留上次快照，等待下次刷新恢复
+            setStaleError(`BA 服务暂时不可用：${reason}`);
+            return;
+          }
+          const nextPayload: BaDashboardPayload = {
+            ...data,
+            dashboard: data.dashboard ?? null,
+            degraded: true,
+          };
+          payloadRef.current = nextPayload;
+          setPayload(nextPayload);
+          setError(null);
+          setStaleError(null);
+          return;
+        }
+        payloadRef.current = data;
+        setPayload(data);
+        setError(null);
+        setStaleError(null);
+      } catch (err) {
+        if (!isLatest()) return;
+        const message = err instanceof ApiError ? err.message : "加载 BA 概览失败，请稍后重试";
+        if (payloadRef.current?.dashboard) {
+          // 已有数据时刷新失败：保留上次快照，页面顶部提示
+          setStaleError(message);
+          return;
+        }
+        payloadRef.current = null;
+        setPayload(null);
+        setError(message);
+      } finally {
+        if (isLatest()) {
+          setLoading(false);
+          setRefreshing(false);
+        }
+      }
+    },
+    [takeLatest]
+  );
 
   useEffect(() => {
-    deferInEffect(load);
+    deferInEffect(() => load("initial"));
   }, [load]);
 
   const handleResetEmergencyPassword = async () => {
@@ -154,7 +406,7 @@ function BaDashboardContent() {
       setCopied(false);
       setResetResult(data);
       success("应急密码已重置，请立即保存新密码");
-      void load();
+      void load("refresh");
     } catch (err) {
       showError(err instanceof ApiError ? err.message : "重置应急密码失败");
     } finally {
@@ -175,66 +427,249 @@ function BaDashboardContent() {
   };
 
   const dashboard = payload?.dashboard ?? null;
-  const canReadComplaints = payload?.canReadComplaints ?? false;
-  const canManageEmergencyAccount = payload?.canManageEmergencyAccount ?? false;
   const canOpenWorkbench = can("ba:access") || can("ba:admin");
   const canViewAudit = can("ba:admin");
   const canManageAdmins = can("admins:read");
   const canReadCertificates = can("ba:certificates:read");
-  const emergencyAccount = canManageEmergencyAccount ? (dashboard?.emergencyAccount ?? null) : null;
+  const canReadComplaints =
+    payload?.canReadComplaints ??
+    (can("ba:complaints:read") ||
+      can("ba:complaints:write") ||
+      can("ba:complaints:delete") ||
+      can("ba:complaints:sensitive:read"));
+  const emergencyAccount =
+    dashboard && payload?.canManageEmergencyAccount ? (dashboard.emergencyAccount ?? null) : null;
+  const canManageEmergencyAccount = payload?.canManageEmergencyAccount ?? can("ba:admin");
   const recentComplaints = dashboard?.complaints.recent ?? [];
   const recentAudit = dashboard?.recentAudit ?? [];
 
+  const serviceStatus = staleError
+    ? { label: "数据可能过期", variant: "warning" as const, title: staleError }
+    : payload?.degraded
+      ? {
+          label: "服务降级",
+          variant: "warning" as const,
+          title: payload.reason ? DEGRADED_REASON_LABELS[payload.reason] : undefined,
+        }
+      : dashboard
+        ? {
+            label: "服务正常",
+            variant: "success" as const,
+            title: `概览更新于 ${formatMonthDayTime(dashboard.generatedAt)}`,
+          }
+        : null;
+
+  const kpis: ComponentProps<typeof StatsCard>[] = [];
+  if (dashboard) {
+    const { certificates, complaints } = dashboard;
+    kpis.push({
+      title: "待审证书",
+      value: formatCount(certificates.pending),
+      description: certificates.pending > 0 ? "等待核发或驳回" : "暂无待审证书",
+      icon: <FileClock className="h-4 w-4" />,
+      href: canReadCertificates ? "/admin/subsites/ba/certificates?status=PENDING" : undefined,
+    });
+    kpis.push({
+      title: "30 天内到期",
+      value: formatCount(certificates.expiring30d),
+      description: certificates.expiring30d > 0 ? "临近有效期，请关注" : "近期无到期证书",
+      icon: <CalendarClock className="h-4 w-4" />,
+      href: canReadCertificates ? "/admin/subsites/ba/certificates?status=UPCOMING" : undefined,
+    });
+    if (canReadComplaints) {
+      kpis.push({
+        title: "待处理举报",
+        value: formatCount(complaints.pending),
+        description:
+          complaints.investigating > 0
+            ? `调查中 ${formatCount(complaints.investigating)} 条`
+            : complaints.pending > 0
+              ? "等待调查处理"
+              : "暂无待处理举报",
+        icon: <MessageSquareWarning className="h-4 w-4" />,
+        href: "/admin/messages?source=ba",
+      });
+    }
+    kpis.push({
+      title: "有效证书",
+      value: formatCount(certificates.valid),
+      description: `累计 ${formatCount(certificates.total)} 张证书`,
+      icon: <FileCheck2 className="h-4 w-4" />,
+      href: canReadCertificates ? "/admin/subsites/ba/certificates?status=ISSUED" : undefined,
+    });
+  }
+
+  const operationalItems: StatStripItem[] = dashboard
+    ? [
+        {
+          label: "证书总量",
+          value: formatCount(dashboard.certificates.total),
+          icon: <FileCheck2 className="h-3.5 w-3.5" />,
+        },
+        {
+          label: "经销商",
+          value: formatCount(dashboard.dealers.total),
+          description: "BA 合作渠道",
+          icon: <Building2 className="h-3.5 w-3.5" />,
+        },
+        {
+          label: "管理员",
+          value: formatCount(dashboard.admins.total),
+          description: `SSO ${formatCount(dashboard.admins.sso)} · 本地 ${formatCount(
+            dashboard.admins.local
+          )}`,
+          icon: <Users className="h-3.5 w-3.5" />,
+        },
+        ...(canReadComplaints
+          ? [
+              {
+                label: "本月已解决举报",
+                value: formatCount(dashboard.complaints.resolvedThisMonth),
+                icon: <CheckCircle2 className="h-3.5 w-3.5" />,
+              },
+            ]
+          : []),
+      ]
+    : [];
+
   return (
-    <PageStack>
+    <PageStack className="gap-4">
       <PageHeader
         title="BA 证书平台"
-        description={
-          dashboard?.generatedAt
-            ? `品牌授权、证书与打假举报运营概览 · 更新于 ${formatMonthDayTime(dashboard.generatedAt)}`
-            : "品牌授权、证书与打假举报运营概览"
-        }
+        description="品牌授权、证书与打假举报运营概览"
         actions={
-          <div className="flex flex-wrap gap-2">
-            {canOpenWorkbench && (
-              <BaActionLink
-                href={buildBaAdminLink("/workbench")}
-                icon={ExternalLink}
-                primary
-                external
-              >
-                打开 BA 工作台
-              </BaActionLink>
-            )}
-            {canViewAudit && (
-              <BaActionLink
-                href={buildBaAdminLink("/workbench/audit-logs")}
-                icon={ScrollText}
-                external
-              >
-                BA 审计
-              </BaActionLink>
-            )}
-            {canReadComplaints && (
-              <BaActionLink href="/admin/messages?source=ba" icon={MessageSquare}>
-                举报处理
-              </BaActionLink>
-            )}
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               variant="outline"
               size="sm"
-              onClick={load}
-              disabled={loading}
-              loading={loading}
+              onClick={() => void load(payloadRef.current?.dashboard ? "refresh" : "initial")}
+              loading={loading || refreshing}
               leftIcon={<RefreshCw className="h-4 w-4" />}
             >
               刷新
             </Button>
+            {canOpenWorkbench && (
+              <Button asChild size="sm">
+                <a href={buildBaAdminLink("/workbench")} target="_blank" rel="noopener noreferrer">
+                  打开 BA 工作台
+                  <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+                </a>
+              </Button>
+            )}
           </div>
         }
       />
 
       <AdminHubTabs section="ba" />
+
+      {staleError && dashboard && (
+        <Alert
+          tone="warning"
+          title="数据可能不是最新"
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => void load("refresh")}
+              loading={refreshing}
+            >
+              重试
+            </Button>
+          }
+        >
+          {staleError}（上次更新于 {formatMonthDayTime(dashboard.generatedAt)}）
+        </Alert>
+      )}
+
+      {!loading &&
+        !dashboard &&
+        (error ? (
+          <ErrorState
+            title="加载 BA 服务概览失败"
+            description={error}
+            action={
+              <Button variant="outline" size="sm" onClick={() => void load("initial")}>
+                重试
+              </Button>
+            }
+          />
+        ) : payload?.degraded ? (
+          <Alert
+            tone="warning"
+            title="BA 服务暂时不可用"
+            action={
+              <Button variant="outline" size="sm" onClick={() => void load("initial")}>
+                重试
+              </Button>
+            }
+          >
+            {payload.reason ? DEGRADED_REASON_LABELS[payload.reason] : "请稍后重试"}
+          </Alert>
+        ) : null)}
+
+      {loading && !dashboard ? (
+        <BaDashboardSkeleton
+          withComplaints={canReadComplaints}
+          withEmergency={canManageEmergencyAccount}
+        />
+      ) : dashboard ? (
+        <>
+          <div
+            className={cn(
+              "grid gap-4 sm:grid-cols-2",
+              kpis.length >= 4 ? "xl:grid-cols-4" : "xl:grid-cols-3"
+            )}
+          >
+            {kpis.map((card) => (
+              <StatsCard key={card.title} {...card} />
+            ))}
+          </div>
+
+          <div className={cn("grid gap-4", emergencyAccount && "xl:grid-cols-3")}>
+            <PanelCard
+              title="运营概况"
+              description={
+                canReadComplaints
+                  ? "证书、经销商与举报处理的辅助指标。"
+                  : "证书与经销商等基础辅助指标。"
+              }
+              padding="sm"
+              className={cn(emergencyAccount && "xl:col-span-2")}
+            >
+              <StatStrip items={operationalItems} />
+              <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-line pt-3 text-xs">
+                <span className="font-medium text-ink">服务状态</span>
+                {serviceStatus && (
+                  <Badge variant={serviceStatus.variant} title={serviceStatus.title}>
+                    {serviceStatus.label}
+                  </Badge>
+                )}
+                {dashboard.generatedAt && (
+                  <time
+                    dateTime={dashboard.generatedAt}
+                    title={`概览更新于 ${formatMonthDayTime(dashboard.generatedAt)}`}
+                    className="text-ink-muted"
+                  >
+                    更新于 {formatRelativeTime(dashboard.generatedAt)}
+                  </time>
+                )}
+              </div>
+            </PanelCard>
+            {emergencyAccount && (
+              <EmergencyAccountCard
+                account={emergencyAccount}
+                onReset={() => setResetOpen(true)}
+                className="h-full"
+              />
+            )}
+          </div>
+
+          <div className={cn("grid gap-4", canReadComplaints && "lg:grid-cols-2")}>
+            {canReadComplaints && <RecentComplaintsPanel items={recentComplaints} />}
+            <RecentAuditPanel items={recentAudit} canViewAudit={canViewAudit} />
+          </div>
+        </>
+      ) : null}
 
       <div className="flex items-start gap-2 text-xs text-ink-muted">
         <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -250,208 +685,6 @@ function BaDashboardContent() {
           )}
         </p>
       </div>
-
-      {error && <InlineError message={error} onRetry={() => void load()} />}
-
-      {payload?.degraded && (
-        <PanelCard tone="warning" padding="sm">
-          <div className="flex items-start gap-2 text-sm text-status-warning-strong">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
-            <span>
-              BA 服务暂时不可用：
-              {payload.reason ? DEGRADED_REASON_LABELS[payload.reason] : "请稍后重试"}
-            </span>
-          </div>
-        </PanelCard>
-      )}
-
-      {loading && !dashboard ? (
-        <StatsSkeleton count={7} />
-      ) : dashboard ? (
-        <>
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <StatsCard
-              title="有效证书"
-              value={dashboard.certificates.valid}
-              description={`累计 ${dashboard.certificates.total}`}
-              href={
-                canReadCertificates ? "/admin/subsites/ba/certificates?status=ISSUED" : undefined
-              }
-              icon={<FileCheck2 className="h-4 w-4" />}
-            />
-            <StatsCard
-              title="待审证书"
-              value={dashboard.certificates.pending}
-              href={
-                canReadCertificates ? "/admin/subsites/ba/certificates?status=PENDING" : undefined
-              }
-              icon={<Clock className="h-4 w-4" />}
-            />
-            <StatsCard
-              title="30 天内到期"
-              value={dashboard.certificates.expiring30d}
-              href={
-                canReadCertificates ? "/admin/subsites/ba/certificates?status=UPCOMING" : undefined
-              }
-              icon={<ShieldAlert className="h-4 w-4" />}
-            />
-            {canReadComplaints && (
-              <StatsCard
-                title="待处理举报"
-                value={dashboard.complaints.pending}
-                description={`调查中 ${dashboard.complaints.investigating}`}
-                href="/admin/messages?source=ba"
-                icon={<AlertTriangle className="h-4 w-4" />}
-              />
-            )}
-          </div>
-
-          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-            <StatsCard
-              title="经销商"
-              value={dashboard.dealers.total}
-              icon={<Building2 className="h-4 w-4" />}
-            />
-            <StatsCard
-              title="管理员"
-              value={dashboard.admins.total}
-              description={`SSO ${dashboard.admins.sso} / 本地 ${dashboard.admins.local}`}
-              icon={<Users className="h-4 w-4" />}
-            />
-            {canReadComplaints && (
-              <StatsCard
-                title="本月已解决举报"
-                value={dashboard.complaints.resolvedThisMonth}
-                icon={<Award className="h-4 w-4" />}
-              />
-            )}
-          </div>
-
-          {emergencyAccount && (
-            <PanelCard padding="sm">
-              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-control bg-brand-primary/10 p-2 text-brand-primary">
-                      <KeyRound className="h-5 w-5" />
-                    </span>
-                    <h2 className="text-sm font-medium text-ink">应急账号</h2>
-                    <Badge variant={emergencyAccount.enabled ? "success" : "secondary"}>
-                      {emergencyAccount.enabled ? "已启用" : "未启用"}
-                    </Badge>
-                    <Badge variant={emergencyAccount.totpConfigured ? "success" : "warning"}>
-                      {emergencyAccount.totpConfigured ? "TOTP 已配置" : "TOTP 未配置"}
-                    </Badge>
-                    {emergencyAccount.isBanned && <Badge variant="danger">已禁用</Badge>}
-                    {emergencyAccount.exists ? (
-                      emergencyAccount.authSource === "local" ? (
-                        <Badge variant="outline">本地账号</Badge>
-                      ) : (
-                        <Badge variant="warning">非本地账号</Badge>
-                      )
-                    ) : (
-                      <Badge variant="warning">未创建</Badge>
-                    )}
-                  </div>
-                  <DescriptionList columns={3} density="compact" className="mt-3">
-                    <DescriptionItem label="用户名" mono>
-                      {emergencyAccount.username}
-                    </DescriptionItem>
-                    <DescriptionItem label="最近登录">
-                      {formatMonthDayTime(emergencyAccount.lastLoginAt)}
-                    </DescriptionItem>
-                    <DescriptionItem label="BA 角色">
-                      {emergencyAccount.role ?? "—"}
-                    </DescriptionItem>
-                  </DescriptionList>
-                  <p className="mt-2 text-xs text-ink-muted">
-                    密码只保存哈希，无法查看原密码；重置后新密码只显示一次，请立即保存。
-                  </p>
-                </div>
-                <div className="flex shrink-0 flex-col items-start gap-2 lg:items-end">
-                  {canManageEmergencyAccount && emergencyAccount.exists ? (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setResetOpen(true)}
-                      leftIcon={<KeyRound className="h-4 w-4" />}
-                    >
-                      重置密码
-                    </Button>
-                  ) : (
-                    <p className="max-w-xs text-xs text-ink-muted lg:text-right">
-                      {emergencyAccount.exists
-                        ? "仅 BA 超级管理员可重置应急密码"
-                        : "请先在 BA 服务器运行 npm run init:break-glass"}
-                    </p>
-                  )}
-                </div>
-              </div>
-            </PanelCard>
-          )}
-
-          <div className="grid gap-4 lg:grid-cols-2">
-            <PanelCard padding="sm">
-              <h2 className="text-sm font-medium text-ink">最近举报</h2>
-              {canReadComplaints ? (
-                recentComplaints.length > 0 ? (
-                  <ul className="mt-3 divide-y divide-line-subtle">
-                    {recentComplaints.map((item) => (
-                      <li key={item.id}>
-                        <Link
-                          href={`/admin/messages?source=ba&id=${encodeURIComponent(item.id)}`}
-                          className="flex items-center justify-between gap-3 py-2.5 text-sm transition-colors hover:text-brand-primary"
-                        >
-                          <span className="min-w-0">
-                            <span className="block truncate font-medium">
-                              {item.descriptionPreview}
-                            </span>
-                            {item.channel && (
-                              <span className="block truncate text-xs text-ink-muted">
-                                {item.channel}
-                              </span>
-                            )}
-                          </span>
-                          <StatusBadge domain="baComplaint" status={item.status} />
-                        </Link>
-                      </li>
-                    ))}
-                  </ul>
-                ) : (
-                  <p className="mt-3 text-sm text-ink-muted">暂无举报</p>
-                )
-              ) : (
-                <p className="mt-3 text-sm text-ink-muted">
-                  需要 BA 举报查看权限才能看到举报摘要。
-                </p>
-              )}
-            </PanelCard>
-
-            <PanelCard padding="sm">
-              <h2 className="text-sm font-medium text-ink">最近审计</h2>
-              {recentAudit.length > 0 ? (
-                <ul className="mt-3 divide-y divide-line-subtle">
-                  {recentAudit.map((item) => (
-                    <li
-                      key={item.id}
-                      className="flex items-center justify-between gap-3 py-2.5 text-sm"
-                    >
-                      <span className="min-w-0 truncate">
-                        {AUDIT_ACTION_LABELS[item.action] ?? item.action}
-                      </span>
-                      <span className="shrink-0 text-xs text-ink-muted">
-                        {item.actorName || "系统"} · {formatMonthDayTime(item.createdAt)}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              ) : (
-                <p className="mt-3 text-sm text-ink-muted">暂无审计记录</p>
-              )}
-            </PanelCard>
-          </div>
-        </>
-      ) : null}
 
       <ConfirmDialog
         open={resetOpen}
@@ -509,6 +742,7 @@ function BaDashboardContent() {
               <Button
                 variant="outline"
                 size="sm"
+                className="shrink-0"
                 onClick={() => void handleCopyPassword()}
                 leftIcon={copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
               >

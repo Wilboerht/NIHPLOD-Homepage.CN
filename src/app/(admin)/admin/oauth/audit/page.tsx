@@ -429,7 +429,6 @@ function OAuthAuditPage() {
         minWidth="960px"
         emptyText="暂无审计日志"
         isFiltered={hasFilters}
-        onClearFilters={handleReset}
         ariaLabel="SSO 审计日志"
         pagination={total > 0 ? { page, pageSize, total, onChange: setPage } : undefined}
         expandedRow={(entry) =>

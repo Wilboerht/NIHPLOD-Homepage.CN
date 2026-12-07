@@ -316,7 +316,6 @@ function PointsLedgerContent() {
         tableLayout="fixed"
         ariaLabel="积分流水表格"
         isFiltered={hasFilters}
-        onClearFilters={clearFilters}
         minWidth="1280px"
         emptyText="暂无积分流水"
         pagination={

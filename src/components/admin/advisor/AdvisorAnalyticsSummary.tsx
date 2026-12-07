@@ -91,7 +91,7 @@ function buildMetricDelta(
   if (previous === undefined) return undefined;
 
   if (options.mode === "percent" && previous === 0) {
-    if (current === 0) return { label: "持平", tone: "neutral" };
+    if (current === 0) return undefined;
     return {
       label: "新增",
       tone:
@@ -104,6 +104,8 @@ function buildMetricDelta(
   }
 
   const diff = current - previous;
+  if (Math.abs(diff) < 0.05) return undefined;
+
   const label =
     options.mode === "points"
       ? `${diff >= 0 ? "+" : ""}${diff.toFixed(1)}pp`
@@ -162,7 +164,7 @@ function SummaryCard({
       </div>
 
       {unavailable ? (
-        <div className="mt-4 flex flex-1 flex-col items-start justify-center gap-2 rounded-control bg-surface-muted px-3 py-4">
+        <div className="mt-3 flex flex-1 flex-col items-start justify-center gap-2 rounded-control bg-surface-muted px-3 py-4">
           <p className="flex items-center gap-1.5 text-xs text-ink-muted">
             <AlertTriangle className="h-3.5 w-3.5 text-status-warning-fg" />
             暂不可用
@@ -172,7 +174,7 @@ function SummaryCard({
           </Button>
         </div>
       ) : (
-        <dl className="mt-4 grid flex-1 grid-cols-2 gap-x-3 gap-y-3">
+        <dl className="mt-3 grid flex-1 grid-cols-2 gap-x-3 gap-y-2.5">
           {metrics.map((metric) => (
             <div key={metric.label} className="min-w-0">
               <dt className="truncate text-xs text-ink-muted">{metric.label}</dt>
@@ -195,7 +197,7 @@ function SummaryCard({
         </dl>
       )}
 
-      <div className="mt-4 border-t border-line pt-3">
+      <div className="mt-3 border-t border-line pt-2">
         {canOpenAdvisor ? (
           <a
             href={buildAdvisorAdminLink(href)}

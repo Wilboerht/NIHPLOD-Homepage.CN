@@ -987,7 +987,6 @@ function AdminAdminsContent() {
           emptyText="暂无管理员"
           emptyAction={canManage ? { label: "新增管理员", onClick: openCreate } : undefined}
           isFiltered={hasFilters}
-          onClearFilters={clearFilters}
           ariaLabel="管理员列表"
           pagination={{
             page: pagination.page,

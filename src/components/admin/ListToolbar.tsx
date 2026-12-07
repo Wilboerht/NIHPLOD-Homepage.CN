@@ -19,8 +19,6 @@ interface ListToolbarProps {
   onClear?: () => void;
   /** 右侧操作（分段筛选/导出/刷新等） */
   actions?: ReactNode;
-  /** 筛选下方的 chips */
-  chips?: ReactNode;
   className?: string;
 }
 
@@ -36,7 +34,6 @@ export function ListToolbar({
   activeCount = 0,
   onClear,
   actions,
-  chips,
   className,
 }: ListToolbarProps) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
@@ -90,8 +87,6 @@ export function ListToolbar({
           {advanced}
         </div>
       )}
-
-      {chips}
     </PanelCard>
   );
 }

@@ -495,7 +495,6 @@ function OAuthConsentsPage() {
         minWidth="900px"
         emptyText="暂无授权记录"
         isFiltered={hasFilters}
-        onClearFilters={handleReset}
         ariaLabel="OAuth 授权记录"
         pagination={total > 0 ? { page, pageSize, total, onChange: setPage } : undefined}
         mobileCard={(consent) => (

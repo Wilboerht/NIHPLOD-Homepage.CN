@@ -117,7 +117,7 @@ export function SkinTypeDonutChart({
   return (
     <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:gap-5">
       <div
-        className="relative mx-auto h-36 w-36 shrink-0"
+        className="relative mx-auto h-28 w-28 shrink-0"
         role="img"
         aria-label={`肤质分布，共 ${total.toLocaleString("zh-CN")} 条`}
       >
@@ -141,7 +141,7 @@ export function SkinTypeDonutChart({
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-xl font-semibold tabular-nums leading-none text-ink">
+          <span className="text-lg font-semibold tabular-nums leading-none text-ink">
             {total.toLocaleString("zh-CN")}
           </span>
           <span className="mt-1 text-xs text-ink-muted">总样本</span>
@@ -202,7 +202,7 @@ export function WeeklyGrowthChart({ items }: { items: AdvisorWeeklyGrowthItem[] 
 
   return (
     <div>
-      <div className="h-32 w-full" role="img" aria-label="近 7 日开始与完成趋势">
+      <div className="h-24 w-full" role="img" aria-label="近 7 日开始与完成趋势">
         <ResponsiveContainer width="100%" height="100%">
           <BarChart
             data={data}

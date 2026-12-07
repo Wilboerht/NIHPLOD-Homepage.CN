@@ -30,7 +30,6 @@ import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { formatRelativeTime } from "@/lib/format";
 import { RequirePermission } from "@/components/admin/RequirePermission";
-import { FilterChips } from "@/components/admin/FilterChips";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { SegmentedControl } from "@/components/admin/SegmentedControl";
 import { IconButton } from "@/components/admin/IconButton";
@@ -702,55 +701,6 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
           )}
         </div>
       </PanelCard>
-
-      <FilterChips
-        items={[
-          ...(searchParam
-            ? [
-                {
-                  key: "search",
-                  label: `搜索：${searchParam}`,
-                  onRemove: () => update({ search: null }, { replace: true }),
-                },
-              ]
-            : []),
-          ...(statusFilter !== "all"
-            ? [
-                {
-                  key: "status",
-                  label: `阅读：${
-                    STATUS_TABS.find((tab) => tab.key === statusFilter)?.label ?? statusFilter
-                  }`,
-                  onRemove: () => update({ status: null }),
-                },
-              ]
-            : []),
-          ...(notedFilter !== "all"
-            ? [
-                {
-                  key: "noted",
-                  label: `备注：${notedFilter === "noted" ? "有备注" : "无备注"}`,
-                  onRemove: () => update({ noted: null }),
-                },
-              ]
-            : []),
-          ...(typeFilter
-            ? [
-                {
-                  key: "type",
-                  label: `类型：${
-                    MESSAGE_TYPE_OPTIONS.find((item) => item.value === typeFilter)?.label ??
-                    typeFilter
-                  }`,
-                  onRemove: () => update({ type: null }),
-                },
-              ]
-            : []),
-        ]}
-        onClearAll={() =>
-          update({ search: null, status: null, noted: null, type: null }, { replace: true })
-        }
-      />
 
       {/* 批量操作 */}
       {selection.selectedCount > 0 && (

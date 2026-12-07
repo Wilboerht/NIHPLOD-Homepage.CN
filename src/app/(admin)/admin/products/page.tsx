@@ -7,7 +7,6 @@ import { Plus, RefreshCw } from "lucide-react";
 import {
   AdminSearchInput,
   ErrorState,
-  FilterChips,
   PageHeader,
   PageStack,
   PanelCard,
@@ -306,43 +305,6 @@ function AdminProductsContent() {
             </div>
           </div>
         </PanelCard>
-
-        <FilterChips
-          items={[
-            ...(search
-              ? [
-                  {
-                    key: "search",
-                    label: `搜索：${search}`,
-                    onRemove: () => updateParams({ search: null }),
-                  },
-                ]
-              : []),
-            ...(categoryId
-              ? [
-                  {
-                    key: "category",
-                    label: `分类：${
-                      categoryOptions.find((item) => item.value === categoryId)?.label ?? categoryId
-                    }`,
-                    onRemove: () => updateParams({ categoryId: null }),
-                  },
-                ]
-              : []),
-            ...(status !== "all"
-              ? [
-                  {
-                    key: "status",
-                    label: `状态：${
-                      statusOptions.find((item) => item.value === status)?.label ?? status
-                    }`,
-                    onRemove: () => updateParams({ status: null }),
-                  },
-                ]
-              : []),
-          ]}
-          onClearAll={() => updateParams({ search: null, categoryId: null, status: null })}
-        />
 
         {/* 加载失败错误态（替代表格，避免错误与旧数据同时展示） */}
         {loadError ? (

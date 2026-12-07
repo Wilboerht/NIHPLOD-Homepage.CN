@@ -95,11 +95,11 @@
 - 视觉与 `AdminHubTabs` 对齐（灰底容器 + 白色选中胶囊）；计数通过 `count` 传入。
 - 真实 tablist（需要键盘方向键与 tabpanel 语义）仍使用 `role="tablist"` 实现（如用户详情分区）。
 
-### ListToolbar / MultiSelect / FilterChips / ColumnVisibility
+### ListToolbar / MultiSelect / ColumnVisibility
 
-- 列表筛选区优先使用 `ListToolbar`：搜索 + 主筛选 + 高级筛选 + chips + 右侧操作。
+- 列表筛选区优先使用 `ListToolbar`：搜索 + 主筛选 + 高级筛选 + 右侧操作。
 - 多选筛选使用 `MultiSelect`（搜索、全选、清除、计数）；长列表单选使用 `SearchableSelect`。
-- 当前筛选使用 `FilterChips` 逐项展示与移除；`activeCount` 为 0 时不渲染。
+- 筛选条件必须由工具栏控件本身反映当前值，禁止再额外渲染「当前筛选」摘要造成重复展示。
 - 列显隐使用 `ColumnVisibility` + `usePersistentColumns`，名称/主键列必须锁定。
 - 行内状态编辑使用 `InlineSelect`：仅低/中风险字段；高风险继续走 TOTP 与确认弹窗。
 

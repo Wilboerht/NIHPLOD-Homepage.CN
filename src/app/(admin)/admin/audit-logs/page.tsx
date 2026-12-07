@@ -759,7 +759,6 @@ function AuditLogsContent() {
           emptyText="暂无审计日志"
           ariaLabel="审计日志表格"
           isFiltered={hasFilters}
-          onClearFilters={clearFilters}
           onRowClick={openDetail}
           pagination={{
             page: pagination.page,

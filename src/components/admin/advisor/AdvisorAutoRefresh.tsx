@@ -63,18 +63,16 @@ export function AdvisorAutoRefresh({
         <span className="text-xs text-ink-muted">自动刷新</span>
         <Switch checked={enabled} onChange={onToggle} ariaLabel="自动刷新" />
       </div>
-      <span className="text-xs text-ink-faint">{countdownText}</span>
-      {lastTimes.length > 0 && (
-        <span
-          className="text-right text-xs text-ink-faint"
-          title={[lastSuccessAt, lastFailureAt]
-            .filter((value): value is string => Boolean(value))
-            .map((value) => formatMonthDayTime(value))
-            .join(" / ")}
-        >
-          {lastTimes.join(" · ")}
-        </span>
-      )}
+      <span
+        className="text-right text-xs text-ink-faint"
+        title={[lastSuccessAt, lastFailureAt]
+          .filter((value): value is string => Boolean(value))
+          .map((value) => formatMonthDayTime(value))
+          .join(" / ")}
+      >
+        {countdownText}
+        {lastTimes.length > 0 ? ` · ${lastTimes.join(" · ")}` : ""}
+      </span>
     </div>
   );
 }
