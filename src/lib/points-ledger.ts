@@ -761,6 +761,9 @@ export async function expirePointsCron(): Promise<number> {
 export async function grantBirthdayRewards(): Promise<{ rewarded: number; skipped: number }> {
   const birthdayWindow = getBirthdayWindow();
   const birthdayKeys = [...birthdayWindow.keys()];
+  const birthdayKeyValues = birthdayKeys.map(
+    (key) => Number(key.slice(0, 2)) * 100 + Number(key.slice(3, 5))
+  );
 
   const candidates = await prisma.$queryRaw<
     {
@@ -775,7 +778,8 @@ export async function grantBirthdayRewards(): Promise<{ rewarded: number; skippe
     FROM "User"
     WHERE "birthday" IS NOT NULL
       AND "status" = 'ACTIVE'
-      AND to_char("birthday", 'MM-DD') IN (${Prisma.join(birthdayKeys)})
+      AND ((EXTRACT(MONTH FROM "birthday")::integer * 100) + EXTRACT(DAY FROM "birthday")::integer)
+          IN (${Prisma.join(birthdayKeyValues)})
   `;
 
   let rewarded = 0;

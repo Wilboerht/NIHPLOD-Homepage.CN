@@ -132,7 +132,7 @@ export const concurrentIndexes: ConcurrentIndexDefinition[] = [
   {
     name: "User_birthday_md_idx",
     table: "User",
-    columns: `(to_char("birthday", 'MM-DD'))`,
+    columns: `((EXTRACT(MONTH FROM "birthday")::integer * 100) + EXTRACT(DAY FROM "birthday")::integer)`,
     where: '"birthday" IS NOT NULL',
   },
 ];
