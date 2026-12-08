@@ -38,6 +38,7 @@ export async function POST(request: NextRequest) {
         "products:write",
         "categories:write",
         "jobs:write",
+        "articles:write",
         "applications:write",
         "sso:clients:write",
       ] as const

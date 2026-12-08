@@ -57,6 +57,7 @@ import {
   notifyCronFailure,
   notifyNotificationOutboxDead,
   notifyReconciliationIssues,
+  notifyReconciliationTaskFailure,
   scanWebhookFailureQueues,
 } from "./admin-alert";
 import {
@@ -713,14 +714,20 @@ const tasks: ScheduledTask[] = [
     name: "Check Point Invariants",
     // 每周一 05:00 执行积分、兑换流水和消费订单完整对账
     cronExpression: "0 5 * * 1",
+    // 本任务发现异常时会发送详细对账告警；避免任务失败再触发一条通用"定时任务失败"
+    suppressFailureAlert: true,
     handler: async () => {
+      let alerted = false;
       try {
         const report = await runAdminReconciliation();
         const negativeBalances = report.points.invariants.negativeBalances;
         if (negativeBalances > 0) {
           apiConsole.warn(`[Cron] 存在 ${negativeBalances} 个负积分余额账户`);
         }
-        if (report.summary.hasActionableIssues) notifyReconciliationIssues(report);
+        if (report.summary.hasActionableIssues) {
+          notifyReconciliationIssues(report);
+          alerted = true;
+        }
         // totalIssueCount 已不包含负余额（负余额只作为 warningCount），
         // 不能再减 negativeBalances，否则真实异常会被警告数量抵消。
         const actionableIssues = report.summary.totalIssueCount;
@@ -729,6 +736,9 @@ const tasks: ScheduledTask[] = [
         }
       } catch (error) {
         apiConsole.error("[Cron] 财务对账失败:", error);
+        if (!alerted) {
+          notifyReconciliationTaskFailure(error instanceof Error ? error.message : String(error));
+        }
         throw error;
       }
     },
@@ -1128,7 +1138,9 @@ export async function runCronTask(
   const task = findTask(taskNameOrKey);
   if (!task) return { ok: false, status: "FAILED", error: "任务不存在" };
 
-  const lockOwner = await acquireCronLock(task.name);
+  const taskTimeoutMs = task.timeoutMs ?? DEFAULT_TASK_TIMEOUT_MS;
+  const lockTtlMs = Math.max(15 * 60 * 1000, taskTimeoutMs + 5 * 60 * 1000);
+  const lockOwner = await acquireCronLock(task.name, lockTtlMs);
   if (!lockOwner) {
     const runId = await createSkippedRun(task, trigger, adminId, "任务正在执行中，已跳过", options);
     return {
@@ -1140,7 +1152,7 @@ export async function runCronTask(
   }
 
   const startedAt = new Date();
-  const timeoutMs = task.timeoutMs ?? DEFAULT_TASK_TIMEOUT_MS;
+  const timeoutMs = taskTimeoutMs;
   let runId: string;
   try {
     const run = await prisma.cronTaskRun.create({
@@ -1170,7 +1182,7 @@ export async function runCronTask(
     return { ok: false, status: "FAILED", error: `运行记录写入失败：${message}` };
   }
 
-  const lockHeartbeat = startCronLockHeartbeat(task.name, lockOwner);
+  const lockHeartbeat = startCronLockHeartbeat(task.name, lockOwner, lockTtlMs);
   const runHeartbeat = setInterval(() => {
     void prisma.cronTaskRun
       .updateMany({

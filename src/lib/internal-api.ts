@@ -124,6 +124,16 @@ export function getInternalApiKeys(): ParsedKeys {
               });
             }
           }
+          const duplicateProject = [...keys.values()].find(
+            (existing) => existing.project === item.project
+          );
+          if (duplicateProject) {
+            apiConsole.error(
+              `[InternalApi] 拒绝重复 project 的密钥（project: ${item.project}）：` +
+                "同一 project 只能配置一个 key，轮换请使用 previousSecrets"
+            );
+            continue;
+          }
           keys.set(item.key, item);
           secrets.set(item.secret, item);
         }

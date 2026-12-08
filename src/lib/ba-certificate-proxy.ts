@@ -6,6 +6,7 @@ export interface BaActorRequestOptions {
   query?: Record<string, string | number | boolean | null | undefined>;
   body?: unknown;
   idempotencyKey?: string | null;
+  stepUpTicket?: string | null;
   timeoutMs?: number;
 }
 
@@ -23,6 +24,7 @@ export async function baActorRequest<T>(
     headers: {
       "x-internal-actor": baActorHeader(admin),
       ...(options.idempotencyKey ? { "x-idempotency-key": options.idempotencyKey } : {}),
+      ...(options.stepUpTicket ? { "x-ba-step-up-ticket": options.stepUpTicket } : {}),
     },
   });
 }

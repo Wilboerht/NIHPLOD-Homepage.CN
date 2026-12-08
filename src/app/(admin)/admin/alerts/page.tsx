@@ -29,6 +29,7 @@ interface AlertDetail {
   type?: string;
   ruleKey?: string | null;
   lines?: string[];
+  delivery?: "sent" | "queued" | "failed";
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -50,7 +51,40 @@ function readDetail(item: AlertAuditItem): AlertDetail {
     lines: Array.isArray(detail.lines)
       ? detail.lines.filter((line): line is string => typeof line === "string")
       : undefined,
+    delivery:
+      detail.delivery === "sent" || detail.delivery === "queued" || detail.delivery === "failed"
+        ? detail.delivery
+        : undefined,
   };
+}
+
+function DeliveryBadge({ delivery }: { delivery?: AlertDetail["delivery"] }) {
+  if (delivery === "sent") {
+    return (
+      <Badge variant="success" size="sm">
+        已发送
+      </Badge>
+    );
+  }
+  if (delivery === "queued") {
+    return (
+      <Badge variant="warning" size="sm">
+        已入队重试
+      </Badge>
+    );
+  }
+  if (delivery === "failed") {
+    return (
+      <Badge variant="danger" size="sm">
+        发送失败
+      </Badge>
+    );
+  }
+  return (
+    <Badge variant="warning" size="sm">
+      已触发
+    </Badge>
+  );
 }
 
 function AlertsSkeleton() {
@@ -167,9 +201,7 @@ export default function AdminAlertsPage() {
                       {detail.ruleKey ? ` · ${detail.ruleKey}` : ""}
                     </p>
                   </div>
-                  <Badge variant="warning" size="sm">
-                    已触发
-                  </Badge>
+                  <DeliveryBadge delivery={detail.delivery} />
                 </div>
                 {detail.lines && detail.lines.length > 0 && (
                   <div className="mt-3 whitespace-pre-wrap rounded-control bg-surface-subtle px-3 py-2 text-xs leading-relaxed text-ink-secondary">

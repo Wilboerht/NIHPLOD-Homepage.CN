@@ -58,5 +58,13 @@ curl -sI https://nihplod.cn/           | head -n 5   # 期望 200
 - 百度：`BAIDU_PUSH_TOKEN`（百度站长平台 → 数据引入 → 链接提交）
 - IndexNow（Bing / Yandex）：`INDEXNOW_KEY`，必须与 `public/<key>.txt` 文件名和内容一致（仓库内置 `68c266ab0b3701b13135730d0ab10f2f`）
 - 提交入口：
-  - admin 产品/职位/分类增删改后自动推送
+  - admin 产品/职位/分类/旎柏志文章与专题增删改后自动推送
   - 定时全量：`POST /api/baidu/push`（`Authorization: Bearer <CRON_SECRET>`），同时提交百度与 IndexNow
+
+## 4. 旎柏志 URL 规范
+
+- 栏目：`/journal`；分页：`/journal?page=N`（第一页 canonical 归一到 `/journal`，其他页自指）。
+- 文章：`/journal/<slug>`（canonical 恒为当前文章 URL；改 slug 后旧地址 308）。
+- 专题：`/journal/topics/<slug>`（专题 slug 创建后不可修改）。
+- 索引门槛：专题需 `indexable=true` 且已发布文章 ≥3，才允许索引与进入 sitemap；未达标页面 `noindex`。
+- RSS：`/journal/feed.xml`（仅摘要，不输出全文）。

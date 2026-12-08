@@ -172,7 +172,7 @@ export function getSubsiteProxiedClientIP(request: { headers: Headers }): string
   if (!forwardedFor) return null;
   const ips = forwardedFor
     .split(",")
-    .map((ip) => ip.trim())
-    .filter((ip) => ip && /^[\d.:a-fA-F]+$/.test(ip));
+    .map((ip) => normalizeIpEntry(ip))
+    .filter((ip): ip is string => ip !== null);
   return ips[ips.length - 1] ?? null;
 }

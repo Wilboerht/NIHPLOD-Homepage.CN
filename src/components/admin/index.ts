@@ -44,5 +44,7 @@ export { ImageUploader } from "./ImageUploader";
 export { ProductForm } from "./ProductForm";
 export { CategoryForm } from "./CategoryForm";
 export { JobForm } from "./JobForm";
+export { ArticleForm } from "./ArticleForm";
+export { TopicForm } from "./TopicForm";
 export { RequirePermission } from "./RequirePermission";
 export { AdminAccessDenied } from "./AdminAccessDenied";

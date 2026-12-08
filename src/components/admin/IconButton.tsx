@@ -20,6 +20,8 @@ interface IconButtonProps {
   label: string;
   /** 传 href 时渲染为链接（如"编辑"跳转） */
   href?: string;
+  /** 仅链接模式生效：新窗口打开（预览等） */
+  target?: "_blank" | "_self";
   onClick?: () => void;
   variant?: IconButtonVariant;
   size?: IconButtonSize;
@@ -33,6 +35,7 @@ interface IconButtonProps {
 export function IconButton({
   label,
   href,
+  target,
   onClick,
   variant = "ghost",
   size = "md",
@@ -52,6 +55,8 @@ export function IconButton({
     return (
       <Link
         href={href}
+        target={target}
+        rel={target === "_blank" ? "noopener noreferrer" : undefined}
         aria-label={label}
         aria-disabled={disabled || undefined}
         tabIndex={disabled ? -1 : undefined}

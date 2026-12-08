@@ -126,9 +126,7 @@ describe("个人权限覆盖", () => {
 
   it("ba:admin 自动包含全部 BA 权限", () => {
     const admin = { role: "admin", permissionOverrides: ["ba:admin"] };
-    const baPermissions = ADMIN_PERMISSIONS.filter((permission) =>
-      permission.startsWith("ba:")
-    );
+    const baPermissions = ADMIN_PERMISSIONS.filter((permission) => permission.startsWith("ba:"));
     for (const permission of baPermissions) {
       expect(hasAdminPermission(admin, permission), permission).toBe(true);
     }
@@ -155,9 +153,7 @@ describe("buildPermissionOverrides 与模板互转", () => {
   });
 
   it("ba:admin 不重复保存被隐含的 BA 权限", () => {
-    const baPermissions = ADMIN_PERMISSIONS.filter((permission) =>
-      permission.startsWith("ba:")
-    );
+    const baPermissions = ADMIN_PERMISSIONS.filter((permission) => permission.startsWith("ba:"));
     const overrides = buildPermissionOverrides("admin", [
       ...ROLE_TEMPLATES.admin,
       ...baPermissions,
@@ -203,5 +199,25 @@ describe("canDelegateRoleAndOverrides 委派边界", () => {
 
   it("同范围角色与撤销条目允许", () => {
     expect(canDelegateRoleAndOverrides(delegatedOps, "ops", ["!products:write"])).toBe(true);
+  });
+});
+
+describe("旎柏志内容权限", () => {
+  it("admin 与 ops 默认拥有文章/专题读写删权限", () => {
+    for (const role of ["admin", "ops"] as const) {
+      const permissions = resolveAdminPermissions(role);
+      expect(permissions).toContain("articles:read");
+      expect(permissions).toContain("articles:write");
+      expect(permissions).toContain("articles:delete");
+    }
+  });
+
+  it("support/hr/finance 默认不拥有文章权限", () => {
+    for (const role of ["support", "hr", "finance"] as const) {
+      const permissions = resolveAdminPermissions(role);
+      expect(permissions).not.toContain("articles:read");
+      expect(permissions).not.toContain("articles:write");
+      expect(permissions).not.toContain("articles:delete");
+    }
   });
 });

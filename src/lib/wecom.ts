@@ -8,6 +8,7 @@
  * 同一 webhook 配置多次时自动去重，避免重复推送。
  */
 import { apiConsole } from "@/lib/logger";
+import { maskPhone } from "@/lib/mask-phone";
 import { SITE_URL } from "@/lib/site-url";
 
 interface WecomBotMessage {
@@ -195,6 +196,17 @@ export function escapeWecomMarkdown(text: string): string {
   return String(text).replace(/([\\`*[\]()#+\-.!~>|])/g, "\\$1");
 }
 
+/** 群消息默认脱敏手机号；设 WECOM_REDACT_PII=false 可保留完整号码（需确认群成员范围） */
+function redactPiiEnabled(): boolean {
+  const raw = process.env.WECOM_REDACT_PII;
+  if (raw === undefined || raw === "") return true;
+  return !["false", "0", "off", "no"].includes(raw.trim().toLowerCase());
+}
+
+function displayPhone(phone: string): string {
+  return redactPiiEnabled() ? maskPhone(phone) : phone;
+}
+
 /**
  * 格式化联系表单消息为 WeCom Markdown 格式
  */
@@ -214,7 +226,7 @@ export function formatContactToWecom(data: {
     lines.push(`> **所在地**: ${escapeWecomMarkdown(data.location)}`);
   }
   if (data.phone) {
-    lines.push(`> **手机号**: ${escapeWecomMarkdown(data.phone)}`);
+    lines.push(`> **手机号**: ${escapeWecomMarkdown(displayPhone(data.phone))}`);
   }
 
   lines.push(`> **时间**: ${new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}`);
@@ -270,7 +282,7 @@ export function formatJobApplicationToWecom(data: {
   return `### 求职申请
 > **申请人**: ${escapeWecomMarkdown(data.name)}
 > **应聘职位**: ${escapeWecomMarkdown(data.position)}
-> **手机号**: ${escapeWecomMarkdown(data.phone)}
+> **手机号**: ${escapeWecomMarkdown(displayPhone(data.phone))}
 > **提交时间**: ${new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}
 
 [前往招聘管理查看简历](${SITE_URL}/admin/applications)`;

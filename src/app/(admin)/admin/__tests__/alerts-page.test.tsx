@@ -49,6 +49,25 @@ describe("告警历史页", () => {
     });
   });
 
+  it("展示入队重试与发送失败的投递状态", async () => {
+    apiGetMock.mockResolvedValue([
+      {
+        ...alertItem,
+        id: "audit-queued",
+        detail: { ...alertItem.detail, delivery: "queued" },
+      },
+      {
+        ...alertItem,
+        id: "audit-failed",
+        detail: { ...alertItem.detail, delivery: "failed" },
+      },
+    ]);
+    render(<AdminAlertsPage />);
+
+    expect(await screen.findByText("已入队重试")).toBeInTheDocument();
+    expect(screen.getByText("发送失败")).toBeInTheDocument();
+  });
+
   it("无记录时展示空态", async () => {
     apiGetMock.mockResolvedValue([]);
     render(<AdminAlertsPage />);

@@ -60,6 +60,8 @@ import { z } from "zod";
 import { apiConsole } from "@/lib/logger";
 import { logAuthEvent } from "@/lib/auth-logger";
 import { readInternalApiBody } from "@/lib/request-body";
+import { recordLoginConsent } from "@/lib/login-consent";
+import { getConsentStatus } from "@/lib/consent-status";
 
 const exchangeSchema = z.object({
   wechatExchangeToken: z.string().min(1, "缺少微信授权 exchange token"),
@@ -73,6 +75,9 @@ const exchangeSchema = z.object({
     .optional(),
   password: passwordSchema.optional(),
   allowAutoPassword: z.boolean().default(false),
+  privacyConsent: z.boolean().optional(),
+  termsConsent: z.boolean().optional(),
+  marketingConsent: z.boolean().optional(),
   /**
    * 可选：为子站签发 OAuth access/refresh token（而不是内部 user token）。
    * 仅允许 project=advisor 的调用方使用，client 必须存在且启用。
@@ -127,14 +132,23 @@ async function resolveWechatOAuthOptions(
       missingScopes,
     });
   }
+  const safeDefaultScopes = [
+    "openid",
+    "profile",
+    "phone",
+    "membership",
+    "phone:write",
+    "password:write",
+  ];
   const configuredScopes = (process.env.ADVISOR_OAUTH_EXCHANGE_SCOPES || "")
     .split(/[\s,]+/)
     .map((scope) => scope.trim())
     .filter(Boolean);
-  const scopes =
+  const scopes = client.scopes.filter((scope) =>
     configuredScopes.length > 0
-      ? client.scopes.filter((scope) => configuredScopes.includes(scope))
-      : client.scopes;
+      ? configuredScopes.includes(scope)
+      : safeDefaultScopes.includes(scope)
+  );
   if (scopes.length === 0) {
     throw new Error("OAUTH_CLIENT_NOT_ALLOWED");
   }
@@ -143,6 +157,15 @@ async function resolveWechatOAuthOptions(
     scope: scopes.join(" "),
     accessTokenTtlSeconds: client.accessTokenTtlSeconds,
   };
+}
+
+async function safeConsentStatus(userId: string) {
+  try {
+    return await getConsentStatus(userId);
+  } catch (error) {
+    apiConsole.warn("[WechatExchange] 查询同意状态失败，按无需升级处理", error);
+    return { required: false, missing: [], versions: { privacy: "", terms: "" } };
+  }
 }
 
 export const dynamic = "force-dynamic";
@@ -329,11 +352,23 @@ export async function POST(request: NextRequest) {
         );
       }
 
+      await recordLoginConsent({
+        userId: bindingResult.data.user.id,
+        request,
+        ip: getClientIP(request),
+        privacyConsent: parsed.data.privacyConsent,
+        termsConsent: parsed.data.termsConsent,
+        marketingConsent: parsed.data.marketingConsent,
+        channel: oauth?.clientId,
+      });
+      const consentStatus = await safeConsentStatus(bindingResult.data.user.id);
       return NextResponse.json({
         success: true,
         data: {
           ...bindingResult.data,
           bindingRequired: false,
+          consentRequired: consentStatus.required,
+          consentUri: consentStatus.required ? "/consent" : null,
         },
       });
     }
@@ -359,7 +394,8 @@ export async function POST(request: NextRequest) {
       false,
       request,
       wechatExchangeToken,
-      oauth ?? undefined
+      oauth ?? undefined,
+      parsed.data
     );
   } catch (error) {
     await releaseConsumedToken().catch((releaseError) => {
@@ -389,7 +425,12 @@ async function finalizeLogin(
   passwordGenerated: boolean,
   request: NextRequest,
   exchangeToken?: string,
-  oauth?: WechatOAuthIssueOptions
+  oauth?: WechatOAuthIssueOptions,
+  consent?: {
+    privacyConsent?: boolean;
+    termsConsent?: boolean;
+    marketingConsent?: boolean;
+  }
 ) {
   // 校验账号状态
   const statusCheck = await checkUserStatus(user.id);
@@ -402,6 +443,17 @@ async function finalizeLogin(
       { status: 403 }
     );
   }
+
+  await recordLoginConsent({
+    userId: user.id,
+    request,
+    ip: getClientIP(request),
+    privacyConsent: consent?.privacyConsent,
+    termsConsent: consent?.termsConsent,
+    marketingConsent: consent?.marketingConsent,
+    channel: oauth?.clientId,
+  });
+  const consentStatus = await safeConsentStatus(user.id);
 
   // 第三方昵称合规兜底：违规昵称不落库、不进 ExternalIdentity 元数据
   const providerNickname = sanitizeProviderNickname(wechatInfo.nickname);
@@ -489,6 +541,8 @@ async function finalizeLogin(
       refreshToken,
       ...(expiresIn !== undefined ? { expiresIn } : {}),
       bindingRequired: false,
+      consentRequired: consentStatus.required,
+      consentUri: consentStatus.required ? "/consent" : null,
       passwordGenerated,
       message: passwordGenerated
         ? "绑定成功，已自动登录。系统已为您生成安全密码，可在个人信息中修改"

@@ -489,6 +489,141 @@ interface HowToGuide {
   steps: HowToGuideStep[];
 }
 
+/**
+ * Blog Schema - 旎柏志栏目
+ */
+interface BlogJsonLdProps {
+  name?: string;
+  description?: string;
+  url?: string;
+}
+
+export async function BlogJsonLd({
+  name = "旎柏志",
+  description = "NIHPLOD 旎柏官方内容专栏：成分研究、肌肤问题、护理方法与摩纳哥实验室手记。",
+  url = `${baseUrl}/journal`,
+}: BlogJsonLdProps) {
+  const data = {
+    "@context": "https://schema.org",
+    "@type": "Blog",
+    "@id": `${baseUrl}/journal#blog`,
+    name,
+    description,
+    url,
+    inLanguage: "zh-CN",
+    publisher: { "@id": ORGANIZATION_ID },
+  };
+
+  return <JsonLdScript data={data} />;
+}
+
+/**
+ * BlogPosting Schema - 旎柏志文章
+ */
+interface ArticleJsonLdProps {
+  article: {
+    title: string;
+    slug: string;
+    excerpt?: string | null;
+    content?: string | null;
+    coverImage?: string | null;
+    publishedAt: Date | string;
+    updatedAt?: Date | string | null;
+    authorName?: string | null;
+    tags?: string[];
+    collections?: { title: string }[];
+    seoDescription?: string | null;
+  };
+}
+
+export async function ArticleJsonLd({ article }: ArticleJsonLdProps) {
+  const articleUrl = `${baseUrl}/journal/${article.slug}`;
+  const rawDescription =
+    article.seoDescription || article.excerpt || stripHtml(article.content ?? "");
+  const description =
+    rawDescription.length > 200 ? `${rawDescription.slice(0, 200).trimEnd()}…` : rawDescription;
+  const image = article.coverImage
+    ? toAbsoluteUrl(article.coverImage)
+    : `${baseUrl}/images/og-image.png`;
+  const headline =
+    article.title.length > 110 ? `${article.title.slice(0, 110).trimEnd()}…` : article.title;
+
+  const data = {
+    "@context": "https://schema.org",
+    "@type": "BlogPosting",
+    "@id": `${articleUrl}#article`,
+    mainEntityOfPage: {
+      "@type": "WebPage",
+      "@id": articleUrl,
+    },
+    headline,
+    description,
+    image: [image],
+    datePublished: new Date(article.publishedAt).toISOString(),
+    ...(article.updatedAt && { dateModified: new Date(article.updatedAt).toISOString() }),
+    author: article.authorName
+      ? {
+          "@type": "Person",
+          name: article.authorName,
+          worksFor: { "@id": ORGANIZATION_ID },
+        }
+      : {
+          "@type": "Organization",
+          "@id": ORGANIZATION_ID,
+          name: "NIHPLOD 旎柏",
+        },
+    publisher: { "@id": ORGANIZATION_ID },
+    inLanguage: "zh-CN",
+    url: articleUrl,
+    isPartOf: { "@id": `${baseUrl}/journal#blog` },
+    ...(article.collections?.[0]?.title && { articleSection: article.collections[0].title }),
+    ...(article.tags?.length && { keywords: article.tags.join(", ") }),
+  };
+
+  return <JsonLdScript data={data} />;
+}
+
+/**
+ * CollectionPage Schema - 旎柏志专题页
+ */
+interface CollectionPageJsonLdProps {
+  name: string;
+  description?: string | null;
+  url: string;
+  items: { name: string; url: string }[];
+}
+
+export async function CollectionPageJsonLd({
+  name,
+  description,
+  url,
+  items,
+}: CollectionPageJsonLdProps) {
+  const pageUrl = toAbsoluteUrl(url);
+  const data = {
+    "@context": "https://schema.org",
+    "@type": "CollectionPage",
+    "@id": `${pageUrl}#collection`,
+    name,
+    ...(description && { description }),
+    url: pageUrl,
+    inLanguage: "zh-CN",
+    isPartOf: { "@id": `${baseUrl}/journal#blog` },
+    mainEntity: {
+      "@type": "ItemList",
+      numberOfItems: items.length,
+      itemListElement: items.map((item, index) => ({
+        "@type": "ListItem",
+        position: index + 1,
+        name: item.name,
+        url: toAbsoluteUrl(item.url),
+      })),
+    },
+  };
+
+  return <JsonLdScript data={data} />;
+}
+
 export async function GuideHowToJsonLd({ guides }: { guides: HowToGuide[] }) {
   const data = {
     "@context": "https://schema.org",

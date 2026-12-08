@@ -1,5 +1,6 @@
 /**
- * 运营告警测试：兑换临期、自动取消结果、运营日报。
+ * 运营告警测试：兑换临期、自动取消结果、运营日报、库存与售后。
+ * 投递/冷却/历史由 alert-notify 单测覆盖，这里只验证业务告警的触发与内容。
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -7,45 +8,19 @@ vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), log: vi.fn(), debug: vi.fn() },
 }));
 
-const prismaMock = vi.hoisted(() => {
-  const state = new Map<string, { lastSentAt: Date; lastCount: number }>();
-  return {
-    state,
-    auditAlertState: {
-      findUnique: vi.fn(async ({ where }: { where: { ruleKey: string } }) => {
-        const row = state.get(where.ruleKey);
-        return row ? { ruleKey: where.ruleKey, ...row } : null;
-      }),
-      upsert: vi.fn(
-        async ({
-          where,
-          create,
-        }: {
-          where: { ruleKey: string };
-          create: { lastSentAt: Date; lastCount: number };
-        }) => {
-          state.set(where.ruleKey, {
-            lastSentAt: create.lastSentAt,
-            lastCount: create.lastCount,
-          });
-          return { ruleKey: where.ruleKey, ...create };
-        }
-      ),
-    },
-    contactMessage: { count: vi.fn(), aggregate: vi.fn() },
-    jobApplication: { count: vi.fn(), aggregate: vi.fn() },
-    spentAdjustmentApplication: { count: vi.fn(), aggregate: vi.fn() },
-    pointRedemption: { count: vi.fn(), aggregate: vi.fn(), findMany: vi.fn() },
-    product: { findMany: vi.fn() },
-  };
-});
+const prismaMock = vi.hoisted(() => ({
+  contactMessage: { count: vi.fn(), aggregate: vi.fn() },
+  jobApplication: { count: vi.fn(), aggregate: vi.fn() },
+  spentAdjustmentApplication: { count: vi.fn(), aggregate: vi.fn() },
+  pointRedemption: { count: vi.fn(), aggregate: vi.fn(), findMany: vi.fn() },
+  product: { findMany: vi.fn() },
+}));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 
-const mockSend = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/wecom", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/wecom")>();
-  return { ...actual, sendWecomNotification: mockSend };
-});
+const notifyMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/alert-notify", () => ({
+  notifyWithCooldown: notifyMock,
+}));
 
 import {
   notifyRedemptionAutoCancelled,
@@ -57,11 +32,18 @@ import {
 
 const NOW = new Date("2026-10-28T01:10:00Z");
 
+function lastNotification() {
+  return notifyMock.mock.calls.at(-1)?.[0] as {
+    ruleKey: string;
+    type: string;
+    title: string;
+    lines: string[];
+  };
+}
+
 describe("ops-alert", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    prismaMock.state.clear();
-    mockSend.mockResolvedValue({ success: true });
   });
 
   it("T-7 无临期时不跳过 T-1 提醒", async () => {
@@ -78,10 +60,11 @@ describe("ops-alert", () => {
 
     await sendRedemptionExpiryReminders(NOW);
 
-    await vi.waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
-    const content = mockSend.mock.calls[0][0] as string;
-    expect(mockSend.mock.calls[0][1]).toBe("ops");
-    expect(content).toContain("T-1");
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+    const payload = lastNotification();
+    expect(payload.type).toBe("ops");
+    expect(payload.title).toContain("T-1");
+    const content = payload.lines.join("\n");
     expect(content).toContain("面霜小样");
     expect(content).toContain("138****8000");
   });
@@ -95,10 +78,11 @@ describe("ops-alert", () => {
       refundedPoints: 500,
     });
 
-    await vi.waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
-    const content = mockSend.mock.calls[0][0] as string;
-    expect(mockSend.mock.calls[0][1]).toBe("ops");
-    expect(content).toContain("## 兑换超时自动取消");
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+    const payload = lastNotification();
+    expect(payload.type).toBe("ops");
+    expect(payload.title).toBe("兑换超时自动取消");
+    const content = payload.lines.join("\n");
     expect(content).toContain("已取消：2 笔");
     expect(content).toContain("退还积分：500");
   });
@@ -129,10 +113,11 @@ describe("ops-alert", () => {
 
     await sendOpsDailyDigest(NOW);
 
-    await vi.waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
-    const content = mockSend.mock.calls[0][0] as string;
-    expect(mockSend.mock.calls[0][1]).toBe("ops");
-    expect(content).toContain("## 运营日报");
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+    const payload = lastNotification();
+    expect(payload.type).toBe("ops");
+    expect(payload.title).toContain("运营日报");
+    const content = payload.lines.join("\n");
     expect(content).toContain("留言：5");
     expect(content).toContain("简历：3");
     expect(content).toContain("积分申请：2");
@@ -150,18 +135,19 @@ describe("ops-alert", () => {
 
     await sendGiftLowStockAlert(NOW);
 
-    await vi.waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
-    const content = mockSend.mock.calls[0][0] as string;
-    expect(mockSend.mock.calls[0][1]).toBe("ops");
-    expect(content).toContain("## 礼品库存预警（≤2）");
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+    const payload = lastNotification();
+    expect(payload.type).toBe("ops");
+    expect(payload.title).toBe("礼品库存预警（≤2）");
+    const content = payload.lines.join("\n");
     expect(content).toContain("面霜小样：剩余 0");
     expect(content).toContain("精华小样：剩余 1");
     expect(content).not.toContain("无低库存礼品");
 
-    mockSend.mockClear();
+    notifyMock.mockClear();
     prismaMock.product.findMany.mockResolvedValueOnce([]);
     await sendGiftLowStockAlert(NOW);
-    expect(mockSend).not.toHaveBeenCalled();
+    expect(notifyMock).not.toHaveBeenCalled();
   });
 
   it("售后待办超时发送运营告警", async () => {
@@ -186,10 +172,11 @@ describe("ops-alert", () => {
 
     await sendAfterSalesAgingAlert(NOW);
 
-    await vi.waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
-    const content = mockSend.mock.calls[0][0] as string;
-    expect(mockSend.mock.calls[0][1]).toBe("ops");
-    expect(content).toContain("兑换售后待办超时");
+    expect(notifyMock).toHaveBeenCalledTimes(1);
+    const payload = lastNotification();
+    expect(payload.type).toBe("ops");
+    expect(payload.title).toBe("兑换售后待办超时");
+    const content = payload.lines.join("\n");
     expect(content).toContain("待审核 >3 天：1 笔");
     expect(content).toContain("面霜小样");
     expect(content).toContain("138****8000");

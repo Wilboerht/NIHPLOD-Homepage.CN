@@ -439,6 +439,139 @@
     font-size: 1.5rem;
   }
 
+  /* 旎柏志文章正文排版（未引入 tailwind typography 插件，单独维护） */
+  .article-prose {
+    color: rgb(var(--brand-charcoal-rgb) / 0.88);
+    font-size: 16px;
+    line-height: 1.95;
+    letter-spacing: 0.01em;
+    overflow-wrap: anywhere;
+  }
+
+  .article-prose > * + * {
+    margin-top: 1.15em;
+  }
+
+  .article-prose h2 {
+    margin-top: 2.2em;
+    font-size: 1.5rem;
+    font-weight: 500;
+    line-height: 1.45;
+    letter-spacing: 0.02em;
+    color: rgb(var(--brand-charcoal-rgb));
+  }
+
+  .article-prose h3 {
+    margin-top: 1.8em;
+    font-size: 1.2rem;
+    font-weight: 500;
+    line-height: 1.5;
+    letter-spacing: 0.02em;
+    color: rgb(var(--brand-charcoal-rgb));
+  }
+
+  .article-prose strong {
+    font-weight: 600;
+    color: rgb(var(--brand-charcoal-rgb));
+  }
+
+  .article-prose ul,
+  .article-prose ol {
+    padding-left: 1.4em;
+  }
+
+  .article-prose ul {
+    list-style: disc;
+  }
+
+  .article-prose ol {
+    list-style: decimal;
+  }
+
+  .article-prose li + li {
+    margin-top: 0.45em;
+  }
+
+  .article-prose blockquote {
+    border-left: 2px solid rgb(var(--brand-primary-rgb) / 0.45);
+    padding-left: 1em;
+    color: rgb(var(--brand-charcoal-rgb) / 0.7);
+  }
+
+  .article-prose a {
+    color: #4a6272;
+    text-decoration: underline;
+    text-decoration-color: rgb(74 98 114 / 0.35);
+    text-underline-offset: 3px;
+    transition:
+      color 0.2s ease,
+      text-decoration-color 0.2s ease;
+  }
+
+  .article-prose a:hover {
+    color: #00263e;
+    text-decoration-color: rgb(0 38 62 / 0.5);
+  }
+
+  .article-prose img {
+    display: block;
+    width: 100%;
+    height: auto;
+    margin: 1.6em 0;
+    border-radius: 8px;
+    background: rgb(var(--brand-charcoal-rgb) / 0.04);
+  }
+
+  .article-prose figure {
+    margin: 1.6em 0;
+  }
+
+  .article-prose figure img {
+    margin: 0;
+  }
+
+  .article-prose figcaption {
+    margin-top: 0.6em;
+    font-size: 12px;
+    line-height: 1.6;
+    color: rgb(var(--brand-charcoal-rgb) / 0.55);
+    text-align: center;
+  }
+
+  .article-prose hr {
+    margin: 2.2em 0;
+    border: 0;
+    border-top: 1px solid rgb(var(--brand-charcoal-rgb) / 0.12);
+  }
+
+  .article-prose table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+  }
+
+  .article-prose th,
+  .article-prose td {
+    border: 1px solid rgb(var(--brand-charcoal-rgb) / 0.12);
+    padding: 0.6em 0.8em;
+    text-align: left;
+  }
+
+  .article-prose th {
+    background: rgb(var(--brand-charcoal-rgb) / 0.04);
+    font-weight: 500;
+  }
+
+  @media (min-width: 1024px) {
+    .article-prose {
+      font-size: 17px;
+    }
+
+    .article-prose h2 {
+      font-size: 1.75rem;
+    }
+  }
+
   a {
     color: inherit;
     text-decoration: none;

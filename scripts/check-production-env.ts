@@ -109,7 +109,6 @@ if (!isProduction && !force) {
       "ALI_OSS_PRIVATE_BUCKET",
       "未配置私有 OSS；已启用本地 private/resumes（需单实例、持久卷和定期备份）"
     );
-
   } else {
     warn(
       "ALI_OSS_PRIVATE_BUCKET",
@@ -125,6 +124,37 @@ if (!isProduction && !force) {
     warn("ADMIN_TOTP_ENFORCE", "生产环境禁止设置 false：资金类操作将绕过 TOTP");
   } else {
     pass("ADMIN_TOTP_ENFORCE", "资金类操作 TOTP 强制开启");
+  }
+
+  const wecomUrlPattern = /^https:\/\/qyapi\.weixin\.qq\.com\/cgi-bin\/webhook\/send\?key=\S+$/;
+  const placeholderPattern = /your-key|example|placeholder/i;
+  const checkWecomUrl = (name: string, value: string | undefined, required: boolean) => {
+    const trimmed = value?.trim();
+    if (!trimmed) {
+      if (required) {
+        warn(name, "未配置：综合管理群将收不到任何企业微信通知；请在部署环境配置群机器人 Webhook");
+      } else {
+        skip(name, "未配置（可选群）");
+      }
+      return;
+    }
+    if (placeholderPattern.test(trimmed) || !wecomUrlPattern.test(trimmed)) {
+      warn(
+        name,
+        "不是有效的企业微信群机器人 Webhook（应形如 https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=...）"
+      );
+      return;
+    }
+    pass(name, "已配置企业微信群机器人 Webhook");
+  };
+  checkWecomUrl("WECOM_BOT_WEBHOOK", process.env.WECOM_BOT_WEBHOOK, true);
+  checkWecomUrl("WECOM_OPS_WEBHOOK", process.env.WECOM_OPS_WEBHOOK, false);
+  checkWecomUrl("WECOM_JOBS_WEBHOOK", process.env.WECOM_JOBS_WEBHOOK, false);
+
+  if (process.env.WECOM_REDACT_PII === "false") {
+    warn("WECOM_REDACT_PII", "已关闭手机号脱敏：请确认企业微信各群成员范围与数据权限");
+  } else {
+    pass("WECOM_REDACT_PII", "默认脱敏（留言/求职手机号）");
   }
 
   // 通知 Outbox 依赖每分钟一次的真实调度；两种调度方式都缺失时入队通知永不发送
@@ -159,6 +189,7 @@ const hasCritical = results.some(
     (result.name === "TRUST_PROXY" ||
       result.name === "RATE_LIMIT_STORAGE" ||
       result.name === "SITE_URL" ||
+      result.name === "WECOM_BOT_WEBHOOK" ||
       result.name === "ADMIN_TOTP_ENFORCE")
 );
 if (hasCritical) process.exitCode = 1;

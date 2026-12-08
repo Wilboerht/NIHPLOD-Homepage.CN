@@ -1,0 +1,587 @@
+/**
+ * 旎柏志前台数据访问。
+ *
+ * - 所有公开查询强制 `published=true && publishedAt <= now`
+ * - 列表/专题读操作通过 unstable_cache（JOURNAL_TAG）跨请求缓存，后台变更时失效
+ * - 列表/专题/RSS/sitemap 在数据库异常时 fail-soft，避免拖垮页面与构建
+ */
+import { cache } from "react";
+import { unstable_cache } from "next/cache";
+import prisma from "@/lib/prisma";
+import { apiConsole } from "@/lib/logger";
+import { JOURNAL_TAG } from "@/lib/cache-tags";
+import { canCollectionBeIndexed } from "@/lib/article-collections";
+import { htmlToPlainText, sanitizeArticleHtml } from "@/lib/html-sanitize";
+
+export interface JournalArticleCard {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string | null;
+  coverImage: string | null;
+  coverImageAlt: string | null;
+  tags: string[];
+  featured: boolean;
+  publishedAt: Date;
+  collections: { slug: string; title: string }[];
+}
+
+export interface JournalArticleDetail extends JournalArticleCard {
+  content: string;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  authorName: string | null;
+  collectionIds: string[];
+  updatedAt: Date;
+  readingMinutes: number;
+  relatedProducts: {
+    id: string;
+    name: string;
+    slug: string;
+    image: string | null;
+  }[];
+}
+
+export interface JournalTopicSummary {
+  id: string;
+  slug: string;
+  title: string;
+  subtitle: string | null;
+  description: string | null;
+  coverImage: string | null;
+  coverImageAlt: string | null;
+  featured: boolean;
+  indexable: boolean;
+  order: number;
+  publishedCount: number;
+  canIndex: boolean;
+  updatedAt: Date;
+}
+
+export interface JournalTopicDetail extends JournalTopicSummary {
+  articles: JournalArticleCard[];
+}
+
+export interface JournalFeedArticle {
+  slug: string;
+  title: string;
+  description: string;
+  publishedAt: Date;
+  tags: string[];
+}
+
+function publishedArticleWhere(now: Date) {
+  return { published: true, publishedAt: { lte: now } };
+}
+
+/** 估算中文为主的阅读时长（分钟） */
+export function estimateReadingMinutes(html: string | null | undefined): number {
+  const text = htmlToPlainText(html);
+  if (!text) return 1;
+  const cjkCount = (text.match(/[\u4e00-\u9fff]/g) ?? []).length;
+  const latinWords = text
+    .replace(/[\u4e00-\u9fff]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean).length;
+  const minutes = Math.ceil(cjkCount / 400 + latinWords / 200);
+  return Math.max(1, minutes);
+}
+
+/** 从正文生成摘要（用于文章保存时自动补全、RSS 描述） */
+export function buildExcerptFromContent(html: string | null | undefined, maxLength = 150): string {
+  const text = htmlToPlainText(html).replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  return text.length > maxLength ? `${text.slice(0, maxLength).trimEnd()}…` : text;
+}
+
+const getPublishedArticlesUncached = async (page: number, pageSize: number) => {
+  const now = new Date();
+  try {
+    const where = publishedArticleWhere(now);
+    const [total, rows] = await Promise.all([
+      prisma.article.count({ where }),
+      prisma.article.findMany({
+        where,
+        orderBy: [{ featured: "desc" }, { publishedAt: "desc" }, { id: "asc" }],
+        skip: (page - 1) * pageSize,
+        take: pageSize,
+        select: {
+          id: true,
+          slug: true,
+          title: true,
+          excerpt: true,
+          coverImage: true,
+          coverImageAlt: true,
+          tags: true,
+          featured: true,
+          publishedAt: true,
+          collections: {
+            select: { collection: { select: { slug: true, title: true } } },
+          },
+        },
+      }),
+    ]);
+
+    const items: JournalArticleCard[] = rows.map((row) => ({
+      id: row.id,
+      slug: row.slug,
+      title: row.title,
+      excerpt: row.excerpt,
+      coverImage: row.coverImage,
+      coverImageAlt: row.coverImageAlt,
+      tags: row.tags,
+      featured: row.featured,
+      publishedAt: row.publishedAt ?? now,
+      collections: row.collections.map((item) => item.collection),
+    }));
+
+    return {
+      items,
+      total,
+      page,
+      pageSize,
+      totalPages: Math.max(1, Math.ceil(total / pageSize)),
+    };
+  } catch (error) {
+    apiConsole.error("获取旎柏志文章列表失败:", error);
+    return { items: [] as JournalArticleCard[], total: 0, page, pageSize, totalPages: 1 };
+  }
+};
+
+const getPublishedArticlesCached = unstable_cache(
+  getPublishedArticlesUncached,
+  ["journal-articles"],
+  { tags: [JOURNAL_TAG], revalidate: 60 }
+);
+
+export const getPublishedArticles = cache(getPublishedArticlesCached);
+
+const getPublishedArticleBySlugUncached = async (
+  slug: string
+): Promise<JournalArticleDetail | null> => {
+  const now = new Date();
+  const article = await prisma.article.findFirst({
+    where: { slug, ...publishedArticleWhere(now) },
+    select: {
+      id: true,
+      slug: true,
+      title: true,
+      excerpt: true,
+      content: true,
+      coverImage: true,
+      coverImageAlt: true,
+      tags: true,
+      featured: true,
+      publishedAt: true,
+      updatedAt: true,
+      authorName: true,
+      seoTitle: true,
+      seoDescription: true,
+      collections: {
+        select: { collection: { select: { id: true, slug: true, title: true } } },
+      },
+      relatedProducts: {
+        where: { product: { published: true, category: { visible: true } } },
+        orderBy: { order: "asc" },
+        select: {
+          product: {
+            select: {
+              id: true,
+              name: true,
+              slug: true,
+              images: {
+                orderBy: { order: "asc" },
+                take: 1,
+                select: { url: true },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!article || !article.publishedAt) return null;
+
+  const content = sanitizeArticleHtml(article.content);
+
+  return {
+    id: article.id,
+    slug: article.slug,
+    title: article.title,
+    excerpt: article.excerpt,
+    coverImage: article.coverImage,
+    coverImageAlt: article.coverImageAlt,
+    tags: article.tags,
+    featured: article.featured,
+    publishedAt: article.publishedAt,
+    updatedAt: article.updatedAt,
+    authorName: article.authorName,
+    seoTitle: article.seoTitle,
+    seoDescription: article.seoDescription,
+    content,
+    readingMinutes: estimateReadingMinutes(content),
+    collections: article.collections.map(({ collection }) => ({
+      slug: collection.slug,
+      title: collection.title,
+    })),
+    collectionIds: article.collections.map(({ collection }) => collection.id),
+    relatedProducts: article.relatedProducts.map(({ product }) => ({
+      id: product.id,
+      name: product.name,
+      slug: product.slug,
+      image: product.images[0]?.url ?? null,
+    })),
+  };
+};
+
+const getPublishedArticleBySlugCached = unstable_cache(
+  getPublishedArticleBySlugUncached,
+  ["journal-article-detail"],
+  { tags: [JOURNAL_TAG], revalidate: 60 }
+);
+
+export const getPublishedArticleBySlug = cache(getPublishedArticleBySlugCached);
+
+/** 旧 slug → 当前已发布文章路径（用于 308 永久重定向） */
+export const findArticleRedirectPath = cache(async (slug: string): Promise<string | null> => {
+  try {
+    const now = new Date();
+    const redirect = await prisma.articleSlugRedirect.findUnique({
+      where: { oldSlug: slug },
+      select: {
+        article: {
+          select: { slug: true, published: true, publishedAt: true },
+        },
+      },
+    });
+    const target = redirect?.article;
+    if (!target?.published || !target.publishedAt || target.publishedAt > now) return null;
+    return `/journal/${target.slug}`;
+  } catch (error) {
+    apiConsole.error("解析旎柏志文章 slug 重定向失败:", error);
+    return null;
+  }
+});
+
+const getJournalTopicsUncached = async (): Promise<JournalTopicSummary[]> => {
+  const now = new Date();
+  try {
+    const rows = await prisma.articleCollection.findMany({
+      orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        subtitle: true,
+        description: true,
+        coverImage: true,
+        coverImageAlt: true,
+        featured: true,
+        indexable: true,
+        order: true,
+        updatedAt: true,
+        _count: {
+          select: {
+            items: {
+              where: { article: publishedArticleWhere(now) },
+            },
+          },
+        },
+      },
+    });
+
+    return rows.map((row) => {
+      const publishedCount = row._count.items;
+      return {
+        id: row.id,
+        slug: row.slug,
+        title: row.title,
+        subtitle: row.subtitle,
+        description: row.description,
+        coverImage: row.coverImage,
+        coverImageAlt: row.coverImageAlt,
+        featured: row.featured,
+        indexable: row.indexable,
+        order: row.order,
+        updatedAt: row.updatedAt,
+        publishedCount,
+        canIndex: canCollectionBeIndexed(row, publishedCount),
+      };
+    });
+  } catch (error) {
+    apiConsole.error("获取旎柏志专题列表失败:", error);
+    return [];
+  }
+};
+
+const getJournalTopicsCached = unstable_cache(getJournalTopicsUncached, ["journal-topics"], {
+  tags: [JOURNAL_TAG],
+  revalidate: 60,
+});
+
+export const getJournalTopics = cache(getJournalTopicsCached);
+
+const getJournalTopicBySlugUncached = async (slug: string): Promise<JournalTopicDetail | null> => {
+  const now = new Date();
+  const topic = await prisma.articleCollection.findUnique({
+    where: { slug },
+    select: {
+      id: true,
+      slug: true,
+      title: true,
+      subtitle: true,
+      description: true,
+      coverImage: true,
+      coverImageAlt: true,
+      featured: true,
+      indexable: true,
+      order: true,
+      updatedAt: true,
+      items: {
+        where: { article: publishedArticleWhere(now) },
+        orderBy: [{ order: "asc" }, { article: { publishedAt: "desc" } }],
+        select: {
+          article: {
+            select: {
+              id: true,
+              slug: true,
+              title: true,
+              excerpt: true,
+              coverImage: true,
+              coverImageAlt: true,
+              tags: true,
+              featured: true,
+              publishedAt: true,
+              collections: {
+                select: { collection: { select: { slug: true, title: true } } },
+              },
+            },
+          },
+        },
+      },
+    },
+  });
+
+  if (!topic) return null;
+
+  const articles: JournalArticleCard[] = topic.items.map(({ article }) => ({
+    id: article.id,
+    slug: article.slug,
+    title: article.title,
+    excerpt: article.excerpt,
+    coverImage: article.coverImage,
+    coverImageAlt: article.coverImageAlt,
+    tags: article.tags,
+    featured: article.featured,
+    publishedAt: article.publishedAt ?? now,
+    collections: article.collections.map((item) => item.collection),
+  }));
+
+  return {
+    id: topic.id,
+    slug: topic.slug,
+    title: topic.title,
+    subtitle: topic.subtitle,
+    description: topic.description,
+    coverImage: topic.coverImage,
+    coverImageAlt: topic.coverImageAlt,
+    featured: topic.featured,
+    indexable: topic.indexable,
+    order: topic.order,
+    updatedAt: topic.updatedAt,
+    publishedCount: articles.length,
+    canIndex: canCollectionBeIndexed(topic, articles.length),
+    articles,
+  };
+};
+
+const getJournalTopicBySlugCached = unstable_cache(
+  getJournalTopicBySlugUncached,
+  ["journal-topic-detail"],
+  { tags: [JOURNAL_TAG], revalidate: 60 }
+);
+
+export const getJournalTopicBySlug = cache(getJournalTopicBySlugCached);
+
+const relatedArticlesUncached = async (
+  articleId: string,
+  collectionIds: string[],
+  take: number
+): Promise<JournalArticleCard[]> => {
+  const now = new Date();
+  try {
+    const where = {
+      id: { not: articleId },
+      ...publishedArticleWhere(now),
+      ...(collectionIds.length > 0
+        ? { collections: { some: { collectionId: { in: collectionIds } } } }
+        : {}),
+    };
+
+    const rows = await prisma.article.findMany({
+      where,
+      orderBy: [{ publishedAt: "desc" }, { id: "asc" }],
+      take,
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        excerpt: true,
+        coverImage: true,
+        coverImageAlt: true,
+        tags: true,
+        featured: true,
+        publishedAt: true,
+        collections: {
+          select: { collection: { select: { slug: true, title: true } } },
+        },
+      },
+    });
+
+    const mapRows = (items: typeof rows): JournalArticleCard[] =>
+      items.map((row) => ({
+        id: row.id,
+        slug: row.slug,
+        title: row.title,
+        excerpt: row.excerpt,
+        coverImage: row.coverImage,
+        coverImageAlt: row.coverImageAlt,
+        tags: row.tags,
+        featured: row.featured,
+        publishedAt: row.publishedAt ?? now,
+        collections: row.collections.map((item) => item.collection),
+      }));
+
+    const cards = mapRows(rows);
+    if (cards.length > 0) return cards;
+
+    // 没有共同专题或相关文章时，回退到最新文章
+    const fallbackRows = await prisma.article.findMany({
+      where: { id: { not: articleId }, ...publishedArticleWhere(now) },
+      orderBy: [{ publishedAt: "desc" }, { id: "asc" }],
+      take,
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        excerpt: true,
+        coverImage: true,
+        coverImageAlt: true,
+        tags: true,
+        featured: true,
+        publishedAt: true,
+        collections: {
+          select: { collection: { select: { slug: true, title: true } } },
+        },
+      },
+    });
+    return mapRows(fallbackRows);
+  } catch (error) {
+    apiConsole.error("获取旎柏志相关文章失败:", error);
+    return [];
+  }
+};
+
+export const getRelatedArticles = cache(relatedArticlesUncached);
+
+/** 文章发布后，用于搜索引擎推送：返回满足索引条件的专题 slug */
+export async function getQualifiedTopicSlugsForArticle(articleId: string): Promise<string[]> {
+  try {
+    const now = new Date();
+    const rows = await prisma.articleCollection.findMany({
+      where: { indexable: true, items: { some: { articleId } } },
+      select: {
+        slug: true,
+        indexable: true,
+        description: true,
+        _count: {
+          select: {
+            items: { where: { article: publishedArticleWhere(now) } },
+          },
+        },
+      },
+    });
+    return rows
+      .filter((row) => canCollectionBeIndexed(row, row._count.items))
+      .map((row) => row.slug);
+  } catch (error) {
+    apiConsole.error("获取旎柏志可索引专题失败:", error);
+    return [];
+  }
+}
+
+/** sitemap 数据（fail-soft） */
+export async function getJournalSitemapData(): Promise<{
+  hasPublishedArticles: boolean;
+  articles: { slug: string; lastModified: Date }[];
+  topics: { slug: string; lastModified: Date }[];
+}> {
+  try {
+    const now = new Date();
+    const where = publishedArticleWhere(now);
+    const [articleCount, articles, topics] = await Promise.all([
+      prisma.article.count({ where }),
+      prisma.article.findMany({
+        where,
+        select: { slug: true, updatedAt: true },
+        orderBy: [{ publishedAt: "desc" }, { id: "asc" }],
+      }),
+      prisma.articleCollection.findMany({
+        orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+        select: {
+          slug: true,
+          updatedAt: true,
+          indexable: true,
+          description: true,
+          _count: { select: { items: { where: { article: where } } } },
+        },
+      }),
+    ]);
+
+    return {
+      hasPublishedArticles: articleCount > 0,
+      articles: articles.map((article) => ({
+        slug: article.slug,
+        lastModified: article.updatedAt,
+      })),
+      topics: topics
+        .filter((topic) => canCollectionBeIndexed(topic, topic._count.items))
+        .map((topic) => ({ slug: topic.slug, lastModified: topic.updatedAt })),
+    };
+  } catch (error) {
+    apiConsole.error("获取旎柏志 sitemap 数据失败:", error);
+    return { hasPublishedArticles: false, articles: [], topics: [] };
+  }
+}
+
+/** RSS 数据（fail-soft） */
+export async function getJournalFeedArticles(limit: number): Promise<JournalFeedArticle[]> {
+  try {
+    const now = new Date();
+    const rows = await prisma.article.findMany({
+      where: publishedArticleWhere(now),
+      orderBy: [{ publishedAt: "desc" }, { id: "asc" }],
+      take: limit,
+      select: {
+        slug: true,
+        title: true,
+        excerpt: true,
+        content: true,
+        tags: true,
+        publishedAt: true,
+      },
+    });
+
+    return rows.map((row) => ({
+      slug: row.slug,
+      title: row.title,
+      description: row.excerpt?.trim() || buildExcerptFromContent(row.content, 200),
+      publishedAt: row.publishedAt ?? now,
+      tags: row.tags,
+    }));
+  } catch (error) {
+    apiConsole.error("获取旎柏志 RSS 数据失败:", error);
+    return [];
+  }
+}

@@ -4,7 +4,7 @@
  * 块级结构保留换行、列表符号、链接取文字、实体解码、空白规范化
  */
 import { describe, it, expect } from "vitest";
-import { htmlToPlainText } from "@/lib/html-sanitize";
+import { htmlToPlainText, sanitizeArticleHtml } from "@/lib/html-sanitize";
 
 describe("htmlToPlainText", () => {
   it("null/undefined/空串返回空字符串", () => {
@@ -47,5 +47,38 @@ describe("htmlToPlainText", () => {
 
   it("纯文本（无标签）原样返回", () => {
     expect(htmlToPlainText("取适量于掌心搓揉起泡")).toBe("取适量于掌心搓揉起泡");
+  });
+});
+
+describe("sanitizeArticleHtml", () => {
+  it("允许标题、引用、图片与表格", () => {
+    const html =
+      '<h2>小节</h2><blockquote>引用</blockquote><img src="/uploads/articles/a.webp" alt="图"><table><tbody><tr><td>1</td></tr></tbody></table>';
+    const sanitized = sanitizeArticleHtml(html);
+    expect(sanitized).toContain("<h2>小节</h2>");
+    expect(sanitized).toContain("<blockquote>引用</blockquote>");
+    expect(sanitized).toContain('src="/uploads/articles/a.webp"');
+    expect(sanitized).toContain("<table>");
+  });
+
+  it("移除脚本、事件处理器、style/class/id", () => {
+    const sanitized = sanitizeArticleHtml(
+      '<p class="x" style="color:red" id="y" onclick="alert(1)">正文</p><script>alert(1)</script><img src="/uploads/articles/a.webp" onerror="alert(1)">'
+    );
+    expect(sanitized).toContain("<p>正文</p>");
+    expect(sanitized).not.toContain("script");
+    expect(sanitized).not.toContain("onclick");
+    expect(sanitized).not.toContain("onerror");
+    expect(sanitized).not.toContain("style=");
+    expect(sanitized).not.toContain("class=");
+  });
+
+  it("阻止 javascript:/data: 链接", () => {
+    const sanitized = sanitizeArticleHtml(
+      '<a href="javascript:alert(1)">x</a><a href="data:text/html,abc">y</a><a href="/products/foo">z</a>'
+    );
+    expect(sanitized).not.toContain("javascript:");
+    expect(sanitized).not.toContain("data:");
+    expect(sanitized).toContain('href="/products/foo"');
   });
 });

@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import crypto from "crypto";
-import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
+import { checkAdminRateLimit, getCurrentAdminSession, verifyAuth } from "@/lib/auth";
+import { getAdminSsoClient } from "@/lib/admin-sso-clients";
+import { signAdminStepUpTicket } from "@/lib/admin-sso";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { requireAdminStepUp } from "@/lib/admin-totp";
@@ -43,9 +45,50 @@ export async function handleBaCertificateAction(
   if (!validateCSRFToken(request)) return csrfForbiddenResponse();
   const rate = await checkAdminRateLimit(request, "admin-write", admin.id);
   if (rate) return rate;
+  let stepUpTicket: string | undefined;
   if (options.requireStepUp) {
     const stepUp = await requireAdminStepUp(request, admin);
     if (stepUp) return stepUp;
+
+    const clientId = process.env.BA_ADMIN_SSO_CLIENT_ID?.trim() || "ba-admin";
+    const baClient = (() => {
+      try {
+        return getAdminSsoClient(clientId);
+      } catch {
+        return null;
+      }
+    })();
+    if (baClient?.stepUp?.enabled) {
+      try {
+        const session =
+          typeof getCurrentAdminSession === "function" ? await getCurrentAdminSession() : null;
+        const now = Math.floor(Date.now() / 1000);
+        stepUpTicket = await signAdminStepUpTicket(
+          {
+            adminId: admin.id,
+            clientId: baClient.clientId,
+            audience: baClient.stepUp.audience,
+            state: crypto.randomUUID(),
+            action: `ba.certificates.${options.action}`,
+            resourceId: id,
+            tokenVersion: admin.ver ?? 0,
+            totpEnabled: true,
+            mainSessionExp: session?.exp ?? now + 300,
+            ttlSeconds: baClient.stepUp.ttlSeconds,
+          },
+          baClient.signing
+        );
+      } catch (error) {
+        apiConsole.error("[BaCertificateAction] 生成 BA step-up ticket 失败", error);
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: "STEP_UP_TICKET_FAILED", message: "二次验证凭证生成失败" },
+          },
+          { status: 500, headers: NO_STORE }
+        );
+      }
+    }
   }
 
   const parsed = await parseAdminJsonBody<{
@@ -80,7 +123,7 @@ export async function handleBaCertificateAction(
   const result = await baCertificateRequest<BaCertificateListItem>(
     admin,
     `/api/internal/admin/certificates/${encodeURIComponent(id)}/${options.path}`,
-    { method: "POST", body, idempotencyKey }
+    { method: "POST", body, idempotencyKey, stepUpTicket }
   );
   if (!result.ok) return mapBaError(result);
 

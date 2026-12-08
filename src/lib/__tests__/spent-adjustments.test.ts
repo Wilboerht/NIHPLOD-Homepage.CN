@@ -320,6 +320,7 @@ describe("undoApplication", () => {
     mockFindUnique.mockResolvedValue({
       status: "APPROVED",
       userId: "user-1",
+      orderNo: "ORDER-1",
       reviewAmount: 1280,
       reviewNote: "已核实",
       reviewedById: "admin-1",
@@ -345,6 +346,8 @@ describe("undoApplication", () => {
         userId: "user-1",
         spentDelta: -1280,
         reference: expect.stringContaining("manual-undo:app-1:"),
+        orderNo: "ORDER-1",
+        source: "SPENT_ADJUSTMENT",
         allowNegativeClamp: false,
         requireNotDeleted: true,
         suppressWebhook: true,

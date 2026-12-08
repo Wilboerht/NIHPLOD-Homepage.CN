@@ -7,7 +7,7 @@
 import { prisma } from "./prisma";
 import { apiConsole } from "./logger";
 import { maskPhone } from "./mask-phone";
-import { claimAlert, notifyWithCooldown, sendAlert } from "./alert-notify";
+import { notifyWithCooldown } from "./alert-notify";
 import { getUtc8DayRange } from "./audit-integrity";
 import type { SpentOrderConflictResult } from "./spent-order-conflicts";
 
@@ -76,14 +76,13 @@ export async function sendRedemptionExpiryReminders(now = new Date()): Promise<v
     if (items.length === 0) continue;
 
     const dayKey = start.toISOString().slice(0, 10);
-    if (!(await claimAlert(`redemption-expiry:${daysLeft}:${dayKey}`, total, 12 * HOUR, now))) {
-      continue;
-    }
-
-    sendAlert(
-      "ops",
-      `兑换待履约临期提醒（T-${daysLeft}）`,
-      [
+    notifyWithCooldown({
+      ruleKey: `redemption-expiry:${daysLeft}:${dayKey}`,
+      count: total,
+      cooldownMs: 12 * HOUR,
+      type: "ops",
+      title: `兑换待履约临期提醒（T-${daysLeft}）`,
+      lines: [
         `- 待处理：${total} 笔`,
         `- 自动取消时间：${dayText(new Date(start.getTime() + days * DAY))} 起`,
         `- 检查时间：${nowText(now)}`,
@@ -93,8 +92,8 @@ export async function sendRedemptionExpiryReminders(now = new Date()): Promise<v
           return `- ${user} · ${item.productName} · ${item.points} 积分 · 申请于 ${dayText(item.createdAt)}`;
         }),
         total > items.length ? `- 其余 ${total - items.length} 笔省略` : "",
-      ].filter(Boolean)
-    );
+      ].filter(Boolean),
+    });
   }
 }
 
@@ -366,37 +365,42 @@ export async function sendOpsDailyDigest(now = new Date()): Promise<void> {
   ]);
 
   // 查询成功后再占位，避免瞬时数据库错误导致当天日报被去重跳过
-  if (!(await claimAlert(`ops-digest:${day}`, 1, 12 * HOUR, now))) return;
-
-  sendAlert("ops", `运营日报（${day}）`, [
-    `- 统计截止：${nowText(now)}`,
-    "",
-    "**今日新增**",
-    `- 留言：${messagesToday}`,
-    `- 简历：${applicationsToday}`,
-    `- 积分申请：${spentToday}`,
-    `- 兑换申请：${redemptionsToday}`,
-    "",
-    "**待处理**",
-    `- 未读留言：${unreadAgg._count}（最老 ${formatAge(unreadAgg._min.createdAt, now)}）`,
-    `- 简历待处理：${applicationsPendingAgg._count}（最老 ${formatAge(
-      applicationsPendingAgg._min.createdAt,
-      now
-    )}）`,
-    `- 积分申请待审：${spentPendingAgg._count} 笔 / 申报 ¥${
-      spentPendingAgg._sum.amountClaimed ?? 0
-    }（最老 ${formatAge(spentPendingAgg._min.createdAt, now)}）`,
-    `- 兑换待履约：${redemptionsPendingAgg._count} 笔（最老 ${formatAge(
-      redemptionsPendingAgg._min.createdAt,
-      now
-    )}）`,
-    "",
-    "**积压超时**",
-    `- 留言未读 >24h：${agedMessages}`,
-    `- 简历待处理 >3d：${agedApplications}`,
-    `- 积分申请待审 >24h：${agedSpent}`,
-    `- 兑换待履约 >48h：${agedRedemptions}`,
-  ]);
+  notifyWithCooldown({
+    ruleKey: `ops-digest:${day}`,
+    count: 1,
+    cooldownMs: 12 * HOUR,
+    type: "ops",
+    title: `运营日报（${day}）`,
+    lines: [
+      `- 统计截止：${nowText(now)}`,
+      "",
+      "**今日新增**",
+      `- 留言：${messagesToday}`,
+      `- 简历：${applicationsToday}`,
+      `- 积分申请：${spentToday}`,
+      `- 兑换申请：${redemptionsToday}`,
+      "",
+      "**待处理**",
+      `- 未读留言：${unreadAgg._count}（最老 ${formatAge(unreadAgg._min.createdAt, now)}）`,
+      `- 简历待处理：${applicationsPendingAgg._count}（最老 ${formatAge(
+        applicationsPendingAgg._min.createdAt,
+        now
+      )}）`,
+      `- 积分申请待审：${spentPendingAgg._count} 笔 / 申报 ¥${
+        spentPendingAgg._sum.amountClaimed ?? 0
+      }（最老 ${formatAge(spentPendingAgg._min.createdAt, now)}）`,
+      `- 兑换待履约：${redemptionsPendingAgg._count} 笔（最老 ${formatAge(
+        redemptionsPendingAgg._min.createdAt,
+        now
+      )}）`,
+      "",
+      "**积压超时**",
+      `- 留言未读 >24h：${agedMessages}`,
+      `- 简历待处理 >3d：${agedApplications}`,
+      `- 积分申请待审 >24h：${agedSpent}`,
+      `- 兑换待履约 >48h：${agedRedemptions}`,
+    ],
+  });
 
   apiConsole.info(`[OpsDigest] 运营日报已生成: ${day}`);
 }

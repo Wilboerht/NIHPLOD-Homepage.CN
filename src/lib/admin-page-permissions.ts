@@ -41,6 +41,18 @@ function isLegalDocumentPath(pathname: string): boolean {
   return /^\/admin\/legal\/(terms|privacy)\/?$/.test(pathname);
 }
 
+function isArticleEditPath(pathname: string): boolean {
+  return /^\/admin\/articles\/[^/]+\/edit\/?$/.test(pathname);
+}
+
+function isArticlePreviewPath(pathname: string): boolean {
+  return /^\/admin\/articles\/[^/]+\/preview\/?$/.test(pathname);
+}
+
+function isTopicEditPath(pathname: string): boolean {
+  return /^\/admin\/topics\/[^/]+\/edit\/?$/.test(pathname);
+}
+
 /**
  * 规则按“具体 → 通用”顺序排列；所有页面都使用精确匹配（尾部斜杠由
  * getAdminPageRule 归一化），未知子路径不会继承父级页面的权限，必须显式注册。
@@ -57,6 +69,15 @@ export const ADMIN_PAGE_RULES: readonly AdminPageRule[] = [
   { match: (pathname) => pathname === "/admin/users", allOf: ["users:read"] },
   { match: (pathname) => pathname === "/admin/account-deletions", allOf: ["users:read"] },
   { match: (pathname) => pathname === "/admin/admins", allOf: ["admins:read"] },
+
+  // 内容（旎柏志）
+  { match: isArticlePreviewPath, allOf: ["articles:read"] },
+  { match: isArticleEditPath, allOf: ["articles:read", "articles:write"] },
+  { match: (pathname) => pathname === "/admin/articles/new", allOf: ["articles:write"] },
+  { match: (pathname) => pathname === "/admin/articles", allOf: ["articles:read"] },
+  { match: isTopicEditPath, allOf: ["articles:read", "articles:write"] },
+  { match: (pathname) => pathname === "/admin/topics/new", allOf: ["articles:write"] },
+  { match: (pathname) => pathname === "/admin/topics", allOf: ["articles:read"] },
 
   // 商品与分类
   {

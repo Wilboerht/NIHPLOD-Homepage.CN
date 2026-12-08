@@ -1,0 +1,502 @@
+import { NextRequest, NextResponse } from "next/server";
+import type { Prisma } from "@/generated/prisma/client";
+import { parseAdminJsonBody as parseAdminBody } from "@/lib/request-body";
+import prisma from "@/lib/prisma";
+import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
+import { z } from "zod";
+import { apiConsole } from "@/lib/logger";
+import { hasAdminPermission } from "@/lib/admin-permissions";
+import { createAuditLog } from "@/lib/audit";
+import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
+import { requireAdminStepUp } from "@/lib/admin-totp";
+import { validateCUID, invalidIdResponse } from "@/lib/validation";
+import { sanitizeArticleHtml } from "@/lib/html-sanitize";
+import { findInvalidArticleImageUrl } from "@/lib/article-media";
+import {
+  invalidateJournalCache,
+  syncArticleCollections,
+  syncArticleProducts,
+} from "@/lib/article-collections";
+import { getQualifiedTopicSlugsForArticle, buildExcerptFromContent } from "@/lib/articles";
+import { pushSearchEngines } from "@/lib/search-push";
+import { UpdateArticleSchema, hasMeaningfulContent } from "@/schemas/article";
+import { journalArticlePath, journalTopicPath } from "@/config/journal";
+
+export const dynamic = "force-dynamic";
+
+async function resolveCollections(collectionIds: string[]) {
+  const uniqueIds = Array.from(new Set(collectionIds));
+  if (uniqueIds.length === 0) return [];
+  return prisma.articleCollection.findMany({
+    where: { id: { in: uniqueIds } },
+    select: { id: true, slug: true },
+  });
+}
+
+async function resolveProducts(productIds: string[]) {
+  const uniqueIds = Array.from(new Set(productIds));
+  if (uniqueIds.length === 0) return [];
+  return prisma.product.findMany({
+    where: { id: { in: uniqueIds } },
+    select: { id: true },
+  });
+}
+
+function serializeArticle(article: {
+  id: string;
+  slug: string;
+  title: string;
+  excerpt: string | null;
+  content: string;
+  coverImage: string | null;
+  coverImageAlt: string | null;
+  tags: string[];
+  authorName: string | null;
+  published: boolean;
+  publishedAt: Date | null;
+  featured: boolean;
+  order: number;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}) {
+  return {
+    ...article,
+    createdAt: article.createdAt.toISOString(),
+    updatedAt: article.updatedAt.toISOString(),
+    publishedAt: article.publishedAt?.toISOString() ?? null,
+  };
+}
+
+// GET /api/admin/articles/[id] - 文章详情（编辑表单）
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const admin = await verifyAuth(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: { code: "UNAUTHORIZED", message: "未授权访问" } },
+        { status: 401 }
+      );
+    }
+    if (!hasAdminPermission(admin, "articles:read")) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "权限不足：文章查看" } },
+        { status: 403 }
+      );
+    }
+
+    const rateLimitResponse = await checkAdminRateLimit(request, "admin-read");
+    if (rateLimitResponse) return rateLimitResponse;
+
+    const { id } = await params;
+    if (!validateCUID(id)) return invalidIdResponse();
+
+    const article = await prisma.article.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        excerpt: true,
+        content: true,
+        coverImage: true,
+        coverImageAlt: true,
+        tags: true,
+        authorName: true,
+        published: true,
+        publishedAt: true,
+        featured: true,
+        order: true,
+        seoTitle: true,
+        seoDescription: true,
+        createdAt: true,
+        updatedAt: true,
+        collections: {
+          select: { collectionId: true, collection: { select: { slug: true, title: true } } },
+        },
+        relatedProducts: {
+          orderBy: { order: "asc" },
+          select: { productId: true },
+        },
+      },
+    });
+
+    if (!article) {
+      return NextResponse.json(
+        { success: false, error: { code: "NOT_FOUND", message: "文章不存在" } },
+        { status: 404 }
+      );
+    }
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        ...serializeArticle(article),
+        collectionIds: article.collections.map((entry) => entry.collectionId),
+        collections: article.collections.map((entry) => entry.collection),
+        relatedProductIds: article.relatedProducts.map((entry) => entry.productId),
+      },
+    });
+  } catch (error) {
+    apiConsole.error("获取旎柏志文章详情失败:", error);
+    return NextResponse.json(
+      { success: false, error: { code: "INTERNAL_ERROR", message: "获取文章详情失败" } },
+      { status: 500 }
+    );
+  }
+}
+
+// PATCH /api/admin/articles/[id] - 更新文章
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    if (!validateCSRFToken(request)) return csrfForbiddenResponse();
+
+    const rateLimitResponse = await checkAdminRateLimit(request);
+    if (rateLimitResponse) return rateLimitResponse;
+
+    const admin = await verifyAuth(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: { code: "UNAUTHORIZED", message: "未授权访问" } },
+        { status: 401 }
+      );
+    }
+    if (!hasAdminPermission(admin, "articles:write")) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "权限不足：文章编辑" } },
+        { status: 403 }
+      );
+    }
+
+    const { id } = await params;
+    if (!validateCUID(id)) return invalidIdResponse();
+
+    const bodyResult = await parseAdminBody(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const validated = UpdateArticleSchema.parse(bodyResult.data);
+
+    const existing = await prisma.article.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        slug: true,
+        title: true,
+        excerpt: true,
+        content: true,
+        coverImage: true,
+        coverImageAlt: true,
+        tags: true,
+        authorName: true,
+        published: true,
+        publishedAt: true,
+        featured: true,
+        order: true,
+        seoTitle: true,
+        seoDescription: true,
+        createdAt: true,
+        updatedAt: true,
+        collections: {
+          select: { collectionId: true, collection: { select: { slug: true } } },
+        },
+      },
+    });
+
+    if (!existing) {
+      return NextResponse.json(
+        { success: false, error: { code: "NOT_FOUND", message: "文章不存在" } },
+        { status: 404 }
+      );
+    }
+
+    const nextSlug = validated.slug ?? existing.slug;
+    const slugChanged = nextSlug !== existing.slug;
+
+    if (validated.slug !== undefined && slugChanged) {
+      const slugConflict = await prisma.article.findFirst({
+        where: { slug: nextSlug, id: { not: id } },
+        select: { id: true },
+      });
+      if (slugConflict) {
+        return NextResponse.json(
+          { success: false, error: { code: "DUPLICATE_SLUG", message: "URL 别名已被使用" } },
+          { status: 409 }
+        );
+      }
+      const redirectOwner = await prisma.articleSlugRedirect.findUnique({
+        where: { oldSlug: nextSlug },
+        select: { articleId: true },
+      });
+      if (redirectOwner && redirectOwner.articleId !== id) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: "DUPLICATE_SLUG", message: "该 URL 是其他文章的历史地址" },
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    const finalContent =
+      validated.content !== undefined ? sanitizeArticleHtml(validated.content) : existing.content;
+    const finalCoverImage =
+      validated.coverImage !== undefined ? validated.coverImage : existing.coverImage;
+
+    const invalidImage = findInvalidArticleImageUrl({
+      coverImage: finalCoverImage,
+      content: finalContent,
+    });
+    if (invalidImage) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "INVALID_IMAGE_URL",
+            message: "图片地址不合法，请通过编辑器上传到站内媒体库",
+          },
+        },
+        { status: 400 }
+      );
+    }
+
+    const oldCollections = existing.collections.map((entry) => entry.collection);
+    const newCollections =
+      validated.collectionIds !== undefined
+        ? await resolveCollections(validated.collectionIds)
+        : oldCollections.map((collection) => ({ id: "", slug: collection.slug }));
+
+    if (
+      validated.collectionIds !== undefined &&
+      newCollections.length !== new Set(validated.collectionIds).size
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "INVALID_TOPIC", message: "部分专题不存在，请刷新后重试" },
+        },
+        { status: 400 }
+      );
+    }
+
+    if (validated.relatedProductIds !== undefined) {
+      const products = await resolveProducts(validated.relatedProductIds);
+      if (products.length !== new Set(validated.relatedProductIds).size) {
+        return NextResponse.json(
+          { success: false, error: { code: "INVALID_PRODUCT", message: "部分关联产品不存在" } },
+          { status: 400 }
+        );
+      }
+    }
+
+    const nextPublished = validated.published ?? existing.published;
+    const nextCollectionIds =
+      validated.collectionIds ?? existing.collections.map((entry) => entry.collectionId);
+
+    if (nextPublished) {
+      if (!hasMeaningfulContent(finalContent)) {
+        return NextResponse.json(
+          { success: false, error: { code: "VALIDATION_ERROR", message: "发布前请填写正文内容" } },
+          { status: 400 }
+        );
+      }
+      if (nextCollectionIds.length === 0) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: "VALIDATION_ERROR", message: "发布前请至少选择一个专题" },
+          },
+          { status: 400 }
+        );
+      }
+    }
+
+    const updateData: Prisma.ArticleUpdateInput = {};
+    if (validated.title !== undefined) updateData.title = validated.title;
+    if (validated.slug !== undefined) updateData.slug = validated.slug;
+    if (validated.content !== undefined) updateData.content = finalContent;
+    if (validated.coverImage !== undefined) updateData.coverImage = validated.coverImage;
+    if (validated.coverImageAlt !== undefined) updateData.coverImageAlt = validated.coverImageAlt;
+    if (validated.tags !== undefined) updateData.tags = validated.tags;
+    if (validated.authorName !== undefined) updateData.authorName = validated.authorName;
+    if (validated.featured !== undefined) updateData.featured = validated.featured;
+    if (validated.order !== undefined) updateData.order = validated.order;
+    if (validated.seoTitle !== undefined) updateData.seoTitle = validated.seoTitle;
+    if (validated.seoDescription !== undefined) {
+      updateData.seoDescription = validated.seoDescription;
+    }
+    if (validated.published !== undefined) updateData.published = validated.published;
+
+    if (validated.published === true && !existing.published) {
+      updateData.publishedAt = existing.publishedAt ?? new Date();
+    }
+
+    if (validated.excerpt !== undefined) {
+      updateData.excerpt = validated.excerpt?.trim()
+        ? validated.excerpt
+        : buildExcerptFromContent(finalContent, 150) || null;
+    } else if (validated.content !== undefined && !existing.excerpt) {
+      updateData.excerpt = buildExcerptFromContent(finalContent, 150) || null;
+    }
+
+    const updated = await prisma.$transaction(async (tx) => {
+      const article = await tx.article.update({ where: { id }, data: updateData });
+
+      if (slugChanged) {
+        await tx.articleSlugRedirect.upsert({
+          where: { oldSlug: existing.slug },
+          create: { oldSlug: existing.slug, articleId: id },
+          update: { articleId: id },
+        });
+        // 运营把 slug 改回某个历史地址时，移除指向本文章的重定向，避免自跳
+        await tx.articleSlugRedirect.deleteMany({
+          where: { oldSlug: nextSlug, articleId: id },
+        });
+      }
+
+      if (validated.collectionIds !== undefined) {
+        await syncArticleCollections(tx, id, validated.collectionIds);
+      }
+      if (validated.relatedProductIds !== undefined) {
+        await syncArticleProducts(tx, id, validated.relatedProductIds);
+      }
+
+      return article;
+    });
+
+    const topicSlugs = Array.from(
+      new Set([
+        ...oldCollections.map((collection) => collection.slug),
+        ...newCollections.map((collection) => collection.slug),
+      ])
+    );
+
+    invalidateJournalCache({
+      articleSlugs: Array.from(new Set([existing.slug, updated.slug])),
+      topicSlugs,
+    });
+
+    if (updated.published) {
+      const qualifiedTopics = await getQualifiedTopicSlugsForArticle(updated.id);
+      pushSearchEngines([
+        "/journal",
+        journalArticlePath(updated.slug),
+        ...qualifiedTopics.map((slug) => journalTopicPath(slug)),
+      ]);
+    }
+
+    createAuditLog({
+      action: "update_article",
+      targetType: "article",
+      targetId: updated.id,
+      detail: {
+        fields: Object.keys(updateData),
+        slugChanged,
+        previousSlug: existing.slug,
+        published: updated.published,
+        collectionIds: validated.collectionIds,
+      },
+      adminId: admin.id,
+      request,
+    }).catch((error) => apiConsole.error("[AuditLog] 审计写入失败:", error));
+
+    return NextResponse.json({
+      success: true,
+      data: serializeArticle(updated),
+    });
+  } catch (error) {
+    apiConsole.error("更新旎柏志文章失败:", error);
+    if (error instanceof z.ZodError) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "VALIDATION_ERROR", message: error.issues[0]?.message || "参数错误" },
+        },
+        { status: 400 }
+      );
+    }
+    if ((error as { code?: string }).code === "P2002") {
+      return NextResponse.json(
+        { success: false, error: { code: "DUPLICATE_SLUG", message: "URL 别名已被使用" } },
+        { status: 409 }
+      );
+    }
+    return NextResponse.json(
+      { success: false, error: { code: "INTERNAL_ERROR", message: "更新文章失败" } },
+      { status: 500 }
+    );
+  }
+}
+
+// DELETE /api/admin/articles/[id] - 删除文章（需二次验证）
+export async function DELETE(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    if (!validateCSRFToken(request)) return csrfForbiddenResponse();
+
+    const rateLimitResponse = await checkAdminRateLimit(request);
+    if (rateLimitResponse) return rateLimitResponse;
+
+    const admin = await verifyAuth(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: { code: "UNAUTHORIZED", message: "未授权访问" } },
+        { status: 401 }
+      );
+    }
+    if (!hasAdminPermission(admin, "articles:delete")) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "权限不足：文章删除" } },
+        { status: 403 }
+      );
+    }
+
+    const stepUpResponse = await requireAdminStepUp(request, admin);
+    if (stepUpResponse) return stepUpResponse;
+
+    const { id } = await params;
+    if (!validateCUID(id)) return invalidIdResponse();
+
+    const existing = await prisma.article.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        collections: { select: { collection: { select: { slug: true } } } },
+      },
+    });
+    if (!existing) {
+      return NextResponse.json(
+        { success: false, error: { code: "NOT_FOUND", message: "文章不存在" } },
+        { status: 404 }
+      );
+    }
+
+    await prisma.article.delete({ where: { id } });
+
+    invalidateJournalCache({
+      articleSlugs: [existing.slug],
+      topicSlugs: existing.collections.map((entry) => entry.collection.slug),
+    });
+
+    createAuditLog({
+      action: "delete_article",
+      targetType: "article",
+      targetId: id,
+      detail: { title: existing.title, slug: existing.slug },
+      adminId: admin.id,
+      request,
+    }).catch((error) => apiConsole.error("[AuditLog] 审计写入失败:", error));
+
+    return NextResponse.json({ success: true, data: { message: "文章已删除" } });
+  } catch (error) {
+    apiConsole.error("删除旎柏志文章失败:", error);
+    return NextResponse.json(
+      { success: false, error: { code: "INTERNAL_ERROR", message: "删除文章失败" } },
+      { status: 500 }
+    );
+  }
+}

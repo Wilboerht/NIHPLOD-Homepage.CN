@@ -10,7 +10,10 @@ import {
 } from "@/lib/internal-api";
 import { readInternalApiBody } from "@/lib/request-body";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
-import { formatBaComplaintToWecom, sendWecomNotification } from "@/lib/wecom";
+import { formatBaComplaintToWecom } from "@/lib/wecom";
+import { enqueueWecomNotification } from "@/lib/wecom-delivery";
+import { recordAlertSent } from "@/lib/notification-audit";
+import { SITE_URL } from "@/lib/site-url";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -106,7 +109,8 @@ export async function POST(request: NextRequest) {
     return jsonError("NOTIFICATION_NOT_CONFIGURED", "企业微信通知渠道未配置", 503);
   }
 
-  const link = `https://nihplod.cn/admin/messages?source=ba&id=${encodeURIComponent(
+  const idempotencyKey = `ba-complaint:${parsed.data.complaintId}`;
+  const link = `${SITE_URL}/admin/messages?source=ba&id=${encodeURIComponent(
     parsed.data.complaintId
   )}`;
   const content = formatBaComplaintToWecom({
@@ -118,14 +122,49 @@ export async function POST(request: NextRequest) {
     link,
   });
 
-  const result = await sendWecomNotification(content, "ops");
-  if (!result.success) {
-    apiConsole.error("[BaComplaintNotify] 企业微信通知失败", { error: result.error });
-    return jsonError("WECOM_FAILED", "企业微信通知失败", 502);
+  // 走通知 Outbox：按 target 幂等入队，worker 每分钟发送并在失败时指数退避重试；
+  // BA 重复回调同一 complaintId 不会重复入队/重复发群。
+  let enqueued;
+  try {
+    enqueued = await enqueueWecomNotification({
+      content,
+      type: "ops",
+      idempotencyKey,
+      eventType: "ba_complaint",
+      aggregateType: "ba_complaint",
+      aggregateId: parsed.data.complaintId,
+    });
+  } catch (error) {
+    apiConsole.error("[BaComplaintNotify] 企业微信通知入队失败", { error });
+    return jsonError("WECOM_FAILED", "企业微信通知入队失败", 502);
+  }
+
+  if (enqueued.targets.length === 0) {
+    return jsonError("NOTIFICATION_NOT_CONFIGURED", "企业微信通知渠道未配置", 503);
+  }
+
+  if (enqueued.created) {
+    await recordAlertSent({
+      title: "新打假举报",
+      type: "ops",
+      ruleKey: idempotencyKey,
+      lines: [
+        `- 举报编号：${parsed.data.complaintId.slice(0, 8)}`,
+        `- 渠道：${parsed.data.channel || "未填写"}`,
+        `- 提交时间：${parsed.data.createdAt ?? new Date().toISOString()}`,
+      ],
+      delivery: "queued",
+      idempotencyKey,
+      targets: enqueued.targets,
+    });
   }
 
   return NextResponse.json(
-    { success: true, data: { sent: true } },
+    {
+      success: true,
+      // sent 保留旧契约语义（已接收）；实际发送由 Outbox worker 完成，queued 表示已入队
+      data: { sent: true, queued: true, duplicated: !enqueued.created },
+    },
     { headers: { "Cache-Control": "no-store" } }
   );
 }

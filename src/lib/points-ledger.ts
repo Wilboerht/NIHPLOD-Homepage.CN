@@ -208,32 +208,43 @@ async function consumeGrantsFifo(
   if (amount <= 0) return 0;
 
   const now = options.now ?? new Date();
-  const rows = await tx.pointLedger.findMany({
-    where: {
-      userId,
-      type: { in: [...POINT_GRANT_LEDGER_TYPES] },
-      remaining: { gt: 0 },
-      ...(options.onlyUnexpired ? { expiresAt: { gt: now } } : {}),
-    },
-    orderBy: { createdAt: "asc" },
-    select: { id: true, remaining: true },
-  });
-
+  const batchSize = 200;
   let rest = amount;
-  for (const row of rows) {
-    if (rest <= 0) break;
-    const take = Math.min(row.remaining ?? 0, rest);
-    if (take <= 0) continue;
+  let cursor: string | undefined;
 
-    const claimed = await tx.pointLedger.updateMany({
-      where: { id: row.id, remaining: { gte: take } },
-      data: { remaining: { decrement: take } },
+  while (rest > 0) {
+    const rows = await tx.pointLedger.findMany({
+      where: {
+        userId,
+        type: { in: [...POINT_GRANT_LEDGER_TYPES] },
+        remaining: { gt: 0 },
+        ...(options.onlyUnexpired ? { expiresAt: { gt: now } } : {}),
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      take: batchSize,
+      ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+      select: { id: true, remaining: true },
     });
-    if (claimed.count === 0) {
-      // 并发修改：让外层事务回滚，避免账本出现半消耗
-      throw new Error("POINT_LEDGER_CONFLICT");
+    if (rows.length === 0) break;
+
+    for (const row of rows) {
+      if (rest <= 0) break;
+      const take = Math.min(row.remaining ?? 0, rest);
+      if (take <= 0) continue;
+
+      const claimed = await tx.pointLedger.updateMany({
+        where: { id: row.id, remaining: { gte: take } },
+        data: { remaining: { decrement: take } },
+      });
+      if (claimed.count === 0) {
+        // 并发修改：让外层事务回滚，避免账本出现半消费。
+        throw new Error("POINT_LEDGER_CONFLICT");
+      }
+      rest -= take;
     }
-    rest -= take;
+
+    cursor = rows[rows.length - 1]?.id;
+    if (rows.length < batchSize) break;
   }
 
   return amount - rest;
@@ -316,6 +327,7 @@ export async function expirePoints(
       expiresAt: { lte: now },
     },
     orderBy: { createdAt: "asc" },
+    take: 500,
     select: { id: true, remaining: true, releasedAt: true },
   });
 
@@ -724,17 +736,18 @@ export async function grantBirthdayPoints(
  */
 export async function expirePointsCron(): Promise<number> {
   const now = new Date();
-  const due = await prisma.pointLedger.findMany({
-    where: {
-      type: { in: [...POINT_GRANT_LEDGER_TYPES] },
-      remaining: { gt: 0 },
-      expiresAt: { lte: now },
-      user: { status: { not: "DELETED" } },
-    },
-    select: { userId: true },
-    distinct: ["userId"],
-    take: 500,
-  });
+  const due = await prisma.$queryRaw<{ userId: string }[]>`
+    SELECT pl."userId"
+    FROM "PointLedger" pl
+    JOIN "User" u ON u.id = pl."userId"
+    WHERE pl."type" IN (${Prisma.join([...POINT_GRANT_LEDGER_TYPES])})
+      AND pl."remaining" > 0
+      AND pl."expiresAt" <= ${now}
+      AND u."status" <> 'DELETED'
+    GROUP BY pl."userId"
+    ORDER BY MIN(pl."createdAt") ASC
+    LIMIT 500
+  `;
 
   let expiredTotal = 0;
   let failed = 0;

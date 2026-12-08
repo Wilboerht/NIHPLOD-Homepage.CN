@@ -376,7 +376,7 @@ BA_EVIDENCE_TOKEN_SECRET=<≥32 字符强随机串>
   node scripts/admin-sso-migrate.mjs --mapping scripts/admin-sso-mapping.json --apply --cutover
   ```
 - 最终态：`ADMIN_SSO_LOCAL_LOGIN_MODE=break-glass`，SSO 账号拒绝本地密码登录。
-- BA 举报通知：提交后调主站 `/api/internal/ba/complaint-submitted` 发企业微信 ops；失败由 `retry-complaint-alerts` cron 重试。
+- BA 举报通知：提交后调主站 `/api/internal/ba/complaint-submitted`，由主站写入 WECOM 通知 Outbox（按 complaintId 幂等，worker 每分钟发送并自动重试）；BA 侧 `retry-complaint-alerts` cron 可保留作为额外保险。
 - BA cron（每 5 分钟）：
 
 ```cron

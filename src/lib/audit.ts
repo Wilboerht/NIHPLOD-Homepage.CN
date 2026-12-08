@@ -40,6 +40,12 @@ export type AuditAction =
   | "update_job"
   | "delete_job"
   | "batch_job"
+  | "create_article"
+  | "update_article"
+  | "delete_article"
+  | "create_collection"
+  | "update_collection"
+  | "delete_collection"
   | "update_application"
   | "application_user_link"
   | "delete_application"
@@ -225,6 +231,8 @@ export type AuditTargetType =
   | "product"
   | "category"
   | "job"
+  | "article"
+  | "article_collection"
   | "message"
   | "application"
   | "coupon"
@@ -272,6 +280,12 @@ export const AUDIT_ACTIONS = [
   "update_job",
   "delete_job",
   "batch_job",
+  "create_article",
+  "update_article",
+  "delete_article",
+  "create_collection",
+  "update_collection",
+  "delete_collection",
   "update_application",
   "application_user_link",
   "delete_application",
@@ -457,6 +471,8 @@ export const AUDIT_TARGET_TYPES = [
   "product",
   "category",
   "job",
+  "article",
+  "article_collection",
   "message",
   "application",
   "coupon",

@@ -19,9 +19,11 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run format:check:admin
+      - run: npm run format:check
       - run: npm run check:admin-tokens -- --strict
+      - run: npm run check:admin-cuid
       - run: npm run check:c-end-isolation
-      - run: npm test
+      - run: npm run test:coverage
       - run: npm run check:audit-coverage
       - run: npm run build
 
@@ -52,4 +54,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx prisma migrate deploy
+      - run: npm run db:indexes:apply
+      - run: npm run db:indexes:check
+      - run: npm run points:check-invariants
+      - run: npm run reconciliation:check
       - run: npm run smoke:admin-dashboard

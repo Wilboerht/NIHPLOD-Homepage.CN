@@ -8,7 +8,7 @@ import { toInputJson } from "./prisma-json";
 import { createAuditLog } from "./audit";
 import { hasAdminPermission } from "./admin-permissions";
 import { requireFreshAdminTotp } from "./admin-totp";
-import { sendWecomNotification } from "./wecom";
+import { notifyOperationalEvent } from "./alert-notify";
 import { apiConsole } from "./logger";
 import { maskPhone } from "./mask-phone";
 import { AdminApprovalError } from "./admin-approval-errors";
@@ -80,15 +80,14 @@ function userLabel(user: { nickname: string | null; phone: string }): string {
   return user.nickname || maskPhone(user.phone);
 }
 
-async function notifyApprovalEvent(title: string, lines: string[]): Promise<void> {
-  try {
-    const result = await sendWecomNotification([`## ${title}`, "", ...lines].join("\n"), "admin");
-    if (!result.success) {
-      apiConsole.warn(`[AdminApproval] 企业微信通知未发送: ${result.error ?? "unknown"}`);
-    }
-  } catch (error) {
-    apiConsole.warn("[AdminApproval] 企业微信通知异常:", error);
-  }
+function notifyApprovalEvent(eventKey: string, title: string, lines: string[]): void {
+  notifyOperationalEvent({
+    idempotencyKey: `approval:${eventKey}`,
+    type: "admin",
+    title,
+    lines,
+    ruleKey: `approval:${eventKey}`,
+  });
 }
 
 async function resolveApprovalTarget(
@@ -652,7 +651,7 @@ export async function createApprovalRequest(input: CreateApprovalRequestInput) {
     adminId: input.admin.id,
   });
 
-  void notifyApprovalEvent("新的 Owner 审批申请", [
+  notifyApprovalEvent(`${request.id}:created`, "新的 Owner 审批申请", [
     `- 操作：${policy.label}`,
     `- 申请人：${input.admin.name || input.admin.email}`,
     `- 对象：${target.targetLabel ?? target.targetId ?? "-"}`,
@@ -1201,7 +1200,7 @@ export async function approveApprovalRequest(input: ApprovalDecisionInput) {
   });
 
   if (request.executionMode === "REQUESTER") {
-    void notifyApprovalEvent("审批已通过，待申请人执行", [
+    notifyApprovalEvent(`${request.id}:approved-requester`, "审批已通过，待申请人执行", [
       `- 操作：${APPROVAL_POLICIES[request.policyKey as ApprovalPolicyKey]?.label ?? request.policyKey}`,
       `- 申请人：${request.requesterName || request.requesterEmail || request.requesterId}`,
       "- 请申请人前往审批中心执行并领取一次性密钥",
@@ -1212,11 +1211,15 @@ export async function approveApprovalRequest(input: ApprovalDecisionInput) {
 
   const execution = await executeApprovedRequest(request.id);
   const updated = await prisma.adminApprovalRequest.findUnique({ where: { id: request.id } });
-  void notifyApprovalEvent(execution.ok ? "审批已通过并执行" : "审批已通过但执行失败", [
-    `- 操作：${APPROVAL_POLICIES[request.policyKey as ApprovalPolicyKey]?.label ?? request.policyKey}`,
-    `- 申请人：${request.requesterName || request.requesterEmail || request.requesterId}`,
-    ...(execution.error ? [`- 错误：${execution.error}`] : []),
-  ]);
+  notifyApprovalEvent(
+    `${request.id}:executed:${execution.ok ? "ok" : "failed"}`,
+    execution.ok ? "审批已通过并执行" : "审批已通过但执行失败",
+    [
+      `- 操作：${APPROVAL_POLICIES[request.policyKey as ApprovalPolicyKey]?.label ?? request.policyKey}`,
+      `- 申请人：${request.requesterName || request.requesterEmail || request.requesterId}`,
+      ...(execution.error ? [`- 错误：${execution.error}`] : []),
+    ]
+  );
   return { request: updated ? approvalSummary(updated) : null, execution };
 }
 
@@ -1278,7 +1281,7 @@ export async function rejectApprovalRequest(input: ApprovalDecisionInput) {
     adminId: input.admin.id,
   });
 
-  void notifyApprovalEvent("审批被拒绝", [
+  notifyApprovalEvent(`${request.id}:rejected`, "审批被拒绝", [
     `- 操作：${APPROVAL_POLICIES[request.policyKey as ApprovalPolicyKey]?.label ?? request.policyKey}`,
     `- 申请人：${request.requesterName || request.requesterEmail || request.requesterId}`,
     `- 原因：${input.note?.trim() || "未填写"}`,
@@ -1390,7 +1393,7 @@ export async function reconcileStaleApprovedApprovals(now = new Date()): Promise
         request.id,
         error instanceof Error ? error.message : error
       );
-      void notifyApprovalEvent("审批补偿执行失败", [
+      notifyApprovalEvent(`${request.id}:compensation-failed:${Date.now()}`, "审批补偿执行失败", [
         `- 审批单：${request.id}`,
         `- 错误：${message}`,
       ]);
@@ -1457,7 +1460,7 @@ export async function expirePendingApprovals(now = new Date()): Promise<number> 
       },
       actorType: "SYSTEM",
     });
-    void notifyApprovalEvent("审批执行超时", [
+    notifyApprovalEvent(`${request.id}:execution-timeout`, "审批执行超时", [
       `- 操作：${APPROVAL_POLICIES[request.policyKey as ApprovalPolicyKey]?.label ?? request.policyKey}`,
       `- 申请人：${request.requesterName || request.requesterEmail || request.requesterId}`,
       "- 审批已标记为执行失败，可由对应执行人重试",
@@ -1497,7 +1500,7 @@ export async function expirePendingApprovals(now = new Date()): Promise<number> 
       detail: { approvalId: request.id, requesterId: request.requesterId },
       actorType: "SYSTEM",
     });
-    void notifyApprovalEvent("审批申请已过期", [
+    notifyApprovalEvent(`${request.id}:expired`, "审批申请已过期", [
       `- 操作：${APPROVAL_POLICIES[request.policyKey as ApprovalPolicyKey]?.label ?? request.policyKey}`,
       `- 申请人：${request.requesterName || request.requesterEmail || request.requesterId}`,
     ]);

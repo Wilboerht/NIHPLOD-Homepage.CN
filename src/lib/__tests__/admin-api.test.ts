@@ -519,7 +519,7 @@ describe("管理端 API 集成测试", () => {
       );
     });
 
-    it("正常登录应返回 200 并设置 Cookie", async () => {
+    it("未启用 TOTP 的管理员首次登录应进入 TOTP 注册流程", async () => {
       mockValidateCSRFToken.mockReturnValue(true);
       mockPrisma.admin.findUnique.mockResolvedValue({
         id: "admin-1",
@@ -533,7 +533,6 @@ describe("管理端 API 集成测试", () => {
         totpSecret: null,
         totpBackupCodes: null,
       });
-      mockSignToken.mockResolvedValue("mock-jwt-token-admin-1");
 
       const { POST } = await import("@/app/api/admin/login/route");
       const req = createRequest("/api/admin/login", {
@@ -547,10 +546,14 @@ describe("管理端 API 集成测试", () => {
       expect(res.status).toBe(200);
       expect(data.success).toBe(true);
       expect(data.data.user.email).toBe("admin@test.com");
-      // 验证 cookie 被设置
+      expect(data.data.totpSetupRequired).toBe(true);
+      expect(data.data.totpSetupMode).toBe("enroll");
+      // 首次登录只下发 TOTP 注册凭证，不直接签发管理端会话
       const setCookieHeader = res.headers.get("set-cookie");
       expect(setCookieHeader).toBeTruthy();
-      expect(setCookieHeader).toContain("__Host-admin_token");
+      expect(setCookieHeader).toContain("__Host-admin_totp_setup");
+      expect(setCookieHeader).not.toContain("__Host-admin_token");
+      expect(mockSignToken).not.toHaveBeenCalled();
     });
 
     it("TOTP 已启用但未提供 code 应返回 TOTP_REQUIRED", async () => {
@@ -668,6 +671,9 @@ describe("管理端 API 集成测试", () => {
       expect(res.status).toBe(200);
       expect(data.success).toBe(true);
       expect(mockConsumeOnce).toHaveBeenCalledWith("totp:admin-1:123456");
+      const setCookieHeader = res.headers.get("set-cookie");
+      expect(setCookieHeader).toBeTruthy();
+      expect(setCookieHeader).toContain("__Host-admin_token");
     });
   });
 

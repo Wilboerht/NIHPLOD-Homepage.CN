@@ -8,8 +8,10 @@ import {
   FolderTree,
   Gift,
   Key,
+  Layers,
   LayoutDashboard,
   MessageSquare,
+  Newspaper,
   Package,
   ReceiptText,
   Scale,
@@ -136,6 +138,23 @@ export const adminNavGroups: NavGroup[] = [
         href: "/admin/categories",
         icon: FolderTree,
         permission: "categories:read",
+      },
+    ],
+  },
+  {
+    label: "内容管理",
+    items: [
+      {
+        title: "文章管理",
+        href: "/admin/articles",
+        icon: Newspaper,
+        permission: "articles:read",
+      },
+      {
+        title: "专题管理",
+        href: "/admin/topics",
+        icon: Layers,
+        permission: "articles:read",
       },
     ],
   },
@@ -270,6 +289,23 @@ function getActiveNavItem(pathname: string): NavItem | undefined {
  * 解析路径获取深层路径信息
  */
 function parseDeepPath(pathname: string): { title: string; href: string } | null {
+  // 文章编辑/预览/新增
+  if (pathname.match(/\/admin\/articles\/[^/]+\/edit/)) {
+    return { title: "编辑文章", href: pathname };
+  }
+  if (pathname.match(/\/admin\/articles\/[^/]+\/preview/)) {
+    return { title: "预览文章", href: pathname };
+  }
+  if (pathname === "/admin/articles/new") {
+    return { title: "新增文章", href: "/admin/articles/new" };
+  }
+  // 专题编辑/新增
+  if (pathname.match(/\/admin\/topics\/[^/]+\/edit/)) {
+    return { title: "编辑专题", href: pathname };
+  }
+  if (pathname === "/admin/topics/new") {
+    return { title: "新增专题", href: "/admin/topics/new" };
+  }
   // 产品编辑: /admin/products/[id]/edit
   if (pathname.match(/\/admin\/products\/[^/]+\/edit/)) {
     return { title: "编辑产品", href: pathname };

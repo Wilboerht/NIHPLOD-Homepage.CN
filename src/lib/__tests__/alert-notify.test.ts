@@ -1,5 +1,5 @@
 /**
- * 告警基础设施测试：冷却去重、异步发送、重复告警抑制。
+ * 告警基础设施测试：冷却去重、异步发送、站内历史、失败释放与 Outbox 入队。
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -31,28 +31,62 @@ const prismaMock = vi.hoisted(() => {
           return { ruleKey: where.ruleKey, ...create };
         }
       ),
+      deleteMany: vi.fn(async ({ where }: { where: { ruleKey: string; lastSentAt: Date } }) => {
+        const row = state.get(where.ruleKey);
+        if (row && row.lastSentAt.getTime() === where.lastSentAt.getTime()) {
+          state.delete(where.ruleKey);
+          return { count: 1 };
+        }
+        return { count: 0 };
+      }),
     },
   };
 });
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 
-const mockSend = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/wecom", async (importOriginal) => {
-  const actual = await importOriginal<typeof import("@/lib/wecom")>();
-  return { ...actual, sendWecomNotification: mockSend };
-});
+const deliverMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/wecom-delivery", () => ({
+  deliverWecomNotification: deliverMock,
+}));
 
-const mockAudit = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/audit", () => ({ createAuditLog: mockAudit }));
+const recordSentMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
+const recordFailureMock = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/notification-audit", () => ({
+  recordAlertSent: recordSentMock,
+  recordAlertDeliveryFailure: recordFailureMock,
+}));
 
-import { claimAlert, notifyWithCooldown } from "@/lib/alert-notify";
+import {
+  claimAlert,
+  notifyOperationalEvent,
+  notifyWithCooldown,
+  sendAlert,
+} from "@/lib/alert-notify";
+
+function delivery(
+  overrides: Partial<{
+    status: "sent" | "queued" | "failed";
+    sent: ("main" | "ops" | "jobs")[];
+    queued: ("main" | "ops" | "jobs")[];
+    failed: { target: "main" | "ops" | "jobs" | "none"; error: string }[];
+  }> = {}
+) {
+  return {
+    status: "sent" as const,
+    configured: true,
+    sent: ["main" as const],
+    queued: [],
+    failed: [],
+    ...overrides,
+  };
+}
 
 describe("alert-notify", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     prismaMock.state.clear();
-    mockSend.mockResolvedValue({ success: true });
-    mockAudit.mockResolvedValue(undefined);
+    deliverMock.mockResolvedValue(delivery());
+    recordSentMock.mockResolvedValue(undefined);
   });
 
   it("冷却期内同一 ruleKey 只 claim 成功一次", async () => {
@@ -72,9 +106,14 @@ describe("alert-notify", () => {
       lines: ["- 任务：test"],
     });
 
-    await vi.waitFor(() => expect(mockSend).toHaveBeenCalledTimes(1));
-    expect(mockSend.mock.calls[0][1]).toBe("admin");
-    expect(mockSend.mock.calls[0][0]).toContain("## 定时任务失败");
+    await vi.waitFor(() => expect(deliverMock).toHaveBeenCalledTimes(1));
+    expect(deliverMock.mock.calls[0][0]).toMatchObject({
+      type: "admin",
+      eventType: "alert_notification",
+      aggregateType: "alert",
+      aggregateId: "cron-failure:test",
+    });
+    expect(deliverMock.mock.calls[0][0].content).toContain("## 定时任务失败");
 
     notifyWithCooldown({
       ruleKey: "cron-failure:test",
@@ -86,7 +125,7 @@ describe("alert-notify", () => {
     });
 
     await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(mockSend).toHaveBeenCalledTimes(1);
+    expect(deliverMock).toHaveBeenCalledTimes(1);
   });
 
   it("发送成功时写入站内告警历史，不写失败审计", async () => {
@@ -99,45 +138,114 @@ describe("alert-notify", () => {
       lines: ["- 任务：test"],
     });
 
-    await vi.waitFor(() => expect(mockAudit).toHaveBeenCalledTimes(1));
-    expect(mockAudit).toHaveBeenCalledWith(
+    await vi.waitFor(() => expect(recordSentMock).toHaveBeenCalledTimes(1));
+    expect(recordSentMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: "admin_alert_sent",
-        targetType: "notification",
-        targetId: "cron-failure:audit-ok",
-        outcome: "SUCCESS",
-        source: "SYSTEM",
+        title: "定时任务失败",
+        ruleKey: "cron-failure:audit-ok",
+        delivery: "sent",
+        targets: ["main"],
       })
     );
-    expect(mockAudit).not.toHaveBeenCalledWith(
-      expect.objectContaining({ action: "alert_delivery_failed" })
+    expect(recordFailureMock).not.toHaveBeenCalled();
+  });
+
+  it("部分目标入队时记录 queued 并保留冷却", async () => {
+    deliverMock.mockResolvedValue(delivery({ status: "queued", sent: ["main"], queued: ["ops"] }));
+
+    notifyWithCooldown({
+      ruleKey: "queued-alert",
+      count: 1,
+      cooldownMs: 60_000,
+      type: "ops",
+      title: "运营告警",
+      lines: ["- test"],
+    });
+
+    await vi.waitFor(() =>
+      expect(recordSentMock).toHaveBeenCalledWith(
+        expect.objectContaining({ delivery: "queued", ruleKey: "queued-alert" })
+      )
+    );
+    expect(recordFailureMock).not.toHaveBeenCalled();
+    expect(prismaMock.auditAlertState.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it("完全失败时写失败审计并释放冷却，下一轮可重试", async () => {
+    deliverMock.mockResolvedValue(
+      delivery({
+        status: "failed",
+        sent: [],
+        failed: [{ target: "none", error: "WECOM webhook not configured" }],
+      })
+    );
+
+    notifyWithCooldown({
+      ruleKey: "retry-after-failure",
+      count: 1,
+      cooldownMs: 60_000,
+      type: "admin",
+      title: "通知失败",
+      lines: ["- test"],
+    });
+
+    await vi.waitFor(() => expect(prismaMock.auditAlertState.deleteMany).toHaveBeenCalled());
+    expect(recordSentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ delivery: "failed", ruleKey: "retry-after-failure" })
+    );
+    expect(recordFailureMock).toHaveBeenCalledWith(
+      "通知失败",
+      "admin",
+      expect.stringContaining("WECOM webhook not configured"),
+      "retry-after-failure"
+    );
+
+    deliverMock.mockResolvedValue(delivery());
+    notifyWithCooldown({
+      ruleKey: "retry-after-failure",
+      count: 1,
+      cooldownMs: 60_000,
+      type: "admin",
+      title: "通知失败",
+      lines: ["- test"],
+    });
+    await vi.waitFor(() => expect(deliverMock).toHaveBeenCalledTimes(2));
+  });
+
+  it("sendAlert 无冷却，按指定幂等键发送", async () => {
+    sendAlert("admin", "审计日报", ["- 总操作：1"], "audit-digest:2026-12-08");
+
+    await vi.waitFor(() => expect(deliverMock).toHaveBeenCalledTimes(1));
+    expect(deliverMock.mock.calls[0][0]).toMatchObject({
+      type: "admin",
+      idempotencyKey: "audit-digest:2026-12-08",
+      eventType: "alert_notification",
+    });
+    expect(recordSentMock).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "审计日报", ruleKey: null, delivery: "sent" })
     );
   });
 
-  it("告警投递失败时落审计，避免通知系统故障全链路静默", async () => {
-    mockSend.mockResolvedValue({ success: false, error: "WECOM_BOT_WEBHOOK not configured" });
-
-    notifyWithCooldown({
-      ruleKey: "notification-outbox-dead",
-      count: 2,
-      cooldownMs: 60_000,
+  it("notifyOperationalEvent 无冷却，审批通知写历史并按幂等键入队", async () => {
+    notifyOperationalEvent({
+      idempotencyKey: "approval:approval-1:created",
       type: "admin",
-      title: "事务通知出现死信",
-      lines: ["- 新增死信：2 条"],
+      title: "新的 Owner 审批申请",
+      lines: ["- 操作：调整积分"],
     });
 
-    await vi.waitFor(() => expect(mockAudit).toHaveBeenCalledTimes(2));
-    expect(mockAudit).toHaveBeenCalledWith(
+    await vi.waitFor(() => expect(deliverMock).toHaveBeenCalledTimes(1));
+    expect(deliverMock.mock.calls[0][0]).toMatchObject({
+      idempotencyKey: "approval:approval-1:created",
+      type: "admin",
+      eventType: "alert_notification",
+      aggregateId: "approval:approval-1:created",
+    });
+    expect(recordSentMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        action: "alert_delivery_failed",
-        targetType: "notification",
-        outcome: "FAILURE",
-        source: "SYSTEM",
-        detail: expect.objectContaining({
-          title: "事务通知出现死信",
-          type: "admin",
-          error: "WECOM_BOT_WEBHOOK not configured",
-        }),
+        title: "新的 Owner 审批申请",
+        delivery: "sent",
+        ruleKey: "approval:approval-1:created",
       })
     );
   });

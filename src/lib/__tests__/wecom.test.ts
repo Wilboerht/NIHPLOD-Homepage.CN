@@ -11,6 +11,7 @@ vi.mock("@/lib/logger", () => ({
 
 import {
   formatContactToWecom,
+  formatJobApplicationToWecom,
   resolveWecomTargets,
   resolveWecomWebhookUrls,
   sendWecomNotification,
@@ -219,5 +220,48 @@ describe("长内容 4096 字节保护", () => {
     expect(Buffer.byteLength(body.markdown.content, "utf8")).toBeLessThanOrEqual(
       WECOM_MARKDOWN_MAX_BYTES
     );
+  });
+});
+
+describe("WECOM_REDACT_PII", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("默认脱敏留言与求职手机号", () => {
+    const contact = formatContactToWecom({
+      name: "张三",
+      phone: "13800138000",
+      content: "咨询",
+    });
+    const job = formatJobApplicationToWecom({
+      name: "李四",
+      phone: "13900139000",
+      position: "美容顾问",
+    });
+
+    // Markdown 特殊字符会被转义，因此形如 138\*\*\*\*8000
+    expect(contact).toContain("138\\*\\*\\*\\*8000");
+    expect(contact).not.toContain("13800138000");
+    expect(job).toContain("139\\*\\*\\*\\*9000");
+    expect(job).not.toContain("13900139000");
+  });
+
+  it("显式关闭时保留完整手机号", () => {
+    vi.stubEnv("WECOM_REDACT_PII", "false");
+
+    const contact = formatContactToWecom({
+      name: "张三",
+      phone: "13800138000",
+      content: "咨询",
+    });
+    const job = formatJobApplicationToWecom({
+      name: "李四",
+      phone: "13900139000",
+      position: "美容顾问",
+    });
+
+    expect(contact).toContain("13800138000");
+    expect(job).toContain("13900139000");
   });
 });

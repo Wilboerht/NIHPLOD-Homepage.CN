@@ -106,26 +106,47 @@ export function ProductsTable({
     name?: string;
     batch?: boolean;
   }>({ open: false });
+  const [publishConfirm, setPublishConfirm] = useState<{
+    open: boolean;
+    id?: string;
+    name?: string;
+    batch?: boolean;
+    count?: number;
+  }>({ open: false });
 
   // 全选/取消全选
   const handleSelectAll = useCallback(() => {
     selection.toggleAll(products, !selection.isAllSelected(products));
   }, [products, selection]);
 
-  // 切换发布状态
+  // 切换发布状态；返回是否成功，供下架确认弹窗决定是否关闭
   const handleTogglePublish = useCallback(
-    async (id: string, published: boolean) => {
+    async (id: string, currentlyPublished: boolean): Promise<boolean> => {
       setActionLoading(id);
       try {
-        await apiPatch(`/api/admin/products/${id}`, { published: !published });
+        await apiPatch(`/api/admin/products/${id}`, { published: !currentlyPublished });
         onRefresh();
+        return true;
       } catch (err) {
         showError(err instanceof ApiError ? err.message : "操作失败，请重试");
+        return false;
       } finally {
         setActionLoading(null);
       }
     },
     [onRefresh, showError]
+  );
+
+  // 已发布产品下架前必须二次确认，避免误触；发布直接执行
+  const requestTogglePublish = useCallback(
+    (record: ProductItem) => {
+      if (record.published) {
+        setPublishConfirm({ open: true, id: record.id, name: record.name });
+        return;
+      }
+      void handleTogglePublish(record.id, record.published);
+    },
+    [handleTogglePublish]
   );
 
   // 删除产品
@@ -167,17 +188,29 @@ export function ProductsTable({
   };
 
   // 批量发布/下架属于可逆日常运营操作：登录 TOTP 已足够，不再二次验证
-  const handleBatchAction = async (action: "publish" | "unpublish") => {
+  const handleBatchAction = async (action: "publish" | "unpublish"): Promise<boolean> => {
     setActionLoading(action);
     try {
       await apiPost("/api/admin/products/batch", { ids: selectedIds, action });
       selection.clear();
       onRefresh();
+      return true;
     } catch (err) {
       showError(err instanceof ApiError ? err.message : "批量操作失败，请重试");
+      return false;
     } finally {
       setActionLoading(null);
     }
+  };
+
+  // 下架确认：单条与批量共用；成功后关闭弹窗，失败保留以便重试
+  const handleConfirmUnpublish = async () => {
+    const ok = publishConfirm.batch
+      ? await handleBatchAction("unpublish")
+      : publishConfirm.id
+        ? await handleTogglePublish(publishConfirm.id, true)
+        : false;
+    if (ok) setPublishConfirm({ open: false });
   };
 
   // 表格列定义（无任何写/删权限时不展示勾选列）
@@ -313,7 +346,7 @@ export function ProductsTable({
               <Tooltip content={record.published ? "取消发布" : "发布"} side="top">
                 <IconButton
                   label={record.published ? `取消发布 ${record.name}` : `发布 ${record.name}`}
-                  onClick={() => handleTogglePublish(record.id, record.published)}
+                  onClick={() => requestTogglePublish(record)}
                   disabled={actionLoading !== null}
                 >
                   {record.published ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
@@ -352,7 +385,7 @@ export function ProductsTable({
     canDelete,
     canWrite,
     canEdit,
-    handleTogglePublish,
+    requestTogglePublish,
     editHref,
   ]);
 
@@ -379,7 +412,13 @@ export function ProductsTable({
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => handleBatchAction("unpublish")}
+                  onClick={() =>
+                    setPublishConfirm({
+                      open: true,
+                      batch: true,
+                      count: selection.selectedCount,
+                    })
+                  }
                   loading={actionLoading === "unpublish"}
                   disabled={actionLoading !== null && actionLoading !== "unpublish"}
                 >
@@ -480,7 +519,7 @@ export function ProductsTable({
                   <Tooltip content={record.published ? "取消发布" : "发布"} side="top">
                     <IconButton
                       label={record.published ? `取消发布 ${record.name}` : `发布 ${record.name}`}
-                      onClick={() => handleTogglePublish(record.id, record.published)}
+                      onClick={() => requestTogglePublish(record)}
                       disabled={actionLoading !== null}
                     >
                       {record.published ? (
@@ -526,6 +565,25 @@ export function ProductsTable({
           onChange: onPageChange,
           onPageSizeChange,
         }}
+      />
+
+      {/* 下架确认对话框：已发布产品取消发布前必须确认 */}
+      <ConfirmDialog
+        open={publishConfirm.open}
+        onClose={() => setPublishConfirm({ open: false })}
+        onConfirm={handleConfirmUnpublish}
+        title={publishConfirm.batch ? "批量取消发布" : "取消发布产品"}
+        description={
+          publishConfirm.batch
+            ? `取消发布后，选中的 ${publishConfirm.count ?? selection.selectedCount} 个产品将立即从前台产品页、详情页与站点地图中隐藏，用户将无法访问。`
+            : `取消发布后，"${publishConfirm.name}" 将立即从前台产品页、详情页与站点地图中隐藏，用户将无法访问。`
+        }
+        type="warning"
+        confirmVariant="danger"
+        confirmText="确认下架"
+        loading={
+          publishConfirm.batch ? actionLoading === "unpublish" : actionLoading === publishConfirm.id
+        }
       />
 
       {/* 删除确认对话框 */}

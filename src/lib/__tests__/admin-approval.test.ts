@@ -2,8 +2,8 @@ import { createHash } from "crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { stableStringify } from "@/lib/audit-chain";
 
-const { prismaMock, createAuditLogMock, sendWecomMock, executeApprovalPolicyMock } = vi.hoisted(
-  () => ({
+const { prismaMock, createAuditLogMock, notifyOperationalMock, executeApprovalPolicyMock } =
+  vi.hoisted(() => ({
     prismaMock: {
       $transaction: vi.fn(),
       $executeRaw: vi.fn().mockResolvedValue(0),
@@ -22,17 +22,16 @@ const { prismaMock, createAuditLogMock, sendWecomMock, executeApprovalPolicyMock
       },
     },
     createAuditLogMock: vi.fn().mockResolvedValue(true),
-    sendWecomMock: vi.fn().mockResolvedValue({ success: true }),
+    notifyOperationalMock: vi.fn(),
     executeApprovalPolicyMock: vi.fn(),
-  })
-);
+  }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock, default: prismaMock }));
 vi.mock("@/lib/admin-approval-executors", () => ({
   executeApprovalPolicy: executeApprovalPolicyMock,
 }));
 vi.mock("@/lib/audit", () => ({ createAuditLog: createAuditLogMock }));
-vi.mock("@/lib/wecom", () => ({ sendWecomNotification: sendWecomMock }));
+vi.mock("@/lib/alert-notify", () => ({ notifyOperationalEvent: notifyOperationalMock }));
 vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn(), log: vi.fn() },
 }));
@@ -198,6 +197,13 @@ describe("createApprovalRequest", () => {
     );
     expect(createAuditLogMock).toHaveBeenCalledWith(
       expect.objectContaining({ action: "admin_approval_requested" })
+    );
+    expect(notifyOperationalMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idempotencyKey: "approval:approval-1:created",
+        type: "admin",
+        title: "新的 Owner 审批申请",
+      })
     );
   });
 

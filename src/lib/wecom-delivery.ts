@@ -1,0 +1,146 @@
+/**
+ * 企业微信统一投递：
+ * - deliverWecomNotification：按目标逐群即时发送，失败的目标单独进入通知 Outbox 重试；
+ * - enqueueWecomNotification：只入队不即时发送，供 BA 举报等需要严格幂等的通知使用。
+ *
+ * 放到独立模块，避免 wecom.ts → Outbox → adapters → wecom 的循环依赖。
+ */
+import {
+  resolveWecomTargets,
+  sendWecomNotificationToTarget,
+  type WecomNotificationType,
+  type WecomTargetId,
+} from "@/lib/wecom";
+import { enqueueNotificationWithResult } from "@/lib/notification-outbox";
+import { apiConsole } from "@/lib/logger";
+
+export type WecomDeliveryStatus = "sent" | "queued" | "failed";
+
+export interface WecomEventInput {
+  content: string;
+  type: WecomNotificationType;
+  /** 同一业务事件/告警实例的幂等键；多目标会追加 :<target> */
+  idempotencyKey: string;
+  eventType: string;
+  aggregateType?: string;
+  aggregateId?: string;
+  /** 业务通知在完全未配置 webhook 时入队一条无 target 记录，便于后台发现配置缺失 */
+  enqueueWhenUnconfigured?: boolean;
+}
+
+export interface WecomDeliveryResult {
+  status: WecomDeliveryStatus;
+  configured: boolean;
+  sent: WecomTargetId[];
+  queued: WecomTargetId[];
+  failed: Array<{ target: WecomTargetId | "none"; error: string }>;
+}
+
+function enqueuePayload(input: WecomEventInput, target?: WecomTargetId) {
+  return {
+    idempotencyKey: target ? `${input.idempotencyKey}:${target}` : input.idempotencyKey,
+    channel: "WECOM" as const,
+    eventType: input.eventType,
+    payload: {
+      content: input.content,
+      wecomType: input.type,
+      ...(target ? { target } : {}),
+    },
+    aggregateType: input.aggregateType ?? null,
+    aggregateId: input.aggregateId ?? null,
+  };
+}
+
+function errorMessage(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/** 即时发送；失败的目标逐 target 写 Outbox，返回整体投递状态。 */
+export async function deliverWecomNotification(
+  input: WecomEventInput
+): Promise<WecomDeliveryResult> {
+  const targets = resolveWecomTargets(input.type);
+
+  if (targets.length === 0) {
+    if (!input.enqueueWhenUnconfigured) {
+      apiConsole.warn(`[WeComDelivery] ${input.eventType} 未配置任何 webhook，告警无法投递`);
+      return {
+        status: "failed",
+        configured: false,
+        sent: [],
+        queued: [],
+        failed: [{ target: "none", error: "WECOM webhook not configured" }],
+      };
+    }
+    try {
+      await enqueueNotificationWithResult(enqueuePayload(input));
+      return { status: "queued", configured: false, sent: [], queued: [], failed: [] };
+    } catch (error) {
+      apiConsole.error("[WeComDelivery] 未配置 webhook 且入队失败:", error);
+      return {
+        status: "failed",
+        configured: false,
+        sent: [],
+        queued: [],
+        failed: [{ target: "none", error: errorMessage(error) }],
+      };
+    }
+  }
+
+  const results = await Promise.all(
+    targets.map(async (target) => {
+      const result = await sendWecomNotificationToTarget(input.content, target.id).catch(
+        (error: unknown) => ({ success: false as const, error: errorMessage(error) })
+      );
+      if (result.success) {
+        return { target: target.id, outcome: "sent" as const, error: null };
+      }
+      try {
+        await enqueueNotificationWithResult(enqueuePayload(input, target.id));
+        return { target: target.id, outcome: "queued" as const, error: null };
+      } catch (error) {
+        apiConsole.error(
+          `[WeComDelivery] ${input.eventType} 目标 ${target.id} 发送失败且入队失败:`,
+          error
+        );
+        return { target: target.id, outcome: "failed" as const, error: errorMessage(error) };
+      }
+    })
+  );
+
+  const sent = results.filter((row) => row.outcome === "sent").map((row) => row.target);
+  const queued = results.filter((row) => row.outcome === "queued").map((row) => row.target);
+  const failed = results
+    .filter((row) => row.outcome === "failed")
+    .map((row) => ({ target: row.target, error: row.error ?? "send failed" }));
+
+  const status: WecomDeliveryStatus =
+    queued.length > 0 ? "queued" : failed.length > 0 ? "failed" : "sent";
+
+  return { status, configured: true, sent, queued, failed };
+}
+
+export interface EnqueueWecomResult {
+  targets: WecomTargetId[];
+  created: boolean;
+  ids: string[];
+}
+
+/** 仅入队：所有目标独立写入 Outbox，由 worker 发送；重复调用返回已有记录。 */
+export async function enqueueWecomNotification(
+  input: WecomEventInput
+): Promise<EnqueueWecomResult> {
+  const targets = resolveWecomTargets(input.type);
+  if (targets.length === 0) {
+    return { targets: [], created: false, ids: [] };
+  }
+
+  const rows = await Promise.all(
+    targets.map((target) => enqueueNotificationWithResult(enqueuePayload(input, target.id)))
+  );
+  return {
+    targets: targets.map((target) => target.id),
+    created: rows.some((row) => row.created),
+    ids: rows.map((row) => row.id),
+  };
+}

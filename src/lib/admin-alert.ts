@@ -6,8 +6,7 @@
 import { prisma } from "./prisma";
 import { apiConsole } from "./logger";
 import { maskPhone } from "./mask-phone";
-import { claimAlert, notifyWithCooldown, sendAlert } from "./alert-notify";
-import type { PointInvariantResult } from "./points-invariants";
+import { notifyWithCooldown } from "./alert-notify";
 import type { ReconciliationReport } from "./admin-reconciliation";
 
 const MINUTE = 60 * 1000;
@@ -108,14 +107,19 @@ export async function scanWebhookFailureQueues(now = new Date()): Promise<void> 
   const total = webhookTotal + backchannelTotal;
   if (total === 0) return;
 
-  if (!(await claimAlert("webhook-failure-backlog", total, 6 * HOUR, now))) return;
-
-  sendAlert("admin", "Webhook 投递失败堆积", [
-    `- 资料/状态 Webhook：${webhookTotal} 条待重投（接近耗尽 ${webhookNear} 条）`,
-    `- Backchannel Logout：${backchannelTotal} 条待重投（接近耗尽 ${backchannelNear} 条）`,
-    `- 检查时间：${nowText(now)}`,
-    "- 请前往「通知失败队列」查看并手动重投或处理子站端点",
-  ]);
+  notifyWithCooldown({
+    ruleKey: "webhook-failure-backlog",
+    count: total,
+    cooldownMs: 6 * HOUR,
+    type: "admin",
+    title: "Webhook 投递失败堆积",
+    lines: [
+      `- 资料/状态 Webhook：${webhookTotal} 条待重投（接近耗尽 ${webhookNear} 条）`,
+      `- Backchannel Logout：${backchannelTotal} 条待重投（接近耗尽 ${backchannelNear} 条）`,
+      `- 检查时间：${nowText(now)}`,
+      "- 请前往「通知失败队列」查看并手动重投或处理子站端点",
+    ],
+  });
 }
 
 /** 账号注销执行失败达到自动重试上限 */
@@ -152,30 +156,15 @@ export function notifyAccountDeletionFailure(params: {
   })().catch((error) => apiConsole.warn("[AdminAlert] 注销失败告警异常:", error));
 }
 
-/** 积分账本对账异常 / 负余额 */
-export function notifyPointInvariantIssues(result: PointInvariantResult): void {
-  const samples = result.issues.slice(0, 5).map((issue) => `- ${issue.kind} · ${issue.userId}`);
+/** 对账任务本身执行失败（数据库/查询异常），与"发现待处理事项"区分 */
+export function notifyReconciliationTaskFailure(error: string): void {
   notifyWithCooldown({
-    ruleKey: "point-invariants",
-    count:
-      result.issues.length +
-      result.negativeBalances +
-      result.deletedUsersWithRemaining +
-      result.legacyUnreleasedGrants +
-      result.legacyMissingExpiryGrants,
+    ruleKey: "reconciliation-task-failed",
+    count: 1,
     cooldownMs: 6 * HOUR,
     type: "admin",
-    title: "积分账本对账异常",
-    lines: [
-      `- 已检查账户：${result.checked}`,
-      `- 负余额账户：${result.negativeBalances}`,
-      `- 已注销但仍有积分：${result.deletedUsersWithRemaining}`,
-      `- 历史未释放流水：${result.legacyUnreleasedGrants}`,
-      `- 历史缺少过期时间流水：${result.legacyMissingExpiryGrants}`,
-      `- 对账异常：${result.issues.length}${result.truncated ? "（已截断）" : ""}`,
-      ...(samples.length > 0 ? ["", "异常样例：", ...samples] : []),
-      "- 请运行 `npm run points:check-invariants` 查看并人工处理",
-    ],
+    title: "财务对账任务异常",
+    lines: [`- 时间：${nowText()}`, `- 错误：${truncate(error)}`, "- 请检查数据库与定时任务日志"],
   });
 }
 

@@ -226,3 +226,30 @@ describe("管理端页面权限映射", () => {
     }
   });
 });
+
+describe("旎柏志页面权限", () => {
+  it("文章与专题页面按读/写拆分", () => {
+    expect(getAdminPageRule("/admin/articles")?.allOf).toEqual(["articles:read"]);
+    expect(getAdminPageRule("/admin/articles/new")?.allOf).toEqual(["articles:write"]);
+    expect(getAdminPageRule("/admin/articles/a1/edit")?.allOf).toEqual([
+      "articles:read",
+      "articles:write",
+    ]);
+    expect(getAdminPageRule("/admin/articles/a1/preview")?.allOf).toEqual(["articles:read"]);
+    expect(getAdminPageRule("/admin/topics")?.allOf).toEqual(["articles:read"]);
+    expect(getAdminPageRule("/admin/topics/new")?.allOf).toEqual(["articles:write"]);
+    expect(getAdminPageRule("/admin/topics/t1/edit")?.allOf).toEqual([
+      "articles:read",
+      "articles:write",
+    ]);
+  });
+
+  it("按角色/覆盖判定页面访问", () => {
+    expect(canAccessAdminPage(admin("support"), "/admin/articles")).toBe(false);
+    expect(canAccessAdminPage(admin("ops"), "/admin/articles")).toBe(true);
+    expect(canAccessAdminPage(admin("hr", ["articles:read"]), "/admin/articles")).toBe(true);
+    expect(canAccessAdminPage(admin("hr", ["articles:read"]), "/admin/articles/a1/edit")).toBe(
+      false
+    );
+  });
+});

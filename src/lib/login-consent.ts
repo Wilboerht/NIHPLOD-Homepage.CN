@@ -8,6 +8,7 @@ interface RecordLoginConsentInput {
   privacyConsent?: boolean;
   termsConsent?: boolean;
   marketingConsent?: boolean;
+  channel?: string;
 }
 
 /**
@@ -22,11 +23,12 @@ export async function recordLoginConsent(input: RecordLoginConsentInput): Promis
     at: new Date().toISOString(),
   };
   const userAgent = input.request.headers.get("user-agent");
+  const channel = input.channel?.trim() || "web";
 
   await recordConsent({
     userId: input.userId,
     document: "PRIVACY",
-    channel: "web",
+    channel,
     ip: input.ip,
     userAgent,
     evidence,
@@ -34,7 +36,7 @@ export async function recordLoginConsent(input: RecordLoginConsentInput): Promis
   await recordConsent({
     userId: input.userId,
     document: "TERMS",
-    channel: "web",
+    channel,
     ip: input.ip,
     userAgent,
     evidence,
@@ -44,7 +46,7 @@ export async function recordLoginConsent(input: RecordLoginConsentInput): Promis
     await recordConsent({
       userId: input.userId,
       document: "MARKETING",
-      channel: "web",
+      channel,
       ip: input.ip,
       userAgent,
       evidence,

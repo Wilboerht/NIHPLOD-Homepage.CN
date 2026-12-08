@@ -5,6 +5,7 @@ import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
 import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
+import TipTapImage from "@tiptap/extension-image";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   Bold,
@@ -16,6 +17,8 @@ import {
   Unlink,
   Heading1,
   Heading2,
+  Heading3,
+  ImagePlus,
   Quote,
   Undo,
   Redo,
@@ -30,6 +33,12 @@ interface RichTextEditorProps {
   placeholder?: string;
   className?: string;
   minHeight?: string;
+  /** 允许的标题级别；默认 [1,2]（保持旧表单行为），文章正文建议 [2,3] */
+  headingLevels?: (1 | 2 | 3)[];
+  /** 是否允许插入正文图片 */
+  enableImages?: boolean;
+  /** 图片上传回调：返回可访问的图片 URL（失败时抛错） */
+  onImageUpload?: (file: File) => Promise<string>;
 }
 
 // 工具栏按钮（模块级定义，避免渲染期创建组件导致子树状态重置）
@@ -73,16 +82,22 @@ export function RichTextEditor({
   placeholder = "请输入内容...",
   className,
   minHeight = "200px",
+  headingLevels = [1, 2],
+  enableImages = false,
+  onImageUpload,
 }: RichTextEditorProps) {
   const [isFocused, setIsFocused] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [showLinkInput, setShowLinkInput] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
+  const [imageUploading, setImageUploading] = useState(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
 
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
         heading: {
-          levels: [1, 2],
+          levels: headingLevels,
         },
       }),
       Link.configure({
@@ -94,6 +109,13 @@ export function RichTextEditor({
       Placeholder.configure({
         placeholder,
       }),
+      ...(enableImages
+        ? [
+            TipTapImage.configure({
+              allowBase64: false,
+            }),
+          ]
+        : []),
     ],
     content: value,
     onUpdate: ({ editor }) => {
@@ -142,6 +164,25 @@ export function RichTextEditor({
     setLinkUrl("");
   }, [editor, linkUrl]);
 
+  const handleImageFile = useCallback(
+    async (file: File | null) => {
+      if (!file || !editor || !onImageUpload || imageUploading) return;
+      setImageError(null);
+      setImageUploading(true);
+      try {
+        const src = await onImageUpload(file);
+        const alt = window.prompt("请输入图片替代文本（用于 SEO 与无障碍，可留空）", "") ?? "";
+        editor.chain().focus().setImage({ src, alt: alt.trim() }).run();
+      } catch (error) {
+        setImageError(error instanceof Error ? error.message : "图片上传失败，请重试");
+      } finally {
+        setImageUploading(false);
+        if (imageInputRef.current) imageInputRef.current.value = "";
+      }
+    },
+    [editor, onImageUpload, imageUploading]
+  );
+
   if (!editor) {
     return (
       <div className={cn("animate-pulse", className)}>
@@ -160,29 +201,40 @@ export function RichTextEditor({
       <div
         className={cn(
           "overflow-hidden rounded-lg border bg-white transition-all",
-          isFocused
-            ? "border-brand-primary ring-2 ring-brand-primary/20"
-            : "border-line-strong",
+          isFocused ? "border-brand-primary ring-2 ring-brand-primary/20" : "border-line-strong",
           error && "border-status-danger-fg"
         )}
       >
         {/* 工具栏 */}
         <div className="flex flex-wrap items-center gap-0.5 border-b border-line-strong bg-surface-muted px-2 py-1.5">
           {/* 标题 */}
-          <ToolbarButton
-            onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
-            active={editor.isActive("heading", { level: 1 })}
-            title="一级标题"
-          >
-            <Heading1 className="h-4 w-4" />
-          </ToolbarButton>
-          <ToolbarButton
-            onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
-            active={editor.isActive("heading", { level: 2 })}
-            title="二级标题"
-          >
-            <Heading2 className="h-4 w-4" />
-          </ToolbarButton>
+          {headingLevels.includes(1) && (
+            <ToolbarButton
+              onClick={() => editor.chain().focus().toggleHeading({ level: 1 }).run()}
+              active={editor.isActive("heading", { level: 1 })}
+              title="一级标题"
+            >
+              <Heading1 className="h-4 w-4" />
+            </ToolbarButton>
+          )}
+          {headingLevels.includes(2) && (
+            <ToolbarButton
+              onClick={() => editor.chain().focus().toggleHeading({ level: 2 }).run()}
+              active={editor.isActive("heading", { level: 2 })}
+              title="二级标题"
+            >
+              <Heading2 className="h-4 w-4" />
+            </ToolbarButton>
+          )}
+          {headingLevels.includes(3) && (
+            <ToolbarButton
+              onClick={() => editor.chain().focus().toggleHeading({ level: 3 }).run()}
+              active={editor.isActive("heading", { level: 3 })}
+              title="三级标题"
+            >
+              <Heading3 className="h-4 w-4" />
+            </ToolbarButton>
+          )}
 
           <div className="mx-1 h-5 w-px bg-brand-charcoal/20" />
 
@@ -290,6 +342,26 @@ export function RichTextEditor({
             )}
           </div>
 
+          {enableImages && onImageUpload && (
+            <>
+              <div className="mx-1 h-5 w-px bg-brand-charcoal/20" />
+              <ToolbarButton
+                onClick={() => imageInputRef.current?.click()}
+                disabled={imageUploading}
+                title={imageUploading ? "图片上传中..." : "插入图片"}
+              >
+                <ImagePlus className="h-4 w-4" />
+              </ToolbarButton>
+              <input
+                ref={imageInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                className="hidden"
+                onChange={(e) => void handleImageFile(e.target.files?.[0] ?? null)}
+              />
+            </>
+          )}
+
           <div className="mx-1 h-5 w-px bg-brand-charcoal/20" />
 
           {/* 撤销/重做 */}
@@ -366,6 +438,7 @@ export function RichTextEditor({
         </div>
       </div>
 
+      {imageError && <p className="mt-1.5 text-sm text-status-danger-fg">{imageError}</p>}
       {error && <p className="mt-1.5 text-sm text-status-danger-fg">{error}</p>}
     </div>
   );

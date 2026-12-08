@@ -34,15 +34,21 @@ export interface EnqueueNotificationInput {
 
 type Tx = Prisma.TransactionClient;
 
-/** 事务内入队；不传 tx 时使用全局 client。重复 idempotencyKey 返回已有记录。 */
-export async function enqueueNotification(
+export interface EnqueueNotificationResult {
+  id: string;
+  /** true 表示本次新建；false 表示幂等键已存在，调用方不应重复记录/发送 */
+  created: boolean;
+}
+
+/** 事务内入队；重复 idempotencyKey 返回已有记录并标记 created=false。 */
+export async function enqueueNotificationWithResult(
   input: EnqueueNotificationInput,
   tx?: Tx
-): Promise<string> {
+): Promise<EnqueueNotificationResult> {
   const client = tx ?? prisma;
   // 测试/轻量 mock 兼容；生产环境缺少模型必须 fail-fast，避免静默丢通知
   if (!client.notificationOutbox) {
-    if (process.env.NODE_ENV === "test") return "";
+    if (process.env.NODE_ENV === "test") return { id: "", created: false };
     throw new Error("NOTIFICATION_OUTBOX_UNAVAILABLE");
   }
   try {
@@ -61,17 +67,25 @@ export async function enqueueNotification(
       },
       select: { id: true },
     });
-    return row.id;
+    return { id: row.id, created: true };
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const existing = await client.notificationOutbox.findUnique({
         where: { idempotencyKey: input.idempotencyKey },
         select: { id: true },
       });
-      if (existing) return existing.id;
+      if (existing) return { id: existing.id, created: false };
     }
     throw error;
   }
+}
+
+/** 兼容入口：返回 id；重复 idempotencyKey 返回已有记录。 */
+export async function enqueueNotification(
+  input: EnqueueNotificationInput,
+  tx?: Tx
+): Promise<string> {
+  return (await enqueueNotificationWithResult(input, tx)).id;
 }
 
 interface ClaimedRow {
@@ -131,6 +145,10 @@ const SENT_PAYLOAD_SCRUB_EVENTS = new Set([
   "job_application",
   "spent_application",
   "redemption_created",
+  // 告警/审批/BA 通知同样可能含手机号、邮箱、举报联系方式；发送成功后立即清空
+  "alert_notification",
+  "approval_notification",
+  "ba_complaint",
 ]);
 
 function successPiiScrub(row: ClaimedRow): Record<string, unknown> {

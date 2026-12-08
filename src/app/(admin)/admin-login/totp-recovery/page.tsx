@@ -87,9 +87,7 @@ export default function TOTPRecoveryPage() {
           </div>
           <div>
             <h1 className="text-2xl font-semibold tracking-tight text-ink">设置二次验证</h1>
-            <p className="text-xs text-ink-muted">
-              请使用验证器完成二次验证绑定后重新登录。
-            </p>
+            <p className="text-xs text-ink-muted">请使用验证器完成二次验证绑定后重新登录。</p>
           </div>
         </div>
 

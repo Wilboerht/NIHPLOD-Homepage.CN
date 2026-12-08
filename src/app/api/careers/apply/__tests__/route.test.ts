@@ -10,7 +10,7 @@ const mocks = vi.hoisted(() => {
     findJob: vi.fn(),
     findRecentApplication: vi.fn(),
     createApplication: vi.fn(),
-    enqueueNotification: vi.fn(),
+    enqueueNotificationWithResult: vi.fn(),
     uploadResumeFile: vi.fn(),
     deleteResumeFile: vi.fn(),
     resolveWecomTargets: vi.fn(),
@@ -38,7 +38,7 @@ vi.mock("@/lib/prisma", () => ({
   },
 }));
 vi.mock("@/lib/notification-outbox", () => ({
-  enqueueNotification: mocks.enqueueNotification,
+  enqueueNotificationWithResult: mocks.enqueueNotificationWithResult,
 }));
 vi.mock("@/lib/resume-files", () => ({
   uploadResumeFile: mocks.uploadResumeFile,
@@ -93,7 +93,7 @@ describe("POST /api/careers/apply", () => {
     mocks.findJob.mockResolvedValue({ id: "job-1", title: "前端工程师" });
     mocks.findRecentApplication.mockResolvedValue(null);
     mocks.createApplication.mockResolvedValue({ id: "app-1" });
-    mocks.enqueueNotification.mockResolvedValue("notif-1");
+    mocks.enqueueNotificationWithResult.mockResolvedValue({ id: "notif-1", created: true });
     mocks.resolveWecomTargets.mockReturnValue([
       { id: "main", url: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=boss" },
     ]);
@@ -250,10 +250,10 @@ describe("POST /api/careers/apply", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(mocks.enqueueNotification).not.toHaveBeenCalled();
+    expect(mocks.enqueueNotificationWithResult).not.toHaveBeenCalled();
 
     await mocks.afterCallbacks[0]();
-    expect(mocks.enqueueNotification).toHaveBeenCalledWith(
+    expect(mocks.enqueueNotificationWithResult).toHaveBeenCalledWith(
       expect.objectContaining({
         idempotencyKey: "job-application:app-1:main",
         channel: "WECOM",
@@ -289,8 +289,8 @@ describe("POST /api/careers/apply", () => {
     await mocks.afterCallbacks[0]();
     expect(mocks.sendWecomNotificationToTarget).toHaveBeenCalledTimes(2);
     // 仅失败的 jobs 群入队，main 群已发送成功不再重试
-    expect(mocks.enqueueNotification).toHaveBeenCalledTimes(1);
-    expect(mocks.enqueueNotification).toHaveBeenCalledWith(
+    expect(mocks.enqueueNotificationWithResult).toHaveBeenCalledTimes(1);
+    expect(mocks.enqueueNotificationWithResult).toHaveBeenCalledWith(
       expect.objectContaining({
         idempotencyKey: "job-application:app-1:jobs",
         payload: { content: "msg", wecomType: "job", target: "jobs" },

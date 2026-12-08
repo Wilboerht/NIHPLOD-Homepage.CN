@@ -42,10 +42,99 @@ model Product {
 
   pointRedemptions PointRedemption[]
   slugRedirects    ProductSlugRedirect[]
+  relatedArticles  ArticleProduct[]
 
   @@index([categoryId])
   @@index([published, order])
   @@index([pointRedeemable, published])
+}
+
+// ============================================
+// 旎柏志（Journal）
+// ============================================
+
+model Article {
+  id             String    @id @default(cuid())
+  slug           String    @unique // URL 标识
+  title          String
+  excerpt        String?   @db.Text // 摘要（为空时自动从正文截取）
+  content        String    @db.Text // 已消毒 HTML
+  coverImage     String?
+  coverImageAlt  String?
+  tags           String[]  @default([])
+  authorName     String? // 为空时展示 NIHPLOD 旎柏
+  published      Boolean   @default(false)
+  publishedAt    DateTime? // 发布时间（发布时写入；公开查询要求 <= now）
+  featured       Boolean   @default(false)
+  order          Int       @default(0) // 预留排序
+  seoTitle       String?
+  seoDescription String?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now()) @updatedAt
+
+  relatedProducts ArticleProduct[]
+  collections     ArticleCollectionItem[]
+  slugRedirects   ArticleSlugRedirect[]
+
+  @@index([published, publishedAt(sort: Desc)])
+  @@index([featured, published])
+}
+
+// 文章 slug 历史重定向：修改 slug 后，旧 slug 308 到当前文章页
+model ArticleSlugRedirect {
+  id        String   @id @default(cuid())
+  oldSlug   String   @unique
+  articleId String
+  article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@index([articleId])
+}
+
+// 文章 ↔ 相关产品（显式关系表，便于排序与精确迁移）
+model ArticleProduct {
+  articleId String
+  productId String
+  order     Int     @default(0)
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, productId])
+  @@index([productId])
+}
+
+// 专题合集：由运营自由策划，文章可同时归属多个专题
+model ArticleCollection {
+  id            String   @id @default(cuid())
+  slug          String   @unique
+  title         String
+  subtitle      String?
+  description   String?  @db.Text // 导语；开启索引时必填
+  coverImage    String?
+  coverImageAlt String?
+  featured      Boolean  @default(false) // 旎柏志首页专题位
+  indexable     Boolean  @default(false) // 运营开关；仍需已发布文章达到门槛
+  order         Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @default(now()) @updatedAt
+
+  items ArticleCollectionItem[]
+
+  @@index([featured, order])
+}
+
+model ArticleCollectionItem {
+  collectionId String
+  articleId    String
+  order        Int    @default(0)
+
+  collection ArticleCollection @relation(fields: [collectionId], references: [id], onDelete: Cascade)
+  article    Article           @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@id([collectionId, articleId])
+  @@index([collectionId, order])
+  @@index([articleId])
 }
 
 // 产品 slug 历史重定向：product 修改 slug 后，旧 slug 永久 308 到当前产品页

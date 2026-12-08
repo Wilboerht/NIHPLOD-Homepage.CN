@@ -366,6 +366,8 @@ export async function undoApplication(params: {
           userId: application.userId,
           spentDelta: -(application.reviewAmount ?? 0),
           reference: `manual-undo:${applicationId}:${Date.now()}`,
+          orderNo: application.orderNo,
+          source: "SPENT_ADJUSTMENT",
           allowNegativeClamp: false,
           requireNotDeleted: true,
           suppressWebhook: true,

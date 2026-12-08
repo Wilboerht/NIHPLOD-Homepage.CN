@@ -7,11 +7,10 @@
  * - PENDING 堆积
  * - 锚点缺失
  *
- * 通知走企业微信 webhook；未配置时只记录日志。告警去重写入 AuditAlertState。
+ * 通知统一走 alert-notify：冷却、失败入 Outbox 重试、写 admin_alert_sent 历史。
  */
 import { prisma } from "./prisma";
-import { apiConsole } from "./logger";
-import { sendWecomNotification } from "./wecom";
+import { notifyWithCooldown, sendAlert } from "./alert-notify";
 import { getUtc8DayRange } from "./audit-integrity";
 import { AUDIT_ACTION_LABELS } from "./audit-labels";
 import { buildRetentionPreview, defaultRetentionCutoffs } from "./audit-retention";
@@ -32,25 +31,6 @@ function getExpectedAnchorDay(now: Date): string {
   return getUtc8DayRange(new Date(now.getTime() - daysAgo * 24 * 60 * 60 * 1000)).day;
 }
 
-async function claimAlert(ruleKey: string, count: number, now: Date): Promise<boolean> {
-  const state = await prisma.auditAlertState.findUnique({ where: { ruleKey } });
-  if (state && now.getTime() - state.lastSentAt.getTime() < COOLDOWN_MS) return false;
-  await prisma.auditAlertState.upsert({
-    where: { ruleKey },
-    create: { ruleKey, lastSentAt: now, lastCount: count },
-    update: { lastSentAt: now, lastCount: count },
-  });
-  return true;
-}
-
-async function notify(title: string, lines: string[]): Promise<void> {
-  const content = [`## ${title}`, "", ...lines].join("\n");
-  const result = await sendWecomNotification(content, "admin");
-  if (!result.success) {
-    apiConsole.warn(`[AuditAlert] 企业微信通知未发送: ${result.error ?? "unknown"}`);
-  }
-}
-
 export async function scanAuditAlerts(now = new Date()): Promise<void> {
   const since = new Date(now.getTime() - WINDOW_MS);
 
@@ -65,16 +45,21 @@ export async function scanAuditAlerts(now = new Date()): Promise<void> {
   const failing = authFailures.filter((row) => row._count._all >= 5);
   if (failing.length > 0) {
     const count = failing.reduce((sum, row) => sum + row._count._all, 0);
-    if (await claimAlert("auth-failure-burst", count, now)) {
-      await notify("审计告警：管理员认证连续失败", [
+    notifyWithCooldown({
+      ruleKey: "auth-failure-burst",
+      count,
+      cooldownMs: COOLDOWN_MS,
+      type: "admin",
+      title: "审计告警：管理员认证连续失败",
+      lines: [
         `10 分钟内失败 ${count} 次，涉及 ${failing.length} 个账号/IP：`,
         ...failing
           .slice(0, 10)
           .map(
             (row) => `- ${row.actorEmail ?? "-"} / ${row.ipAddress ?? "-"}：${row._count._all} 次`
           ),
-      ]);
-    }
+      ],
+    });
   }
 
   const highRisk = await prisma.auditLog.findMany({
@@ -93,9 +78,13 @@ export async function scanAuditAlerts(now = new Date()): Promise<void> {
     },
   });
   if (highRisk.length > 0) {
-    const ruleKey = `high-risk:${highRisk[0].action}`;
-    if (await claimAlert(ruleKey, highRisk.length, now)) {
-      await notify("审计告警：高危操作", [
+    notifyWithCooldown({
+      ruleKey: `high-risk:${highRisk[0].action}`,
+      count: highRisk.length,
+      cooldownMs: COOLDOWN_MS,
+      type: "admin",
+      title: "审计告警：高危操作",
+      lines: [
         `10 分钟内 ${highRisk.length} 条高危操作：`,
         ...highRisk
           .slice(0, 10)
@@ -105,15 +94,20 @@ export async function scanAuditAlerts(now = new Date()): Promise<void> {
                 row.actorName || row.actorEmail || "-"
               } · ${row.targetLabel ?? "-"} · ${row.createdAt.toISOString()}`
           ),
-      ]);
-    }
+      ],
+    });
   }
 
   const pending = await prisma.auditLog.count({ where: { outcome: "PENDING" } });
   if (pending >= 10) {
-    if (await claimAlert("pending-backlog", pending, now)) {
-      await notify("审计告警：PENDING 堆积", [`当前 PENDING 审计记录 ${pending} 条。`]);
-    }
+    notifyWithCooldown({
+      ruleKey: "pending-backlog",
+      count: pending,
+      cooldownMs: COOLDOWN_MS,
+      type: "admin",
+      title: "审计告警：PENDING 堆积",
+      lines: [`当前 PENDING 审计记录 ${pending} 条。`],
+    });
   }
 
   const expectedAnchorDay = getExpectedAnchorDay(now);
@@ -123,12 +117,17 @@ export async function scanAuditAlerts(now = new Date()): Promise<void> {
     select: { day: true },
   });
   if (!latest || latest.day < expectedAnchorDay) {
-    if (await claimAlert("anchor-missing", 1, now)) {
-      await notify("审计告警：锚点缺失", [
+    notifyWithCooldown({
+      ruleKey: "anchor-missing",
+      count: 1,
+      cooldownMs: COOLDOWN_MS,
+      type: "admin",
+      title: "审计告警：锚点缺失",
+      lines: [
         `最新 v2 审计锚点：${latest?.day ?? "无"}，期望至少到 ${expectedAnchorDay}。`,
         "每日锚点任务在 01:15 执行，02:00 前为正常宽限期。",
-      ]);
-    }
+      ],
+    });
   }
 }
 
@@ -165,33 +164,44 @@ export async function sendAuditDailyDigest(now = new Date()): Promise<void> {
     }),
   ]);
   const sensitiveTotal = sensitiveViews.reduce((sum, row) => sum + row._count._all, 0);
+  const day = getUtc8DayRange(now).day;
 
-  await notify("审计日报（近 24 小时）", [
-    `- 总操作：${total}`,
-    `- 失败：${failures}`,
-    `- 高危/严重：${highRisk}`,
-    "",
-    "Top actions：",
-    ...topActions.map(
-      (row) => `- ${AUDIT_ACTION_LABELS[row.action] ?? row.action}：${row._count._all}`
-    ),
-    "",
-    `敏感信息查看：${sensitiveTotal}`,
-    ...sensitiveViews.map(
-      (row) => `- ${AUDIT_ACTION_LABELS[row.action] ?? row.action}：${row._count._all}`
-    ),
-  ]);
+  sendAlert(
+    "admin",
+    "审计日报（近 24 小时）",
+    [
+      `- 总操作：${total}`,
+      `- 失败：${failures}`,
+      `- 高危/严重：${highRisk}`,
+      "",
+      "Top actions：",
+      ...topActions.map(
+        (row) => `- ${AUDIT_ACTION_LABELS[row.action] ?? row.action}：${row._count._all}`
+      ),
+      "",
+      `敏感信息查看：${sensitiveTotal}`,
+      ...sensitiveViews.map(
+        (row) => `- ${AUDIT_ACTION_LABELS[row.action] ?? row.action}：${row._count._all}`
+      ),
+    ],
+    `audit-digest:${day}`
+  );
 }
 
 /** 每日检查是否有到期可清理数据；只提醒，不删除。 */
 export async function sendRetentionEligibilityAlert(now = new Date()): Promise<void> {
   const preview = await buildRetentionPreview({ cutoffs: defaultRetentionCutoffs(now) });
   if (preview.expectedCount === 0) return;
-  if (await claimAlert(`retention-eligible:${preview.previewHash}`, preview.expectedCount, now)) {
-    await notify("审计到期提醒", [
+  notifyWithCooldown({
+    ruleKey: `retention-eligible:${preview.previewHash}`,
+    count: preview.expectedCount,
+    cooldownMs: COOLDOWN_MS,
+    type: "admin",
+    title: "审计到期提醒",
+    lines: [
       `当前有 ${preview.expectedCount} 条审计记录超过保留期，预计释放 ${preview.expectedBytes} 字节。`,
       "仅 owner 可在后台「审计保留」页通过 TOTP 发起清理。",
       ...preview.warnings.slice(0, 10).map((warning) => `- ${warning}`),
-    ]);
-  }
+    ],
+  });
 }

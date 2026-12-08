@@ -105,6 +105,7 @@ const nextConfig = {
       },
       { pathname: "/favicon.png" },
       { pathname: "/uploads/products/**" },
+      { pathname: "/uploads/articles/**" },
       { pathname: "/uploads/images/**" },
       { pathname: "/uploads/avatars/**" },
       { pathname: "/uploads/files/**" },

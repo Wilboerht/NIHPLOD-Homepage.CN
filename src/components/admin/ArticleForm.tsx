@@ -1,0 +1,573 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useRouter, useSearchParams } from "next/navigation";
+import Link from "next/link";
+import { ExternalLink, Save, Send } from "lucide-react";
+import { z } from "zod";
+import { useToast } from "@/components/ui/Toast";
+import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
+import { apiGet, apiPatch, apiPost, ApiError } from "@/lib/api-client";
+import { Input } from "@/components/ui/Input";
+import { Textarea } from "@/components/ui/Textarea";
+import { TagInput } from "@/components/ui/TagInput";
+import { Switch } from "@/components/ui/Switch";
+import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { FormActions } from "@/components/admin/FormActions";
+import { FormSection } from "@/components/admin/FormSection";
+import { ImageUploader } from "@/components/admin/ImageUploader";
+import { MultiSelect } from "@/components/admin/MultiSelect";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { htmlToPlainText } from "@/lib/html-sanitize";
+import { focusFirstInvalid } from "@/lib/form";
+import {
+  ARTICLE_EXCERPT_MAX_LENGTH,
+  ARTICLE_SEO_DESCRIPTION_MAX_LENGTH,
+  ARTICLE_SEO_TITLE_MAX_LENGTH,
+  ARTICLE_SLUG_MAX_LENGTH,
+} from "@/config/journal";
+import { CreateArticleSchema } from "@/schemas/article";
+
+const RichTextEditor = dynamic(
+  () => import("@/components/ui/RichTextEditor").then((m) => m.RichTextEditor),
+  {
+    ssr: false,
+    loading: () => <Skeleton className="h-[420px] rounded-control bg-surface-muted" aria-hidden />,
+  }
+);
+
+interface CoverImageItem {
+  id?: string;
+  url: string;
+  alt?: string | null;
+  order: number;
+  file?: File;
+}
+
+export interface ArticleFormInitialData {
+  title: string;
+  slug: string;
+  excerpt: string | null;
+  content: string;
+  coverImage: string | null;
+  coverImageAlt: string | null;
+  tags: string[];
+  authorName: string | null;
+  featured: boolean;
+  order: number;
+  seoTitle: string | null;
+  seoDescription: string | null;
+  published: boolean;
+  collectionIds: string[];
+  relatedProductIds: string[];
+}
+
+interface ArticleFormProps {
+  articleId?: string;
+  initialData?: Partial<ArticleFormInitialData>;
+}
+
+interface TopicOption {
+  id: string;
+  title: string;
+  slug: string;
+}
+
+interface ProductOption {
+  id: string;
+  name: string;
+  slug: string;
+  published: boolean;
+}
+
+function plainTextToExcerpt(content: string, maxLength = 150): string {
+  const text = htmlToPlainText(content).replace(/\s+/g, " ").trim();
+  if (!text) return "";
+  return text.length > maxLength ? `${text.slice(0, maxLength).trimEnd()}…` : text;
+}
+
+export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const returnToParam = searchParams.get("returnTo") ?? "";
+  const returnTo = returnToParam.startsWith("/admin/articles") ? returnToParam : "/admin/articles";
+  const { success, error: showError } = useToast();
+  const isEdit = Boolean(articleId);
+
+  const [submitting, setSubmitting] = useState<null | "draft" | "publish">(null);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const [title, setTitle] = useState(initialData?.title ?? "");
+  const [slug, setSlug] = useState(initialData?.slug ?? "");
+  const [excerpt, setExcerpt] = useState(initialData?.excerpt ?? "");
+  const [content, setContent] = useState(initialData?.content ?? "");
+  const [coverImages, setCoverImages] = useState<CoverImageItem[]>(
+    initialData?.coverImage
+      ? [{ url: initialData.coverImage, alt: initialData.coverImageAlt ?? null, order: 0 }]
+      : []
+  );
+  const [coverImageAlt, setCoverImageAlt] = useState(initialData?.coverImageAlt ?? "");
+  const [tags, setTags] = useState<string[]>(initialData?.tags ?? []);
+  const [authorName, setAuthorName] = useState(initialData?.authorName ?? "");
+  const [featured, setFeatured] = useState(initialData?.featured ?? false);
+  const [order, setOrder] = useState<string>(
+    initialData?.order !== undefined && initialData.order !== 0 ? String(initialData.order) : ""
+  );
+  const [seoTitle, setSeoTitle] = useState(initialData?.seoTitle ?? "");
+  const [seoDescription, setSeoDescription] = useState(initialData?.seoDescription ?? "");
+  const [published, setPublished] = useState(initialData?.published ?? false);
+
+  const [collectionIds, setCollectionIds] = useState<string[]>(initialData?.collectionIds ?? []);
+  const [relatedProductIds, setRelatedProductIds] = useState<string[]>(
+    initialData?.relatedProductIds ?? []
+  );
+  const [topics, setTopics] = useState<TopicOption[]>([]);
+  const [products, setProducts] = useState<ProductOption[]>([]);
+  const [optionsLoading, setOptionsLoading] = useState(true);
+
+  const snapshot = useMemo(
+    () =>
+      JSON.stringify({
+        title,
+        slug,
+        excerpt,
+        content,
+        cover: coverImages.map((image) => `${image.url}|${image.file ? "file" : "saved"}`),
+        coverImageAlt,
+        tags,
+        authorName,
+        featured,
+        order,
+        seoTitle,
+        seoDescription,
+        collectionIds,
+        relatedProductIds,
+      }),
+    [
+      title,
+      slug,
+      excerpt,
+      content,
+      coverImages,
+      coverImageAlt,
+      tags,
+      authorName,
+      featured,
+      order,
+      seoTitle,
+      seoDescription,
+      collectionIds,
+      relatedProductIds,
+    ]
+  );
+  const [initialSnapshot] = useState(() => snapshot);
+  const isDirty = snapshot !== initialSnapshot;
+  const { guard: guardNavigation } = useUnsavedChanges(isDirty);
+
+  useEffect(() => {
+    let cancelled = false;
+    const loadOptions = async () => {
+      setOptionsLoading(true);
+      const [topicResult, productResult] = await Promise.allSettled([
+        apiGet<{ items: TopicOption[] }>("/api/admin/topics", { pageSize: 100 }),
+        apiGet<{ products: ProductOption[] }>("/api/admin/products", { pageSize: 100 }),
+      ]);
+      if (cancelled) return;
+      if (topicResult.status === "fulfilled") {
+        setTopics(topicResult.value.items ?? []);
+      }
+      if (productResult.status === "fulfilled") {
+        setProducts(productResult.value.products ?? []);
+      }
+      if (topicResult.status === "rejected" || productResult.status === "rejected") {
+        const failure =
+          topicResult.status === "rejected"
+            ? topicResult.reason
+            : productResult.status === "rejected"
+              ? productResult.reason
+              : null;
+        showError(failure instanceof Error ? failure.message : "部分选项加载失败");
+      }
+      setOptionsLoading(false);
+    };
+    void loadOptions();
+    return () => {
+      cancelled = true;
+    };
+  }, [showError]);
+
+  const clearError = useCallback((field: string) => {
+    setErrors((prev) => {
+      if (!prev[field]) return prev;
+      const next = { ...prev };
+      delete next[field];
+      return next;
+    });
+  }, []);
+
+  const handleImageUpload = useCallback(async (file: File): Promise<string> => {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("folder", "articles");
+    const result = await apiPost<{ url: string }>("/api/upload", formData);
+    return result.url;
+  }, []);
+
+  const resolveCoverImageUrl = async (): Promise<string | null> => {
+    const first = coverImages[0];
+    if (!first) return null;
+    if (!first.file) return first.url;
+    const url = await handleImageUpload(first.file);
+    // 上传成功后立即替换本地 blob，避免校验失败/重复保存时重复上传
+    setCoverImages([{ url, alt: first.alt ?? null, order: 0 }]);
+    return url;
+  };
+
+  const buildPayload = async (publish: boolean) => {
+    const coverImage = await resolveCoverImageUrl();
+    return {
+      title,
+      slug,
+      excerpt: excerpt.trim() || null,
+      content,
+      coverImage,
+      coverImageAlt: coverImageAlt.trim() || null,
+      tags,
+      authorName: authorName.trim() || null,
+      featured,
+      order: order.trim() === "" ? undefined : Number(order),
+      seoTitle: seoTitle.trim() || null,
+      seoDescription: seoDescription.trim() || null,
+      published: publish,
+      collectionIds,
+      relatedProductIds,
+    };
+  };
+
+  const applyValidationErrors = (error: z.ZodError) => {
+    const next: Record<string, string> = {};
+    for (const issue of error.issues) {
+      const key = String(issue.path[0] ?? "");
+      if (key && !next[key]) next[key] = issue.message;
+    }
+    setErrors(next);
+    focusFirstInvalid(formRef.current);
+    showError(error.issues[0]?.message ?? "请检查表单内容");
+  };
+
+  const doSave = async (publish: boolean) => {
+    setSubmitting(publish ? "publish" : "draft");
+    try {
+      const payload = await buildPayload(publish);
+      const parsed = CreateArticleSchema.safeParse(payload);
+      if (!parsed.success) {
+        applyValidationErrors(parsed.error);
+        return;
+      }
+
+      if (isEdit) {
+        await apiPatch(`/api/admin/articles/${articleId}`, parsed.data);
+      } else {
+        await apiPost("/api/admin/articles", parsed.data);
+      }
+
+      success(publish ? (isEdit ? "文章已发布" : "文章已创建并发布") : "已保存为草稿");
+      router.push(returnTo);
+      router.refresh();
+    } catch (error) {
+      if (error instanceof ApiError && error.code === "DUPLICATE_SLUG") {
+        setErrors((prev) => ({ ...prev, slug: error.message }));
+      }
+      showError(error instanceof Error ? error.message : "保存失败");
+    } finally {
+      setSubmitting(null);
+    }
+  };
+
+  const [draftConfirmOpen, setDraftConfirmOpen] = useState(false);
+
+  const handleSave = (publish: boolean) => {
+    if (submitting) return;
+    if (!publish && isEdit && published) {
+      setDraftConfirmOpen(true);
+      return;
+    }
+    void doSave(publish);
+  };
+
+  const topicOptions = topics.map((topic) => ({
+    value: topic.id,
+    label: `${topic.title}（${topic.slug}）`,
+  }));
+  const productOptions = products.map((product) => ({
+    value: product.id,
+    label: `${product.name}${product.published ? "" : "（未发布）"}`,
+  }));
+
+  return (
+    <form
+      ref={formRef}
+      noValidate
+      onSubmit={(event) => event.preventDefault()}
+      className="space-y-6"
+    >
+      <FormSection title="基本信息">
+        <div className="grid gap-6 md:grid-cols-2">
+          <Input
+            label="标题"
+            value={title}
+            onChange={(e) => {
+              setTitle(e.target.value);
+              clearError("title");
+            }}
+            error={errors.title}
+            placeholder="例：脂质体是什么？为什么它决定了一瓶精华的吸收率"
+            required
+          />
+          <Input
+            label="URL 别名（英文 slug）"
+            value={slug}
+            onChange={(e) => {
+              setSlug(e.target.value.toLowerCase());
+              clearError("slug");
+            }}
+            error={errors.slug}
+            placeholder="例：what-is-liposome"
+            hint={`用于 /journal/…，只能小写字母、数字和连字符，最长 ${ARTICLE_SLUG_MAX_LENGTH} 字符`}
+            required
+          />
+          <Input
+            label="作者（选填）"
+            value={authorName}
+            onChange={(e) => setAuthorName(e.target.value)}
+            error={errors.authorName}
+            placeholder="留空显示为 NIHPLOD 旎柏"
+          />
+          <Input
+            label="显示排序（选填）"
+            type="number"
+            min={0}
+            value={order}
+            onChange={(e) => setOrder(e.target.value)}
+            error={errors.order}
+            hint="数字越小越靠前；留空使用默认排序"
+          />
+        </div>
+
+        <div className="mt-6">
+          <Textarea
+            label="摘要"
+            value={excerpt}
+            onChange={(e) => {
+              setExcerpt(e.target.value);
+              clearError("excerpt");
+            }}
+            error={errors.excerpt}
+            hint={`${excerpt.length}/${ARTICLE_EXCERPT_MAX_LENGTH}，留空将自动从正文截取`}
+            rows={3}
+            placeholder="用于列表卡片与分享描述"
+          />
+          <div className="mt-2 flex justify-end">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => setExcerpt(plainTextToExcerpt(content))}
+              disabled={!content}
+            >
+              从正文生成摘要
+            </Button>
+          </div>
+        </div>
+      </FormSection>
+
+      <FormSection title="封面图">
+        <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
+          <ImageUploader
+            value={coverImages}
+            onChange={(images) => setCoverImages(images.slice(0, 1))}
+            maxImages={1}
+            label="封面图（选填）"
+            accept="image/jpeg,image/png,image/webp,image/gif"
+          />
+          <div className="space-y-4">
+            <Input
+              label="封面图替代文本（alt）"
+              value={coverImageAlt}
+              onChange={(e) => setCoverImageAlt(e.target.value)}
+              error={errors.coverImageAlt}
+              placeholder="描述图片内容，利于 SEO 与无障碍"
+            />
+            <p className="text-xs text-ink-muted">
+              建议尺寸 1600×900 以上；首页精选专题与社交分享会使用封面图。
+            </p>
+          </div>
+        </div>
+        {errors.coverImage && (
+          <p className="mt-2 text-sm text-status-danger-fg">{errors.coverImage}</p>
+        )}
+      </FormSection>
+
+      <FormSection title="正文">
+        <RichTextEditor
+          value={content}
+          onChange={(value) => {
+            setContent(value);
+            clearError("content");
+          }}
+          error={errors.content}
+          placeholder="撰写旎柏志文章正文…建议使用 H2/H3 组织小节"
+          minHeight="420px"
+          headingLevels={[2, 3]}
+          enableImages
+          onImageUpload={handleImageUpload}
+        />
+        <p className="mt-2 text-xs text-ink-muted">
+          正文图片会压缩后保存到 /uploads/articles/；请填写图片替代文本。发布前需有正文内容。
+        </p>
+      </FormSection>
+
+      <FormSection title="组织与标签">
+        <div className="grid gap-6 md:grid-cols-2">
+          <div>
+            <MultiSelect
+              label="所属专题"
+              options={topicOptions}
+              value={collectionIds}
+              onChange={(value) => {
+                setCollectionIds(value);
+                clearError("collectionIds");
+              }}
+              placeholder={optionsLoading ? "加载中…" : "选择专题"}
+              searchPlaceholder="搜索专题…"
+              emptyText="暂无专题，请先在专题管理中创建"
+              disabled={optionsLoading}
+            />
+            {errors.collectionIds && (
+              <p className="mt-1.5 text-sm text-status-danger-fg">{errors.collectionIds}</p>
+            )}
+            <p className="mt-1.5 text-xs text-ink-muted">
+              发布时至少归属一个专题；专题页文章按发布时间排序。
+            </p>
+          </div>
+          <div>
+            <MultiSelect
+              label="关联产品"
+              options={productOptions}
+              value={relatedProductIds}
+              onChange={(value) => setRelatedProductIds(value)}
+              placeholder={optionsLoading ? "加载中…" : "选择产品"}
+              searchPlaceholder="搜索产品…"
+              emptyText="暂无产品"
+              disabled={optionsLoading}
+            />
+            <p className="mt-1.5 text-xs text-ink-muted">文章详情页会展示关联产品卡片。</p>
+          </div>
+        </div>
+        <div className="mt-6">
+          <TagInput
+            label="标签（选填）"
+            value={tags}
+            onChange={setTags}
+            placeholder="输入后按回车添加，如：成分、屏障修护"
+            maxTags={10}
+            maxLength={30}
+          />
+          {errors.tags && <p className="mt-1.5 text-sm text-status-danger-fg">{errors.tags}</p>}
+        </div>
+      </FormSection>
+
+      <FormSection title="SEO 与发布设置">
+        <div className="grid gap-6">
+          <Input
+            label="SEO 标题（选填）"
+            value={seoTitle}
+            onChange={(e) => setSeoTitle(e.target.value)}
+            error={errors.seoTitle}
+            hint={`${seoTitle.length}/${ARTICLE_SEO_TITLE_MAX_LENGTH}，留空使用文章标题`}
+            placeholder="留空时使用「标题 | NIHPLOD 旎柏」"
+          />
+          <Textarea
+            label="SEO 描述（选填）"
+            value={seoDescription}
+            onChange={(e) => setSeoDescription(e.target.value)}
+            error={errors.seoDescription}
+            hint={`${seoDescription.length}/${ARTICLE_SEO_DESCRIPTION_MAX_LENGTH}，留空使用摘要`}
+            rows={3}
+          />
+          <div className="flex flex-wrap items-center gap-8">
+            <Switch
+              label="精选文章"
+              description="在旎柏志首页优先展示"
+              checked={featured}
+              onChange={setFeatured}
+            />
+            <p className="text-xs text-ink-muted">
+              当前状态：{published ? "已发布" : "草稿"}
+              {isEdit && published
+                ? "；点击「保存草稿」会下架文章"
+                : isEdit
+                  ? "；点击「保存并发布」将上线"
+                  : ""}
+            </p>
+          </div>
+        </div>
+      </FormSection>
+
+      <FormActions sticky>
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => guardNavigation(() => router.back())}
+          disabled={submitting !== null}
+        >
+          取消
+        </Button>
+        {isEdit && articleId && (
+          <Button asChild variant="ghost" size="sm">
+            <Link href={`/admin/articles/${articleId}/preview`} target="_blank">
+              <ExternalLink className="mr-1.5 h-4 w-4" />
+              预览
+            </Link>
+          </Button>
+        )}
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => handleSave(false)}
+          loading={submitting === "draft"}
+          disabled={submitting !== null}
+        >
+          <Save className="mr-1.5 h-4 w-4" />
+          保存草稿
+        </Button>
+        <Button
+          type="button"
+          onClick={() => handleSave(true)}
+          loading={submitting === "publish"}
+          disabled={submitting !== null}
+        >
+          <Send className="mr-1.5 h-4 w-4" />
+          保存并发布
+        </Button>
+      </FormActions>
+
+      <ConfirmDialog
+        open={draftConfirmOpen}
+        onClose={() => setDraftConfirmOpen(false)}
+        onConfirm={() => {
+          setDraftConfirmOpen(false);
+          setPublished(false);
+          void doSave(false);
+        }}
+        title="保存为草稿"
+        description="该文章当前已发布，保存草稿会将其下架（公开页面返回 404）。确定继续吗？"
+        confirmText="下架并保存"
+        type="danger"
+      />
+    </form>
+  );
+}

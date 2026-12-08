@@ -6,6 +6,7 @@
 import { MetadataRoute } from "next";
 import prisma from "@/lib/prisma";
 import { SITE_URL as baseUrl } from "@/lib/site-url";
+import { getJournalSitemapData } from "@/lib/articles";
 
 // 默认静态缓存，60s 重新验证保证新增产品进入站点地图
 export const revalidate = 60;
@@ -77,5 +78,35 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.error("Sitemap: Failed to fetch products, serving static pages only:", error);
   }
 
-  return [...staticPages, ...productPages];
+  // 旎柏志：仅在存在已发布文章时收录栏目页；专题需开启索引且达到门槛
+  const journal = await getJournalSitemapData();
+  const journalPages: MetadataRoute.Sitemap = [];
+
+  if (journal.hasPublishedArticles) {
+    journalPages.push({
+      url: `${baseUrl}/journal`,
+      changeFrequency: "weekly",
+      priority: 0.8,
+    });
+  }
+
+  for (const topic of journal.topics) {
+    journalPages.push({
+      url: `${baseUrl}/journal/topics/${topic.slug}`,
+      lastModified: topic.lastModified,
+      changeFrequency: "weekly",
+      priority: 0.6,
+    });
+  }
+
+  for (const article of journal.articles) {
+    journalPages.push({
+      url: `${baseUrl}/journal/${article.slug}`,
+      lastModified: article.lastModified,
+      changeFrequency: "monthly",
+      priority: 0.7,
+    });
+  }
+
+  return [...staticPages, ...productPages, ...journalPages];
 }
