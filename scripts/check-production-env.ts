@@ -121,6 +121,12 @@ if (!isProduction && !force) {
     warn("STORAGE_MODE", "local：其他公开上传也写本地磁盘，请确认持久卷/备份");
   }
 
+  if (process.env.ADMIN_TOTP_ENFORCE === "false") {
+    warn("ADMIN_TOTP_ENFORCE", "生产环境禁止设置 false：资金类操作将绕过 TOTP");
+  } else {
+    pass("ADMIN_TOTP_ENFORCE", "资金类操作 TOTP 强制开启");
+  }
+
   // 通知 Outbox 依赖每分钟一次的真实调度；两种调度方式都缺失时入队通知永不发送
   if (process.env.ENABLE_LOCAL_CRON === "true") {
     pass("CRON_SCHEDULE", "ENABLE_LOCAL_CRON=true：进程内调度（含通知 Outbox worker）");
@@ -152,6 +158,7 @@ const hasCritical = results.some(
     result.status === "WARN" &&
     (result.name === "TRUST_PROXY" ||
       result.name === "RATE_LIMIT_STORAGE" ||
-      result.name === "SITE_URL")
+      result.name === "SITE_URL" ||
+      result.name === "ADMIN_TOTP_ENFORCE")
 );
 if (hasCritical) process.exitCode = 1;

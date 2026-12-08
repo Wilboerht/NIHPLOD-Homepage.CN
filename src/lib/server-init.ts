@@ -177,6 +177,12 @@ function validateAdminSecurityConfig(): void {
     );
   }
 
+  if (process.env.ADMIN_TOTP_ENFORCE === "false") {
+    throw new Error(
+      "[Server] 生产环境禁止设置 ADMIN_TOTP_ENFORCE=false：资金类操作必须强制 TOTP。如确需应急关闭，请临时使用 break-glass 流程并记录审计。"
+    );
+  }
+
   const version = process.env.AUDIT_INTEGRITY_HMAC_KEY_VERSION ?? "1";
   let hasAuditKey = false;
   const keyring = process.env.AUDIT_INTEGRITY_HMAC_KEYS;

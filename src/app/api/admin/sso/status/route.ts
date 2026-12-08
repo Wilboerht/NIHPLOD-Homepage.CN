@@ -90,12 +90,18 @@ export async function POST(request: NextRequest) {
     const responseAdmins = [
       ...admins.map((admin) => {
         const clientRole = resolveClientRole(client, admin.role, admin.permissions);
+        const clientPermissions = filterClientPermissions(
+          client,
+          admin.role,
+          admin.permissions
+        );
+        const canSeeProfile = clientPermissions.length > 0;
         return {
           id: admin.id,
-          email: admin.email,
-          name: admin.name,
+          email: canSeeProfile ? admin.email : null,
+          name: canSeeProfile ? admin.name : null,
           role: admin.role,
-          permissions: filterClientPermissions(client, admin.role, admin.permissions),
+          permissions: clientPermissions,
           clientRole,
           advisorRole: client.roleResolver === "advisor" ? clientRole : undefined,
           baRole: client.roleResolver === "ba" ? clientRole : undefined,
@@ -132,7 +138,8 @@ export async function POST(request: NextRequest) {
       source: "INTEGRATION",
       detail: {
         clientId: client_id,
-        requestedIds: ids.length,
+        requestedIds: ids,
+        requestedIdCount: ids.length,
         returnedCount: responseAdmins.length,
         missingIds: missingIds.length,
       },
