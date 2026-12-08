@@ -343,7 +343,7 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
           取消
         </Button>
         <Button type="button" onClick={handleSave} loading={submitting} disabled={submitting}>
-          <Save className="mr-1.5 h-4 w-4" />
+          <Save className="h-4 w-4" />
           保存
         </Button>
       </FormActions>

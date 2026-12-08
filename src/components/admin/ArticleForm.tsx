@@ -529,7 +529,7 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
         {isEdit && articleId && (
           <Button asChild variant="ghost" size="sm">
             <Link href={`/admin/articles/${articleId}/preview`} target="_blank">
-              <ExternalLink className="mr-1.5 h-4 w-4" />
+              <ExternalLink className="h-4 w-4" />
               预览
             </Link>
           </Button>
@@ -541,7 +541,7 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
           loading={submitting === "draft"}
           disabled={submitting !== null}
         >
-          <Save className="mr-1.5 h-4 w-4" />
+          <Save className="h-4 w-4" />
           保存草稿
         </Button>
         <Button
@@ -550,7 +550,7 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
           loading={submitting === "publish"}
           disabled={submitting !== null}
         >
-          <Send className="mr-1.5 h-4 w-4" />
+          <Send className="h-4 w-4" />
           保存并发布
         </Button>
       </FormActions>

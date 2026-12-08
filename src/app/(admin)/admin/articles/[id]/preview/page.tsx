@@ -6,6 +6,7 @@ import { ArrowLeft } from "lucide-react";
 import prisma from "@/lib/prisma";
 import { validateCUID } from "@/lib/validation";
 import { sanitizeArticleHtml } from "@/lib/html-sanitize";
+import { PanelCard } from "@/components/admin/PanelCard";
 
 export const dynamic = "force-dynamic";
 
@@ -73,35 +74,37 @@ export default async function ArticlePreviewPage({ params }: { params: Promise<{
         </div>
       </div>
 
-      <article className="rounded-card border border-line bg-surface p-6 lg:p-10">
-        {article.coverImage && (
-          <div className="relative mb-8 aspect-[16/9] overflow-hidden rounded-lg bg-brand-beige/30">
-            <Image
-              src={article.coverImage}
-              alt={article.coverImageAlt || article.title}
-              fill
-              className="object-cover"
-              sizes="(max-width: 768px) 100vw, 768px"
-              priority
-            />
-          </div>
-        )}
-        <h1 className="text-2xl font-medium text-brand-charcoal lg:text-3xl">{article.title}</h1>
-        <p className="mt-3 text-sm text-ink-muted">
-          {article.authorName || "NIHPLOD 旎柏"} · {article.publishedAt ? "已发布" : "未发布"} ·
-          /journal/{article.slug}
-        </p>
-        {article.excerpt && (
-          <p className="mt-5 border-l-2 border-brand-primary/40 pl-4 text-[15px] leading-7 text-ink-secondary">
-            {article.excerpt}
+      <PanelCard padding="none">
+        <article className="p-6 lg:p-10">
+          {article.coverImage && (
+            <div className="relative mb-8 aspect-[16/9] overflow-hidden rounded-control bg-surface-muted">
+              <Image
+                src={article.coverImage}
+                alt={article.coverImageAlt || article.title}
+                fill
+                className="object-cover"
+                sizes="(max-width: 768px) 100vw, 768px"
+                priority
+              />
+            </div>
+          )}
+          <h1 className="text-2xl font-medium text-ink lg:text-3xl">{article.title}</h1>
+          <p className="mt-3 text-sm text-ink-muted">
+            {article.authorName || "NIHPLOD 旎柏"} · {article.publishedAt ? "已发布" : "未发布"} ·
+            /journal/{article.slug}
           </p>
-        )}
-        {content ? (
-          <div className="article-prose mt-8" dangerouslySetInnerHTML={{ __html: content }} />
-        ) : (
-          <p className="mt-8 text-sm text-ink-muted">正文为空。</p>
-        )}
-      </article>
+          {article.excerpt && (
+            <p className="mt-5 border-l-2 border-brand-primary/40 pl-4 text-sm leading-7 text-ink-secondary">
+              {article.excerpt}
+            </p>
+          )}
+          {content ? (
+            <div className="article-prose mt-8" dangerouslySetInnerHTML={{ __html: content }} />
+          ) : (
+            <p className="mt-8 text-sm text-ink-muted">正文为空。</p>
+          )}
+        </article>
+      </PanelCard>
     </div>
   );
 }
