@@ -83,8 +83,7 @@ export default function PressPage() {
     <div className="mx-auto w-full max-w-5xl px-6 pb-16 pt-10 lg:px-10 lg:pt-16">
       <div className="rounded-3xl border border-brand-charcoal/[0.06] bg-brand-cream/95 p-6 shadow-panel backdrop-blur lg:p-10">
         <header>
-          <p className="text-[11px] tracking-[0.3em] text-brand-charcoal/45">PRESS</p>
-          <h1 className="mt-2 text-[30px] font-medium tracking-[0.06em] text-brand-charcoal lg:text-[40px]">
+          <h1 className="text-[30px] font-medium tracking-[0.06em] text-brand-charcoal lg:text-[40px]">
             媒体资料
           </h1>
           <p className="mt-4 max-w-3xl text-[14px] leading-7 text-brand-charcoal/70">

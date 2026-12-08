@@ -111,4 +111,14 @@ describe("KineticBackground 便当盒", () => {
     const { container } = render(<KineticBackground />);
     expect(container.querySelectorAll(".kinetic-cell")).toHaveLength(7);
   });
+
+  it("品牌动态页 /journal 及子路由同样渲染便当盒卡片", () => {
+    mockPathname = "/journal";
+    const { container } = render(<KineticBackground />);
+    expect(container.querySelectorAll(".kinetic-cell")).toHaveLength(7);
+
+    mockPathname = "/journal/some-article";
+    const detail = render(<KineticBackground />);
+    expect(detail.container.querySelectorAll(".kinetic-cell")).toHaveLength(7);
+  });
 });

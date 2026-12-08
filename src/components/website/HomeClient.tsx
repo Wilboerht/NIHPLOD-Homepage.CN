@@ -227,7 +227,6 @@ function MobileFooterMenu({
 
 const FOOTER_LINKS = [
   { href: "/services", label: "服务入口" },
-  { href: "/journal", label: "品牌动态" },
   { href: "/terms", label: "服务条款" },
   { href: "/privacy", label: "隐私政策" },
   { href: "/careers", label: "加入我们" },

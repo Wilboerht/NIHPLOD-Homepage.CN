@@ -441,10 +441,11 @@
 
   /* 品牌动态文章正文排版（未引入 tailwind typography 插件，单独维护） */
   .article-prose {
-    color: rgb(var(--brand-charcoal-rgb) / 0.88);
-    font-size: 16px;
-    line-height: 1.95;
-    letter-spacing: 0.01em;
+    color: rgb(var(--brand-charcoal-rgb) / 0.85);
+    font-size: 14px;
+    font-weight: 300;
+    line-height: 1.8;
+    letter-spacing: 0.02em;
     overflow-wrap: anywhere;
   }
 
@@ -453,25 +454,25 @@
   }
 
   .article-prose h2 {
-    margin-top: 2.2em;
-    font-size: 1.5rem;
+    margin-top: 1.8em;
+    font-size: 18px;
     font-weight: 500;
-    line-height: 1.45;
-    letter-spacing: 0.02em;
+    line-height: 1.5;
+    letter-spacing: 0.04em;
     color: rgb(var(--brand-charcoal-rgb));
   }
 
   .article-prose h3 {
-    margin-top: 1.8em;
-    font-size: 1.2rem;
+    margin-top: 1.5em;
+    font-size: 15px;
     font-weight: 500;
-    line-height: 1.5;
-    letter-spacing: 0.02em;
+    line-height: 1.6;
+    letter-spacing: 0.04em;
     color: rgb(var(--brand-charcoal-rgb));
   }
 
   .article-prose strong {
-    font-weight: 600;
+    font-weight: 500;
     color: rgb(var(--brand-charcoal-rgb));
   }
 
@@ -499,18 +500,18 @@
   }
 
   .article-prose a {
-    color: #4a6272;
+    color: rgb(var(--brand-primary-rgb));
     text-decoration: underline;
-    text-decoration-color: rgb(74 98 114 / 0.35);
-    text-underline-offset: 3px;
+    text-decoration-color: rgb(var(--brand-primary-rgb) / 0.4);
+    text-underline-offset: 2px;
     transition:
       color 0.2s ease,
       text-decoration-color 0.2s ease;
   }
 
   .article-prose a:hover {
-    color: #00263e;
-    text-decoration-color: rgb(0 38 62 / 0.5);
+    color: rgb(var(--brand-primary-dark-rgb));
+    text-decoration-color: rgb(var(--brand-primary-dark-rgb) / 0.55);
   }
 
   .article-prose img {
@@ -560,16 +561,6 @@
   .article-prose th {
     background: rgb(var(--brand-charcoal-rgb) / 0.04);
     font-weight: 500;
-  }
-
-  @media (min-width: 1024px) {
-    .article-prose {
-      font-size: 17px;
-    }
-
-    .article-prose h2 {
-      font-size: 1.75rem;
-    }
   }
 
   a {
