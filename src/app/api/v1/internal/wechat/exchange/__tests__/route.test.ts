@@ -79,6 +79,8 @@ function request(body: Record<string, unknown>): NextRequest {
 describe("微信 exchange 两阶段绑定", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.ADVISOR_OAUTH_CLIENT_ID = "advisor-client";
+    delete process.env.ADVISOR_OAUTH_EXCHANGE_SCOPES;
     verifyWechatExchangeToken.mockResolvedValue({
       type: "wechat_exchange",
       openid: "openid-1",
@@ -184,6 +186,70 @@ describe("微信 exchange 两阶段绑定", () => {
         oauth: {
           clientId: "advisor-client",
           scope: "openid profile phone membership",
+          accessTokenTtlSeconds: 28800,
+        },
+      })
+    );
+  });
+
+  it("未配置 ADVISOR_OAUTH_CLIENT_ID 时拒绝签发 OAuth token", async () => {
+    delete process.env.ADVISOR_OAUTH_CLIENT_ID;
+
+    const res = await POST(
+      request({
+        wechatExchangeToken: "exchange-5",
+        oauthClientId: "advisor-client",
+      })
+    );
+    const data = await res.json();
+
+    expect(res.status).toBe(500);
+    expect(data.error.code).toBe("OAUTH_CLIENT_NOT_CONFIGURED");
+  });
+
+  it("拒绝非白名单 OAuth client", async () => {
+    const res = await POST(
+      request({
+        wechatExchangeToken: "exchange-6",
+        oauthClientId: "other-client",
+      })
+    );
+    const data = await res.json();
+
+    expect(res.status).toBe(403);
+    expect(data.error.code).toBe("OAUTH_CLIENT_NOT_ALLOWED");
+    expect(oAuthClientFindUnique).not.toHaveBeenCalled();
+  });
+
+  it("ADVISOR_OAUTH_EXCHANGE_SCOPES 收窄签发 scope", async () => {
+    process.env.ADVISOR_OAUTH_EXCHANGE_SCOPES = "openid profile";
+    resolveWechatBinding.mockResolvedValue({
+      success: true,
+      data: {
+        user: { id: "user-1", phone: "13800138000", nickname: null, avatar: null },
+        accessToken: "oauth-at",
+        refreshToken: "oauth-rt",
+        expiresIn: 28800,
+        passwordGenerated: false,
+        message: "绑定成功",
+      },
+    });
+
+    const res = await POST(
+      request({
+        wechatExchangeToken: "exchange-7",
+        phone: "13800138000",
+        code: "123456",
+        oauthClientId: "advisor-client",
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(resolveWechatBinding).toHaveBeenCalledWith(
+      expect.objectContaining({
+        oauth: {
+          clientId: "advisor-client",
+          scope: "openid profile",
           accessTokenTtlSeconds: 28800,
         },
       })

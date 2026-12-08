@@ -92,7 +92,11 @@ function request(body: unknown = {}) {
 describe("TOTP recovery setup routes", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.verifySetupToken.mockResolvedValue({ adminId: "admin-1", tokenVersion: 3 });
+    mocks.verifySetupToken.mockResolvedValue({
+      adminId: "admin-1",
+      tokenVersion: 3,
+      purpose: "recovery",
+    });
     mocks.prisma.admin.findUnique.mockResolvedValue({
       id: "admin-1",
       email: "admin@test.com",
@@ -125,6 +129,38 @@ describe("TOTP recovery setup routes", () => {
     const body = await res.json();
     expect(body.data.qrCode).toContain("data:image/png");
     expect(body.data.backupCodes).toEqual(["BACKUP1", "BACKUP2"]);
+    expect(mocks.prisma.admin.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          totpSecret: "encrypted-secret",
+          totpEnabled: false,
+        }),
+      })
+    );
+  });
+
+  it("首次注册会话可在未处于恢复状态时生成密钥", async () => {
+    mocks.verifySetupToken.mockResolvedValue({
+      adminId: "admin-1",
+      tokenVersion: 3,
+      purpose: "enroll",
+    });
+    mocks.prisma.admin.findUnique.mockResolvedValue({
+      id: "admin-1",
+      email: "admin@test.com",
+      name: "Admin",
+      role: "owner",
+      status: "ACTIVE",
+      deletedAt: null,
+      totpEnabled: false,
+      totpResetRequired: false,
+      totpSecret: null,
+      tokenVersion: 3,
+    });
+
+    const res = await startPOST(request());
+
+    expect(res.status).toBe(200);
     expect(mocks.prisma.admin.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
@@ -171,6 +207,39 @@ describe("TOTP recovery setup routes", () => {
       },
     });
     expect(res.headers.get("set-cookie") || "").toContain("__Host-admin_totp_setup=;");
+  });
+
+  it("首次注册会话可在未处于恢复状态时启用", async () => {
+    mocks.verifySetupToken.mockResolvedValue({
+      adminId: "admin-1",
+      tokenVersion: 3,
+      purpose: "enroll",
+    });
+    mocks.prisma.admin.findUnique.mockResolvedValue({
+      id: "admin-1",
+      email: "admin@test.com",
+      name: "Admin",
+      role: "owner",
+      status: "ACTIVE",
+      deletedAt: null,
+      totpEnabled: false,
+      totpResetRequired: false,
+      totpSecret: "encrypted-secret",
+      tokenVersion: 3,
+    });
+
+    const res = await verifyPOST(request({ code: "123456" }));
+
+    expect(res.status).toBe(200);
+    expect(mocks.tx.admin.update).toHaveBeenCalledWith({
+      where: { id: "admin-1" },
+      data: {
+        totpEnabled: true,
+        totpEnabledAt: expect.any(Date),
+        totpResetRequired: false,
+        tokenVersion: { increment: 1 },
+      },
+    });
   });
 
   it("未处于恢复状态时拒绝启用", async () => {

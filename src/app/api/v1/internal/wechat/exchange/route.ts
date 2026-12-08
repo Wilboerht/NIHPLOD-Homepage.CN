@@ -98,7 +98,10 @@ async function resolveWechatOAuthOptions(
   if (project !== "advisor") {
     throw new Error("OAUTH_CLIENT_NOT_ALLOWED");
   }
-  const allowedClientId = process.env.ADVISOR_OAUTH_CLIENT_ID || clientId;
+  const allowedClientId = process.env.ADVISOR_OAUTH_CLIENT_ID?.trim();
+  if (!allowedClientId) {
+    throw new Error("OAUTH_CLIENT_NOT_CONFIGURED");
+  }
   if (clientId !== allowedClientId) {
     throw new Error("OAUTH_CLIENT_NOT_ALLOWED");
   }
@@ -124,9 +127,20 @@ async function resolveWechatOAuthOptions(
       missingScopes,
     });
   }
+  const configuredScopes = (process.env.ADVISOR_OAUTH_EXCHANGE_SCOPES || "")
+    .split(/[\s,]+/)
+    .map((scope) => scope.trim())
+    .filter(Boolean);
+  const scopes =
+    configuredScopes.length > 0
+      ? client.scopes.filter((scope) => configuredScopes.includes(scope))
+      : client.scopes;
+  if (scopes.length === 0) {
+    throw new Error("OAUTH_CLIENT_NOT_ALLOWED");
+  }
   return {
     clientId: client.clientId,
-    scope: client.scopes.join(" "),
+    scope: scopes.join(" "),
     accessTokenTtlSeconds: client.accessTokenTtlSeconds,
   };
 }
@@ -246,16 +260,25 @@ export async function POST(request: NextRequest) {
     try {
       oauth = await resolveWechatOAuthOptions(oauthClientId, config.project);
     } catch (error) {
+      const message = error instanceof Error ? error.message : "";
       const code =
-        error instanceof Error && error.message === "OAUTH_CLIENT_INACTIVE"
-          ? "OAUTH_CLIENT_INACTIVE"
-          : "OAUTH_CLIENT_NOT_ALLOWED";
+        message === "OAUTH_CLIENT_NOT_CONFIGURED"
+          ? "OAUTH_CLIENT_NOT_CONFIGURED"
+          : message === "OAUTH_CLIENT_INACTIVE"
+            ? "OAUTH_CLIENT_INACTIVE"
+            : "OAUTH_CLIENT_NOT_ALLOWED";
       return NextResponse.json(
         {
           success: false,
-          error: { code, message: "子站 OAuth client 无效或未启用" },
+          error: {
+            code,
+            message:
+              code === "OAUTH_CLIENT_NOT_CONFIGURED"
+                ? "主站未配置 advisor OAuth client"
+                : "子站 OAuth client 无效或未启用",
+          },
         },
-        { status: 403 }
+        { status: code === "OAUTH_CLIENT_NOT_CONFIGURED" ? 500 : 403 }
       );
     }
 

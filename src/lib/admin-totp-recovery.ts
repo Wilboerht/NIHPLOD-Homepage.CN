@@ -166,14 +166,18 @@ export async function cleanupExpiredAdminTotpRecoveries(): Promise<number> {
   return result.count;
 }
 
+export type AdminTotpSetupPurpose = "enroll" | "recovery";
+
 export async function signAdminTotpSetupToken(params: {
   adminId: string;
   tokenVersion: number;
+  purpose?: AdminTotpSetupPurpose;
 }): Promise<string> {
   return new SignJWT({
     adminId: params.adminId,
     ver: params.tokenVersion,
     type: "admin_totp_setup",
+    purpose: params.purpose ?? "recovery",
   })
     .setProtectedHeader({ alg: "HS256", typ: "JWT" })
     .setIssuer(getIssuer())
@@ -187,7 +191,7 @@ export async function signAdminTotpSetupToken(params: {
 
 export async function verifyAdminTotpSetupToken(
   token: string
-): Promise<{ adminId: string; tokenVersion: number } | null> {
+): Promise<{ adminId: string; tokenVersion: number; purpose: AdminTotpSetupPurpose } | null> {
   try {
     const { payload } = await jwtVerify(token, getSetupSecret(), {
       issuer: getIssuer(),
@@ -204,6 +208,7 @@ export async function verifyAdminTotpSetupToken(
     return {
       adminId: payload.sub,
       tokenVersion: payload.ver,
+      purpose: payload.purpose === "enroll" ? "enroll" : "recovery",
     };
   } catch {
     return null;

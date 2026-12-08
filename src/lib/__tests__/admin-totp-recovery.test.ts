@@ -110,7 +110,18 @@ describe("admin-totp-recovery", () => {
     const token = await signAdminTotpSetupToken({ adminId: "admin-1", tokenVersion: 7 });
     const payload = await verifyAdminTotpSetupToken(token);
 
-    expect(payload).toEqual({ adminId: "admin-1", tokenVersion: 7 });
+    expect(payload).toEqual({ adminId: "admin-1", tokenVersion: 7, purpose: "recovery" });
     expect(await verifyAdminTotpSetupToken(`${token}x`)).toBeNull();
+  });
+
+  it("setup token 支持首次注册 purpose", async () => {
+    const token = await signAdminTotpSetupToken({
+      adminId: "admin-1",
+      tokenVersion: 7,
+      purpose: "enroll",
+    });
+    const payload = await verifyAdminTotpSetupToken(token);
+
+    expect(payload).toEqual({ adminId: "admin-1", tokenVersion: 7, purpose: "enroll" });
   });
 });

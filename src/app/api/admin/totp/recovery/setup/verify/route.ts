@@ -55,6 +55,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const setupPurpose = subject.purpose ?? "recovery";
+
     const admin = await prisma.admin.findUnique({
       where: { id: subject.adminId },
       select: {
@@ -94,7 +96,7 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    if (!admin.totpResetRequired) {
+    if (setupPurpose === "recovery" && !admin.totpResetRequired) {
       return NextResponse.json(
         {
           success: false,
@@ -129,7 +131,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const auditDetail = { action: "totp_recovery_enabled" };
+    const auditDetail = {
+      action: setupPurpose === "enroll" ? "totp_enabled" : "totp_recovery_enabled",
+    };
     const auditId = await beginAuditLog({
       action: "update_admin",
       targetType: "admin",
@@ -139,7 +143,7 @@ export async function POST(request: NextRequest) {
       actorEmail: admin.email,
       actorName: admin.name,
       actorRole: admin.role,
-      authMethod: "recovery_code",
+      authMethod: setupPurpose === "enroll" ? "password" : "recovery_code",
       adminId: admin.id,
       request,
     });

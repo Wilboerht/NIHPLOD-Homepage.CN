@@ -86,9 +86,9 @@ export default function TOTPRecoveryPage() {
             <ShieldCheck className="h-5 w-5 text-brand-primary" />
           </div>
           <div>
-            <h1 className="text-2xl font-semibold tracking-tight text-ink">重新绑定二次验证</h1>
+            <h1 className="text-2xl font-semibold tracking-tight text-ink">设置二次验证</h1>
             <p className="text-xs text-ink-muted">
-              使用恢复码登录成功，请绑定新的验证器后重新登录。
+              请使用验证器完成二次验证绑定后重新登录。
             </p>
           </div>
         </div>
@@ -120,7 +120,7 @@ export default function TOTPRecoveryPage() {
         {done && (
           <div className="space-y-4">
             <Alert tone="success" density="md" icon={null} role="status">
-              二次验证已重新启用。请使用新验证器重新登录。
+              二次验证已启用。请使用验证器重新登录。
             </Alert>
             <Link
               href="/admin-login"

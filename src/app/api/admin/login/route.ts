@@ -147,6 +147,7 @@ async function tryAdminTotpRecovery(
       success: true,
       data: {
         totpSetupRequired: true,
+        totpSetupMode: "recovery",
         user: {
           id: admin.id,
           email: admin.email,
@@ -348,6 +349,49 @@ export async function POST(request: NextRequest) {
         },
         { status: 401 }
       );
+    }
+
+    if (!admin.totpEnabled) {
+      const setupToken = await signAdminTotpSetupToken({
+        adminId: admin.id,
+        tokenVersion: admin.tokenVersion ?? 0,
+        purpose: "enroll",
+      });
+
+      await createAuditLog({
+        action: "admin_login",
+        targetType: "admin",
+        targetId: admin.id,
+        actorType: "ADMIN",
+        actorEmail: admin.email,
+        actorName: admin.name,
+        actorRole: admin.role,
+        authMethod: "password",
+        detail: { email: admin.email, stage: "totp_enroll_required" },
+        adminId: admin.id,
+        request,
+      }).catch((err) => apiConsole.warn("[AdminLogin] 记录 TOTP 注册审计失败:", err));
+
+      const response = NextResponse.json({
+        success: true,
+        data: {
+          totpSetupRequired: true,
+          totpSetupMode: "enroll",
+          user: {
+            id: admin.id,
+            email: admin.email,
+            name: admin.name,
+            role: admin.role,
+          },
+        },
+      });
+      response.cookies.set(
+        ADMIN_TOTP_SETUP_COOKIE_NAME,
+        setupToken,
+        ADMIN_TOTP_SETUP_COOKIE_OPTIONS
+      );
+      response.headers.set("Cache-Control", "no-store, private");
+      return response;
     }
 
     if (admin.totpEnabled) {

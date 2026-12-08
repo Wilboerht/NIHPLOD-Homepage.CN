@@ -33,6 +33,11 @@ import type {
 const ISSUER = getIssuer();
 const MIN_SECRET_LENGTH = 32;
 
+/** 兼容 .env 单行 PEM（字面 \n）与多行 PEM 两种写法 */
+function normalizePem(raw: string): string {
+  return raw.includes("\\n") ? raw.replace(/\\n/g, "\n") : raw;
+}
+
 // 生产环境保护：NEXT_PUBLIC_APP_URL 必须是公网地址，否则子项目发现端点失效
 // 跳过构建阶段（NEXT_PHASE 存在时）的校验，构建产物中该值由部署环境注入
 if (
@@ -168,14 +173,14 @@ export function getPrevAccessKeyId(): string {
 async function getAccessPrivateKey(): Promise<CryptoKey | null> {
   if (!process.env.JWT_ACCESS_PRIVATE_KEY) return null;
   if (cachedAccessPrivateKey) return cachedAccessPrivateKey;
-  cachedAccessPrivateKey = await importPKCS8(process.env.JWT_ACCESS_PRIVATE_KEY, "RS256");
+  cachedAccessPrivateKey = await importPKCS8(normalizePem(process.env.JWT_ACCESS_PRIVATE_KEY), "RS256");
   return cachedAccessPrivateKey;
 }
 
 export async function getAccessPublicKey(): Promise<CryptoKey | null> {
   if (!process.env.JWT_ACCESS_PUBLIC_KEY) return null;
   if (cachedAccessPublicKey) return cachedAccessPublicKey;
-  cachedAccessPublicKey = await importSPKI(process.env.JWT_ACCESS_PUBLIC_KEY, "RS256");
+  cachedAccessPublicKey = await importSPKI(normalizePem(process.env.JWT_ACCESS_PUBLIC_KEY), "RS256");
   return cachedAccessPublicKey;
 }
 
@@ -184,7 +189,7 @@ export async function getPrevAccessPublicKey(): Promise<CryptoKey | null> {
   if (!process.env.JWT_OAUTH_ACCESS_PREV_PUBLIC_KEY) return null;
   if (cachedPrevAccessPublicKey) return cachedPrevAccessPublicKey;
   cachedPrevAccessPublicKey = await importSPKI(
-    process.env.JWT_OAUTH_ACCESS_PREV_PUBLIC_KEY,
+    normalizePem(process.env.JWT_OAUTH_ACCESS_PREV_PUBLIC_KEY),
     "RS256"
   );
   return cachedPrevAccessPublicKey;
@@ -219,14 +224,14 @@ export function getPrevIdTokenKeyId(): string {
 async function getIdTokenPrivateKey(): Promise<CryptoKey | null> {
   if (!process.env.JWT_ID_TOKEN_PRIVATE_KEY) return null;
   if (cachedIdTokenPrivateKey) return cachedIdTokenPrivateKey;
-  cachedIdTokenPrivateKey = await importPKCS8(process.env.JWT_ID_TOKEN_PRIVATE_KEY, "RS256");
+  cachedIdTokenPrivateKey = await importPKCS8(normalizePem(process.env.JWT_ID_TOKEN_PRIVATE_KEY), "RS256");
   return cachedIdTokenPrivateKey;
 }
 
 export async function getIdTokenPublicKey(): Promise<CryptoKey | null> {
   if (!process.env.JWT_ID_TOKEN_PUBLIC_KEY) return null;
   if (cachedIdTokenPublicKey) return cachedIdTokenPublicKey;
-  cachedIdTokenPublicKey = await importSPKI(process.env.JWT_ID_TOKEN_PUBLIC_KEY, "RS256");
+  cachedIdTokenPublicKey = await importSPKI(normalizePem(process.env.JWT_ID_TOKEN_PUBLIC_KEY), "RS256");
   return cachedIdTokenPublicKey;
 }
 
@@ -235,7 +240,7 @@ export async function getPrevIdTokenPublicKey(): Promise<CryptoKey | null> {
   if (!process.env.JWT_OAUTH_ID_TOKEN_PREV_PUBLIC_KEY) return null;
   if (cachedPrevIdTokenPublicKey) return cachedPrevIdTokenPublicKey;
   cachedPrevIdTokenPublicKey = await importSPKI(
-    process.env.JWT_OAUTH_ID_TOKEN_PREV_PUBLIC_KEY,
+    normalizePem(process.env.JWT_OAUTH_ID_TOKEN_PREV_PUBLIC_KEY),
     "RS256"
   );
   return cachedPrevIdTokenPublicKey;
@@ -1037,7 +1042,7 @@ async function getLogoutTokenPrivateKey(): Promise<CryptoKey | null> {
   if (cachedLogoutTokenPrivateKey) return cachedLogoutTokenPrivateKey;
   try {
     cachedLogoutTokenPrivateKey = await importPKCS8(
-      process.env.JWT_LOGOUT_TOKEN_PRIVATE_KEY,
+      normalizePem(process.env.JWT_LOGOUT_TOKEN_PRIVATE_KEY),
       "RS256"
     );
   } catch {
@@ -1050,7 +1055,7 @@ export async function getLogoutTokenPublicKey(): Promise<CryptoKey | null> {
   if (!process.env.JWT_LOGOUT_TOKEN_PUBLIC_KEY) return null;
   if (cachedLogoutTokenPublicKey) return cachedLogoutTokenPublicKey;
   try {
-    cachedLogoutTokenPublicKey = await importSPKI(process.env.JWT_LOGOUT_TOKEN_PUBLIC_KEY, "RS256");
+    cachedLogoutTokenPublicKey = await importSPKI(normalizePem(process.env.JWT_LOGOUT_TOKEN_PUBLIC_KEY), "RS256");
   } catch {
     throw new Error(`[JWT] JWT_LOGOUT_TOKEN_PUBLIC_KEY 不是有效的 SPKI PEM，请确认格式正确`);
   }
@@ -1063,7 +1068,7 @@ export async function getPrevLogoutTokenPublicKey(): Promise<CryptoKey | null> {
   if (cachedPrevLogoutTokenPublicKey) return cachedPrevLogoutTokenPublicKey;
   try {
     cachedPrevLogoutTokenPublicKey = await importSPKI(
-      process.env.JWT_LOGOUT_TOKEN_PREV_PUBLIC_KEY,
+      normalizePem(process.env.JWT_LOGOUT_TOKEN_PREV_PUBLIC_KEY),
       "RS256"
     );
   } catch {

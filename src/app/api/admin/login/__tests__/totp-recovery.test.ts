@@ -94,13 +94,13 @@ vi.mock("@/lib/logger", () => ({
 
 import { POST } from "../route";
 
-function loginRequest(totpCode: string) {
+function loginRequest(totpCode?: string) {
   return new NextRequest("https://nihplod.cn/api/admin/login", {
     method: "POST",
     body: JSON.stringify({
       email: "owner@test.com",
       password: "password123",
-      totpCode,
+      ...(totpCode ? { totpCode } : {}),
     }),
     headers: { "Content-Type": "application/json", origin: "https://nihplod.cn" },
   });
@@ -212,5 +212,35 @@ describe("POST /api/admin/login TOTP recovery", () => {
     expect(body.data.totpSetupRequired).toBe(true);
     expect(mocks.consumeRecovery).toHaveBeenCalledWith("admin-1", "b".repeat(32));
     expect(res.headers.get("set-cookie") || "").toContain("__Host-admin_totp_setup=setup-token");
+  });
+
+  it("未启用 TOTP 的管理员登录时只进入首次注册流程", async () => {
+    mocks.findAdmin.mockResolvedValue({
+      id: "admin-1",
+      email: "owner@test.com",
+      name: "Owner",
+      role: "owner",
+      password: "hash",
+      status: "ACTIVE",
+      deletedAt: null,
+      totpEnabled: false,
+      totpResetRequired: false,
+      totpSecret: null,
+      totpBackupCodes: null,
+      tokenVersion: 2,
+    });
+
+    const res = await POST(loginRequest());
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data.totpSetupRequired).toBe(true);
+    expect(body.data.totpSetupMode).toBe("enroll");
+    expect(mocks.signSetupToken).toHaveBeenCalledWith(
+      expect.objectContaining({ adminId: "admin-1", purpose: "enroll" })
+    );
+    const cookie = res.headers.get("set-cookie") || "";
+    expect(cookie).toContain("__Host-admin_totp_setup=setup-token");
+    expect(cookie).not.toContain("__Host-admin_token=");
   });
 });

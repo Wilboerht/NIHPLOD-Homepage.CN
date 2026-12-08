@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { apiGet, apiPost, ApiError, getApiErrorMessage } from "@/lib/api-client";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { useAuth } from "@/contexts/AuthContext";
+import { isSafeRelativePath, isSafeSameOriginUrlOrPath } from "@/lib/url-safety";
 
 export const dynamic = "force-dynamic";
 
@@ -15,9 +16,8 @@ interface ConsentStatus {
 }
 
 function isSafeReturnTo(value: string): boolean {
-  if (!value.startsWith("/")) return false;
-  if (value.startsWith("//")) return false;
-  return true;
+  if (typeof window === "undefined") return isSafeRelativePath(value);
+  return isSafeSameOriginUrlOrPath(value, window.location.origin);
 }
 
 export default function ConsentPage() {
