@@ -19,7 +19,7 @@ function NewArticleContent() {
           <ArrowLeft className="h-5 w-5" />
         </IconButton>
         <div className="min-w-0 flex-1">
-          <PageHeader title="新增文章" description="创建旎柏志文章；保存草稿后可随时预览" />
+          <PageHeader title="新增文章" description="创建品牌动态文章；保存草稿后可随时预览" />
         </div>
       </div>
       <ArticleForm />

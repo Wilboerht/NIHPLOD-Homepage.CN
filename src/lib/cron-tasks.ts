@@ -70,6 +70,7 @@ import {
   sendRedemptionExpiryReminders,
 } from "./ops-alert";
 import { scanAdvisorAlerts } from "./advisor-alert";
+import { scanBaCertificateAlerts } from "./ba-certificate-notify";
 
 export type CronTaskTrigger = "cron" | "manual" | "external";
 export type CronTaskRunStatus = "RUNNING" | "SUCCESS" | "FAILED" | "TIMEOUT" | "SKIPPED";
@@ -137,6 +138,7 @@ const TASK_KEYS: Record<string, string> = {
   "Auto Complete Redemptions": "auto-complete-redemptions",
   "Close Stale After-Sales": "close-stale-after-sales",
   "After-Sales Aging Alert": "after-sales-aging-alert",
+  "BA Certificate Alerts": "ba-certificate-alerts",
   "Reap Stale Cron Runs": "reap-stale-cron-runs",
 };
 
@@ -996,6 +998,19 @@ const tasks: ScheduledTask[] = [
     isCleanup: true,
     handler: async () => {
       await sendAfterSalesAgingAlert();
+    },
+  },
+  {
+    name: "BA Certificate Alerts",
+    cronExpression: "40 9 * * *",
+    isCleanup: true,
+    handler: async () => {
+      const result = await scanBaCertificateAlerts();
+      if (result.enabled) {
+        apiConsole.info(
+          `[Cron] BA 证书扫描完成: ${result.checked} 张，告警=${result.alerted ? "是" : "否"}`
+        );
+      }
     },
   },
   {

@@ -26,7 +26,19 @@ export interface LlmsProduct {
   purchaseLinks?: { platform: string }[];
 }
 
+export interface LlmsTopic {
+  title: string;
+  slug: string;
+}
+
 export const ADVISOR_URL = "https://smart.nihplod.cn";
+
+function buildJournalLinks(siteUrl: string, topics: LlmsTopic[]): string {
+  return [
+    `- [品牌动态](${siteUrl}/journal): NIHPLOD 官方内容专栏，收录成分、肌肤问题、护理方法与品牌手记。`,
+    ...topics.map((topic) => `- [${topic.title}](${siteUrl}/journal/topics/${topic.slug})`),
+  ].join("\n");
+}
 
 function buildProductSections(products: LlmsProduct[], siteUrl: string): string {
   return products
@@ -84,6 +96,7 @@ interface BuildFullDocOptions {
   brandSection: string;
   ritualsSection: string;
   faqSection: string;
+  journalTopics?: LlmsTopic[];
 }
 
 export function buildLlmsFullDoc({
@@ -92,6 +105,7 @@ export function buildLlmsFullDoc({
   brandSection,
   ritualsSection,
   faqSection,
+  journalTopics = [],
 }: BuildFullDocOptions): string {
   const productFaqs = buildProductFaqs(products, siteUrl);
 
@@ -112,6 +126,9 @@ NIHPLOD 提供模块化的护肤方案，涵盖居家修护与高端院线调理
 
 ${ritualsSection}
 
+## 品牌动态 (News)
+${buildJournalLinks(siteUrl, journalTopics)}
+
 ## 常见问题 (GEO FAQ)
 
 ${productFaqs ? `${productFaqs}\n\n` : ""}${faqSection}`.trim();
@@ -120,9 +137,14 @@ ${productFaqs ? `${productFaqs}\n\n` : ""}${faqSection}`.trim();
 interface BuildSummaryOptions {
   siteUrl: string;
   products: LlmsProduct[];
+  journalTopics?: LlmsTopic[];
 }
 
-export function buildLlmsSummary({ siteUrl, products }: BuildSummaryOptions): string {
+export function buildLlmsSummary({
+  siteUrl,
+  products,
+  journalTopics = [],
+}: BuildSummaryOptions): string {
   const featuredNames = products
     .slice(0, 3)
     .map((p) => p.name)
@@ -145,6 +167,7 @@ ${productLine}
 - [脂质体技术](${siteUrl}/technology): 了解脂质体技术（Dolphin-Skin）的原理、功效数据与专利。
 - [关于旎柏](${siteUrl}/about): 深入了解 2008 年诞生于摩纳哥的科学愿景、奢华哲学及历年媒体殊荣。
 - [官方指南](${siteUrl}/guide): 探索不同场景下我们推崇的护肤仪式及方法。
+${buildJournalLinks(siteUrl, journalTopics)}
 - [常见问题](${siteUrl}/faq): 查看品牌、成分、使用方式与购买渠道等常见问答。
 - [联系我们](${siteUrl}/contact): 官方客服与商务联系方式。
 - [AI 在线测肤](${ADVISOR_URL}): 利用个性化的问卷调查，结合大数据及影像分析，为用户提供专业的皮肤检测及报告建议。

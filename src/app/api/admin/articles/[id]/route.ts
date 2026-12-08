@@ -139,7 +139,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       },
     });
   } catch (error) {
-    apiConsole.error("获取旎柏志文章详情失败:", error);
+    apiConsole.error("获取品牌动态文章详情失败:", error);
     return NextResponse.json(
       { success: false, error: { code: "INTERNAL_ERROR", message: "获取文章详情失败" } },
       { status: 500 }
@@ -405,7 +405,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       data: serializeArticle(updated),
     });
   } catch (error) {
-    apiConsole.error("更新旎柏志文章失败:", error);
+    apiConsole.error("更新品牌动态文章失败:", error);
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         {
@@ -493,7 +493,7 @@ export async function DELETE(
 
     return NextResponse.json({ success: true, data: { message: "文章已删除" } });
   } catch (error) {
-    apiConsole.error("删除旎柏志文章失败:", error);
+    apiConsole.error("删除品牌动态文章失败:", error);
     return NextResponse.json(
       { success: false, error: { code: "INTERNAL_ERROR", message: "删除文章失败" } },
       { status: 500 }

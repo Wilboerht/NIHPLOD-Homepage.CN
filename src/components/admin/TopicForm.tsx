@@ -296,7 +296,7 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
         <div className="space-y-4">
           <Switch
             label="设为首页精选专题"
-            description="展示在旎柏志首页专题位；需要上传封面图"
+            description="展示在品牌动态首页专题位；需要上传封面图"
             checked={featured}
             onChange={setFeatured}
           />

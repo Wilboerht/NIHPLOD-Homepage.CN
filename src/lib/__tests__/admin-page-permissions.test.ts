@@ -227,7 +227,7 @@ describe("管理端页面权限映射", () => {
   });
 });
 
-describe("旎柏志页面权限", () => {
+describe("品牌动态页面权限", () => {
   it("文章与专题页面按读/写拆分", () => {
     expect(getAdminPageRule("/admin/articles")?.allOf).toEqual(["articles:read"]);
     expect(getAdminPageRule("/admin/articles/new")?.allOf).toEqual(["articles:write"]);

@@ -1,5 +1,5 @@
 /**
- * 旎柏志专题与文章关系工具。
+ * 品牌动态专题与文章关系工具。
  *
  * - 索引资格判定（专题页 metadata / sitemap / 搜索引擎推送共用）
  * - 文章 ↔ 专题、文章 ↔ 相关产品 的关系同步
@@ -11,7 +11,7 @@ import {
   JOURNAL_TOPIC_MIN_INDEXABLE_ARTICLES,
   JOURNAL_TOPIC_MIN_INDEXABLE_DESCRIPTION,
 } from "@/config/journal";
-import { JOURNAL_TAG } from "@/lib/cache-tags";
+import { JOURNAL_TAG, LLMS_DOCS_TAG } from "@/lib/cache-tags";
 
 /** 专题页是否满足被搜索引擎索引的条件（与是否在 sitemap / 可推送保持一致） */
 export function canCollectionBeIndexed(
@@ -39,8 +39,26 @@ export async function syncArticleCollections(
   await tx.articleCollectionItem.deleteMany({
     where: { articleId, collectionId: { notIn: collectionIds } },
   });
+
+  // 新增专题时追加到末尾，避免默认 order=0 插到专题最前
+  const existingItems = await tx.articleCollectionItem.findMany({
+    where: { collectionId: { in: collectionIds } },
+    select: { collectionId: true, order: true },
+  });
+  const maxOrderByCollection = new Map<string, number>();
+  for (const item of existingItems) {
+    maxOrderByCollection.set(
+      item.collectionId,
+      Math.max(maxOrderByCollection.get(item.collectionId) ?? -1, item.order)
+    );
+  }
+
   await tx.articleCollectionItem.createMany({
-    data: collectionIds.map((collectionId) => ({ articleId, collectionId })),
+    data: collectionIds.map((collectionId) => ({
+      articleId,
+      collectionId,
+      order: (maxOrderByCollection.get(collectionId) ?? -1) + 1,
+    })),
     skipDuplicates: true,
   });
 }
@@ -74,6 +92,7 @@ export function invalidateJournalCache(options: {
   topicSlugs?: string[];
 }): void {
   revalidateTag(JOURNAL_TAG, { expire: 0 });
+  revalidateTag(LLMS_DOCS_TAG, { expire: 0 });
   revalidatePath("/journal");
   revalidatePath("/sitemap.xml");
 

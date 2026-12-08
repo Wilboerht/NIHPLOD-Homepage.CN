@@ -118,7 +118,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    apiConsole.error("获取旎柏志专题列表失败:", error);
+    apiConsole.error("获取品牌动态专题列表失败:", error);
     return NextResponse.json(
       { success: false, error: { code: "INTERNAL_ERROR", message: "获取专题列表失败" } },
       { status: 500 }
@@ -227,7 +227,7 @@ export async function POST(request: NextRequest) {
       },
     });
   } catch (error) {
-    apiConsole.error("创建旎柏志专题失败:", error);
+    apiConsole.error("创建品牌动态专题失败:", error);
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         {

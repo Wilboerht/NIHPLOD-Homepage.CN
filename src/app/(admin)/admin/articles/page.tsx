@@ -326,7 +326,7 @@ function AdminArticlesContent() {
   return (
     <PageStack>
       <PageHeader
-        title="旎柏志文章"
+        title="品牌动态文章"
         description={`共 ${total} 篇文章`}
         actions={
           canWrite ? (

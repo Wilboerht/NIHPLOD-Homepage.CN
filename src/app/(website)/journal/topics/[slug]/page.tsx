@@ -32,7 +32,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const imageUrl = toAbsoluteImage(topic.coverImage);
   const ogImage = topic.coverImage
     ? { url: imageUrl, alt: topic.coverImageAlt || topic.title }
-    : { url: imageUrl, width: 1200, height: 630, alt: `${topic.title} | 旎柏志` };
+    : { url: imageUrl, width: 1200, height: 630, alt: `${topic.title} | 品牌动态` };
 
   return {
     title: topic.title,
@@ -41,7 +41,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     keywords: [
       "NIHPLOD",
       "旎柏",
-      "旎柏志",
+      "品牌动态",
       topic.title,
       ...(topic.subtitle ? [topic.subtitle] : []),
     ],
@@ -60,13 +60,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       locale: "zh_CN",
       url: pagePath,
       siteName: "NIHPLOD 旎柏",
-      title: `${topic.title} | 旎柏志`,
+      title: `${topic.title} | 品牌动态`,
       description,
       images: [ogImage],
     },
     twitter: {
       card: "summary_large_image",
-      title: `${topic.title} | 旎柏志`,
+      title: `${topic.title} | 品牌动态`,
       description,
       images: [imageUrl],
     },
@@ -82,7 +82,7 @@ export default async function JournalTopicPage({ params }: PageProps) {
 
   const breadcrumbs = [
     { name: "首页", url: "/" },
-    { name: "旎柏志", url: "/journal" },
+    { name: "品牌动态", url: "/journal" },
     { name: topic.title },
   ];
 

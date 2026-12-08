@@ -76,7 +76,7 @@ function ArticleCard({ article }: { article: JournalArticleCard }) {
         ) : (
           <div className="flex h-full items-center justify-center bg-gradient-to-br from-brand-beige/60 to-brand-cream">
             <span className="text-[11px] tracking-[0.3em] text-brand-charcoal/40">
-              NIHPLOD JOURNAL
+              NIHPLOD NEWS
             </span>
           </div>
         )}
@@ -129,7 +129,7 @@ export function JournalListContent({
                   className="inline-flex items-center gap-1.5 text-[12px] tracking-[0.08em] text-brand-charcoal/55 transition-colors hover:text-brand-charcoal"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" />
-                  返回旎柏志
+                  返回品牌动态
                 </Link>
                 {topic?.coverImage && (
                   <div className="relative mt-5 aspect-[21/9] overflow-hidden rounded-2xl bg-brand-beige/30">
@@ -159,11 +159,9 @@ export function JournalListContent({
               </div>
             ) : (
               <div className="mb-10">
-                <p className="text-[11px] tracking-[0.3em] text-brand-charcoal/45">
-                  NIHPLOD JOURNAL
-                </p>
+                <p className="text-[11px] tracking-[0.3em] text-brand-charcoal/45">NIHPLOD NEWS</p>
                 <h1 className="mt-2 text-[30px] font-medium tracking-[0.06em] text-brand-charcoal lg:text-[40px]">
-                  旎柏志
+                  品牌动态
                 </h1>
                 <p className="mt-3 max-w-2xl text-[14px] leading-7 tracking-[0.03em] text-brand-charcoal/60">
                   关于成分、肌肤与方法的长期笔记。更少的产品，更清楚的逻辑。
@@ -213,7 +211,7 @@ export function JournalListContent({
             {articles.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-brand-charcoal/15 px-6 py-16 text-center">
                 <p className="text-[14px] tracking-[0.08em] text-brand-charcoal/55">
-                  旎柏志正在筹备中，敬请期待。
+                  品牌动态正在筹备中，敬请期待。
                 </p>
               </div>
             ) : (

@@ -246,7 +246,7 @@ function AdminTopicsContent() {
   return (
     <PageStack>
       <PageHeader
-        title="旎柏志专题"
+        title="品牌动态专题"
         description={`共 ${total} 个专题`}
         actions={
           canWrite ? (

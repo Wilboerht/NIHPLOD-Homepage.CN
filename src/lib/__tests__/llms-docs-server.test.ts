@@ -9,6 +9,9 @@ vi.mock("@/lib/prisma", () => {
     product: {
       findMany: vi.fn(),
     },
+    articleCollection: {
+      findMany: vi.fn(),
+    },
   };
   return { prisma, default: prisma };
 });
@@ -35,6 +38,7 @@ const product = {
 describe("getLlmsDocs", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    (prisma.articleCollection.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([]);
   });
 
   it("从已发布产品生成 full 与 summary，并包含规则兜底 FAQ", async () => {
@@ -51,5 +55,24 @@ describe("getLlmsDocs", () => {
     expect(docs.full).toContain("NIHPLOD 恒采修护面霜的核心功效是什么？");
     expect(docs.full).not.toContain("<p>");
     expect(docs.summary).toContain("恒采修护面霜");
+  });
+
+  it("把有已发布文章的专题链接写入 full 与 summary", async () => {
+    (prisma.product.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([product]);
+    (prisma.articleCollection.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { title: "屏障修护", slug: "barrier-repair" },
+    ]);
+
+    const docs = await getLlmsDocs();
+
+    expect(prisma.articleCollection.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          items: { some: { article: { published: true, publishedAt: { lte: expect.any(Date) } } } },
+        },
+      })
+    );
+    expect(docs.summary).toContain("https://nihplod.cn/journal/topics/barrier-repair");
+    expect(docs.full).toContain("https://nihplod.cn/journal/topics/barrier-repair");
   });
 });

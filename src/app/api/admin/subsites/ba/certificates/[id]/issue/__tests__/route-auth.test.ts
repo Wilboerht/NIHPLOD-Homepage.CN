@@ -16,6 +16,7 @@ const {
   mockRequireAdminStepUp,
   mockBaCertificateRequest,
   mockCreateAuditLog,
+  mockNotifyBaCertificateIssued,
 } = vi.hoisted(() => ({
   mockVerifyAuth: vi.fn(),
   mockCheckAdminRateLimit: vi.fn(),
@@ -23,6 +24,7 @@ const {
   mockRequireAdminStepUp: vi.fn(),
   mockBaCertificateRequest: vi.fn(),
   mockCreateAuditLog: vi.fn(),
+  mockNotifyBaCertificateIssued: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -46,6 +48,9 @@ vi.mock("@/lib/ba-certificate-proxy", () => ({
 
 vi.mock("@/lib/audit", () => ({
   createAuditLog: (...args: unknown[]) => mockCreateAuditLog(...args),
+}));
+vi.mock("@/lib/ba-certificate-notify", () => ({
+  notifyBaCertificateIssued: (...args: unknown[]) => mockNotifyBaCertificateIssued(...args),
 }));
 
 vi.mock("@/lib/logger", () => ({
@@ -78,14 +83,11 @@ const draft = {
 };
 
 function createRequest(body: unknown) {
-  return new NextRequest(
-    "http://localhost/api/admin/subsites/ba/certificates/cert-1/issue",
-    {
-      method: "POST",
-      body: JSON.stringify(body),
-      headers: { "Content-Type": "application/json" },
-    } as never
-  );
+  return new NextRequest("http://localhost/api/admin/subsites/ba/certificates/cert-1/issue", {
+    method: "POST",
+    body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json" },
+  } as never);
 }
 
 const context = { params: Promise.resolve({ id: "cert-1" }) };
@@ -152,6 +154,10 @@ describe("POST /api/admin/subsites/ba/certificates/[id]/issue 鉴权", () => {
     );
     expect(mockCreateAuditLog).toHaveBeenCalledWith(
       expect.objectContaining({ action: "ba_certificate_issue", targetId: "cert-1" })
+    );
+    expect(mockNotifyBaCertificateIssued).toHaveBeenCalledWith(
+      expect.objectContaining({ certNumber: "BAVP-1" }),
+      "key-1"
     );
   });
 });

@@ -15,7 +15,7 @@ export const PRODUCTS_TAG = "products";
 export const LEGAL_DOCS_TAG = "legal-documents";
 
 /**
- * 旎柏志（文章 + 专题）前台数据缓存 tag。
+ * 品牌动态（文章 + 专题）前台数据缓存 tag。
  * 文章/专题/成员关系变更后统一失效，保证列表、专题页、RSS 与 sitemap 及时更新。
  */
 export const JOURNAL_TAG = "journal";

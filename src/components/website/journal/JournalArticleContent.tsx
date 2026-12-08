@@ -1,10 +1,12 @@
 "use client";
 
+import { useCallback } from "react";
 import Image from "next/image";
 import { Link } from "next-view-transitions";
-import { ArrowLeft, Clock3 } from "lucide-react";
+import { ArrowLeft, Clock3, Share2 } from "lucide-react";
 import type { JournalArticleCard, JournalArticleDetail } from "@/lib/articles";
 import { DrawerPageContainer } from "@/components/ui/DrawerPageContainer";
+import { useToast } from "@/components/ui/Toast";
 import { AdvisorCTA } from "@/components/website/AdvisorCTA";
 import { formatDate } from "@/lib/format";
 
@@ -49,6 +51,31 @@ function RelatedArticleCard({ article }: { article: JournalArticleCard }) {
 }
 
 export function JournalArticleContent({ article, relatedArticles }: JournalArticleContentProps) {
+  const { success } = useToast();
+
+  const handleShare = useCallback(async () => {
+    if (typeof window === "undefined") return;
+    const url = window.location.href;
+    try {
+      if (navigator.share) {
+        await navigator.share({ title: article.title, url });
+      } else if (navigator.clipboard) {
+        await navigator.clipboard.writeText(url);
+        success("链接已复制");
+      } else {
+        const textArea = document.createElement("textarea");
+        textArea.value = url;
+        document.body.appendChild(textArea);
+        textArea.select();
+        document.execCommand("copy");
+        document.body.removeChild(textArea);
+        success("链接已复制");
+      }
+    } catch {
+      // 用户取消分享
+    }
+  }, [article.title, success]);
+
   return (
     <DrawerPageContainer wrapperClassName="!top-0 !pointer-events-none">
       <div className="texture-overlay absolute inset-0" />
@@ -60,7 +87,7 @@ export function JournalArticleContent({ article, relatedArticles }: JournalArtic
               className="inline-flex items-center gap-1.5 text-[12px] tracking-[0.08em] text-brand-charcoal/55 transition-colors hover:text-brand-charcoal"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
-              返回旎柏志
+              返回品牌动态
             </Link>
 
             <header className="mt-6">
@@ -79,6 +106,15 @@ export function JournalArticleContent({ article, relatedArticles }: JournalArtic
                   <Clock3 className="h-3 w-3" />
                   {article.readingMinutes} 分钟
                 </span>
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  aria-label="分享文章"
+                  className="ml-auto inline-flex items-center gap-1 rounded-full border border-brand-charcoal/[0.12] px-2.5 py-1 transition-colors hover:border-brand-charcoal/30 hover:text-brand-charcoal"
+                >
+                  <Share2 className="h-3 w-3" />
+                  分享
+                </button>
               </div>
               <h1 className="mt-4 text-[28px] font-medium leading-[1.35] tracking-[0.03em] text-brand-charcoal lg:text-[40px]">
                 {article.title}

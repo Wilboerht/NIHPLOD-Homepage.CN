@@ -13,7 +13,7 @@ import { SITE_URL } from "@/lib/site-url";
 
 const mockedJournal = vi.mocked(getJournalSitemapData);
 
-describe("sitemap.xml 旎柏志收录", () => {
+describe("sitemap.xml 品牌动态收录", () => {
   beforeEach(() => {
     prisma.product.findMany.mockResolvedValue([]);
     mockedJournal.mockReset();
@@ -32,6 +32,7 @@ describe("sitemap.xml 旎柏志收录", () => {
     expect(urls).toContain(`${SITE_URL}/journal`);
     expect(urls).toContain(`${SITE_URL}/journal/what-is-liposome`);
     expect(urls).toContain(`${SITE_URL}/journal/topics/barrier-repair`);
+    expect(urls).toContain(`${SITE_URL}/press`);
   });
 
   it("没有已发布文章时不收录 /journal", async () => {

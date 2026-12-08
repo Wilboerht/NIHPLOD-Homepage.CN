@@ -13,17 +13,29 @@ import { LLMS_BRAND_SECTION, LLMS_FAQ_SECTION, LLMS_RITUALS_SECTION } from "@/co
  */
 const getCachedLlmsDocs = unstable_cache(
   async () => {
-    const products = await prisma.product.findMany({
-      where: { published: true, category: { visible: true } },
-      include: {
-        category: { select: { name: true } },
-        purchaseLinks: {
-          orderBy: { order: "asc" },
-          select: { platform: true },
+    const now = new Date();
+    const [products, journalTopics] = await Promise.all([
+      prisma.product.findMany({
+        where: { published: true, category: { visible: true } },
+        include: {
+          category: { select: { name: true } },
+          purchaseLinks: {
+            orderBy: { order: "asc" },
+            select: { platform: true },
+          },
         },
-      },
-      orderBy: { order: "asc" },
-    });
+        orderBy: { order: "asc" },
+      }),
+      prisma.articleCollection.findMany({
+        where: {
+          items: {
+            some: { article: { published: true, publishedAt: { lte: now } } },
+          },
+        },
+        orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+        select: { title: true, slug: true },
+      }),
+    ]);
 
     const llmsProducts: LlmsProduct[] = products.map((product) => ({
       name: product.name,
@@ -48,14 +60,16 @@ const getCachedLlmsDocs = unstable_cache(
         brandSection: LLMS_BRAND_SECTION,
         ritualsSection: LLMS_RITUALS_SECTION,
         faqSection: LLMS_FAQ_SECTION,
+        journalTopics,
       }),
       summary: buildLlmsSummary({
         siteUrl: SITE_URL,
         products: llmsProducts,
+        journalTopics,
       }),
     };
   },
-  ["llms-docs-v2"],
+  ["llms-docs-v3"],
   { tags: [LLMS_DOCS_TAG], revalidate: 3600 }
 );
 

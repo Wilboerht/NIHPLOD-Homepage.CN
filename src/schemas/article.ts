@@ -1,5 +1,5 @@
 /**
- * 旎柏志文章验证 Schema
+ * 品牌动态文章验证 Schema
  */
 import { z } from "zod";
 import { cuidSchema } from "@/lib/validation";

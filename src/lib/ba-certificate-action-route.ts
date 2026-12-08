@@ -11,6 +11,7 @@ import { createAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { mapBaError } from "@/lib/ba-complaints";
 import { baCertificateRequest } from "@/lib/ba-certificate-proxy";
+import { notifyBaCertificateIssued } from "@/lib/ba-certificate-notify";
 import type { BaCertificateListItem } from "@/lib/ba-certificates";
 import type { AuditAction } from "@/lib/audit";
 
@@ -145,6 +146,10 @@ export async function handleBaCertificateAction(
     },
     request,
   }).catch((error) => apiConsole.error("[BaCertificateAction] 审计写入失败", error));
+
+  if (options.action === "issue" && result.data) {
+    notifyBaCertificateIssued(result.data, idempotencyKey);
+  }
 
   return NextResponse.json({ success: true, data: result.data }, { headers: NO_STORE });
 }

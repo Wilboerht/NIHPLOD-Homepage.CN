@@ -50,7 +50,7 @@ model Product {
 }
 
 // ============================================
-// 旎柏志（Journal）
+// 品牌动态（Journal）
 // ============================================
 
 model Article {
@@ -113,7 +113,7 @@ model ArticleCollection {
   description   String?  @db.Text // 导语；开启索引时必填
   coverImage    String?
   coverImageAlt String?
-  featured      Boolean  @default(false) // 旎柏志首页专题位
+  featured      Boolean  @default(false) // 品牌动态首页专题位
   indexable     Boolean  @default(false) // 运营开关；仍需已发布文章达到门槛
   order         Int      @default(0)
   createdAt     DateTime @default(now())

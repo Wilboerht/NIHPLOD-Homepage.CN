@@ -1,4 +1,4 @@
-# 旎柏志（Journal）内容系统
+# 品牌动态（Journal）内容系统
 
 面向运营与研发的实现说明。内容策略与专题选题见 `docs/seo-content-plan.md`。
 
@@ -6,7 +6,7 @@
 
 | 路由 | 说明 | 索引规则 |
 |---|---|---|
-| `/journal` | 旎柏志首页：精选专题 + 文章流 + 分页 | 有已发布文章时索引，否则 `noindex` |
+| `/journal` | 品牌动态首页：精选专题 + 文章流 + 分页 | 有已发布文章时索引，否则 `noindex` |
 | `/journal/topics/[slug]` | 专题落地页 | `indexable=true` 且已发布文章 ≥3 才索引 |
 | `/journal/[slug]` | 文章详情 | 发布后始终索引（canonical 恒为当前文章 URL） |
 | `/journal/feed.xml` | RSS 2.0（最新 50 篇） | 输出 `X-Robots-Tag: noindex` |

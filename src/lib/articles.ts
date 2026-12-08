@@ -1,5 +1,5 @@
 /**
- * 旎柏志前台数据访问。
+ * 品牌动态前台数据访问。
  *
  * - 所有公开查询强制 `published=true && publishedAt <= now`
  * - 列表/专题读操作通过 unstable_cache（JOURNAL_TAG）跨请求缓存，后台变更时失效
@@ -143,7 +143,7 @@ const getPublishedArticlesUncached = async (page: number, pageSize: number) => {
       totalPages: Math.max(1, Math.ceil(total / pageSize)),
     };
   } catch (error) {
-    apiConsole.error("获取旎柏志文章列表失败:", error);
+    apiConsole.error("获取品牌动态文章列表失败:", error);
     return { items: [] as JournalArticleCard[], total: 0, page, pageSize, totalPages: 1 };
   }
 };
@@ -259,7 +259,7 @@ export const findArticleRedirectPath = cache(async (slug: string): Promise<strin
     if (!target?.published || !target.publishedAt || target.publishedAt > now) return null;
     return `/journal/${target.slug}`;
   } catch (error) {
-    apiConsole.error("解析旎柏志文章 slug 重定向失败:", error);
+    apiConsole.error("解析品牌动态文章 slug 重定向失败:", error);
     return null;
   }
 });
@@ -310,7 +310,7 @@ const getJournalTopicsUncached = async (): Promise<JournalTopicSummary[]> => {
       };
     });
   } catch (error) {
-    apiConsole.error("获取旎柏志专题列表失败:", error);
+    apiConsole.error("获取品牌动态专题列表失败:", error);
     return [];
   }
 };
@@ -478,7 +478,7 @@ const relatedArticlesUncached = async (
     });
     return mapRows(fallbackRows);
   } catch (error) {
-    apiConsole.error("获取旎柏志相关文章失败:", error);
+    apiConsole.error("获取品牌动态相关文章失败:", error);
     return [];
   }
 };
@@ -506,7 +506,7 @@ export async function getQualifiedTopicSlugsForArticle(articleId: string): Promi
       .filter((row) => canCollectionBeIndexed(row, row._count.items))
       .map((row) => row.slug);
   } catch (error) {
-    apiConsole.error("获取旎柏志可索引专题失败:", error);
+    apiConsole.error("获取品牌动态可索引专题失败:", error);
     return [];
   }
 }
@@ -535,6 +535,10 @@ export async function getJournalSitemapData(): Promise<{
           indexable: true,
           description: true,
           _count: { select: { items: { where: { article: where } } } },
+          items: {
+            where: { article: where },
+            select: { article: { select: { updatedAt: true } } },
+          },
         },
       }),
     ]);
@@ -547,10 +551,16 @@ export async function getJournalSitemapData(): Promise<{
       })),
       topics: topics
         .filter((topic) => canCollectionBeIndexed(topic, topic._count.items))
-        .map((topic) => ({ slug: topic.slug, lastModified: topic.updatedAt })),
+        .map((topic) => {
+          const latestArticleUpdate = topic.items.reduce<Date>(
+            (latest, item) => (item.article.updatedAt > latest ? item.article.updatedAt : latest),
+            topic.updatedAt
+          );
+          return { slug: topic.slug, lastModified: latestArticleUpdate };
+        }),
     };
   } catch (error) {
-    apiConsole.error("获取旎柏志 sitemap 数据失败:", error);
+    apiConsole.error("获取品牌动态 sitemap 数据失败:", error);
     return { hasPublishedArticles: false, articles: [], topics: [] };
   }
 }
@@ -581,7 +591,7 @@ export async function getJournalFeedArticles(limit: number): Promise<JournalFeed
       tags: row.tags,
     }));
   } catch (error) {
-    apiConsole.error("获取旎柏志 RSS 数据失败:", error);
+    apiConsole.error("获取品牌动态 RSS 数据失败:", error);
     return [];
   }
 }

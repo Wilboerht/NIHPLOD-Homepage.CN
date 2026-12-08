@@ -419,7 +419,7 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
             clearError("content");
           }}
           error={errors.content}
-          placeholder="撰写旎柏志文章正文…建议使用 H2/H3 组织小节"
+          placeholder="撰写品牌动态文章正文…建议使用 H2/H3 组织小节"
           minHeight="420px"
           headingLevels={[2, 3]}
           enableImages
@@ -501,7 +501,7 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
           <div className="flex flex-wrap items-center gap-8">
             <Switch
               label="精选文章"
-              description="在旎柏志首页优先展示"
+              description="在品牌动态首页优先展示"
               checked={featured}
               onChange={setFeatured}
             />

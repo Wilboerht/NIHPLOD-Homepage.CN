@@ -55,6 +55,11 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.5,
     },
+    {
+      url: `${baseUrl}/press`,
+      changeFrequency: "monthly",
+      priority: 0.5,
+    },
   ];
 
   // 动态产品页面
@@ -78,7 +83,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     console.error("Sitemap: Failed to fetch products, serving static pages only:", error);
   }
 
-  // 旎柏志：仅在存在已发布文章时收录栏目页；专题需开启索引且达到门槛
+  // 品牌动态：仅在存在已发布文章时收录栏目页；专题需开启索引且达到门槛
   const journal = await getJournalSitemapData();
   const journalPages: MetadataRoute.Sitemap = [];
 

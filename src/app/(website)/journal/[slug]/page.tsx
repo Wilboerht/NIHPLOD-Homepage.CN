@@ -54,13 +54,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const title = article.seoTitle ? { absolute: article.seoTitle } : article.title;
   const ogImage = article.coverImage
     ? { url: imageUrl, alt: article.coverImageAlt || article.title }
-    : { url: imageUrl, width: 1200, height: 630, alt: "NIHPLOD 旎柏 · 旎柏志" };
+    : { url: imageUrl, width: 1200, height: 630, alt: "NIHPLOD 旎柏 · 品牌动态" };
 
   return {
     title,
     description,
     authors: [{ name: article.authorName || "NIHPLOD 官方" }],
-    keywords: ["NIHPLOD", "旎柏", "旎柏志", ...article.tags],
+    keywords: ["NIHPLOD", "旎柏", "品牌动态", ...article.tags],
     alternates: {
       canonical: pagePath,
       languages: {
@@ -76,7 +76,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       locale: "zh_CN",
       url: pagePath,
       siteName: "NIHPLOD 旎柏",
-      title: article.seoTitle || `${article.title} | 旎柏志`,
+      title: article.seoTitle || `${article.title} | 品牌动态`,
       description,
       publishedTime: article.publishedAt.toISOString(),
       modifiedTime: article.updatedAt.toISOString(),
@@ -87,7 +87,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     },
     twitter: {
       card: "summary_large_image",
-      title: article.seoTitle || `${article.title} | 旎柏志`,
+      title: article.seoTitle || `${article.title} | 品牌动态`,
       description,
       images: [imageUrl],
     },
@@ -109,7 +109,7 @@ export default async function JournalArticlePage({ params }: PageProps) {
 
   const breadcrumbs = [
     { name: "首页", url: "/" },
-    { name: "旎柏志", url: "/journal" },
+    { name: "品牌动态", url: "/journal" },
     { name: article.title },
   ];
 

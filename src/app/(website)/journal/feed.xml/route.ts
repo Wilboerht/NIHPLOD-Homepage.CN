@@ -39,7 +39,7 @@ export async function GET() {
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">',
     "  <channel>",
-    "    <title>NIHPLOD 旎柏 · 旎柏志</title>",
+    "    <title>NIHPLOD 旎柏 · 品牌动态</title>",
     `    <link>${escapeXml(channelUrl)}</link>`,
     "    <description>关于成分、肌肤与方法的长期笔记。NIHPLOD 旎柏官方内容专栏。</description>",
     "    <language>zh-cn</language>",

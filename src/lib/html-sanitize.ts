@@ -23,7 +23,7 @@ const ALLOWED_TAGS = [
   "a",
 ];
 
-// 旎柏志正文：在基础标签之外允许引用、分隔线、图片与表格
+// 品牌动态正文：在基础标签之外允许引用、分隔线、图片与表格
 const ARTICLE_ALLOWED_TAGS = [
   ...ALLOWED_TAGS,
   "s",
@@ -183,7 +183,7 @@ export function sanitizeHtml(html: string | null | undefined): string {
 }
 
 /**
- * 消毒旎柏志文章正文。
+ * 消毒品牌动态文章正文。
  * 相比通用 sanitizeHtml，额外允许图片、引用、分隔线与表格（不含任何内联样式/事件）。
  */
 export function sanitizeArticleHtml(html: string | null | undefined): string {

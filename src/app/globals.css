@@ -439,7 +439,7 @@
     font-size: 1.5rem;
   }
 
-  /* 旎柏志文章正文排版（未引入 tailwind typography 插件，单独维护） */
+  /* 品牌动态文章正文排版（未引入 tailwind typography 插件，单独维护） */
   .article-prose {
     color: rgb(var(--brand-charcoal-rgb) / 0.88);
     font-size: 16px;

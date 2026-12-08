@@ -70,7 +70,7 @@ export const ADMIN_PAGE_RULES: readonly AdminPageRule[] = [
   { match: (pathname) => pathname === "/admin/account-deletions", allOf: ["users:read"] },
   { match: (pathname) => pathname === "/admin/admins", allOf: ["admins:read"] },
 
-  // 内容（旎柏志）
+  // 内容（品牌动态）
   { match: isArticlePreviewPath, allOf: ["articles:read"] },
   { match: isArticleEditPath, allOf: ["articles:read", "articles:write"] },
   { match: (pathname) => pathname === "/admin/articles/new", allOf: ["articles:write"] },

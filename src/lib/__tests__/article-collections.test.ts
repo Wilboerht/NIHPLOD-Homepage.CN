@@ -43,6 +43,7 @@ describe("invalidateJournalCache", () => {
     });
 
     expect(revalidateTag).toHaveBeenCalledWith("journal", { expire: 0 });
+    expect(revalidateTag).toHaveBeenCalledWith("llms-docs", { expire: 0 });
     expect(revalidatePath).toHaveBeenCalledWith("/journal");
     expect(revalidatePath).toHaveBeenCalledWith("/sitemap.xml");
     expect(revalidatePath).toHaveBeenCalledWith("/journal/new-slug");

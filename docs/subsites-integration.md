@@ -128,6 +128,13 @@ ACTOR|timestamp|nonce|actorHeader
 - 回滚：将 `BA_STEP_UP_ENFORCEMENT` 设为 `off`；已签发的 grant 会自然过期。
 - 迁移：`db/migrate-20261119-admin-step-up.sql`。
 
+## 7.1 证书通知（企业微信）
+
+- 核发成功：主站即时发送 `ops` 通知（综合管理群 + 运营群），包含证书编号、企业/店铺、有效期、当前状态和管理端链接；发送失败自动进入通知 Outbox 重试。
+- 每日 `09:40` 扫描 BA 证书：当日生效、30/7/1 天内到期、已过期；按日去重，扫描结果写入告警历史。
+- 扫描使用主站系统身份 `system:main-cron`（owner 只读能力）的签名 `x-internal-actor` 调用 BA `/api/internal/admin/certificates`；BA 未配置时静默跳过，上游异常发送"BA 证书扫描失败"告警。
+- 开关：`BA_CERTIFICATE_ALERT_ENABLED`（默认开启，设为 `false` 可关闭扫描通知）。
+
 ## 8. 部署顺序
 
 1. 测肤：迁移、merge、产品同步 v2、session revoke、内网 `OFFICIAL_API_URL`。

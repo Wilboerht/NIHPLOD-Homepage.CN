@@ -5,7 +5,13 @@
  * - 富文本标签不会进入 llms 文档
  */
 import { describe, it, expect } from "vitest";
-import { ADVISOR_URL, buildLlmsFullDoc, buildLlmsSummary, type LlmsProduct } from "../llms-docs";
+import {
+  ADVISOR_URL,
+  buildLlmsFullDoc,
+  buildLlmsSummary,
+  type LlmsProduct,
+  type LlmsTopic,
+} from "../llms-docs";
 
 const siteUrl = "https://nihplod.cn";
 
@@ -44,6 +50,11 @@ const sections = {
   ritualsSection: "### 1. 优雅日常 (Daily Ritual)",
   faqSection: "### Q: 什么是 NIHPLOD ?\nA: 测试",
 };
+
+const journalTopics: LlmsTopic[] = [
+  { title: "屏障修护", slug: "barrier-repair" },
+  { title: "抗老成分", slug: "anti-aging" },
+];
 
 describe("buildLlmsFullDoc", () => {
   const doc = buildLlmsFullDoc({ siteUrl, products, ...sections });
@@ -89,6 +100,15 @@ describe("buildLlmsFullDoc", () => {
   it("不包含站内不存在的 AI 测肤路径", () => {
     expect(doc).not.toContain("/ai-consultation");
   });
+
+  it("只输出品牌动态入口与专题链接，不输出文章链接", () => {
+    const withTopics = buildLlmsFullDoc({ siteUrl, products, ...sections, journalTopics });
+    expect(withTopics).toContain("## 品牌动态 (News)");
+    expect(withTopics).toContain(`${siteUrl}/journal`);
+    expect(withTopics).toContain(`${siteUrl}/journal/topics/barrier-repair`);
+    expect(withTopics).toContain(`${siteUrl}/journal/topics/anti-aging`);
+    expect(withTopics).not.toMatch(/\/journal\/(?!topics)[a-z0-9-]+/);
+  });
 });
 
 describe("buildLlmsSummary", () => {
@@ -110,5 +130,18 @@ describe("buildLlmsSummary", () => {
   it("没有产品时仍输出完整产品入口文案", () => {
     const empty = buildLlmsSummary({ siteUrl, products: [] });
     expect(empty).toContain("探索 NIHPLOD 高端护肤系列");
+  });
+
+  it("输出品牌动态入口与专题链接", () => {
+    const withTopics = buildLlmsSummary({ siteUrl, products, journalTopics });
+    expect(withTopics).toContain(`[品牌动态](${siteUrl}/journal)`);
+    expect(withTopics).toContain(`${siteUrl}/journal/topics/barrier-repair`);
+    expect(withTopics).toContain(`${siteUrl}/journal/topics/anti-aging`);
+    expect(withTopics).not.toMatch(/\/journal\/(?!topics)[a-z0-9-]+/);
+  });
+
+  it("没有专题时仍保留品牌动态入口", () => {
+    const withoutTopics = buildLlmsSummary({ siteUrl, products, journalTopics: [] });
+    expect(withoutTopics).toContain(`[品牌动态](${siteUrl}/journal)`);
   });
 });

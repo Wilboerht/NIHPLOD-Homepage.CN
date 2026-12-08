@@ -19,7 +19,7 @@ function NewTopicContent() {
           <ArrowLeft className="h-5 w-5" />
         </IconButton>
         <div className="min-w-0 flex-1">
-          <PageHeader title="新增专题" description="创建旎柏志专题合集" />
+          <PageHeader title="新增专题" description="创建品牌动态专题合集" />
         </div>
       </div>
       <TopicForm />

@@ -490,7 +490,7 @@ interface HowToGuide {
 }
 
 /**
- * Blog Schema - 旎柏志栏目
+ * Blog Schema - 品牌动态栏目
  */
 interface BlogJsonLdProps {
   name?: string;
@@ -499,7 +499,7 @@ interface BlogJsonLdProps {
 }
 
 export async function BlogJsonLd({
-  name = "旎柏志",
+  name = "品牌动态",
   description = "NIHPLOD 旎柏官方内容专栏：成分研究、肌肤问题、护理方法与摩纳哥实验室手记。",
   url = `${baseUrl}/journal`,
 }: BlogJsonLdProps) {
@@ -518,7 +518,7 @@ export async function BlogJsonLd({
 }
 
 /**
- * BlogPosting Schema - 旎柏志文章
+ * BlogPosting Schema - 品牌动态文章
  */
 interface ArticleJsonLdProps {
   article: {
@@ -584,7 +584,7 @@ export async function ArticleJsonLd({ article }: ArticleJsonLdProps) {
 }
 
 /**
- * CollectionPage Schema - 旎柏志专题页
+ * CollectionPage Schema - 品牌动态专题页
  */
 interface CollectionPageJsonLdProps {
   name: string;

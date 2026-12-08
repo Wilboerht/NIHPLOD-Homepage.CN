@@ -202,7 +202,7 @@ describe("canDelegateRoleAndOverrides 委派边界", () => {
   });
 });
 
-describe("旎柏志内容权限", () => {
+describe("品牌动态内容权限", () => {
   it("admin 与 ops 默认拥有文章/专题读写删权限", () => {
     for (const role of ["admin", "ops"] as const) {
       const permissions = resolveAdminPermissions(role);
