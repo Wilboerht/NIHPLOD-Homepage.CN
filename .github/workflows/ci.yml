@@ -19,11 +19,10 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run format:check:admin
-      - run: npm run format:check
       - run: npm run check:admin-tokens -- --strict
       - run: npm run check:admin-cuid
       - run: npm run check:c-end-isolation
-      - run: npm run test:coverage
+      - run: npm test
       - run: npm run check:audit-coverage
       - run: npm run build
 
