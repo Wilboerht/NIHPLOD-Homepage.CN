@@ -77,6 +77,7 @@ export async function sendRedemptionExpiryReminders(now = new Date()): Promise<v
 
     const dayKey = start.toISOString().slice(0, 10);
     notifyWithCooldown({
+      eventKey: "redemption.expiry_reminder",
       ruleKey: `redemption-expiry:${daysLeft}:${dayKey}`,
       count: total,
       cooldownMs: 12 * HOUR,
@@ -108,6 +109,7 @@ export function notifyRedemptionAutoCancelled(result: {
   if (result.scanned === 0) return;
   const dayKey = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" });
   notifyWithCooldown({
+    eventKey: "redemption.auto_cancelled",
     ruleKey: `redemption-auto-cancel:${dayKey}`,
     count: result.cancelled,
     cooldownMs: 12 * HOUR,
@@ -128,6 +130,7 @@ export function notifyRedemptionAutoCancelled(result: {
 export function notifyStaleSpentImportBatches(count: number): void {
   if (count <= 0) return;
   notifyWithCooldown({
+    eventKey: "spent.import_stale",
     ruleKey: "spent-import-stale",
     count,
     cooldownMs: HOUR,
@@ -146,6 +149,7 @@ export function notifySpentOrderConflicts(result: SpentOrderConflictResult): voi
   if (result.count <= 0) return;
   const dayKey = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Shanghai" });
   notifyWithCooldown({
+    eventKey: "spent.order_conflicts",
     ruleKey: `spent-order-conflicts:${dayKey}`,
     count: result.count,
     cooldownMs: 12 * HOUR,
@@ -254,6 +258,7 @@ export async function sendAfterSalesAgingAlert(now = new Date()): Promise<void> 
   };
 
   notifyWithCooldown({
+    eventKey: "redemption.after_sales_aging",
     ruleKey: "redemption-after-sales-aging",
     count: total,
     cooldownMs: 12 * HOUR,
@@ -293,6 +298,7 @@ export async function sendGiftLowStockAlert(now = new Date()): Promise<void> {
   if (products.length === 0) return;
 
   notifyWithCooldown({
+    eventKey: "gift.low_stock",
     ruleKey: "gift-low-stock",
     count: products.length,
     cooldownMs: 12 * HOUR,
@@ -366,6 +372,7 @@ export async function sendOpsDailyDigest(now = new Date()): Promise<void> {
 
   // 查询成功后再占位，避免瞬时数据库错误导致当天日报被去重跳过
   notifyWithCooldown({
+    eventKey: "ops.daily_digest",
     ruleKey: `ops-digest:${day}`,
     count: 1,
     cooldownMs: 12 * HOUR,

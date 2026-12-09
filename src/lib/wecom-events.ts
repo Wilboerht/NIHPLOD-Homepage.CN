@@ -1,0 +1,459 @@
+/**
+ * 企业微信通知事件注册表（唯一事实源）。
+ *
+ * 事件 key 用于路由控制；type 仅保留为 Outbox 的 wecomType 兼容字段。
+ * 默认目标只在这里维护，数据库只存覆盖项。
+ */
+import type { WecomNotificationType, WecomTargetId } from "@/lib/wecom";
+
+export type WecomEventCategory =
+  "business" | "ba" | "approval" | "system" | "audit" | "ops" | "support";
+
+export interface WecomEventDefinition {
+  key: string;
+  label: string;
+  description?: string;
+  category: WecomEventCategory;
+  type: WecomNotificationType;
+  defaultTargets: readonly WecomTargetId[];
+  /** 首版默认与默认目标一致，避免把敏感事件误发到未授权群 */
+  allowedTargets?: readonly WecomTargetId[];
+  /** 为 true 时 main 不允许永久关闭；只允许 owner + TOTP 临时静音 */
+  critical?: boolean;
+}
+
+export const WECOM_EVENT_CATEGORIES: readonly {
+  key: WecomEventCategory;
+  label: string;
+}[] = [
+  { key: "business", label: "业务通知" },
+  { key: "ba", label: "BA 证书与举报" },
+  { key: "approval", label: "审批" },
+  { key: "system", label: "系统告警" },
+  { key: "audit", label: "安全审计" },
+  { key: "ops", label: "运营提醒" },
+  { key: "support", label: "客服" },
+];
+
+export const WECOM_EVENTS = [
+  {
+    key: "contact.message",
+    label: "新留言",
+    description: "官网留言提交",
+    category: "business",
+    type: "contact",
+    defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "job.application",
+    label: "求职申请",
+    description: "招聘职位投递",
+    category: "business",
+    type: "job",
+    defaultTargets: ["main", "jobs"],
+  },
+  {
+    key: "spent.application",
+    label: "积分申请",
+    description: "消费补录/积分申请",
+    category: "business",
+    type: "points",
+    defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "redemption.created",
+    label: "兑换申请",
+    description: "新的积分兑换申请",
+    category: "business",
+    type: "redemption",
+    defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "ba.complaint",
+    label: "BA 打假举报",
+    description: "BA 提交的新打假举报",
+    category: "ba",
+    type: "ops",
+    defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "ba.certificate.issued",
+    label: "BA 证书核发",
+    description: "BA 证书签发成功",
+    category: "ba",
+    type: "ops",
+    defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "ba.certificate.activated",
+    label: "BA 证书生效",
+    description: "证书在生效日提醒",
+    category: "ba",
+    type: "ops",
+    defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "ba.certificate.expiry",
+    label: "BA 证书到期",
+    description: "30/7/1 天到期与近期已过期汇总",
+    category: "ba",
+    type: "ops",
+    defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "ba.certificate.scan_failed",
+    label: "BA 证书扫描失败",
+    description: "证书扫描链路或 actor 异常",
+    category: "ba",
+    type: "ops",
+    defaultTargets: ["main", "ops"],
+    critical: true,
+  },
+  {
+    key: "approval.requested",
+    label: "新的 Owner 审批",
+    description: "提交 Owner 审批申请",
+    category: "approval",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "approval.approved",
+    label: "审批已通过",
+    description: "审批通过，等待执行",
+    category: "approval",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "approval.executed",
+    label: "审批执行成功",
+    description: "审批动作执行完成",
+    category: "approval",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "approval.execution_failed",
+    label: "审批执行失败",
+    description: "审批动作执行失败",
+    category: "approval",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "approval.rejected",
+    label: "审批被拒绝",
+    description: "Owner 拒绝审批",
+    category: "approval",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "approval.compensation_failed",
+    label: "审批补偿失败",
+    description: "执行失败后的补偿动作异常",
+    category: "approval",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "approval.execution_timeout",
+    label: "审批执行超时",
+    description: "审批执行租约超时",
+    category: "approval",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "approval.expired",
+    label: "审批过期",
+    description: "审批申请超过有效期",
+    category: "approval",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "cron.failure",
+    label: "定时任务失败",
+    description: "cron/external 触发失败或超时",
+    category: "system",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "outbox.dead",
+    label: "事务通知死信",
+    description: "事务通知进入死信队列",
+    category: "system",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "webhook.drop",
+    label: "Webhook 投递放弃",
+    description: "子站 Webhook 重试耗尽",
+    category: "system",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "webhook.backlog",
+    label: "Webhook 失败积压",
+    description: "Webhook/Backchannel 失败队列积压",
+    category: "system",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "account_deletion.failed",
+    label: "账号注销失败",
+    description: "账号注销达到自动重试上限",
+    category: "system",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "reconciliation.task_failed",
+    label: "对账任务异常",
+    description: "对账任务本身执行失败",
+    category: "system",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "reconciliation.issues",
+    label: "对账待处理事项",
+    description: "对账扫描发现差异",
+    category: "system",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "audit.export_failed",
+    label: "审计导出失败",
+    description: "审计导出任务失败",
+    category: "system",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "audit.retention_result",
+    label: "审计保留清理结果",
+    description: "审计保留清理完成或失败",
+    category: "system",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "audit.integrity_failed",
+    label: "审计链完整性失败",
+    description: "审计链完整性校验失败",
+    category: "system",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "media.deletion_dead",
+    label: "媒体删除死信",
+    description: "媒体删除任务达到重试上限",
+    category: "system",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "audit.auth_failure_burst",
+    label: "认证连续失败",
+    description: "管理员登录/TOTP 连续失败",
+    category: "audit",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "audit.high_risk",
+    label: "高危操作",
+    description: "审计发现高危/严重操作",
+    category: "audit",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "audit.pending_backlog",
+    label: "审计 PENDING 堆积",
+    description: "待完成审计记录堆积",
+    category: "audit",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "audit.anchor_missing",
+    label: "审计锚点缺失",
+    description: "审计日锚点未按时生成",
+    category: "audit",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "audit.daily_digest",
+    label: "审计日报",
+    description: "近 24 小时审计摘要",
+    category: "audit",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "audit.retention_eligible",
+    label: "审计到期提醒",
+    description: "存在超过保留期的审计记录",
+    category: "audit",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
+    key: "redemption.expiry_reminder",
+    label: "兑换临期提醒",
+    description: "T-7/T-1 兑换待履约提醒",
+    category: "ops",
+    type: "ops",
+    defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "redemption.auto_cancelled",
+    label: "兑换自动取消",
+    description: "兑换超时自动取消结果",
+    category: "ops",
+    type: "ops",
+    defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "spent.import_stale",
+    label: "消费导入超时",
+    description: "消费补录导入批次超时",
+    category: "ops",
+    type: "ops",
+    defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "spent.order_conflicts",
+    label: "消费订单冲突",
+    description: "消费订单跨来源冲突",
+    category: "ops",
+    type: "ops",
+    defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "redemption.after_sales_aging",
+    label: "售后待办超时",
+    description: "兑换售后待办老化",
+    category: "ops",
+    type: "ops",
+    defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "gift.low_stock",
+    label: "礼品库存预警",
+    description: "兑换礼品库存偏低",
+    category: "ops",
+    type: "ops",
+    defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "ops.daily_digest",
+    label: "运营日报",
+    description: "每日运营数据摘要",
+    category: "ops",
+    type: "ops",
+    defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "advisor.health",
+    label: "测肤子站健康告警",
+    description: "测肤子站健康/预算/熔断异常",
+    category: "ops",
+    type: "ops",
+    defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "nickname.blocked",
+    label: "昵称违规拦截",
+    description: "用户昵称命中违禁规则",
+    category: "ops",
+    type: "ops",
+    defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "support.handoff",
+    label: "客服转人工",
+    description: "用户请求转人工客服",
+    category: "support",
+    type: "ops",
+    defaultTargets: ["main", "ops"],
+  },
+] as const satisfies readonly WecomEventDefinition[];
+
+export type WecomEventKey = (typeof WECOM_EVENTS)[number]["key"];
+
+export const WECOM_EVENT_BY_KEY = Object.fromEntries(
+  WECOM_EVENTS.map((event) => [event.key, event])
+) as unknown as Record<WecomEventKey, WecomEventDefinition>;
+
+export function isWecomEventKey(value: string): value is WecomEventKey {
+  return Object.prototype.hasOwnProperty.call(WECOM_EVENT_BY_KEY, value);
+}
+
+export function getWecomEventDefinition(key: string): WecomEventDefinition | null {
+  return isWecomEventKey(key) ? WECOM_EVENT_BY_KEY[key] : null;
+}
+
+export function getWecomEventAllowedTargets(event: WecomEventDefinition): readonly WecomTargetId[] {
+  return event.allowedTargets ?? event.defaultTargets;
+}
+
+export type WecomRouteSource = "default" | "override" | "muted" | "unconfigured";
+
+export interface WecomEventTargetState {
+  target: WecomTargetId;
+  allowed: boolean;
+  defaultEnabled: boolean;
+  configured: boolean;
+  enabled: boolean;
+  mutedUntil: string | null;
+  source: WecomRouteSource;
+}
+
+export interface WecomEventState {
+  key: WecomEventKey;
+  label: string;
+  description?: string;
+  category: WecomEventCategory;
+  type: WecomNotificationType;
+  critical: boolean;
+  targets: WecomEventTargetState[];
+}
+
+

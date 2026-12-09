@@ -131,6 +131,7 @@ describe("sendAuditDailyDigest", () => {
     await sendAuditDailyDigest(NOW);
 
     expect(sendMock).toHaveBeenCalledWith(
+      "audit.daily_digest",
       "admin",
       "审计日报（近 24 小时）",
       expect.arrayContaining(["- 总操作：10"]),

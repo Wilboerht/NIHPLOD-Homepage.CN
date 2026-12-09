@@ -5,7 +5,6 @@ const prismaMock = vi.hoisted(() => ({
   userConsentState: { findMany: vi.fn() },
   consentEvent: { findMany: vi.fn() },
   jobApplication: { findFirst: vi.fn() },
-  kfIdentityLink: { findFirst: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 
@@ -81,7 +80,6 @@ describe("buildUserConsentOverview", () => {
     ]);
     prismaMock.consentEvent.findMany.mockResolvedValue([]);
     prismaMock.jobApplication.findFirst.mockResolvedValue(null);
-    prismaMock.kfIdentityLink.findFirst.mockResolvedValue(null);
 
     advisorMock.advisorRequest.mockResolvedValue({
       ok: true,
@@ -139,7 +137,6 @@ describe("buildUserConsentOverview", () => {
       "main",
       "points",
       "skin",
-      "kf",
       "ba",
       "recruit",
     ]);
@@ -150,7 +147,6 @@ describe("buildUserConsentOverview", () => {
       "current"
     );
     expect(overview.projects.find((project) => project.key === "ba")?.overall).toBe("current");
-    expect(overview.projects.find((project) => project.key === "kf")?.overall).toBe("not_linked");
     expect(overview.projects.find((project) => project.key === "recruit")?.overall).toBe(
       "not_applicable"
     );
@@ -200,34 +196,6 @@ describe("buildUserConsentOverview", () => {
 
     expect(overview.projects.find((project) => project.key === "main")?.overall).toBe("outdated");
     expect(overview.warnings).toContain("主站 Web：隐私政策仍是旧版本");
-  });
-
-  it("shows the KF project when identity link and persisted event exist", async () => {
-    prismaMock.kfIdentityLink.findFirst.mockResolvedValue({
-      openKfid: "wk-test",
-      externalUserId: "wm-test",
-      linkedAt: new Date("2026-11-19T10:00:00.000Z"),
-    });
-    prismaMock.consentEvent.findMany.mockResolvedValue([
-      {
-        project: "KF",
-        document: "PRIVACY",
-        version: current,
-        action: "GRANTED",
-        channel: "wecom-kf",
-        occurredAt: new Date("2026-11-19T10:00:00.000Z"),
-      },
-    ]);
-
-    const overview = await buildUserConsentOverview({
-      userId: "user-1",
-      phone: "13800138000",
-    });
-
-    expect(overview.projects.find((project) => project.key === "kf")?.overall).toBe("current");
-    expect(
-      overview.projects.find((project) => project.key === "kf")?.documents.privacy?.state
-    ).toBe("current");
   });
 
   it("does not query restricted BA or skin data", async () => {

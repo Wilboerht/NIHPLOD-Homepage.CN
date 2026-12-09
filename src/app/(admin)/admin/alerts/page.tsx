@@ -29,7 +29,8 @@ interface AlertDetail {
   type?: string;
   ruleKey?: string | null;
   lines?: string[];
-  delivery?: "sent" | "queued" | "failed";
+  delivery?: "sent" | "queued" | "failed" | "suppressed";
+  eventKey?: string;
 }
 
 const TYPE_LABELS: Record<string, string> = {
@@ -52,9 +53,13 @@ function readDetail(item: AlertAuditItem): AlertDetail {
       ? detail.lines.filter((line): line is string => typeof line === "string")
       : undefined,
     delivery:
-      detail.delivery === "sent" || detail.delivery === "queued" || detail.delivery === "failed"
+      detail.delivery === "sent" ||
+      detail.delivery === "queued" ||
+      detail.delivery === "failed" ||
+      detail.delivery === "suppressed"
         ? detail.delivery
         : undefined,
+    eventKey: typeof detail.eventKey === "string" ? detail.eventKey : undefined,
   };
 }
 
@@ -77,6 +82,13 @@ function DeliveryBadge({ delivery }: { delivery?: AlertDetail["delivery"] }) {
     return (
       <Badge variant="danger" size="sm">
         发送失败
+      </Badge>
+    );
+  }
+  if (delivery === "suppressed") {
+    return (
+      <Badge variant="secondary" size="sm">
+        已按路由静音
       </Badge>
     );
   }

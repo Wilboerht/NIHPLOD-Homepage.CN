@@ -159,6 +159,7 @@ export async function scanAdvisorAlerts(): Promise<AdvisorAlertScanResult> {
   }
 
   notifyWithCooldown({
+    eventKey: "advisor.health",
     ruleKey: "advisor-health",
     count: issues.length,
     cooldownMs: cooldownMs(),

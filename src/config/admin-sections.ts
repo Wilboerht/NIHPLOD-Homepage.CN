@@ -49,6 +49,11 @@ export const ADMIN_SECTIONS: Record<AdminSectionKey, AdminSection> = {
         href: "/admin/notification-outbox",
         permission: "notifications:read",
       },
+      {
+        label: "路由控制",
+        href: "/admin/notification-routing",
+        permission: "notifications:read",
+      },
       { label: "SSO 通知失败", href: "/admin/webhook-failures", permission: "webhooks:read" },
     ],
   },

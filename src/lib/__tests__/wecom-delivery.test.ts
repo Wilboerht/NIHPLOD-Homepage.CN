@@ -1,13 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { resolveMock, sendTargetMock, enqueueMock } = vi.hoisted(() => ({
-  resolveMock: vi.fn(),
+const { resolveRoutingMock, sendTargetMock, enqueueMock } = vi.hoisted(() => ({
+  resolveRoutingMock: vi.fn(),
   sendTargetMock: vi.fn(),
   enqueueMock: vi.fn(),
 }));
 
+vi.mock("@/lib/wecom-routing", () => ({
+  resolveWecomEventTargets: (...args: unknown[]) => resolveRoutingMock(...args),
+}));
 vi.mock("@/lib/wecom", () => ({
-  resolveWecomTargets: (...args: unknown[]) => resolveMock(...args),
   sendWecomNotificationToTarget: (...args: unknown[]) => sendTargetMock(...args),
 }));
 vi.mock("@/lib/notification-outbox", () => ({
@@ -25,22 +27,32 @@ const OPS = { id: "ops" as const, url: "https://example.invalid/ops" };
 const baseInput = {
   content: "hello",
   type: "ops" as const,
+  eventKey: "redemption.auto_cancelled" as const,
   idempotencyKey: "event-1",
   eventType: "alert_notification",
   aggregateType: "alert",
   aggregateId: "rule-1",
 };
 
+function routing(targets: { id: "main" | "ops" | "jobs"; url: string }[]) {
+  return {
+    targets,
+    configured: targets.length > 0,
+    suppressed: false,
+    suppressedTargets: [],
+  };
+}
+
 describe("deliverWecomNotification", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    resolveMock.mockReturnValue([MAIN]);
+    resolveRoutingMock.mockResolvedValue(routing([MAIN]));
     sendTargetMock.mockResolvedValue({ success: true });
     enqueueMock.mockResolvedValue({ id: "outbox-1", created: true });
   });
 
   it("全部目标成功时返回 sent，不入队", async () => {
-    resolveMock.mockReturnValue([MAIN, OPS]);
+    resolveRoutingMock.mockResolvedValue(routing([MAIN, OPS]));
 
     const result = await deliverWecomNotification(baseInput);
 
@@ -51,7 +63,7 @@ describe("deliverWecomNotification", () => {
   });
 
   it("目标失败时逐 target 入队，返回 queued", async () => {
-    resolveMock.mockReturnValue([MAIN, OPS]);
+    resolveRoutingMock.mockResolvedValue(routing([MAIN, OPS]));
     sendTargetMock.mockImplementation(async (_content: string, target: string) =>
       target === "main" ? { success: true } : { success: false, error: "http_500" }
     );
@@ -66,13 +78,23 @@ describe("deliverWecomNotification", () => {
         idempotencyKey: "event-1:ops",
         channel: "WECOM",
         eventType: "alert_notification",
-        payload: { content: "hello", wecomType: "ops", target: "ops" },
+        payload: {
+          content: "hello",
+          wecomType: "ops",
+          eventKey: "redemption.auto_cancelled",
+          target: "ops",
+        },
       })
     );
   });
 
   it("无 webhook 且告警模式时返回 failed，不写空 Outbox", async () => {
-    resolveMock.mockReturnValue([]);
+    resolveRoutingMock.mockResolvedValue({
+      targets: [],
+      configured: false,
+      suppressed: false,
+      suppressedTargets: [],
+    });
 
     const result = await deliverWecomNotification({ ...baseInput, enqueueWhenUnconfigured: false });
 
@@ -82,7 +104,12 @@ describe("deliverWecomNotification", () => {
   });
 
   it("无 webhook 且业务模式时入队无 target 记录", async () => {
-    resolveMock.mockReturnValue([]);
+    resolveRoutingMock.mockResolvedValue({
+      targets: [],
+      configured: false,
+      suppressed: false,
+      suppressedTargets: [],
+    });
 
     const result = await deliverWecomNotification({ ...baseInput, enqueueWhenUnconfigured: true });
 
@@ -90,7 +117,11 @@ describe("deliverWecomNotification", () => {
     expect(enqueueMock).toHaveBeenCalledWith(
       expect.objectContaining({
         idempotencyKey: "event-1",
-        payload: { content: "hello", wecomType: "ops" },
+        payload: {
+          content: "hello",
+          wecomType: "ops",
+          eventKey: "redemption.auto_cancelled",
+        },
       })
     );
   });
@@ -104,12 +135,28 @@ describe("deliverWecomNotification", () => {
     expect(result.status).toBe("failed");
     expect(result.failed).toEqual([{ target: "main", error: "db down" }]);
   });
+
+  it("事件路由全部静音时返回 suppressed，不发送也不入队", async () => {
+    resolveRoutingMock.mockResolvedValue({
+      targets: [],
+      configured: true,
+      suppressed: true,
+      suppressedTargets: ["main", "ops"],
+    });
+
+    const result = await deliverWecomNotification(baseInput);
+
+    expect(result.status).toBe("suppressed");
+    expect(result.suppressed).toEqual(["main", "ops"]);
+    expect(sendTargetMock).not.toHaveBeenCalled();
+    expect(enqueueMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("enqueueWecomNotification", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    resolveMock.mockReturnValue([MAIN, OPS]);
+    resolveRoutingMock.mockResolvedValue(routing([MAIN, OPS]));
     enqueueMock
       .mockResolvedValueOnce({ id: "outbox-1", created: true })
       .mockResolvedValueOnce({ id: "outbox-2", created: false });
@@ -141,7 +188,12 @@ describe("enqueueWecomNotification", () => {
   });
 
   it("无 webhook 时不入队", async () => {
-    resolveMock.mockReturnValue([]);
+    resolveRoutingMock.mockResolvedValue({
+      targets: [],
+      configured: false,
+      suppressed: false,
+      suppressedTargets: [],
+    });
 
     const result = await enqueueWecomNotification(baseInput);
 

@@ -30,7 +30,7 @@ type MainConsentRow = {
 };
 
 type MainConsentEventRow = {
-  project: "MAIN" | "POINTS" | "SKIN" | "KF" | "BA" | "RECRUIT" | "UNKNOWN";
+  project: "MAIN" | "POINTS" | "SKIN" | "BA" | "RECRUIT" | "UNKNOWN";
   document: "PRIVACY" | "TERMS" | "MARKETING";
   version: string;
   action: "GRANTED" | "REVOKED";
@@ -91,7 +91,6 @@ const EVENT_PROJECT_MAP: Record<MainConsentEventRow["project"], ConsentProjectKe
   MAIN: "main",
   POINTS: "points",
   SKIN: "skin",
-  KF: "kf",
   BA: "ba",
   RECRUIT: "recruit",
   UNKNOWN: "legacy",
@@ -101,7 +100,6 @@ const PROJECT_LABELS: Record<ConsentProjectKey, string> = {
   main: "主站 Web",
   points: "官方商城/积分小程序",
   skin: "测肤站/测肤小程序",
-  kf: "企业微信 KF",
   ba: "BA 投诉（按手机号）",
   recruit: "招聘投递",
   legacy: "小程序（旧记录）",
@@ -446,82 +444,6 @@ function buildRestrictedProject(key: "skin" | "ba", note: string): ConsentProjec
   };
 }
 
-function buildKfProject(
-  link: {
-    openKfid: string;
-    externalUserId: string;
-    linkedAt: Date;
-  } | null,
-  events: ConsentEventSummary[],
-  currentVersion: string
-): ConsentProjectStatus {
-  if (!link) {
-    return {
-      key: "kf",
-      label: PROJECT_LABELS.kf,
-      state: "not_linked",
-      overall: "not_linked",
-      documents: {},
-      lastUpdatedAt: null,
-      note: "企业微信 KF 使用外部用户 ID，尚未与主站账号建立映射",
-      events: [],
-    };
-  }
-
-  const latest = events.find((event) => event.document === "privacy") ?? null;
-  if (!latest) {
-    return {
-      key: "kf",
-      label: PROJECT_LABELS.kf,
-      state: "ok",
-      overall: "missing",
-      documents: {
-        privacy: {
-          state: "missing",
-          version: null,
-          grantedAt: null,
-          revokedAt: null,
-          channel: "wecom-kf",
-        },
-      },
-      lastUpdatedAt: link.linkedAt.toISOString(),
-      note: "已关联企业微信 KF 外部身份，但没有持久化同意事件",
-      events: [],
-    };
-  }
-
-  let state: ConsentDocumentState;
-  if (latest.action === "REVOKED") state = "revoked";
-  else if (latest.version !== currentVersion) state = "outdated";
-  else state = "current";
-
-  return {
-    key: "kf",
-    label: PROJECT_LABELS.kf,
-    state: "ok",
-    overall: state,
-    documents: {
-      privacy: {
-        state,
-        version: latest.version,
-        grantedAt: latest.action === "GRANTED" ? latest.occurredAt : null,
-        revokedAt: latest.action === "REVOKED" ? latest.occurredAt : null,
-        channel: "wecom-kf",
-      },
-      terms: {
-        state: "not_applicable",
-        version: null,
-        grantedAt: null,
-        revokedAt: null,
-        channel: null,
-      },
-    },
-    lastUpdatedAt: latest.occurredAt,
-    note: "已关联企业微信 KF 外部身份",
-    events: events.slice(0, 10),
-  };
-}
-
 function buildRecruitProject(job: JobConsentRow | null): ConsentProjectStatus {
   if (!job?.consentAt) {
     return {
@@ -591,7 +513,7 @@ export async function buildUserConsentOverview(input: {
         })
       : Promise.resolve(null);
 
-  const [mainRows, mainStateRows, mainEvents, job, kfLink, skinResult, baResult, consentPolicy] =
+  const [mainRows, mainStateRows, mainEvents, job, skinResult, baResult, consentPolicy] =
     await Promise.all([
       prisma.privacyConsent.findMany({
         where: { userId: input.userId },
@@ -635,14 +557,6 @@ export async function buildUserConsentOverview(input: {
         where: { userId: input.userId, consentAt: { not: null } },
         orderBy: { consentAt: "desc" },
         select: { consentAt: true },
-      }),
-      prisma.kfIdentityLink.findFirst({
-        where: { userId: input.userId },
-        select: {
-          openKfid: true,
-          externalUserId: true,
-          linkedAt: true,
-        },
       }),
       skinPromise,
       baPromise,
@@ -722,7 +636,6 @@ export async function buildUserConsentOverview(input: {
     input.canReadSkin === false
       ? buildRestrictedProject("skin", "无测肤查看权限")
       : buildSkinProject(skinData, mainSkinRows, skinError, eventsFor("skin")),
-    buildKfProject(kfLink, eventsFor("kf"), PRIVACY_POLICY_VERSION),
     input.canReadBa === false
       ? buildRestrictedProject("ba", "无 BA 投诉查看权限")
       : buildBaProject(baResult, matchPhone),

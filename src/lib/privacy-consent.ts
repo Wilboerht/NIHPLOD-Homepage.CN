@@ -33,7 +33,6 @@ const PROJECT_BY_CHANNEL: Record<string, ConsentEventProject> = {
   "wechat-mp-points": "POINTS",
   "wechat-mp-skin": "SKIN",
   q6n4aitms0wgn2sz1nj96au5: "SKIN",
-  "wecom-kf": "KF",
   ba: "BA",
 };
 

@@ -6,19 +6,22 @@
  * 放到独立模块，避免 wecom.ts → Outbox → adapters → wecom 的循环依赖。
  */
 import {
-  resolveWecomTargets,
   sendWecomNotificationToTarget,
   type WecomNotificationType,
   type WecomTargetId,
 } from "@/lib/wecom";
+import { resolveWecomEventTargets } from "@/lib/wecom-routing";
+import type { WecomEventKey } from "@/lib/wecom-events";
 import { enqueueNotificationWithResult } from "@/lib/notification-outbox";
 import { apiConsole } from "@/lib/logger";
 
-export type WecomDeliveryStatus = "sent" | "queued" | "failed";
+export type WecomDeliveryStatus = "sent" | "queued" | "failed" | "suppressed";
 
 export interface WecomEventInput {
   content: string;
   type: WecomNotificationType;
+  /** 事件级路由 key；未知 key 会按 type 旧规则兜底。 */
+  eventKey?: WecomEventKey;
   /** 同一业务事件/告警实例的幂等键；多目标会追加 :<target> */
   idempotencyKey: string;
   eventType: string;
@@ -34,6 +37,8 @@ export interface WecomDeliveryResult {
   sent: WecomTargetId[];
   queued: WecomTargetId[];
   failed: Array<{ target: WecomTargetId | "none"; error: string }>;
+  /** 被事件路由关闭/临时静音的目标 */
+  suppressed?: WecomTargetId[];
 }
 
 function enqueuePayload(input: WecomEventInput, target?: WecomTargetId) {
@@ -44,6 +49,7 @@ function enqueuePayload(input: WecomEventInput, target?: WecomTargetId) {
     payload: {
       content: input.content,
       wecomType: input.type,
+      ...(input.eventKey ? { eventKey: input.eventKey } : {}),
       ...(target ? { target } : {}),
     },
     aggregateType: input.aggregateType ?? null,
@@ -59,9 +65,23 @@ function errorMessage(error: unknown): string {
 export async function deliverWecomNotification(
   input: WecomEventInput
 ): Promise<WecomDeliveryResult> {
-  const targets = resolveWecomTargets(input.type);
+  const routing = await resolveWecomEventTargets(input.eventKey, input.type);
+  const targets = routing.targets;
 
   if (targets.length === 0) {
+    if (routing.suppressed) {
+      apiConsole.info(
+        `[WeComDelivery] ${input.eventType} 已按路由静音/关闭: ${routing.suppressedTargets.join(",") || "-"}`
+      );
+      return {
+        status: "suppressed",
+        configured: routing.configured,
+        sent: [],
+        queued: [],
+        failed: [],
+        suppressed: routing.suppressedTargets,
+      };
+    }
     if (!input.enqueueWhenUnconfigured) {
       apiConsole.warn(`[WeComDelivery] ${input.eventType} 未配置任何 webhook，告警无法投递`);
       return {
@@ -117,22 +137,37 @@ export async function deliverWecomNotification(
   const status: WecomDeliveryStatus =
     queued.length > 0 ? "queued" : failed.length > 0 ? "failed" : "sent";
 
-  return { status, configured: true, sent, queued, failed };
+  return {
+    status,
+    configured: true,
+    sent,
+    queued,
+    failed,
+    ...(routing.suppressedTargets.length > 0 ? { suppressed: routing.suppressedTargets } : {}),
+  };
 }
 
 export interface EnqueueWecomResult {
   targets: WecomTargetId[];
   created: boolean;
   ids: string[];
+  /** 路由主动关闭/静音，调用方不应视为配置缺失失败 */
+  suppressed?: boolean;
 }
 
 /** 仅入队：所有目标独立写入 Outbox，由 worker 发送；重复调用返回已有记录。 */
 export async function enqueueWecomNotification(
   input: WecomEventInput
 ): Promise<EnqueueWecomResult> {
-  const targets = resolveWecomTargets(input.type);
+  const routing = await resolveWecomEventTargets(input.eventKey, input.type);
+  const targets = routing.targets;
   if (targets.length === 0) {
-    return { targets: [], created: false, ids: [] };
+    return {
+      targets: [],
+      created: false,
+      ids: [],
+      ...(routing.suppressed ? { suppressed: true } : {}),
+    };
   }
 
   const rows = await Promise.all(

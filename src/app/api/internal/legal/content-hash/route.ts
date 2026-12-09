@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import {
   canonicalizeQuery,
@@ -13,7 +13,7 @@ import { apiConsole } from "@/lib/logger";
 export const dynamic = "force-dynamic";
 
 const PATH = "/api/internal/legal/content-hash";
-const ALLOWED_PROJECTS = ["advisor", "kf", "ba"] as const;
+const ALLOWED_PROJECTS = ["advisor", "ba"] as const;
 const DOCUMENT_MAP = {
   PRIVACY: "privacy",
   TERMS: "terms",

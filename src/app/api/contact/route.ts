@@ -124,6 +124,7 @@ export async function POST(request: NextRequest) {
       await sendWecomWithOutboxFallback({
         content: wecomContent,
         type: "contact",
+        eventKey: "contact.message",
         idempotencyKey: `contact:${record.id}`,
         eventType: "contact_message",
         aggregateType: "message",

@@ -1,0 +1,111 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { withUserAuth } from "@/lib/auth";
+import { rateLimit } from "@/lib/ratelimit";
+import {
+  ADVISOR_CHANNEL,
+  getOrCreateAdvisorConversation,
+  hasAdvisorAccess,
+  listRecentMessages,
+  markConversationReadForUser,
+  readProfileData,
+} from "@/lib/advisor-support";
+
+export const dynamic = "force-dynamic";
+
+function serializeMessage(message: {
+  id: string;
+  senderType: string;
+  adminId: string | null;
+  content: string;
+  metadata: unknown;
+  createdAt: Date;
+}) {
+  return {
+    id: message.id,
+    senderType: message.senderType,
+    content: message.content,
+    metadata: message.metadata ?? null,
+    createdAt: message.createdAt.toISOString(),
+  };
+}
+
+export const GET = withUserAuth(async (_request: NextRequest, payload) => {
+  const user = await prisma.user.findUnique({
+    where: { id: payload.id },
+    select: {
+      id: true,
+      nickname: true,
+      avatar: true,
+      status: true,
+      membershipLevel: true,
+    },
+  });
+
+  if (!user || user.status !== "ACTIVE") {
+    return NextResponse.json(
+      {
+        success: false,
+        error: { code: "ACCOUNT_UNAVAILABLE", message: "当前账号不可用，请联系客服" },
+      },
+      { status: 403 }
+    );
+  }
+
+  if (!hasAdvisorAccess(user.membershipLevel)) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: {
+          code: "ADVISOR_MEMBERSHIP_REQUIRED",
+          message: "银卡及以上会员可使用专属护肤顾问",
+        },
+        data: { membershipLevel: user.membershipLevel },
+      },
+      { status: 403 }
+    );
+  }
+
+  const readLimit = await rateLimit(`advisor-chat-read:${user.id}`, "default", {
+    maxRequests: 120,
+    windowMs: 60 * 1000,
+  });
+  if (!readLimit.success) {
+    return NextResponse.json(
+      { success: false, error: { code: "RATE_LIMITED", message: "请求过于频繁，请稍后再试" } },
+      { status: 429 }
+    );
+  }
+
+  const conversation = await getOrCreateAdvisorConversation(user.id);
+  const [messages, profile] = await Promise.all([
+    listRecentMessages(conversation.id),
+    prisma.advisorProfile.findUnique({ where: { userId: user.id } }),
+  ]);
+  await markConversationReadForUser(conversation.id);
+
+  return NextResponse.json({
+    success: true,
+    data: {
+      access: {
+        allowed: true,
+        membershipLevel: user.membershipLevel,
+      },
+      user: {
+        id: user.id,
+        nickname: user.nickname,
+        avatar: user.avatar,
+      },
+      conversation: {
+        id: conversation.id,
+        channel: ADVISOR_CHANNEL,
+        status: conversation.status,
+        latestReportId: conversation.latestReportId,
+        lastMessageAt: conversation.lastMessageAt.toISOString(),
+        handoffRequestedAt: conversation.handoffRequestedAt?.toISOString() ?? null,
+      },
+      profile: readProfileData(profile?.data),
+      messages: messages.map(serializeMessage),
+    },
+  });
+}, { requireLegalConsent: true });

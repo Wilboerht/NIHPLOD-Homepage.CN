@@ -1,4 +1,4 @@
-/**
+﻿/**
  * SSO 生产配置核查脚本
  *
  * 逐项核对 docs/sso-deployment.md 第 2 节的强制环境变量，输出 PASS / FAIL / SKIP 清单，
@@ -636,7 +636,6 @@ if (internalKeysRaw) {
         "advisor-example-key",
         "mall-example-key",
         "ba-example-key",
-        "kf-example-key",
       ]);
       const exampleSecret = "example-secret-replace-with-32-byte-random-value-from-script";
       const validSecret = (value: unknown) =>

@@ -26,6 +26,7 @@ export async function GET(request: NextRequest) {
     if (rateLimitResponse) return rateLimitResponse;
 
     const canReadMessages = hasAdminPermission(admin, "messages:read");
+    const canReadSupport = hasAdminPermission(admin, "support:conversations:read");
     const canReadUsers = hasAdminPermission(admin, "users:read");
     const canReadSpent = hasAdminPermission(admin, "spent:read");
     const canReadRedemptions = hasAdminPermission(admin, "redemptions:read");
@@ -42,6 +43,7 @@ export async function GET(request: NextRequest) {
 
     const [
       messages,
+      supportConversations,
       baComplaints,
       accountDeletions,
       spentAdjustments,
@@ -55,6 +57,11 @@ export async function GET(request: NextRequest) {
       cronFailures,
     ] = await Promise.all([
       canReadMessages ? prisma.contactMessage.count({ where: { read: false } }) : 0,
+      canReadSupport
+        ? prisma.supportConversation.count({
+            where: { adminUnreadCount: { gt: 0 }, channel: "ADVISOR" },
+          })
+        : 0,
       canReadComplaints ? fetchBaPendingComplaintsCount() : 0,
       canReadUsers ? prisma.accountDeletionRequest.count({ where: { status: "FAILED" } }) : 0,
       canReadSpent ? prisma.spentAdjustmentApplication.count({ where: { status: "PENDING" } }) : 0,
@@ -131,6 +138,7 @@ export async function GET(request: NextRequest) {
       success: true,
       data: {
         messages,
+        supportConversations,
         baComplaints,
         accountDeletions,
         spentAdjustments,

@@ -596,29 +596,66 @@ export async function mergeUserAccounts(input: {
         data: { userId: target.id },
       });
 
-      // KF 外部身份是主站账号的弱关联；合并时迁移到目标账号，避免台账指向匿名化后的 source。
-      const sourceKfLinks = await tx.kfIdentityLink.findMany({
+      // 顾问会话与画像跟随账号合并。目标已有同渠道会话时把消息并入目标，避免丢失对话。
+      const sourceConversations = await tx.supportConversation.findMany({
         where: { userId: source.id },
-        select: { id: true, openKfid: true, externalUserId: true },
+        include: { messages: { orderBy: { createdAt: "desc" }, take: 1 } },
       });
-      if (sourceKfLinks.length > 0) {
-        const targetKfLinks = await tx.kfIdentityLink.findMany({
-          where: { userId: target.id },
-          select: { openKfid: true, externalUserId: true },
+      for (const sourceConversation of sourceConversations) {
+        const targetConversation = await tx.supportConversation.findUnique({
+          where: {
+            userId_channel: { userId: target.id, channel: sourceConversation.channel },
+          },
         });
-        const targetKeys = new Set(
-          targetKfLinks.map((link) => `${link.openKfid}\u0000${link.externalUserId}`)
-        );
-        const duplicateIds = sourceKfLinks
-          .filter((link) => targetKeys.has(`${link.openKfid}\u0000${link.externalUserId}`))
-          .map((link) => link.id);
-        if (duplicateIds.length > 0) {
-          await tx.kfIdentityLink.deleteMany({ where: { id: { in: duplicateIds } } });
+        if (!targetConversation) {
+          await tx.supportConversation.update({
+            where: { id: sourceConversation.id },
+            data: { userId: target.id },
+          });
+          continue;
         }
-        await tx.kfIdentityLink.updateMany({
-          where: { userId: source.id },
+        await tx.supportMessage.updateMany({
+          where: { conversationId: sourceConversation.id },
+          data: { conversationId: targetConversation.id },
+        });
+        await tx.supportConversation.update({
+          where: { id: targetConversation.id },
+          data: {
+            adminUnreadCount: { increment: sourceConversation.adminUnreadCount },
+            userUnreadCount: { increment: sourceConversation.userUnreadCount },
+            lastMessageAt:
+              sourceConversation.lastMessageAt > targetConversation.lastMessageAt
+                ? sourceConversation.lastMessageAt
+                : targetConversation.lastMessageAt,
+          },
+        });
+        await tx.supportConversation.delete({ where: { id: sourceConversation.id } });
+      }
+
+      const [sourceProfile, targetProfile] = await Promise.all([
+        tx.advisorProfile.findUnique({ where: { userId: source.id } }),
+        tx.advisorProfile.findUnique({ where: { userId: target.id } }),
+      ]);
+      if (sourceProfile && !targetProfile) {
+        await tx.advisorProfile.update({
+          where: { id: sourceProfile.id },
           data: { userId: target.id },
         });
+      } else if (sourceProfile && targetProfile) {
+        const merged =
+          sourceProfile.data && typeof sourceProfile.data === "object" && !Array.isArray(sourceProfile.data)
+            ? {
+                ...(sourceProfile.data as Record<string, unknown>),
+                ...(targetProfile.data && typeof targetProfile.data === "object" && !Array.isArray(targetProfile.data)
+                  ? (targetProfile.data as Record<string, unknown>)
+                  : {}),
+              }
+            : targetProfile.data;
+        await tx.advisorProfile.update({
+          where: { id: targetProfile.id },
+          data: { data: merged as Prisma.InputJsonValue, version: { increment: 1 } },
+        });
+        await tx.advisorProfile.delete({ where: { id: sourceProfile.id } });
       }
 
       await tx.loginAttempt.updateMany({

@@ -50,6 +50,7 @@ const APP_VERSION = process.env.NEXT_PUBLIC_APP_VERSION ?? "dev";
 
 const EMPTY_NAV_COUNTS: NavCounts = {
   messages: 0,
+  supportConversations: 0,
   baComplaints: 0,
   accountDeletions: 0,
   spentAdjustments: 0,

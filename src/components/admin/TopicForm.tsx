@@ -12,7 +12,9 @@ import { Switch } from "@/components/ui/Switch";
 import { Button } from "@/components/ui/Button";
 import { CollapsiblePanel } from "@/components/admin/CollapsiblePanel";
 import { FormActions } from "@/components/admin/FormActions";
+import { FormField } from "@/components/admin/FormField";
 import { FormSection } from "@/components/admin/FormSection";
+import { InfoHint } from "@/components/admin/InfoHint";
 import { ImageUploader } from "@/components/admin/ImageUploader";
 import { MultiSelect } from "@/components/admin/MultiSelect";
 import { focusFirstInvalid } from "@/lib/form";
@@ -255,16 +257,23 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
             required
           />
           <Input
-            label="URL 别名（英文 slug）"
+            label={
+              <>
+                URL 别名（英文 slug）
+                <InfoHint
+                  className="ml-1"
+                  content={
+                    isEdit
+                      ? "专题 URL 创建后不可修改（避免已收录链接失效）"
+                      : `用于 /journal/topics/…，只能小写字母、数字和连字符，最长 ${ARTICLE_SLUG_MAX_LENGTH} 字符`
+                  }
+                />
+              </>
+            }
             value={slug}
             onChange={(e) => setSlug(e.target.value.toLowerCase())}
             error={errors.slug}
             placeholder="例：barrier-repair"
-            hint={
-              isEdit
-                ? "专题 URL 创建后不可修改（避免已收录链接失效）"
-                : `用于 /journal/topics/…，最长 ${ARTICLE_SLUG_MAX_LENGTH} 字符`
-            }
             disabled={isEdit}
             required
           />
@@ -272,54 +281,77 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
 
         <div className="mt-6">
           <Textarea
-            label="专题导语"
+            label={
+              <>
+                专题导语
+                <InfoHint
+                  className="ml-1"
+                  content={`开启索引至少 ${JOURNAL_TOPIC_MIN_INDEXABLE_DESCRIPTION} 字；建议说明专题要解决的问题、适合谁阅读，并自然内链到技术/指南/产品页。`}
+                />
+              </>
+            }
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             error={errors.description}
-            hint={`${description.length}/2000；开启索引至少 ${JOURNAL_TOPIC_MIN_INDEXABLE_DESCRIPTION} 字`}
-            rows={5}
+            hint={`${description.length}/2000`}
+            rows={4}
             placeholder="说明专题要解决的问题、适合谁阅读，并自然内链到技术/指南/产品页"
           />
         </div>
       </FormSection>
 
-      <FormSection title="封面图">
+      <FormSection
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            封面与展示
+            <InfoHint content="建议封面尺寸 1600×900 以上；列表卡片与专题页会使用封面图。" />
+          </span>
+        }
+      >
         <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
           <ImageUploader
             value={coverImages}
             onChange={(images) => setCoverImages(images.slice(0, 1))}
             maxImages={1}
-            label="专题封面（首页精选必填）"
+            label="专题封面（选填）"
             accept="image/jpeg,image/png,image/webp,image/gif"
           />
-          <Input
-            label="封面图替代文本（alt）"
-            value={coverImageAlt}
-            onChange={(e) => setCoverImageAlt(e.target.value)}
-            error={errors.coverImageAlt}
-            placeholder="留空使用专题名称"
-          />
+          <div className="space-y-5">
+            <Input
+              label="封面图替代文本（alt）"
+              value={coverImageAlt}
+              onChange={(e) => setCoverImageAlt(e.target.value)}
+              error={errors.coverImageAlt}
+              placeholder="留空使用专题名称"
+            />
+            <div className="space-y-4 border-t border-line pt-4">
+              <div className="flex items-start gap-1.5">
+                <Switch
+                  label="设为首页精选专题"
+                  description="展示在品牌动态首页专题位"
+                  checked={featured}
+                  onChange={setFeatured}
+                />
+                <InfoHint className="mt-1" content="需要上传封面图。" />
+              </div>
+              <div className="flex items-start gap-1.5">
+                <Switch
+                  label="允许搜索引擎索引"
+                  description={`需至少 ${JOURNAL_TOPIC_MIN_INDEXABLE_ARTICLES} 篇已发布文章并填写导语`}
+                  checked={indexable}
+                  onChange={setIndexable}
+                />
+                <InfoHint
+                  className="mt-1"
+                  content="未达标时页面仍可访问，但不会被搜索引擎索引（noindex）。"
+                />
+              </div>
+            </div>
+          </div>
         </div>
         {errors.coverImage && (
           <p className="mt-2 text-sm text-status-danger-fg">{errors.coverImage}</p>
         )}
-      </FormSection>
-
-      <FormSection title="展示与索引">
-        <div className="space-y-4">
-          <Switch
-            label="设为首页精选专题"
-            description="展示在品牌动态首页专题位；需要上传封面图"
-            checked={featured}
-            onChange={setFeatured}
-          />
-          <Switch
-            label="允许搜索引擎索引"
-            description={`需至少 ${JOURNAL_TOPIC_MIN_INDEXABLE_ARTICLES} 篇已发布文章并填写导语；未达标时页面可访问但 noindex`}
-            checked={indexable}
-            onChange={setIndexable}
-          />
-        </div>
       </FormSection>
 
       <CollapsiblePanel
@@ -338,20 +370,31 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
               placeholder="一句话说明专题视角"
             />
             <Input
-              label="显示排序（选填）"
+              label={
+                <>
+                  显示排序（选填）
+                  <InfoHint className="ml-1" content="数字越小越靠前" />
+                </>
+              }
               type="number"
               min={0}
               value={order}
               onChange={(e) => setOrder(e.target.value)}
               error={errors.order}
-              hint="数字越小越靠前"
             />
           </div>
 
           {isEdit && (
-            <div>
+            <FormField
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  专题文章
+                  <InfoHint content="勾选顺序即展示顺序；只有已发布文章会出现在专题页，草稿可预先关联。" />
+                </span>
+              }
+            >
               <MultiSelect
-                label="选择文章（展示顺序按勾选先后）"
+                label="专题文章"
                 options={articles.map((article) => ({
                   value: article.id,
                   label: `${article.title}${article.published ? "" : "（草稿）"}`,
@@ -363,10 +406,7 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
                 emptyText="暂无文章，请先创建文章"
                 disabled={articlesLoading}
               />
-              <p className="mt-1.5 text-xs text-ink-muted">
-                只有已发布文章会出现在专题页；草稿可预先关联。
-              </p>
-            </div>
+            </FormField>
           )}
         </div>
       </CollapsiblePanel>

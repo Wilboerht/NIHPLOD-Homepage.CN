@@ -310,6 +310,7 @@ export async function POST(request: NextRequest) {
         await sendWecomWithOutboxFallback({
           content: wecomMsg,
           type: "job",
+          eventKey: "job.application",
           idempotencyKey: `job-application:${applicationId}`,
           eventType: "job_application",
           aggregateType: "application",

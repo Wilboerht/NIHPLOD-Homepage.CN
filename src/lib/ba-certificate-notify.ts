@@ -3,7 +3,7 @@
  * - 核发成功：立即通知（主站 + 运营群），走告警历史与 Outbox 重试；
  * - 每日扫描：生效当天提醒 + 30/7/1 天到期与已过期汇总提醒。
  *
- * 扫描通过主站内部 API 使用签名 actor（system:main-cron，owner 能力只读列表），
+ * 扫描通过主站内部 API 使用签名 actor（必须是 BA 已同步的真实管理员），
  * 不依赖 BA 侧额外推送；BA 未配置时静默跳过，上游异常进入扫描失败告警。
  */
 import { baCertificateRequest } from "./ba-certificate-proxy";
@@ -12,6 +12,8 @@ import type {
   BaCertificateListItem,
   BaCertificateListData,
 } from "./ba-certificates";
+import { prisma } from "./prisma";
+import { hasAdminPermission } from "./admin-permissions";
 import { notifyOperationalEvent, notifyWithCooldown } from "./alert-notify";
 import { getStatusLabel } from "./admin-status";
 import { getUtc8DateKey } from "./timezone";
@@ -28,13 +30,47 @@ const FAILURE_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 const EXPIRED_LOOKBACK_DAYS = 30;
 const ADMIN_LIST_PATH = "/admin/subsites/ba/certificates";
 
-/** 只读扫描使用的系统身份；capabilities 由主站 owner 权限生成 */
-const SYSTEM_ACTOR: BaCertificateAdmin = {
-  id: "system:main-cron",
-  email: "system@nihplod.cn",
-  name: "主站定时任务",
-  role: "owner",
-};
+const ACTOR_PERMISSION = "ba:certificates:read";
+
+/**
+ * 扫描 actor 必须是 BA 已同步的真实管理员（BA 会按 actor 的本地影账号校验权限）。
+ * 优先 BA_CERTIFICATE_ALERT_ACTOR_EMAIL，其次 BA_CERTIFICATE_ALERT_ACTOR_ID，
+ * 未配置时回退到最早的 ACTIVE owner；都不满足则返回 null，扫描失败会告警。
+ */
+async function loadScanActor(): Promise<BaCertificateAdmin | null> {
+  const configuredEmail = process.env.BA_CERTIFICATE_ALERT_ACTOR_EMAIL?.trim();
+  const configuredId = process.env.BA_CERTIFICATE_ALERT_ACTOR_ID?.trim();
+  const where = {
+    status: "ACTIVE" as const,
+    deletedAt: null,
+    anonymizedAt: null,
+    ...(configuredId
+      ? { id: configuredId }
+      : configuredEmail
+        ? { email: { equals: configuredEmail, mode: "insensitive" as const } }
+        : { role: "owner" as const }),
+  };
+
+  const admin = await prisma.admin.findFirst({
+    where,
+    orderBy: { createdAt: "asc" },
+    select: { id: true, email: true, name: true, role: true, permissions: true },
+  });
+  if (!admin) return null;
+
+  const actor: BaCertificateAdmin = {
+    id: admin.id,
+    email: admin.email,
+    name: admin.name,
+    role: admin.role,
+    permissionOverrides: admin.permissions,
+  };
+  const canReadCertificates = hasAdminPermission(actor, ACTOR_PERMISSION);
+  const canAccessBa =
+    hasAdminPermission(actor, "ba:access") || hasAdminPermission(actor, "ba:admin");
+  if (!canReadCertificates || !canAccessBa) return null;
+  return actor;
+}
 
 export interface BaCertificateAlertResult {
   enabled: boolean;
@@ -107,6 +143,7 @@ export function notifyBaCertificateIssued(
   ];
 
   notifyOperationalEvent({
+    eventKey: "ba.certificate.issued",
     idempotencyKey: `ba-certificate-issued:${certNumber}:${idempotencyKey}`,
     type: "ops",
     title: "BA 证书已核发",
@@ -119,9 +156,21 @@ async function fetchAllCertificates(): Promise<
   | { ok: true; items: BaCertificateListItem[] }
   | { ok: false; code: string; status: number; message: string }
 > {
+  const actor = await loadScanActor();
+  if (!actor) {
+    return {
+      ok: false,
+      code: "ACTOR_UNAVAILABLE",
+      status: 0,
+      message:
+        "未找到可用于扫描的 BA 管理员账号；请配置 BA_CERTIFICATE_ALERT_ACTOR_EMAIL（必须是 BA 已同步且具备证书查看权限的账号）",
+    };
+  }
+
+  apiConsole.info(`[BaCertificateAlert] 使用扫描 actor: ${actor.email} (${actor.id})`);
   const items: BaCertificateListItem[] = [];
   for (let page = 1; page <= MAX_PAGES; page += 1) {
-    const result = await baCertificateRequest<BaCertificateListData>(SYSTEM_ACTOR, LIST_PATH, {
+    const result = await baCertificateRequest<BaCertificateListData>(actor, LIST_PATH, {
       query: { page, pageSize: PAGE_SIZE, status: "ALL" },
       timeoutMs: 8000,
     });
@@ -163,6 +212,7 @@ export async function scanBaCertificateAlerts(now = new Date()): Promise<BaCerti
       status: fetched.status,
     });
     notifyWithCooldown({
+      eventKey: "ba.certificate.scan_failed",
       ruleKey: "ba-certificate-scan-failed",
       count: 1,
       cooldownMs: FAILURE_COOLDOWN_MS,
@@ -232,6 +282,7 @@ export async function scanBaCertificateAlerts(now = new Date()): Promise<BaCerti
 
   if (activated.length > 0) {
     notifyWithCooldown({
+      eventKey: "ba.certificate.activated",
       ruleKey: `ba-certificate-activated:${todayKey}`,
       count: activated.length,
       cooldownMs: EXPIRY_COOLDOWN_MS,
@@ -259,6 +310,7 @@ export async function scanBaCertificateAlerts(now = new Date()): Promise<BaCerti
     };
 
     notifyWithCooldown({
+      eventKey: "ba.certificate.expiry",
       ruleKey: `ba-certificate-expiry:${todayKey}`,
       count: totalExpiring,
       cooldownMs: EXPIRY_COOLDOWN_MS,

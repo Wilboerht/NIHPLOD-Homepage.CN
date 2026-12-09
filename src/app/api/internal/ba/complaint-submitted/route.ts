@@ -129,6 +129,7 @@ export async function POST(request: NextRequest) {
     enqueued = await enqueueWecomNotification({
       content,
       type: "ops",
+      eventKey: "ba.complaint",
       idempotencyKey,
       eventType: "ba_complaint",
       aggregateType: "ba_complaint",
@@ -140,6 +141,28 @@ export async function POST(request: NextRequest) {
   }
 
   if (enqueued.targets.length === 0) {
+    if (enqueued.suppressed) {
+      await recordAlertSent({
+        title: "新打假举报",
+        type: "ops",
+        eventKey: "ba.complaint",
+        ruleKey: idempotencyKey,
+        lines: [
+          `- 举报编号：${parsed.data.complaintId.slice(0, 8)}`,
+          `- 渠道：${parsed.data.channel || "未填写"}`,
+          `- 提交时间：${parsed.data.createdAt ?? new Date().toISOString()}`,
+        ],
+        delivery: "suppressed",
+        idempotencyKey,
+      });
+      return NextResponse.json(
+        {
+          success: true,
+          data: { sent: false, queued: false, suppressed: true, duplicated: false },
+        },
+        { headers: { "Cache-Control": "no-store" } }
+      );
+    }
     return jsonError("NOTIFICATION_NOT_CONFIGURED", "企业微信通知渠道未配置", 503);
   }
 
@@ -147,6 +170,7 @@ export async function POST(request: NextRequest) {
     await recordAlertSent({
       title: "新打假举报",
       type: "ops",
+      eventKey: "ba.complaint",
       ruleKey: idempotencyKey,
       lines: [
         `- 举报编号：${parsed.data.complaintId.slice(0, 8)}`,

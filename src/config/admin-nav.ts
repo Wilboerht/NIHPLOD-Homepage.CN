@@ -7,6 +7,7 @@ import {
   Briefcase,
   FolderTree,
   Gift,
+  Headphones,
   Key,
   Layers,
   LayoutDashboard,
@@ -30,6 +31,7 @@ import { getSectionEntry, type AdminSectionKey } from "./admin-sections";
 /** 侧边栏待办数量来源，对应 /api/admin/nav-counts */
 export type AdminNavCountKey =
   | "messages"
+  | "supportConversations"
   | "baComplaints"
   | "accountDeletions"
   | "spentAdjustments"
@@ -127,6 +129,13 @@ export const adminNavGroups: NavGroup[] = [
         ],
         countKeys: ["messages", "baComplaints"],
       },
+      {
+        title: "客服工作台",
+        href: "/admin/customer-service",
+        icon: Headphones,
+        permission: "support:conversations:read",
+        countKeys: ["supportConversations"],
+      },
     ],
   },
   {
@@ -214,7 +223,7 @@ export const adminNavGroups: NavGroup[] = [
         href: "/admin/notification-outbox",
         icon: Bell,
         section: "notifications",
-        activePrefixes: ["/admin/webhook-failures"],
+        activePrefixes: ["/admin/webhook-failures", "/admin/notification-routing"],
         permission: "notifications:read",
       },
       {

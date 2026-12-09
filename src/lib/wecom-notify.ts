@@ -13,11 +13,13 @@
  * - 最终失败进入 DEAD 并触发告警，通知不再静默丢失。
  */
 import { deliverWecomNotification } from "./wecom-delivery";
+import type { WecomEventKey } from "./wecom-events";
 import type { WecomNotificationType } from "./wecom";
 
 interface WecomNotifyInput {
   content: string;
   type: WecomNotificationType;
+  eventKey?: WecomEventKey;
   /** 幂等键前缀，建议携带业务记录 ID，如 contact:<id>；多目标时追加 :<target> */
   idempotencyKey: string;
   eventType: string;

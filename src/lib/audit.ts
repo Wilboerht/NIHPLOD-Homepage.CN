@@ -82,6 +82,7 @@ export type AuditAction =
   | "advisor_diary_upsert"
   | "advisor_diary_delete"
   | "advisor_report_view"
+  | "advisor_profile_view"
   | "application_detail_view"
   | "application_sensitive_view"
   | "resume_download"
@@ -144,6 +145,8 @@ export type AuditAction =
   | "notification_outbox_drop"
   | "alert_delivery_failed"
   | "admin_alert_sent"
+  | "wecom_route_update"
+  | "wecom_route_test"
   | "user_set_password"
   | "admin_login"
   | "admin_logout"
@@ -255,6 +258,7 @@ export type AuditTargetType =
   | "audit_hold"
   | "audit_retention"
   | "notification"
+  | "notification_route"
   | "legal_document";
 
 export const AUDIT_ACTIONS = [
@@ -320,6 +324,7 @@ export const AUDIT_ACTIONS = [
   "advisor_diary_upsert",
   "advisor_diary_delete",
   "advisor_report_view",
+  "advisor_profile_view",
   "application_detail_view",
   "application_sensitive_view",
   "resume_download",
@@ -382,6 +387,8 @@ export const AUDIT_ACTIONS = [
   "notification_outbox_drop",
   "alert_delivery_failed",
   "admin_alert_sent",
+  "wecom_route_update",
+  "wecom_route_test",
   "user_set_password",
   "user_phone_changed",
   "admin_login",
@@ -494,6 +501,7 @@ export const AUDIT_TARGET_TYPES = [
   "point_campaign",
   "audit_hold",
   "audit_retention",
+  "notification_route",
   "legal_document",
 ] as const;
 

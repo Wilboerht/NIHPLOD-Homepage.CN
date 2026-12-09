@@ -17,7 +17,7 @@ dotenv.config({ path: ".env.local" });
 dotenv.config({ path: ".env.production" });
 dotenv.config({ path: ".env" });
 
-type Project = "MAIN" | "POINTS" | "SKIN" | "KF" | "BA" | "RECRUIT" | "UNKNOWN";
+type Project = "MAIN" | "POINTS" | "SKIN" | "BA" | "RECRUIT" | "UNKNOWN";
 
 function maskId(value: string): string {
   return value.length <= 8 ? "***" : `${value.slice(0, 8)}…`;
@@ -28,7 +28,6 @@ function projectForChannel(channel: string): Project {
   if (channel === "wechat-mp-points") return "POINTS";
   if (channel === "wechat-mp-skin") return "SKIN";
   if (channel === "q6n4aitms0wgn2sz1nj96au5") return "SKIN";
-  if (channel === "wecom-kf") return "KF";
   if (channel === "ba") return "BA";
   return "UNKNOWN";
 }

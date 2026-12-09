@@ -106,6 +106,8 @@ const SECURITY_ACTIONS = new Set([
   "webhook_failure_delete",
   "notification_outbox_retry",
   "notification_outbox_drop",
+  "wecom_route_update",
+  "wecom_route_test",
   "sso_audit_export",
   "sso_audit_view",
   "user_export",
@@ -224,6 +226,8 @@ const CRITICAL_ACTIONS = new Set([
 ]);
 
 const HIGH_ACTIONS = new Set([
+  "wecom_route_update",
+  "wecom_route_test",
   "audit_retention_request",
   "audit_legal_hold_create",
   "audit_legal_hold_release",
@@ -292,6 +296,7 @@ const MEDIUM_ACTIONS = new Set([
   "ba_complaint_status_update",
   "user_detail_sensitive_view",
   "advisor_report_view",
+  "advisor_profile_view",
   "application_detail_view",
   "application_sensitive_view",
   "application_list_view",

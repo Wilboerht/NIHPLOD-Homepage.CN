@@ -156,18 +156,31 @@ function AdminArticlesContent() {
   }, [fetchArticles]);
 
   const [publishLoadingId, setPublishLoadingId] = useState<string | null>(null);
-  const togglePublish = async (article: ArticleRow) => {
-    if (publishLoadingId) return;
+  const [pendingUnpublish, setPendingUnpublish] = useState<ArticleRow | null>(null);
+
+  const performPublish = async (article: ArticleRow, published: boolean): Promise<boolean> => {
+    if (publishLoadingId) return false;
     setPublishLoadingId(article.id);
     try {
-      await apiPatch(`/api/admin/articles/${article.id}`, { published: !article.published });
-      success(article.published ? "文章已下架" : "文章已发布");
+      await apiPatch(`/api/admin/articles/${article.id}`, { published });
+      success(published ? "文章已发布" : "文章已下架");
       fetchArticles();
+      return true;
     } catch (error) {
       showError(error instanceof Error ? error.message : "操作失败");
+      return false;
     } finally {
       setPublishLoadingId(null);
     }
+  };
+
+  const togglePublish = (article: ArticleRow) => {
+    if (publishLoadingId) return;
+    if (article.published) {
+      setPendingUnpublish(article);
+      return;
+    }
+    void performPublish(article, true);
   };
 
   const [deleteTarget, setDeleteTarget] = useState<ArticleRow | null>(null);
@@ -468,6 +481,21 @@ function AdminArticlesContent() {
           )}
         />
       )}
+
+      <ConfirmDialog
+        open={!!pendingUnpublish}
+        onClose={() => setPendingUnpublish(null)}
+        onConfirm={async () => {
+          if (!pendingUnpublish) return;
+          const ok = await performPublish(pendingUnpublish, false);
+          if (ok) setPendingUnpublish(null);
+        }}
+        title="下架文章"
+        description={`确定要下架「${pendingUnpublish?.title ?? ""}」吗？下架后文章 URL 将返回 404，并从 sitemap 移除。若只是修改内容，请使用编辑页保存。`}
+        confirmText="下架"
+        loading={publishLoadingId === pendingUnpublish?.id}
+        type="danger"
+      />
 
       <ConfirmDialog
         open={!!deleteTarget}

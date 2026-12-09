@@ -1,0 +1,90 @@
+import { NextRequest, NextResponse } from "next/server";
+import { prisma } from "@/lib/prisma";
+import { withUserAuth } from "@/lib/auth";
+import { rateLimit } from "@/lib/ratelimit";
+import {
+  getOrCreateAdvisorConversation,
+  hasAdvisorAccess,
+  loadAdvisorMember,
+  SUPPORT_SENDER,
+  SUPPORT_STATUS,
+} from "@/lib/advisor-support";
+import { notifySupportHandoff } from "@/lib/support-notify";
+
+export const dynamic = "force-dynamic";
+
+export const POST = withUserAuth(
+  async (_request: NextRequest, payload) => {
+    const user = await loadAdvisorMember(payload.id);
+    if (!user || user.status !== "ACTIVE" || !hasAdvisorAccess(user.membershipLevel)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "ADVISOR_UNAVAILABLE", message: "当前账号暂不可使用护肤顾问" },
+        },
+        { status: 403 }
+      );
+    }
+
+    const limit = await rateLimit(`advisor-handoff:${user.id}`, "chat-user");
+    if (!limit.success) {
+      return NextResponse.json(
+        { success: false, error: { code: "RATE_LIMITED", message: "操作过于频繁，请稍后再试" } },
+        { status: 429 }
+      );
+    }
+
+    const conversation = await getOrCreateAdvisorConversation(user.id);
+    if (
+      conversation.status === SUPPORT_STATUS.HUMAN_REQUESTED ||
+      conversation.status === SUPPORT_STATUS.HUMAN_ACTIVE
+    ) {
+      return NextResponse.json({
+        success: true,
+        data: {
+          status: conversation.status,
+          handoffRequestedAt: conversation.handoffRequestedAt?.toISOString() ?? null,
+        },
+      });
+    }
+
+    const now = new Date();
+    const updated = await prisma.$transaction(async (tx) => {
+      const next = await tx.supportConversation.update({
+        where: { id: conversation.id },
+        data: {
+          status: SUPPORT_STATUS.HUMAN_REQUESTED,
+          handoffRequestedAt: now,
+          closedAt: null,
+          lastMessageAt: now,
+          adminUnreadCount: { increment: 1 },
+        },
+      });
+      await tx.supportMessage.create({
+        data: {
+          conversationId: conversation.id,
+          senderType: SUPPORT_SENDER.SYSTEM,
+          content: "已为您转接人工顾问，请稍候。人工顾问回复前，AI 顾问会暂停。",
+        },
+      });
+      return next;
+    });
+
+    notifySupportHandoff({
+      conversationId: updated.id,
+      userId: user.id,
+      userLabel: user.nickname || user.id,
+      membershipLevel: user.membershipLevel,
+      handoffAt: updated.handoffRequestedAt ?? now,
+    });
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        status: updated.status,
+        handoffRequestedAt: updated.handoffRequestedAt?.toISOString() ?? null,
+      },
+    });
+  },
+  { requireLegalConsent: true }
+);

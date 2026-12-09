@@ -46,6 +46,7 @@ export function ImageUploader({
   error,
   className,
 }: ImageUploaderProps) {
+  const isSingle = maxImages === 1;
   const [dragActive, setDragActive] = useState(false);
   const [isCompressing, setIsCompressing] = useState(false); // 新增压缩状态
   const [dragOverIndex, setDragOverIndex] = useState<number | null>(null);
@@ -249,30 +250,42 @@ export function ImageUploader({
 
       {/* 图片列表 */}
       {value.length > 0 && (
-        <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+        <div
+          className={cn(
+            "mb-3 grid gap-3",
+            isSingle ? "grid-cols-1" : "grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5"
+          )}
+        >
           {value.map((image, index) => (
             <div
               key={image.url}
-              draggable
+              draggable={!isSingle}
               onDragStart={() => handleDragStart(index)}
               onDragOver={(e) => handleDragOver(e, index)}
               onDragEnd={handleDragEnd}
               className={cn(
-                "group relative aspect-square overflow-hidden rounded-control border-2 bg-surface-active",
+                "group relative overflow-hidden rounded-control border-2 bg-surface-active",
+                isSingle ? "aspect-[16/9]" : "aspect-square",
                 dragOverIndex === index ? "border-brand-primary" : "border-transparent"
               )}
             >
               <Image
                 src={image.url}
-                alt={image.alt || "产品图片"}
+                alt={image.alt || (isSingle ? "图片" : "产品图片")}
                 fill
                 className="object-cover"
-                sizes="(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"
+                sizes={
+                  isSingle
+                    ? "(max-width: 640px) 100vw, 280px"
+                    : "(max-width: 640px) 50vw, (max-width: 768px) 33vw, (max-width: 1024px) 25vw, 20vw"
+                }
               />
               {/* 拖拽手柄（桌面端） */}
-              <div className="absolute left-1 top-1 hidden cursor-grab rounded bg-black/50 p-1 opacity-0 transition-opacity group-hover:opacity-100 sm:block">
-                <GripVertical className="h-4 w-4 text-white" />
-              </div>
+              {!isSingle && (
+                <div className="absolute left-1 top-1 hidden cursor-grab rounded bg-black/50 p-1 opacity-0 transition-opacity group-hover:opacity-100 sm:block">
+                  <GripVertical className="h-4 w-4 text-white" />
+                </div>
+              )}
               {/* 删除按钮 */}
               <button
                 type="button"
@@ -283,30 +296,34 @@ export function ImageUploader({
                 <X className="h-4 w-4 text-white" />
               </button>
               {/* 移动端排序按钮 */}
-              <div className="absolute bottom-1 right-1 flex gap-1 sm:hidden">
-                <button
-                  type="button"
-                  onClick={() => moveImage(index, -1)}
-                  disabled={index === 0}
-                  aria-label={`前移第 ${index + 1} 张图片`}
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-white disabled:opacity-30"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <button
-                  type="button"
-                  onClick={() => moveImage(index, 1)}
-                  disabled={index === value.length - 1}
-                  aria-label={`后移第 ${index + 1} 张图片`}
-                  className="flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-white disabled:opacity-30"
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
+              {!isSingle && (
+                <div className="absolute bottom-1 right-1 flex gap-1 sm:hidden">
+                  <button
+                    type="button"
+                    onClick={() => moveImage(index, -1)}
+                    disabled={index === 0}
+                    aria-label={`前移第 ${index + 1} 张图片`}
+                    className="flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-white disabled:opacity-30"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => moveImage(index, 1)}
+                    disabled={index === value.length - 1}
+                    aria-label={`后移第 ${index + 1} 张图片`}
+                    className="flex h-10 w-10 items-center justify-center rounded-full bg-black/55 text-white disabled:opacity-30"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              )}
               {/* 序号 */}
-              <div className="absolute bottom-1 left-1 rounded bg-black/50 px-1.5 py-0.5 text-xs text-white">
-                {index + 1}
-              </div>
+              {!isSingle && (
+                <div className="absolute bottom-1 left-1 rounded bg-black/50 px-1.5 py-0.5 text-xs text-white">
+                  {index + 1}
+                </div>
+              )}
             </div>
           ))}
         </div>
@@ -330,7 +347,8 @@ export function ImageUploader({
           onDrop={handleDrop}
           onClick={() => inputRef.current?.click()}
           className={cn(
-            "flex cursor-pointer flex-col items-center justify-center rounded-control border-2 border-dashed p-8 transition-colors",
+            "flex cursor-pointer flex-col items-center justify-center rounded-control border-2 border-dashed transition-colors",
+            isSingle ? "p-6" : "p-8",
             dragActive
               ? "border-brand-primary bg-brand-primary/5"
               : error

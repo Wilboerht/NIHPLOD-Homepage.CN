@@ -65,10 +65,11 @@ import {
 
 function delivery(
   overrides: Partial<{
-    status: "sent" | "queued" | "failed";
+    status: "sent" | "queued" | "failed" | "suppressed";
     sent: ("main" | "ops" | "jobs")[];
     queued: ("main" | "ops" | "jobs")[];
     failed: { target: "main" | "ops" | "jobs" | "none"; error: string }[];
+    suppressed: ("main" | "ops" | "jobs")[];
   }> = {}
 ) {
   return {
@@ -77,6 +78,7 @@ function delivery(
     sent: ["main" as const],
     queued: [],
     failed: [],
+    suppressed: [],
     ...overrides,
   };
 }
@@ -98,6 +100,7 @@ describe("alert-notify", () => {
 
   it("notifyWithCooldown 首次发送，冷却期内不重复发送", async () => {
     notifyWithCooldown({
+      eventKey: "cron.failure",
       ruleKey: "cron-failure:test",
       count: 1,
       cooldownMs: 60_000,
@@ -116,6 +119,7 @@ describe("alert-notify", () => {
     expect(deliverMock.mock.calls[0][0].content).toContain("## 定时任务失败");
 
     notifyWithCooldown({
+      eventKey: "cron.failure",
       ruleKey: "cron-failure:test",
       count: 1,
       cooldownMs: 60_000,
@@ -130,6 +134,7 @@ describe("alert-notify", () => {
 
   it("发送成功时写入站内告警历史，不写失败审计", async () => {
     notifyWithCooldown({
+      eventKey: "cron.failure",
       ruleKey: "cron-failure:audit-ok",
       count: 1,
       cooldownMs: 60_000,
@@ -154,6 +159,7 @@ describe("alert-notify", () => {
     deliverMock.mockResolvedValue(delivery({ status: "queued", sent: ["main"], queued: ["ops"] }));
 
     notifyWithCooldown({
+      eventKey: "redemption.auto_cancelled",
       ruleKey: "queued-alert",
       count: 1,
       cooldownMs: 60_000,
@@ -181,6 +187,7 @@ describe("alert-notify", () => {
     );
 
     notifyWithCooldown({
+      eventKey: "cron.failure",
       ruleKey: "retry-after-failure",
       count: 1,
       cooldownMs: 60_000,
@@ -202,6 +209,7 @@ describe("alert-notify", () => {
 
     deliverMock.mockResolvedValue(delivery());
     notifyWithCooldown({
+      eventKey: "cron.failure",
       ruleKey: "retry-after-failure",
       count: 1,
       cooldownMs: 60_000,
@@ -212,8 +220,47 @@ describe("alert-notify", () => {
     await vi.waitFor(() => expect(deliverMock).toHaveBeenCalledTimes(2));
   });
 
+  it("事件路由静音时记录 suppressed，不视为失败", async () => {
+    deliverMock.mockResolvedValue(
+      delivery({
+        status: "suppressed",
+        sent: [],
+        failed: [],
+        suppressed: ["main", "ops"],
+      })
+    );
+
+    notifyWithCooldown({
+      eventKey: "contact.message",
+      ruleKey: "routed-muted",
+      count: 1,
+      cooldownMs: 60_000,
+      type: "contact",
+      title: "被静音的通知",
+      lines: ["- test"],
+    });
+
+    await vi.waitFor(() =>
+      expect(recordSentMock).toHaveBeenCalledWith(
+        expect.objectContaining({
+          delivery: "suppressed",
+          suppressedTargets: ["main", "ops"],
+          eventKey: "contact.message",
+        })
+      )
+    );
+    expect(recordFailureMock).not.toHaveBeenCalled();
+    expect(prismaMock.auditAlertState.deleteMany).not.toHaveBeenCalled();
+  });
+
   it("sendAlert 无冷却，按指定幂等键发送", async () => {
-    sendAlert("admin", "审计日报", ["- 总操作：1"], "audit-digest:2026-12-08");
+    sendAlert(
+      "audit.daily_digest",
+      "admin",
+      "审计日报",
+      ["- 总操作：1"],
+      "audit-digest:2026-12-08"
+    );
 
     await vi.waitFor(() => expect(deliverMock).toHaveBeenCalledTimes(1));
     expect(deliverMock.mock.calls[0][0]).toMatchObject({
@@ -228,6 +275,7 @@ describe("alert-notify", () => {
 
   it("notifyOperationalEvent 无冷却，审批通知写历史并按幂等键入队", async () => {
     notifyOperationalEvent({
+      eventKey: "approval.requested",
       idempotencyKey: "approval:approval-1:created",
       type: "admin",
       title: "新的 Owner 审批申请",

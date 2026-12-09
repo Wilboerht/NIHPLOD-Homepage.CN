@@ -3,7 +3,7 @@ export type ConsentDocumentKey = "privacy" | "terms" | "marketing" | "face" | "h
 export type ConsentDocumentState =
   "current" | "outdated" | "revoked" | "missing" | "unversioned" | "not_applicable";
 
-export type ConsentProjectKey = "main" | "points" | "skin" | "kf" | "ba" | "recruit" | "legacy";
+export type ConsentProjectKey = "main" | "points" | "skin" | "ba" | "recruit" | "legacy";
 
 export type ConsentProjectTransportState = "ok" | "degraded" | "not_linked";
 

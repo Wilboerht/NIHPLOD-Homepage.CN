@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Edit, Plus, Trash2 } from "lucide-react";
+import { Edit, ExternalLink, Plus, Trash2 } from "lucide-react";
 import {
   AdminSearchInput,
   DataTable,
@@ -36,6 +36,7 @@ interface TopicRow {
   indexable: boolean;
   order: number;
   publishedCount: number;
+  itemCount: number;
   canIndex: boolean;
   updatedAt: string;
 }
@@ -122,7 +123,7 @@ function AdminTopicsContent() {
   const [deleteTarget, setDeleteTarget] = useState<TopicRow | null>(null);
   const [deleting, setDeleting] = useState(false);
   const handleDelete = async () => {
-    if (!deleteTarget) return;
+    if (!deleteTarget || deleteTarget.itemCount > 0) return;
     setDeleting(true);
     try {
       const runDelete = () => apiDelete(`/api/admin/topics/${deleteTarget.id}`);
@@ -171,11 +172,14 @@ function AdminTopicsContent() {
     },
     {
       key: "articles",
-      title: "已发布文章",
-      width: "120px",
+      title: "已发布 / 总数",
+      width: "130px",
       align: "center",
       render: (_, topic) => (
-        <span className="text-sm text-ink-secondary">{topic.publishedCount}</span>
+        <span className="text-sm text-ink-secondary">
+          {topic.publishedCount}
+          <span className="text-ink-muted"> / {topic.itemCount}</span>
+        </span>
       ),
     },
     {
@@ -216,10 +220,19 @@ function AdminTopicsContent() {
     {
       key: "actions",
       title: "操作",
-      width: "120px",
+      width: "152px",
       align: "right",
       render: (_, topic) => (
         <div className="flex items-center justify-end gap-1">
+          <Tooltip content="查看前台专题" side="top">
+            <IconButton
+              label={`查看 ${topic.title}`}
+              href={`/journal/topics/${topic.slug}`}
+              target="_blank"
+            >
+              <ExternalLink className="h-4 w-4" />
+            </IconButton>
+          </Tooltip>
           {canWrite && (
             <Tooltip content="编辑" side="top">
               <IconButton label={`编辑 ${topic.title}`} href={editHref(topic.id)}>
@@ -314,12 +327,19 @@ function AdminTopicsContent() {
                 </div>
                 <p className="truncate text-xs text-ink-muted">/{topic.slug}</p>
                 <p className="mt-1 text-xs text-ink-muted">
-                  {topic.publishedCount} 篇已发布 · 排序 {topic.order}
+                  {topic.publishedCount} 篇已发布 · 共 {topic.itemCount} 篇 · 排序 {topic.order}
                 </p>
               </div>
               <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
                 <span className="text-xs text-ink-muted">更新于 {formatDate(topic.updatedAt)}</span>
                 <div className="flex items-center justify-end gap-1">
+                  <IconButton
+                    label="查看前台专题"
+                    href={`/journal/topics/${topic.slug}`}
+                    target="_blank"
+                  >
+                    <ExternalLink className="h-4 w-4" />
+                  </IconButton>
                   {canWrite && (
                     <IconButton label="编辑" href={editHref(topic.id)}>
                       <Edit className="h-4 w-4" />
@@ -345,11 +365,16 @@ function AdminTopicsContent() {
         open={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
-        title="确认删除专题"
-        description={`确定要删除「${deleteTarget?.title ?? ""}」吗？专题下仍有文章时无法删除。`}
+        title={deleteTarget && deleteTarget.itemCount > 0 ? "无法删除专题" : "确认删除专题"}
+        description={
+          deleteTarget && deleteTarget.itemCount > 0
+            ? `「${deleteTarget.title}」下还有 ${deleteTarget.itemCount} 篇文章。请先在编辑页移除全部文章后再删除。`
+            : `确定要删除「${deleteTarget?.title ?? ""}」吗？此操作无法撤销。`
+        }
         confirmText="删除"
         loading={deleting}
         type="danger"
+        confirmDisabled={!!deleteTarget && deleteTarget.itemCount > 0}
       />
       {totpModal}
     </PageStack>

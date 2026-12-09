@@ -86,6 +86,7 @@ export async function GET(request: NextRequest) {
               },
             },
           },
+          items: { select: { articleId: true } },
         },
       }),
     ]);
@@ -106,6 +107,7 @@ export async function GET(request: NextRequest) {
             order: row.order,
             updatedAt: row.updatedAt.toISOString(),
             publishedCount,
+            itemCount: row.items.length,
             canIndex: canCollectionBeIndexed(row, publishedCount),
           };
         }),

@@ -46,6 +46,7 @@ export async function scanAuditAlerts(now = new Date()): Promise<void> {
   if (failing.length > 0) {
     const count = failing.reduce((sum, row) => sum + row._count._all, 0);
     notifyWithCooldown({
+      eventKey: "audit.auth_failure_burst",
       ruleKey: "auth-failure-burst",
       count,
       cooldownMs: COOLDOWN_MS,
@@ -79,6 +80,7 @@ export async function scanAuditAlerts(now = new Date()): Promise<void> {
   });
   if (highRisk.length > 0) {
     notifyWithCooldown({
+      eventKey: "audit.high_risk",
       ruleKey: `high-risk:${highRisk[0].action}`,
       count: highRisk.length,
       cooldownMs: COOLDOWN_MS,
@@ -101,6 +103,7 @@ export async function scanAuditAlerts(now = new Date()): Promise<void> {
   const pending = await prisma.auditLog.count({ where: { outcome: "PENDING" } });
   if (pending >= 10) {
     notifyWithCooldown({
+      eventKey: "audit.pending_backlog",
       ruleKey: "pending-backlog",
       count: pending,
       cooldownMs: COOLDOWN_MS,
@@ -118,6 +121,7 @@ export async function scanAuditAlerts(now = new Date()): Promise<void> {
   });
   if (!latest || latest.day < expectedAnchorDay) {
     notifyWithCooldown({
+      eventKey: "audit.anchor_missing",
       ruleKey: "anchor-missing",
       count: 1,
       cooldownMs: COOLDOWN_MS,
@@ -167,6 +171,7 @@ export async function sendAuditDailyDigest(now = new Date()): Promise<void> {
   const day = getUtc8DayRange(now).day;
 
   sendAlert(
+    "audit.daily_digest",
     "admin",
     "审计日报（近 24 小时）",
     [
@@ -193,6 +198,7 @@ export async function sendRetentionEligibilityAlert(now = new Date()): Promise<v
   const preview = await buildRetentionPreview({ cutoffs: defaultRetentionCutoffs(now) });
   if (preview.expectedCount === 0) return;
   notifyWithCooldown({
+    eventKey: "audit.retention_eligible",
     ruleKey: `retention-eligible:${preview.previewHash}`,
     count: preview.expectedCount,
     cooldownMs: COOLDOWN_MS,

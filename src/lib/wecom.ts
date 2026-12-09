@@ -63,23 +63,46 @@ const OPS_TYPES: ReadonlySet<WecomNotificationType> = new Set([
 /** webhook 目标角色：main=综合管理群，ops=运营群，jobs=招聘群 */
 export type WecomTargetId = "main" | "ops" | "jobs";
 
+export const WECOM_TARGET_LABELS: Record<WecomTargetId, string> = {
+  main: "综合管理群",
+  ops: "运营群",
+  jobs: "招聘群",
+};
+
 export interface WecomTarget {
   id: WecomTargetId;
   url: string;
 }
 
+/** 目标角色对应的环境变量，只在服务端解析；控制页只返回是否配置，不返回 URL。 */
+export function getWecomTargetUrl(id: WecomTargetId): string | undefined {
+  const envName =
+    id === "main" ? "WECOM_BOT_WEBHOOK" : id === "ops" ? "WECOM_OPS_WEBHOOK" : "WECOM_JOBS_WEBHOOK";
+  return process.env[envName]?.trim() || undefined;
+}
+
+export function isWecomTargetConfigured(id: WecomTargetId): boolean {
+  return Boolean(getWecomTargetUrl(id));
+}
+
+/** 按目标角色顺序解析 webhook；同 URL 去重并保留首个角色（main 优先）。 */
+export function resolveWecomTargetsForIds(ids: readonly WecomTargetId[]): WecomTarget[] {
+  const targets: WecomTarget[] = [];
+  for (const id of ids) {
+    const url = getWecomTargetUrl(id);
+    if (url && !targets.some((target) => target.url === url)) {
+      targets.push({ id, url });
+    }
+  }
+  return targets;
+}
+
 /** 解析某类通知应投递的全部目标（综合管理群始终包含，其余按类型追加；同 URL 去重并保留首个角色） */
 export function resolveWecomTargets(type: WecomNotificationType): WecomTarget[] {
-  const targets: WecomTarget[] = [];
-  const add = (id: WecomTargetId, url: string | undefined) => {
-    const trimmed = url?.trim();
-    if (trimmed && !targets.some((t) => t.url === trimmed)) targets.push({ id, url: trimmed });
-  };
-
-  add("main", process.env.WECOM_BOT_WEBHOOK);
-  if (type === "job") add("jobs", process.env.WECOM_JOBS_WEBHOOK);
-  if (OPS_TYPES.has(type)) add("ops", process.env.WECOM_OPS_WEBHOOK);
-  return targets;
+  const ids: WecomTargetId[] = ["main"];
+  if (type === "job") ids.push("jobs");
+  if (OPS_TYPES.has(type)) ids.push("ops");
+  return resolveWecomTargetsForIds(ids);
 }
 
 /** 解析某类通知应投递的全部 webhook（综合管理群始终包含，其余按类型追加并去重） */
@@ -176,12 +199,7 @@ export async function sendWecomNotificationToTarget(
   content: string,
   target: WecomTargetId
 ): Promise<{ success: boolean; error?: string }> {
-  const urlByTarget: Record<WecomTargetId, string | undefined> = {
-    main: process.env.WECOM_BOT_WEBHOOK,
-    ops: process.env.WECOM_OPS_WEBHOOK,
-    jobs: process.env.WECOM_JOBS_WEBHOOK,
-  };
-  const url = urlByTarget[target]?.trim();
+  const url = getWecomTargetUrl(target);
   if (!url) {
     return { success: false, error: `WeCom target ${target} not configured` };
   }

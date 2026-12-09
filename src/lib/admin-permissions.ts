@@ -54,6 +54,9 @@ export const ADMIN_PERMISSIONS = [
   "messages:write",
   "messages:delete",
 
+  "support:conversations:read",
+  "support:conversations:write",
+
   "spent:read",
   "spent:create",
   "spent:review",
@@ -104,6 +107,7 @@ export const ADMIN_PERMISSIONS = [
   "advisor:stats:read",
   // 主站控制中台内查看用户完整测肤报告
   "advisor:report:read",
+  "advisor:profile:read",
 
   // BA 证书平台访问授权：
   // ba:access / ba:admin 控制 BA 面板登录；
@@ -192,6 +196,10 @@ export const PERMISSION_GROUPS: { group: string; permissions: AdminPermission[] 
     permissions: ["messages:read", "messages:sensitive:read", "messages:write", "messages:delete"],
   },
   {
+    group: "客户服务",
+    permissions: ["support:conversations:read", "support:conversations:write"],
+  },
+  {
     group: "消费与积分",
     permissions: [
       "spent:read",
@@ -241,6 +249,7 @@ export const PERMISSION_GROUPS: { group: string; permissions: AdminPermission[] 
       "advisor:users:write",
       "advisor:stats:read",
       "advisor:report:read",
+      "advisor:profile:read",
     ],
   },
   {
@@ -305,6 +314,8 @@ export const PERMISSION_LABELS: Record<AdminPermission, string> = {
   "messages:sensitive:read": "查看留言完整手机号（敏感）",
   "messages:write": "留言备注/标记",
   "messages:delete": "留言删除",
+  "support:conversations:read": "顾问会话查看",
+  "support:conversations:write": "顾问会话回复/转接/结束",
   "spent:read": "消费补录查看（含凭证）",
   "spent:create": "消费补录代客填写（客服代提交）",
   "spent:review": "消费补录审核/撤销（资金类）",
@@ -341,6 +352,7 @@ export const PERMISSION_LABELS: Record<AdminPermission, string> = {
   "advisor:users:write": "调整测肤配额/禁用启用子站账号",
   "advisor:stats:read": "测肤子站全局概览/AI 健康",
   "advisor:report:read": "查看用户完整测肤报告",
+  "advisor:profile:read": "查看顾问画像（敏感健康信息）",
   "ba:access": "BA 证书平台访问（BA 面板登录）",
   "ba:admin": "BA 证书平台超级管理员（自动包含全部 BA 权限）",
   "ba:complaints:read": "BA 举报查看",
@@ -450,6 +462,8 @@ export const ROLE_TEMPLATES: Record<
     "messages:sensitive:read",
     "messages:write",
     "messages:delete",
+    "support:conversations:read",
+    "support:conversations:write",
     "spent:read",
     "spent:create",
     "spent:review",
@@ -462,6 +476,7 @@ export const ROLE_TEMPLATES: Record<
     "advisor:users:write",
     "advisor:stats:read",
     "advisor:report:read",
+    "advisor:profile:read",
     "audit:read",
     "legal:read",
     "notifications:read",
@@ -493,10 +508,13 @@ export const ROLE_TEMPLATES: Record<
     "messages:read",
     "messages:write",
     "messages:delete",
+    "support:conversations:read",
+    "support:conversations:write",
     "advisor:users:read",
     "advisor:users:write",
     "advisor:stats:read",
     "advisor:report:read",
+    "advisor:profile:read",
     "legal:read",
     "notifications:read",
     "notifications:write",
@@ -509,6 +527,8 @@ export const ROLE_TEMPLATES: Record<
     "users:sensitive:read",
     "messages:read",
     "messages:write",
+    "support:conversations:read",
+    "support:conversations:write",
     "spent:read",
     "spent:create",
     "reconciliation:read",
@@ -519,6 +539,7 @@ export const ROLE_TEMPLATES: Record<
     "notifications:read",
     "advisor:users:read",
     "advisor:report:read",
+    "advisor:profile:read",
   ],
   hr: [
     "dashboard:read",

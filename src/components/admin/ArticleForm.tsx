@@ -17,7 +17,9 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { CollapsiblePanel } from "@/components/admin/CollapsiblePanel";
 import { FormActions } from "@/components/admin/FormActions";
+import { FormField } from "@/components/admin/FormField";
 import { FormSection } from "@/components/admin/FormSection";
+import { InfoHint } from "@/components/admin/InfoHint";
 import { ImageUploader } from "@/components/admin/ImageUploader";
 import { MultiSelect } from "@/components/admin/MultiSelect";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -351,7 +353,15 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
             required
           />
           <Input
-            label="URL 别名（英文 slug）"
+            label={
+              <>
+                URL 别名（英文 slug）
+                <InfoHint
+                  className="ml-1"
+                  content={`用于 /journal/…，只能小写字母、数字和连字符，最长 ${ARTICLE_SLUG_MAX_LENGTH} 字符`}
+                />
+              </>
+            }
             value={slug}
             onChange={(e) => {
               setSlug(e.target.value.toLowerCase());
@@ -359,25 +369,31 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
             }}
             error={errors.slug}
             placeholder="例：what-is-liposome"
-            hint={`用于 /journal/…，只能小写字母、数字和连字符，最长 ${ARTICLE_SLUG_MAX_LENGTH} 字符`}
             required
           />
         </div>
 
         <div className="mt-6">
           <Textarea
-            label="摘要"
+            label={
+              <>
+                摘要
+                <InfoHint className="ml-1" content="留空时将自动从正文截取前 150 字" />
+              </>
+            }
             value={excerpt}
             onChange={(e) => {
               setExcerpt(e.target.value);
               clearError("excerpt");
             }}
             error={errors.excerpt}
-            hint={`${excerpt.length}/${ARTICLE_EXCERPT_MAX_LENGTH}，留空将自动从正文截取`}
-            rows={3}
+            rows={2}
             placeholder="用于列表卡片与分享描述"
           />
-          <div className="mt-2 flex justify-end">
+          <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-ink-muted">
+              {excerpt.length}/{ARTICLE_EXCERPT_MAX_LENGTH}
+            </p>
             <Button
               type="button"
               size="sm"
@@ -391,30 +407,42 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
         </div>
 
         <div className="mt-6">
-          <MultiSelect
-            label="所属专题"
-            options={topicOptions}
-            value={collectionIds}
-            onChange={(value) => {
-              setCollectionIds(value);
-              clearError("collectionIds");
-            }}
-            placeholder={optionsLoading ? "加载中…" : "选择专题"}
-            searchPlaceholder="搜索专题…"
-            emptyText="暂无专题，请先在专题管理中创建"
-            disabled={optionsLoading}
-          />
-          {errors.collectionIds && (
-            <p className="mt-1.5 text-sm text-status-danger-fg">{errors.collectionIds}</p>
-          )}
-          <p className="mt-1.5 text-xs text-ink-muted">
-            发布时至少归属一个专题；专题页文章按发布时间排序。
-          </p>
+          <FormField
+            label={
+              <span className="inline-flex items-center gap-1.5">
+                所属专题
+                <InfoHint content="发布时至少归属一个专题；专题页文章按发布时间排序。" />
+              </span>
+            }
+            required
+            error={errors.collectionIds}
+          >
+            <MultiSelect
+              label="所属专题"
+              options={topicOptions}
+              value={collectionIds}
+              onChange={(value) => {
+                setCollectionIds(value);
+                clearError("collectionIds");
+              }}
+              placeholder={optionsLoading ? "加载中…" : "选择专题"}
+              searchPlaceholder="搜索专题…"
+              emptyText="暂无专题，请先在专题管理中创建"
+              disabled={optionsLoading}
+            />
+          </FormField>
         </div>
       </FormSection>
 
-      <FormSection title="封面图">
-        <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
+      <FormSection
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            封面图
+            <InfoHint content="建议尺寸 1600×900 以上；列表卡片与社交分享会使用封面图。" />
+          </span>
+        }
+      >
+        <div className="grid gap-6 lg:grid-cols-[280px_1fr] lg:items-center">
           <ImageUploader
             value={coverImages}
             onChange={(images) => setCoverImages(images.slice(0, 1))}
@@ -430,9 +458,6 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
               error={errors.coverImageAlt}
               placeholder="留空使用文章标题"
             />
-            <p className="text-xs text-ink-muted">
-              建议尺寸 1600×900 以上；列表卡片与社交分享会使用封面图。
-            </p>
           </div>
         </div>
         {errors.coverImage && (
@@ -440,7 +465,14 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
         )}
       </FormSection>
 
-      <FormSection title="正文">
+      <FormSection
+        title={
+          <span className="inline-flex items-center gap-1.5">
+            正文
+            <InfoHint content="正文图片会压缩保存到 /uploads/articles/；请填写图片替代文本。发布前需有正文内容。" />
+          </span>
+        }
+      >
         <RichTextEditor
           value={content}
           onChange={(value) => {
@@ -454,9 +486,6 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
           enableImages
           onImageUpload={handleImageUpload}
         />
-        <p className="mt-2 text-xs text-ink-muted">
-          正文图片会压缩后保存到 /uploads/articles/；请填写图片替代文本。发布前需有正文内容。
-        </p>
       </FormSection>
 
       <CollapsiblePanel
@@ -484,7 +513,14 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
             </div>
           </div>
 
-          <div>
+          <FormField
+            label={
+              <span className="inline-flex items-center gap-1.5">
+                关联产品
+                <InfoHint content="文章详情页会展示关联产品卡片。" />
+              </span>
+            }
+          >
             <MultiSelect
               label="关联产品"
               options={productOptions}
@@ -495,8 +531,7 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
               emptyText="暂无产品"
               disabled={optionsLoading}
             />
-            <p className="mt-1.5 text-xs text-ink-muted">文章详情页会展示关联产品卡片。</p>
-          </div>
+          </FormField>
 
           <div>
             <TagInput
@@ -511,20 +546,30 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
           </div>
 
           <Input
-            label="SEO 标题（选填）"
+            label={
+              <>
+                SEO 标题（选填）
+                <InfoHint className="ml-1" content="留空时使用「文章标题 | NIHPLOD 旎柏」" />
+              </>
+            }
             value={seoTitle}
             onChange={(e) => setSeoTitle(e.target.value)}
             error={errors.seoTitle}
-            hint={`${seoTitle.length}/${ARTICLE_SEO_TITLE_MAX_LENGTH}，留空使用文章标题`}
+            hint={`${seoTitle.length}/${ARTICLE_SEO_TITLE_MAX_LENGTH}`}
             placeholder="留空时使用「标题 | NIHPLOD 旎柏」"
           />
 
           <Textarea
-            label="SEO 描述（选填）"
+            label={
+              <>
+                SEO 描述（选填）
+                <InfoHint className="ml-1" content="留空使用文章摘要" />
+              </>
+            }
             value={seoDescription}
             onChange={(e) => setSeoDescription(e.target.value)}
             error={errors.seoDescription}
-            hint={`${seoDescription.length}/${ARTICLE_SEO_DESCRIPTION_MAX_LENGTH}，留空使用摘要`}
+            hint={`${seoDescription.length}/${ARTICLE_SEO_DESCRIPTION_MAX_LENGTH}`}
             rows={3}
           />
         </div>

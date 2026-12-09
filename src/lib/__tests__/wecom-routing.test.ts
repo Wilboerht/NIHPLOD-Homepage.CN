@@ -1,0 +1,152 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+const prismaMock = vi.hoisted(() => ({
+  wecomRouteOverride: {
+    findMany: vi.fn(),
+  },
+}));
+vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
+
+import { WECOM_EVENT_BY_KEY } from "@/lib/wecom-events";
+import {
+  buildWecomRoutingMatrix,
+  invalidateWecomRoutingCache,
+  resolveEventTargetState,
+  resolveWecomEventTargets,
+} from "@/lib/wecom-routing";
+
+const BOSS = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=boss";
+const OPS = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=ops";
+
+function stubTargets(boss = BOSS, ops = OPS) {
+  vi.stubEnv("WECOM_BOT_WEBHOOK", boss);
+  vi.stubEnv("WECOM_OPS_WEBHOOK", ops);
+  vi.stubEnv("WECOM_JOBS_WEBHOOK", "");
+}
+
+describe("wecom routing", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    invalidateWecomRoutingCache();
+    stubTargets();
+    prismaMock.wecomRouteOverride.findMany.mockResolvedValue([]);
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("默认按事件默认目标计算，未配置目标标记为不可用", () => {
+    const event = WECOM_EVENT_BY_KEY["contact.message"];
+    const main = resolveEventTargetState(event, "main", undefined);
+    const ops = resolveEventTargetState(event, "ops", undefined);
+    const jobs = resolveEventTargetState(event, "jobs", undefined);
+
+    expect(main).toMatchObject({ enabled: true, configured: true, source: "default" });
+    expect(ops).toMatchObject({ enabled: true, configured: true, source: "default" });
+    expect(jobs).toMatchObject({ allowed: false, enabled: false });
+  });
+
+  it("普通目标可被覆盖关闭", () => {
+    const event = WECOM_EVENT_BY_KEY["contact.message"];
+    const state = resolveEventTargetState(event, "ops", {
+      eventKey: event.key,
+      target: "ops",
+      enabled: false,
+      mutedUntil: null,
+    });
+    expect(state).toMatchObject({ enabled: false, source: "override" });
+  });
+
+  it("critical main 的永久关闭被忽略", () => {
+    const event = WECOM_EVENT_BY_KEY["cron.failure"];
+    const state = resolveEventTargetState(event, "main", {
+      eventKey: event.key,
+      target: "main",
+      enabled: false,
+      mutedUntil: null,
+    });
+    expect(state).toMatchObject({ enabled: true, source: "default" });
+  });
+
+  it("critical main 支持未到期临时静音，过期后恢复默认", () => {
+    const event = WECOM_EVENT_BY_KEY["cron.failure"];
+    const now = new Date("2026-12-09T10:00:00Z");
+    const muted = resolveEventTargetState(
+      event,
+      "main",
+      {
+        eventKey: event.key,
+        target: "main",
+        enabled: false,
+        mutedUntil: new Date("2026-12-09T11:00:00Z"),
+      },
+      now
+    );
+    expect(muted).toMatchObject({ enabled: false, source: "muted" });
+
+    const expired = resolveEventTargetState(
+      event,
+      "main",
+      {
+        eventKey: event.key,
+        target: "main",
+        enabled: false,
+        mutedUntil: new Date("2026-12-09T09:00:00Z"),
+      },
+      now
+    );
+    expect(expired).toMatchObject({ enabled: true, source: "default" });
+  });
+
+  it("矩阵和解析结果保持一致", async () => {
+    const matrix = buildWecomRoutingMatrix([
+      {
+        eventKey: "contact.message",
+        target: "ops",
+        enabled: false,
+        mutedUntil: null,
+      },
+    ]);
+    const contact = matrix.find((event) => event.key === "contact.message");
+    expect(contact?.targets.find((target) => target.target === "ops")?.enabled).toBe(false);
+
+    prismaMock.wecomRouteOverride.findMany.mockResolvedValue([
+      { eventKey: "contact.message", target: "ops", enabled: false, mutedUntil: null },
+    ]);
+    const resolution = await resolveWecomEventTargets("contact.message", "contact");
+    expect(resolution.targets.map((target) => target.id)).toEqual(["main"]);
+    expect(resolution.suppressed).toBe(false);
+  });
+
+  it("非 critical 事件全部目标关闭时返回 suppressed", async () => {
+    prismaMock.wecomRouteOverride.findMany.mockResolvedValue([
+      { eventKey: "contact.message", target: "main", enabled: false, mutedUntil: null },
+      { eventKey: "contact.message", target: "ops", enabled: false, mutedUntil: null },
+    ]);
+
+    const resolution = await resolveWecomEventTargets("contact.message", "contact");
+    expect(resolution.suppressed).toBe(true);
+    expect(resolution.targets).toEqual([]);
+  });
+
+  it("critical main 临时静音到未来时 suppressed", async () => {
+    prismaMock.wecomRouteOverride.findMany.mockResolvedValue([
+      {
+        eventKey: "cron.failure",
+        target: "main",
+        enabled: false,
+        mutedUntil: new Date(Date.now() + 60 * 60 * 1000),
+      },
+    ]);
+
+    const resolution = await resolveWecomEventTargets("cron.failure", "admin");
+    expect(resolution.suppressed).toBe(true);
+    expect(resolution.targets).toEqual([]);
+  });
+
+  it("未知事件按 type 旧规则兜底", async () => {
+    const resolution = await resolveWecomEventTargets(undefined, "contact");
+    expect(resolution.targets.map((target) => target.id)).toEqual(["main", "ops"]);
+  });
+});

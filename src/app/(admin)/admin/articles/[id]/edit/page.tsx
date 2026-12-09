@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { ErrorState, PageStack } from "@/components/admin";
 import { Spinner } from "@/components/ui/Spinner";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { apiGet, ApiError } from "@/lib/api-client";
@@ -82,7 +83,15 @@ function EditArticleContent() {
           <ArrowLeft className="h-5 w-5" />
         </IconButton>
         <div className="min-w-0 flex-1">
-          <PageHeader title="编辑文章" description={article.title} />
+          <PageHeader
+            title="编辑文章"
+            description={article.title}
+            accessory={
+              <Badge variant={article.published ? "success" : "default"}>
+                {article.published ? "已发布" : "草稿"}
+              </Badge>
+            }
+          />
         </div>
       </div>
       <ArticleForm

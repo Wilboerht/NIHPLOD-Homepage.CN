@@ -91,6 +91,7 @@ export async function auditNicknameBlocked(params: {
   if (reason !== "banned") return;
 
   notifyWithCooldown({
+    eventKey: "nickname.blocked",
     ruleKey: "nickname-blocked",
     count: 1,
     cooldownMs: HOUR_MS,

@@ -4,6 +4,7 @@ import { NextRequest } from "next/server";
 const { prismaMock, hasPermissionMock } = vi.hoisted(() => ({
   prismaMock: {
     contactMessage: { count: vi.fn() },
+    supportConversation: { count: vi.fn() },
     accountDeletionRequest: { count: vi.fn() },
     spentAdjustmentApplication: { count: vi.fn() },
     pointRedemption: { count: vi.fn() },
@@ -44,6 +45,7 @@ describe("GET /api/admin/nav-counts", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     prismaMock.contactMessage.count.mockResolvedValue(3);
+    prismaMock.supportConversation.count.mockResolvedValue(1);
     prismaMock.accountDeletionRequest.count.mockResolvedValue(2);
     prismaMock.spentAdjustmentApplication.count.mockResolvedValue(5);
     prismaMock.pointRedemption.count.mockResolvedValue(4);
@@ -62,6 +64,7 @@ describe("GET /api/admin/nav-counts", () => {
     expect(res.status).toBe(200);
     expect(body.data).toEqual({
       messages: 3,
+      supportConversations: 1,
       baComplaints: 0,
       accountDeletions: 2,
       spentAdjustments: 5,
@@ -111,6 +114,7 @@ describe("GET /api/admin/nav-counts", () => {
 
     expect(body.data).toEqual({
       messages: 3,
+      supportConversations: 0,
       baComplaints: 0,
       accountDeletions: 0,
       spentAdjustments: 0,
@@ -121,6 +125,7 @@ describe("GET /api/admin/nav-counts", () => {
       systemAlerts: [],
     });
     expect(prismaMock.accountDeletionRequest.count).not.toHaveBeenCalled();
+    expect(prismaMock.supportConversation.count).not.toHaveBeenCalled();
     expect(prismaMock.spentAdjustmentApplication.count).not.toHaveBeenCalled();
     expect(prismaMock.pointRedemption.count).not.toHaveBeenCalled();
     expect(prismaMock.jobApplication.count).not.toHaveBeenCalled();

@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { ErrorState, PageStack } from "@/components/admin";
 import { Spinner } from "@/components/ui/Spinner";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
 import { apiGet, ApiError } from "@/lib/api-client";
@@ -17,6 +18,7 @@ import { apiConsole } from "@/lib/logger";
 
 interface TopicData extends TopicFormInitialData {
   id: string;
+  canIndex: boolean;
 }
 
 function EditTopicContent() {
@@ -82,7 +84,15 @@ function EditTopicContent() {
           <ArrowLeft className="h-5 w-5" />
         </IconButton>
         <div className="min-w-0 flex-1">
-          <PageHeader title="编辑专题" description={topic.title} />
+          <PageHeader
+            title="编辑专题"
+            description={`${topic.title} · ${topic.publishedCount ?? 0} 篇已发布`}
+            accessory={
+              <Badge variant={topic.canIndex ? "success" : topic.indexable ? "warning" : "default"}>
+                {topic.canIndex ? "可索引" : topic.indexable ? "索引待达标" : "未开启索引"}
+              </Badge>
+            }
+          />
         </div>
       </div>
       <TopicForm

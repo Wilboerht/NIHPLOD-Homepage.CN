@@ -10,6 +10,7 @@ import { after } from "next/server";
 import { prisma } from "./prisma";
 import { apiConsole } from "./logger";
 import { deliverWecomNotification, type WecomDeliveryResult } from "./wecom-delivery";
+import type { WecomEventKey } from "./wecom-events";
 import type { WecomNotificationType } from "./wecom";
 import { recordAlertDeliveryFailure, recordAlertSent } from "./notification-audit";
 
@@ -73,6 +74,7 @@ export async function releaseAlert(ruleKey: string, claimedAt: Date): Promise<vo
 }
 
 interface DeliverAlertInput {
+  eventKey: WecomEventKey;
   type: WecomNotificationType;
   title: string;
   lines: string[];
@@ -87,6 +89,7 @@ async function deliverAlert(input: DeliverAlertInput): Promise<WecomDeliveryResu
     result = await deliverWecomNotification({
       content,
       type: input.type,
+      eventKey: input.eventKey,
       idempotencyKey: input.idempotencyKey,
       eventType: "alert_notification",
       aggregateType: "alert",
@@ -106,11 +109,13 @@ async function deliverAlert(input: DeliverAlertInput): Promise<WecomDeliveryResu
   await recordAlertSent({
     title: input.title,
     type: input.type,
+    eventKey: input.eventKey,
     ruleKey: input.ruleKey,
     lines: input.lines,
     delivery: result.status,
     idempotencyKey: input.idempotencyKey,
     targets: [...result.sent, ...result.queued],
+    suppressedTargets: result.suppressed ?? [],
   });
 
   if (result.status === "failed") {
@@ -123,18 +128,20 @@ async function deliverAlert(input: DeliverAlertInput): Promise<WecomDeliveryResu
 
 /** 发送 Markdown 告警（无冷却；失败目标自动入 Outbox）。 */
 export function sendAlert(
+  eventKey: WecomEventKey,
   type: WecomNotificationType,
   title: string,
   lines: string[],
   idempotencyKey = `alert:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`
 ): void {
   runAfterResponse(async () => {
-    await deliverAlert({ type, title, lines, ruleKey: null, idempotencyKey });
+    await deliverAlert({ eventKey, type, title, lines, ruleKey: null, idempotencyKey });
   }, "AlertNotify");
 }
 
 /** 带冷却的告警：先 claim 再发送；失败且未能入队时释放冷却。 */
 export function notifyWithCooldown(params: {
+  eventKey: WecomEventKey;
   ruleKey: string;
   count: number;
   cooldownMs: number;
@@ -142,7 +149,7 @@ export function notifyWithCooldown(params: {
   title: string;
   lines: string[];
 }): void {
-  const { ruleKey, count, cooldownMs, type, title, lines } = params;
+  const { eventKey, ruleKey, count, cooldownMs, type, title, lines } = params;
   runAfterResponse(async () => {
     let claimedAt: Date | null = null;
     try {
@@ -156,7 +163,14 @@ export function notifyWithCooldown(params: {
     }
 
     const idempotencyKey = `alert:${ruleKey}:${claimedAt?.getTime() ?? Date.now()}`;
-    const result = await deliverAlert({ type, title, lines, ruleKey, idempotencyKey });
+    const result = await deliverAlert({
+      eventKey,
+      type,
+      title,
+      lines,
+      ruleKey,
+      idempotencyKey,
+    });
 
     // 无配置/入队失败：没有后续重试，释放冷却让下一轮扫描重新尝试
     if (result.status === "failed" && claimedAt) {
@@ -167,6 +181,7 @@ export function notifyWithCooldown(params: {
 
 /** 无冷却的运营通知（审批等）：写告警历史，失败自动入 Outbox。 */
 export function notifyOperationalEvent(params: {
+  eventKey: WecomEventKey;
   idempotencyKey: string;
   type: WecomNotificationType;
   title: string;
@@ -175,6 +190,7 @@ export function notifyOperationalEvent(params: {
 }): void {
   runAfterResponse(async () => {
     await deliverAlert({
+      eventKey: params.eventKey,
       type: params.type,
       title: params.title,
       lines: params.lines,

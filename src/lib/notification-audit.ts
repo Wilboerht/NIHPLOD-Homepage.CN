@@ -8,16 +8,18 @@ import { createAuditLog } from "./audit";
 import { apiConsole } from "./logger";
 import type { WecomNotificationType } from "./wecom";
 
-export type NotificationDelivery = "sent" | "queued" | "failed";
+export type NotificationDelivery = "sent" | "queued" | "failed" | "suppressed";
 
 export interface RecordAlertSentInput {
   title: string;
   type: WecomNotificationType;
+  eventKey?: string;
   ruleKey: string | null;
   lines: string[];
   delivery: NotificationDelivery;
   idempotencyKey?: string;
   targets?: string[];
+  suppressedTargets?: string[];
 }
 
 /** 写入站内告警历史（best-effort，不影响企业微信发送/重试）。 */
@@ -29,11 +31,15 @@ export async function recordAlertSent(input: RecordAlertSentInput): Promise<void
     detail: {
       ruleKey: input.ruleKey,
       type: input.type,
+      ...(input.eventKey ? { eventKey: input.eventKey } : {}),
       title: input.title,
       lines: input.lines,
       delivery: input.delivery,
       ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
       ...(input.targets && input.targets.length > 0 ? { targets: input.targets } : {}),
+      ...(input.suppressedTargets && input.suppressedTargets.length > 0
+        ? { suppressedTargets: input.suppressedTargets }
+        : {}),
     },
     outcome: input.delivery === "failed" ? "FAILURE" : "SUCCESS",
     source: "SYSTEM",

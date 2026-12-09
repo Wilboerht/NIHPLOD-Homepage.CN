@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { mockRequest, mockNotifyEvent, mockNotifyCooldown } = vi.hoisted(() => ({
+const { mockRequest, mockNotifyEvent, mockNotifyCooldown, mockAdminFindFirst } = vi.hoisted(() => ({
   mockRequest: vi.fn(),
   mockNotifyEvent: vi.fn(),
   mockNotifyCooldown: vi.fn(),
+  mockAdminFindFirst: vi.fn(),
 }));
 
 vi.mock("@/lib/ba-certificate-proxy", () => ({
   baCertificateRequest: (...args: unknown[]) => mockRequest(...args),
+}));
+vi.mock("@/lib/prisma", () => ({
+  prisma: { admin: { findFirst: mockAdminFindFirst } },
 }));
 vi.mock("@/lib/alert-notify", () => ({
   notifyOperationalEvent: mockNotifyEvent,
@@ -94,6 +98,13 @@ describe("notifyBaCertificateIssued", () => {
 describe("scanBaCertificateAlerts", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockAdminFindFirst.mockResolvedValue({
+      id: "owner-1",
+      email: "owner@test.com",
+      name: "Owner",
+      role: "owner",
+      permissions: [],
+    });
   });
 
   afterEach(() => {
@@ -229,5 +240,24 @@ describe("scanBaCertificateAlerts", () => {
 
     expect(result).toMatchObject({ enabled: false, alerted: false });
     expect(mockRequest).not.toHaveBeenCalled();
+  });
+
+  it("找不到 BA 已同步的扫描 actor 时发送可操作的失败告警", async () => {
+    mockAdminFindFirst.mockResolvedValue(null);
+
+    const result = await scanBaCertificateAlerts(NOW);
+
+    expect(result).toMatchObject({ enabled: true, alerted: true });
+    expect(result.error).toContain("BA_CERTIFICATE_ALERT_ACTOR_EMAIL");
+    expect(mockRequest).not.toHaveBeenCalled();
+    expect(mockNotifyCooldown).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ruleKey: "ba-certificate-scan-failed",
+        title: "BA 证书扫描失败",
+        lines: expect.arrayContaining([
+          expect.stringContaining("BA_CERTIFICATE_ALERT_ACTOR_EMAIL"),
+        ]),
+      })
+    );
   });
 });

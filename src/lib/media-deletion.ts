@@ -49,6 +49,7 @@ export async function processMediaDeletionTasks(limit = 50): Promise<number> {
       if (attempts >= 8) {
         // 达到重试上限后任务会被 attempts<8 永久排除，必须告警避免静默遗留。
         notifyWithCooldown({
+          eventKey: "media.deletion_dead",
           ruleKey: `media-deletion-dead:${task.objectKey}`,
           count: 1,
           cooldownMs: 24 * 60 * 60 * 1000,

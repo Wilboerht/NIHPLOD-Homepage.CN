@@ -95,7 +95,7 @@ model ArticleSlugRedirect {
 model ArticleProduct {
   articleId String
   productId String
-  order     Int     @default(0)
+  order     Int    @default(0)
 
   article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
   product Product @relation(fields: [productId], references: [id], onDelete: Cascade)
@@ -273,9 +273,9 @@ model JobApplication {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @default(now()) @updatedAt
 
-  job    Job                @relation(fields: [jobId], references: [id], onDelete: Restrict)
-  folder ApplicationFolder? @relation(fields: [folderId], references: [id], onDelete: SetNull)
-  user   User?              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  job        Job                   @relation(fields: [jobId], references: [id], onDelete: Restrict)
+  folder     ApplicationFolder?    @relation(fields: [folderId], references: [id], onDelete: SetNull)
+  user       User?                 @relation(fields: [userId], references: [id], onDelete: SetNull)
   interviews JobInterview[]
   events     JobApplicationEvent[]
 
@@ -306,17 +306,17 @@ enum JobInterviewResult {
 }
 
 model JobInterview {
-  id              String            @id @default(cuid())
+  id              String             @id @default(cuid())
   applicationId   String
   scheduledAt     DateTime
-  durationMinutes Int               @default(30)
-  mode            JobInterviewMode  @default(VIDEO)
+  durationMinutes Int                @default(30)
+  mode            JobInterviewMode   @default(VIDEO)
   locationOrLink  String?
   interviewer     String?
-  note            String?           @db.Text
+  note            String?            @db.Text
   result          JobInterviewResult @default(PENDING)
-  createdAt       DateTime          @default(now())
-  updatedAt       DateTime          @default(now()) @updatedAt
+  createdAt       DateTime           @default(now())
+  updatedAt       DateTime           @default(now()) @updatedAt
 
   application JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
 
@@ -325,18 +325,18 @@ model JobInterview {
 }
 
 model JobApplicationEvent {
-  id              String   @id @default(cuid())
-  applicationId   String
-  type            String // STATUS_CHANGED / NOTE_ADDED / INTERVIEW_CREATED / INTERVIEW_UPDATED / RATING_CHANGED / TAGS_CHANGED
-  fromStatus      String?
-  toStatus        String?
-  note            String?  @db.Text
-  metadata        Json?
+  id               String   @id @default(cuid())
+  applicationId    String
+  type             String // STATUS_CHANGED / NOTE_ADDED / INTERVIEW_CREATED / INTERVIEW_UPDATED / RATING_CHANGED / TAGS_CHANGED
+  fromStatus       String?
+  toStatus         String?
+  note             String?  @db.Text
+  metadata         Json?
   changedByAdminId String?
-  createdAt       DateTime @default(now())
+  createdAt        DateTime @default(now())
 
-  application JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
-  changedByAdmin Admin? @relation(fields: [changedByAdminId], references: [id], onDelete: SetNull)
+  application    JobApplication @relation(fields: [applicationId], references: [id], onDelete: Cascade)
+  changedByAdmin Admin?         @relation(fields: [changedByAdminId], references: [id], onDelete: SetNull)
 
   @@index([applicationId, createdAt])
   @@index([changedByAdminId])
@@ -458,12 +458,13 @@ model User {
   contactMessages             ContactMessage[]
   jobApplications             JobApplication[]
 
-  oauthCodes    OAuthAuthorizationCode[] @relation("OAuthCodeUser")
-  oauthSessions OAuthSession[]           @relation("OAuthSessionUser")
-  oauthConsents UserConsent[]            @relation("UserConsentUser")
-  privacyConsents PrivacyConsent[]
-  userConsentStates UserConsentState[]
-  kfIdentityLinks KfIdentityLink[]
+  oauthCodes           OAuthAuthorizationCode[] @relation("OAuthCodeUser")
+  oauthSessions        OAuthSession[]           @relation("OAuthSessionUser")
+  oauthConsents        UserConsent[]            @relation("UserConsentUser")
+  privacyConsents      PrivacyConsent[]
+  userConsentStates    UserConsentState[]
+  supportConversations SupportConversation[]
+  advisorProfile       AdvisorProfile?
 
   externalIdentities     ExternalIdentity[]
   accountDeletionRequest AccountDeletionRequest?
@@ -505,23 +506,78 @@ model ExternalIdentity {
 }
 
 /**
- * 企业微信 KF 外部身份与主站用户映射。
- * 只在用户从带 sessionId 的测肤报告入口进入 KF 且能解析出主站 userId 时写入。
+ * 客服会话（当前用于小程序护肤顾问，未来可扩展品牌客服）。
+ * 一个用户同一渠道仅一条会话，不做多会话列表。
  */
-model KfIdentityLink {
-  id             String   @id @default(cuid())
-  openKfid       String
-  externalUserId String
-  userId         String
-  source         String   @default("advisor_report")
-  linkedAt       DateTime @default(now())
-  updatedAt      DateTime @default(now()) @updatedAt
+model SupportConversation {
+  id                 String    @id @default(cuid())
+  userId             String
+  channel            String    @default("ADVISOR") // ADVISOR | BRAND
+  status             String    @default("AI_ACTIVE") // AI_ACTIVE | HUMAN_REQUESTED | HUMAN_ACTIVE | CLOSED
+  latestReportId     String?
+  lastMessageAt      DateTime  @default(now())
+  lastUserMessageAt  DateTime?
+  lastAdminMessageAt DateTime?
+  handoffRequestedAt DateTime?
+  assignedAdminId    String?
+  adminUnreadCount   Int       @default(0)
+  userUnreadCount    Int       @default(0)
+  closedAt           DateTime?
+  metadata           Json?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @default(now()) @updatedAt
+
+  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages SupportMessage[]
+
+  @@unique([userId, channel])
+  @@index([status, lastMessageAt(sort: Desc)])
+  @@index([adminUnreadCount, lastMessageAt(sort: Desc)])
+  @@index([assignedAdminId, status])
+}
+
+/**
+ * 客服消息。AI / 人工回复均落主站，Skin 只负责生成内容。
+ */
+model SupportMessage {
+  id                 String    @id @default(cuid())
+  conversationId     String
+  senderType         String // USER | AI | ADMIN | SYSTEM
+  adminId            String?
+  content            String    @db.Text
+  clientMessageId    String?
+  inReplyToMessageId String?   @unique
+  metadata           Json?
+  readByUserAt       DateTime?
+  readByAdminAt      DateTime?
+  createdAt          DateTime  @default(now())
+
+  conversation SupportConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, clientMessageId])
+  @@index([conversationId, createdAt(sort: Desc)])
+  @@index([senderType, createdAt(sort: Desc)])
+}
+
+/**
+ * 护肤顾问画像（主站唯一数据源）。data 保存结构化 key-value，
+ * 包含敏感字段；管理端查看需 advisor:profile:read。
+ */
+model AdvisorProfile {
+  id             String    @id @default(cuid())
+  userId         String    @unique
+  data           Json      @default("{}")
+  version        Int       @default(0)
+  lastReportId   String?
+  lastPlan       String?   @db.Text
+  stageStartedAt DateTime?
+  followUpAt     DateTime?
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @default(now()) @updatedAt
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
-  @@unique([openKfid, externalUserId])
-  @@index([userId])
-  @@index([linkedAt])
+  @@index([updatedAt(sort: Desc)])
 }
 
 /**
@@ -538,27 +594,27 @@ enum AccountDeletionStatus {
 }
 
 model AccountDeletionRequest {
-  id          String                @id @default(cuid())
-  userId      String                @unique // 同一用户仅一条进行中的申请
-  status      AccountDeletionStatus @default(PENDING)
+  id               String                @id @default(cuid())
+  userId           String                @unique // 同一用户仅一条进行中的申请
+  status           AccountDeletionStatus @default(PENDING)
   // 子站数据清理水位：主站匿名化事务提交后，子站 purge 成功才写此字段。
   // 失败重试时据此判断是否需要继续清理，避免“用户已 DELETED 就直接 COMPLETED”
   // 而漏掉仍持有 PII 的子站。
   subsitesPurgedAt DateTime?
   // 执行租约：抢占时写入，完成/失败必须带 leaseToken 条件更新，
   // 防止两个 worker 并发执行、慢失败覆盖 COMPLETED。
-  lockedAt    DateTime?
-  leaseToken  String?
-  reason      String? // 用户选填
+  lockedAt         DateTime?
+  leaseToken       String?
+  reason           String? // 用户选填
   // 申请时手机号的 HMAC（hashIdentifier 口径，不落明文）：冷静期内用户可能换绑手机号，
   // 执行时除当前号码哈希外还需按本哈希清理 LoginAttempt 等衍生数据
-  phoneHash   String?
-  requestedAt DateTime              @default(now())
-  scheduledAt DateTime // 冷静期结束时间（执行窗口），由 ACCOUNT_DELETION_COOLING_DAYS 决定
-  cancelledAt DateTime?
-  completedAt DateTime?
-  attempts    Int                   @default(0) // 执行失败重试次数
-  lastError   String?
+  phoneHash        String?
+  requestedAt      DateTime              @default(now())
+  scheduledAt      DateTime // 冷静期结束时间（执行窗口），由 ACCOUNT_DELETION_COOLING_DAYS 决定
+  cancelledAt      DateTime?
+  completedAt      DateTime?
+  attempts         Int                   @default(0) // 执行失败重试次数
+  lastError        String?
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
@@ -568,30 +624,29 @@ model AccountDeletionRequest {
 
 /**
  * 管理员账户合并操作台账（outbox）。
- *
  * 主站 User 合并事务必须先提交，再调用 Skin merge；Skin 失败时本表保留
  * MAIN_MERGED/FAILED 状态与临时手机号，由 cron 幂等重试。这样不会出现
  * “Skin 已删源账号、主站事务回滚”的不可逆状态。
  */
 model AdminAccountMergeOperation {
-  operationId    String    @id
-  sourceUserId   String
-  targetUserId   String
-  status         String    @default("RUNNING") // RUNNING | MAIN_MERGED | COMPLETED | FAILED
-  result         Json?
-  lastError      String?
-  attempts       Int       @default(0)
+  operationId     String    @id
+  sourceUserId    String
+  targetUserId    String
+  status          String    @default("RUNNING") // RUNNING | MAIN_MERGED | COMPLETED | FAILED
+  result          Json?
+  lastError       String?
+  attempts        Int       @default(0)
   // 仅用于跨系统历史账号/手机号映射；完成或最终失败后清空。
-  sourcePhone    String?
-  targetPhone    String?
+  sourcePhone     String?
+  targetPhone     String?
   mainCommittedAt DateTime?
-  completedAt    DateTime?
-  actorId        String?
-  actorEmail     String?
-  actorName      String?
-  reason         String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @updatedAt
+  completedAt     DateTime?
+  actorId         String?
+  actorEmail      String?
+  actorName       String?
+  reason          String?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
   @@index([status, updatedAt])
   @@index([sourceUserId])
@@ -793,18 +848,18 @@ enum PrivacyConsentDocument {
 }
 
 model PrivacyConsent {
-  id          String                 @id @default(cuid())
-  userId      String
+  id              String                 @id @default(cuid())
+  userId          String
   document        PrivacyConsentDocument
   version         String
   documentVersion Int?
   contentHash     String?
   channel         String                 @default("web")
-  grantedAt   DateTime               @default(now())
-  revokedAt   DateTime?
-  ipHash      String?
-  userAgent   String?                @db.Text
-  evidence    Json?
+  grantedAt       DateTime               @default(now())
+  revokedAt       DateTime?
+  ipHash          String?
+  userAgent       String?                @db.Text
+  evidence        Json?
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -855,7 +910,6 @@ enum ConsentEventProject {
   MAIN
   POINTS
   SKIN
-  KF
   BA
   RECRUIT
   UNKNOWN
@@ -866,32 +920,32 @@ enum ConsentEventProject {
  * 用户注销/硬删除后仍需保留最小化证据。
  */
 model ConsentEvent {
-  id             String                 @id @default(cuid())
-  userId         String?
-  subjectType    String                 @default("USER")
-  subjectHash    String
-  project        ConsentEventProject    @default(UNKNOWN)
-  document        PrivacyConsentDocument
-  version         String
-  documentVersion Int?
+  id                     String                 @id @default(cuid())
+  userId                 String?
+  subjectType            String                 @default("USER")
+  subjectHash            String
+  project                ConsentEventProject    @default(UNKNOWN)
+  document               PrivacyConsentDocument
+  version                String
+  documentVersion        Int?
   legalDocumentVersionId String?
-  contentHash     String?
-  action          ConsentEventAction
-  channel         String
-  idempotencyKey  String?
-  occurredAt      DateTime
-  ipHash          String?
-  userAgent       String?                @db.Text
-  evidence        Json?
-  retentionUntil  DateTime?
-  createdAt       DateTime               @default(now())
+  contentHash            String?
+  action                 ConsentEventAction
+  channel                String
+  idempotencyKey         String?
+  occurredAt             DateTime
+  ipHash                 String?
+  userAgent              String?                @db.Text
+  evidence               Json?
+  retentionUntil         DateTime?
+  createdAt              DateTime               @default(now())
 
   legalDocumentVersion LegalDocumentVersion? @relation(fields: [legalDocumentVersionId], references: [id], onDelete: SetNull)
 
+  @@unique([userId, idempotencyKey], map: "ConsentEvent_userId_idempotencyKey_key")
   @@index([userId, occurredAt(sort: Desc)])
   @@index([legalDocumentVersionId])
   @@index([idempotencyKey])
-  @@unique([userId, idempotencyKey], map: "ConsentEvent_userId_idempotencyKey_key")
   @@index([subjectHash, occurredAt(sort: Desc)])
   @@index([project, document, occurredAt(sort: Desc)])
   @@index([retentionUntil])
@@ -1020,6 +1074,21 @@ model NotificationOutbox {
   @@index([channel, status])
 }
 
+/** 企业微信事件路由覆盖：默认值在 wecom-events.ts，表中只存事件/目标覆盖。 */
+model WecomRouteOverride {
+  id             String    @id @default(cuid())
+  eventKey       String
+  target         String // main | ops | jobs
+  enabled        Boolean
+  mutedUntil     DateTime? // 仅 critical main 临时静音
+  updatedById    String?
+  updatedByEmail String?
+  updatedAt      DateTime  @updatedAt
+
+  @@unique([eventKey, target])
+  @@index([eventKey])
+}
+
 model SmsCode {
   id        String   @id @default(cuid())
   phone     String
@@ -1110,7 +1179,10 @@ model AuditLog {
   admin     Admin?   @relation(fields: [adminId], references: [id], onDelete: Restrict)
   user      User?    @relation(fields: [userId], references: [id], onDelete: Restrict)
   createdAt DateTime @default(now())
+  // 大表运维索引（GIN/trgm、部分索引、手工并发索引）以 prisma/index-manifest.ts 为准。
 
+  @@id([id, createdAt])
+  @@unique([chainSeq, createdAt])
   @@index([action, createdAt(sort: Desc)])
   @@index([targetType, targetId])
   @@index([targetType, createdAt(sort: Desc)])
@@ -1124,12 +1196,11 @@ model AuditLog {
   @@index([sessionJti])
   @@index([riskLevel, createdAt(sort: Desc)])
   @@index([chainSeq])
-  @@id([id, createdAt])
-  @@unique([chainSeq, createdAt])
-  // 大表运维索引（GIN/trgm、部分索引、手工并发索引）以 prisma/index-manifest.ts 为准。
 }
 
-/** 审计链游标：串行分配 chainSeq 与 prevHash，替代全表链尾查询。 */
+/**
+ * 审计链游标：串行分配 chainSeq 与 prevHash，替代全表链尾查询。
+ */
 model AuditChainCursor {
   stream    String   @id
   seq       BigInt   @default(0)
@@ -1400,17 +1471,17 @@ enum SpentOrderSource {
 
 // 外部商城消费额同步幂等记录（商城侧单据号唯一，防止重复上报重复入账）
 model SpentSyncRecord {
-  id         String            @id @default(cuid())
-  userId     String
-  reference  String // 商城侧唯一单据号（幂等键）
-  orderNo    String? // 原始订单号/小票号
-  orderNoKey String? // 规范化订单号；跨来源去重
-  source     SpentOrderSource? // 入账来源；历史数据为空
-  spentDelta Int // 实际生效的消费额变动（元，正负均可，可能被 0 下限钳制）
+  id             String            @id @default(cuid())
+  userId         String
+  reference      String // 商城侧唯一单据号（幂等键）
+  orderNo        String? // 原始订单号/小票号
+  orderNoKey     String? // 规范化订单号；跨来源去重
+  source         SpentOrderSource? // 入账来源；历史数据为空
+  spentDelta     Int // 实际生效的消费额变动（元，正负均可，可能被 0 下限钳制）
   requestedDelta Int? // 请求值（钳制前）；幂等比较使用该值，历史数据为空时回退 spentDelta
-  note       String?           @db.Text
-  revertedAt DateTime? // 导入撤销时间（保留记录做审计，不物理删除）
-  createdAt  DateTime          @default(now())
+  note           String?           @db.Text
+  revertedAt     DateTime? // 导入撤销时间（保留记录做审计，不物理删除）
+  createdAt      DateTime          @default(now())
 
   user User @relation(fields: [userId], references: [id], onDelete: Restrict)
 
@@ -1465,35 +1536,35 @@ enum SpentImportUndoStatus {
 }
 
 model SpentImportBatch {
-  id            String                 @id @default(cuid())
-  adminId       String
-  fileName      String // 上传文件名（清洗后）
-  fileHash      String? // 文件内容 MD5（仅审计参考，幂等以逐行 reference 为准）
-  reason        String?                @db.Text
-  version       String?
-  approvalId    String? // 审批执行幂等键：同一审批重试复用同一批次
-  status        SpentImportBatchStatus @default(PROCESSING)
-  processedRows Int                    @default(0)
-  lastError     String?                @db.Text
-  startedAt     DateTime               @default(now())
-  leaseToken    String? // 导入执行器租约；撤销/超时回收后禁止旧执行器继续写入
-  heartbeatAt   DateTime? // 每行处理时续租
-  finishedAt    DateTime?
-  totalRows     Int // Excel 数据行总数
-  successRows   Int // 成功入账行数
-  duplicateRows Int                    @default(0) // 幂等命中（重复入账被跳过）行数
-  errorRows     Int // 失败行数
-  totalAmount   Int // 实际净入账金额（元，成功行 appliedDelta 之和）
-  undoneAt      DateTime? // 整批撤销时间（撤销后禁止再次撤销）
-  undoStatus      SpentImportUndoStatus @default(IDLE)
+  id              String                 @id @default(cuid())
+  adminId         String
+  fileName        String // 上传文件名（清洗后）
+  fileHash        String? // 文件内容 MD5（仅审计参考，幂等以逐行 reference 为准）
+  reason          String?                @db.Text
+  version         String?
+  approvalId      String? // 审批执行幂等键：同一审批重试复用同一批次
+  status          SpentImportBatchStatus @default(PROCESSING)
+  processedRows   Int                    @default(0)
+  lastError       String?                @db.Text
+  startedAt       DateTime               @default(now())
+  leaseToken      String? // 导入执行器租约；撤销/超时回收后禁止旧执行器继续写入
+  heartbeatAt     DateTime? // 每行处理时续租
+  finishedAt      DateTime?
+  totalRows       Int // Excel 数据行总数
+  successRows     Int // 成功入账行数
+  duplicateRows   Int                    @default(0) // 幂等命中（重复入账被跳过）行数
+  errorRows       Int // 失败行数
+  totalAmount     Int // 实际净入账金额（元，成功行 appliedDelta 之和）
+  undoneAt        DateTime? // 整批撤销时间（撤销后禁止再次撤销）
+  undoStatus      SpentImportUndoStatus  @default(IDLE)
   undoLeaseToken  String?
   undoHeartbeatAt DateTime?
   undoStartedAt   DateTime?
   undoCompletedAt DateTime?
   undoProgress    Json?
-  undoError       String?               @db.Text
-  undoAttempts    Int                   @default(0)
-  createdAt     DateTime               @default(now())
+  undoError       String?                @db.Text
+  undoAttempts    Int                    @default(0)
+  createdAt       DateTime               @default(now())
 
   admin Admin            @relation(fields: [adminId], references: [id])
   rows  SpentImportRow[]
@@ -1992,38 +2063,38 @@ model LegalDocument {
   draftUpdatedByName  String?
 
   // 已发布快照：null 表示从未发布，公开页回退代码内置默认内容
-  publishedContent Json?
-  publishedVersion Int       @default(0)
-  publishedAt      DateTime?
-  publishedById    String?
-  publishedByEmail String?
-  publishedByName  String?
+  publishedContent         Json?
+  publishedVersion         Int       @default(0)
+  publishedAt              DateTime?
+  publishedById            String?
+  publishedByEmail         String?
+  publishedByName          String?
   requiredConsentVersionId String?
 
   schemaVersion Int      @default(1)
   createdAt     DateTime @default(now())
   updatedAt     DateTime @default(now()) @updatedAt
 
-  versions                  LegalDocumentVersion[]
-  requiredConsentVersion    LegalDocumentVersion? @relation("RequiredConsentVersion", fields: [requiredConsentVersionId], references: [id], onDelete: SetNull)
+  versions               LegalDocumentVersion[]
+  requiredConsentVersion LegalDocumentVersion?  @relation("RequiredConsentVersion", fields: [requiredConsentVersionId], references: [id], onDelete: SetNull)
 }
 
 model LegalDocumentVersion {
-  id            String        @id @default(cuid())
-  documentId    String
-  document      LegalDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  version            Int
-  content            Json
-  contentHash        String
-  requiresReconsent  Boolean       @default(false)
-  materiality        LegalMateriality @default(NON_MATERIAL)
-  effectiveAt        DateTime?
-  reviewedById       String?
-  reviewedByEmail    String?
-  reviewedByName     String?
-  sectionCount       Int           @default(0)
-  note          String?       @db.Text
-  schemaVersion Int           @default(1)
+  id                String           @id @default(cuid())
+  documentId        String
+  document          LegalDocument    @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  version           Int
+  content           Json
+  contentHash       String
+  requiresReconsent Boolean          @default(false)
+  materiality       LegalMateriality @default(NON_MATERIAL)
+  effectiveAt       DateTime?
+  reviewedById      String?
+  reviewedByEmail   String?
+  reviewedByName    String?
+  sectionCount      Int              @default(0)
+  note              String?          @db.Text
+  schemaVersion     Int              @default(1)
 
   // 管理员快照：不建 FK，避免管理员删除/匿名化被历史版本阻塞
   createdById    String?
@@ -2032,7 +2103,7 @@ model LegalDocumentVersion {
 
   createdAt DateTime @default(now())
 
-  requiredByDocuments LegalDocument[]   @relation("RequiredConsentVersion")
+  requiredByDocuments LegalDocument[]    @relation("RequiredConsentVersion")
   userConsentStates   UserConsentState[]
   consentEvents       ConsentEvent[]
 

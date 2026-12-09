@@ -196,6 +196,53 @@ export function mapAdvisorError(result: { status: number; code: string; message:
   return { status: 502, code: result.code, message: result.message };
 }
 
+/**
+ * 顾问聊天：主站 -> Skin 内部 AI 生成。
+ * userId 通过 query 绑定签名，避免跨用户调用；主线只负责持久化，Skin 不落会话。
+ */
+export interface AdvisorChatMessage {
+  role: "user" | "assistant";
+  content: string;
+}
+
+export interface AdvisorChatPayload {
+  userId: string;
+  messages: AdvisorChatMessage[];
+  profile: Record<string, string>;
+  reportSessionId?: string | null;
+}
+
+export interface AdvisorChatResult {
+  reply: string;
+  profilePatch?: Record<string, string>;
+  reportUsed?: boolean;
+  reportSessionId?: string | null;
+  usage?: {
+    provider?: string;
+    model?: string;
+    promptTokens?: number;
+    completionTokens?: number;
+  };
+}
+
+export async function requestAdvisorChat(
+  payload: AdvisorChatPayload,
+  options: { timeoutMs?: number } = {}
+): Promise<AdvisorResult<AdvisorChatResult>> {
+  return advisorRequest<AdvisorChatResult>("/api/internal/advisor/chat", {
+    method: "POST",
+    query: { userId: payload.userId },
+    body: {
+      userId: payload.userId,
+      messages: payload.messages,
+      profile: payload.profile,
+      reportSessionId: payload.reportSessionId ?? null,
+    },
+    signQuery: true,
+    timeoutMs: options.timeoutMs ?? 60000,
+  });
+}
+
 // ============================================
 // 账号注销：子站用户数据清除目标注册表
 // ============================================

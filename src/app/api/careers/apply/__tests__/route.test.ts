@@ -47,6 +47,8 @@ vi.mock("@/lib/resume-files", () => ({
 }));
 vi.mock("@/lib/wecom", () => ({
   resolveWecomTargets: mocks.resolveWecomTargets,
+  resolveWecomTargetsForIds: () => mocks.resolveWecomTargets(),
+  isWecomTargetConfigured: () => true,
   sendWecomNotificationToTarget: mocks.sendWecomNotificationToTarget,
   formatJobApplicationToWecom: mocks.formatJobApplicationToWecom,
 }));
@@ -259,7 +261,12 @@ describe("POST /api/careers/apply", () => {
         channel: "WECOM",
         eventType: "job_application",
         aggregateId: "app-1",
-        payload: { content: "msg", wecomType: "job", target: "main" },
+        payload: {
+          content: "msg",
+          wecomType: "job",
+          eventKey: "job.application",
+          target: "main",
+        },
       })
     );
   });
@@ -293,7 +300,12 @@ describe("POST /api/careers/apply", () => {
     expect(mocks.enqueueNotificationWithResult).toHaveBeenCalledWith(
       expect.objectContaining({
         idempotencyKey: "job-application:app-1:jobs",
-        payload: { content: "msg", wecomType: "job", target: "jobs" },
+        payload: {
+          content: "msg",
+          wecomType: "job",
+          eventKey: "job.application",
+          target: "jobs",
+        },
       })
     );
   });

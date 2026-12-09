@@ -31,6 +31,7 @@ export function notifyCronFailure(
 ): void {
   if (trigger === "manual") return;
   notifyWithCooldown({
+    eventKey: "cron.failure",
     ruleKey: `cron-failure:${taskName}`,
     count: 1,
     cooldownMs: 30 * MINUTE,
@@ -50,6 +51,7 @@ export function notifyCronFailure(
 export function notifyNotificationOutboxDead(count: number): void {
   if (count <= 0) return;
   notifyWithCooldown({
+    eventKey: "outbox.dead",
     ruleKey: "notification-outbox-dead",
     count,
     cooldownMs: 30 * MINUTE,
@@ -78,6 +80,7 @@ export function notifyWebhookFailureDrop(params: {
   error?: string | null;
 }): void {
   notifyWithCooldown({
+    eventKey: "webhook.drop",
     ruleKey: `webhook-drop:${params.kind}:${params.clientId}`,
     count: 1,
     cooldownMs: 30 * MINUTE,
@@ -108,6 +111,7 @@ export async function scanWebhookFailureQueues(now = new Date()): Promise<void> 
   if (total === 0) return;
 
   notifyWithCooldown({
+    eventKey: "webhook.backlog",
     ruleKey: "webhook-failure-backlog",
     count: total,
     cooldownMs: 6 * HOUR,
@@ -139,6 +143,7 @@ export function notifyAccountDeletionFailure(params: {
     const userLabel = user ? user.nickname || maskPhone(user.phone) : params.userId;
 
     notifyWithCooldown({
+      eventKey: "account_deletion.failed",
       ruleKey: `account-deletion-failed:${params.requestId}`,
       count: params.attempts,
       cooldownMs: DAY,
@@ -159,6 +164,7 @@ export function notifyAccountDeletionFailure(params: {
 /** 对账任务本身执行失败（数据库/查询异常），与"发现待处理事项"区分 */
 export function notifyReconciliationTaskFailure(error: string): void {
   notifyWithCooldown({
+    eventKey: "reconciliation.task_failed",
     ruleKey: "reconciliation-task-failed",
     count: 1,
     cooldownMs: 6 * HOUR,
@@ -170,6 +176,7 @@ export function notifyReconciliationTaskFailure(error: string): void {
 
 export function notifyReconciliationIssues(result: ReconciliationReport): void {
   notifyWithCooldown({
+    eventKey: "reconciliation.issues",
     ruleKey: "admin-reconciliation",
     count: result.summary.totalIssueCount,
     cooldownMs: 6 * HOUR,
@@ -197,6 +204,7 @@ export function notifyAuditExportFailure(params: {
   error: string;
 }): void {
   notifyWithCooldown({
+    eventKey: "audit.export_failed",
     ruleKey: `audit-export-failed:${params.jobId}`,
     count: 1,
     cooldownMs: DAY,
@@ -221,6 +229,7 @@ export function notifyAuditRetentionResult(params: {
   error?: string | null;
 }): void {
   notifyWithCooldown({
+    eventKey: "audit.retention_result",
     ruleKey: `audit-retention:${params.status}`,
     count: 1,
     cooldownMs: 10 * MINUTE,
@@ -240,6 +249,7 @@ export function notifyAuditIntegrityFailure(
   results: Array<{ stream: string; day: string; error?: string }>
 ): void {
   notifyWithCooldown({
+    eventKey: "audit.integrity_failed",
     ruleKey: "audit-integrity-failed",
     count: results.length,
     cooldownMs: 6 * HOUR,

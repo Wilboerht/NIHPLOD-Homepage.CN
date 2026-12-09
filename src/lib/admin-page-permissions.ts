@@ -125,6 +125,10 @@ export const ADMIN_PAGE_RULES: readonly AdminPageRule[] = [
     ],
   },
   {
+    match: (pathname) => pathname === "/admin/customer-service",
+    allOf: ["support:conversations:read"],
+  },
+  {
     match: (pathname) => pathname === "/admin/spent-adjustments",
     anyOf: ["spent:read", "spent:import", "spent:create", "spent:review"],
   },
@@ -174,6 +178,10 @@ export const ADMIN_PAGE_RULES: readonly AdminPageRule[] = [
   },
   {
     match: (pathname) => pathname === "/admin/notification-outbox",
+    allOf: ["notifications:read"],
+  },
+  {
+    match: (pathname) => pathname === "/admin/notification-routing",
     allOf: ["notifications:read"],
   },
 
