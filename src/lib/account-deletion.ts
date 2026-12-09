@@ -331,6 +331,7 @@ export async function executeAccountDeletion(
       // 顾问会话（SupportMessage 级联）与画像属于用户个人数据，注销时物理删除
       await tx.supportConversation.deleteMany({ where: { userId } });
       await tx.advisorProfile.deleteMany({ where: { userId } });
+      await tx.advisorAiConsent.deleteMany({ where: { userId } });
 
       // 积分兑换单：待履约的一律取消（用户已注销，不再寄送）。
       // 逐行 CAS 抢占后再归还库存：避免与管理员取消并发时 updateMany 命中 0 行、

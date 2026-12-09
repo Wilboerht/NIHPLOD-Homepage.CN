@@ -1,0 +1,130 @@
+// @vitest-environment jsdom
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
+
+const apiGetMock = vi.fn();
+const routerReplaceMock = vi.fn();
+const searchParamsMock = vi.hoisted(() => ({ current: new URLSearchParams() }));
+
+vi.mock("@/lib/api-client", () => ({
+  apiGet: (...args: unknown[]) => apiGetMock(...args),
+  apiPatch: vi.fn(),
+  apiPost: vi.fn(),
+  ApiError: class ApiError extends Error {},
+}));
+
+const canMock = vi.fn().mockReturnValue(true);
+vi.mock("@/hooks/useAdminPermissions", () => ({
+  useAdminPermissions: () => ({ can: canMock }),
+}));
+vi.mock("@/contexts/AdminSessionContext", () => ({
+  useAdminSession: () => ({
+    can: canMock,
+    loading: false,
+    redirecting: false,
+    error: null,
+    refresh: vi.fn(),
+  }),
+}));
+vi.mock("@/components/ui/Toast", () => ({
+  useToast: () => ({ success: vi.fn(), error: vi.fn() }),
+}));
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({ replace: routerReplaceMock }),
+  useSearchParams: () => searchParamsMock.current,
+}));
+
+import CustomerServicePage from "../customer-service/page";
+
+const listItem = {
+  id: "c1",
+  status: "HUMAN_REQUESTED",
+  adminUnreadCount: 2,
+  handoffRequestedAt: "2026-12-09T10:00:00.000Z",
+  lastMessageAt: "2026-12-09T10:05:00.000Z",
+  latestReportId: null,
+  user: {
+    id: "u1",
+    nickname: "张三",
+    avatar: null,
+    phone: "13800000000",
+    status: "ACTIVE",
+    membershipLevel: "GOLD",
+  },
+  lastMessage: {
+    senderType: "USER",
+    content: "想咨询屏障修护",
+    createdAt: "2026-12-09T10:05:00.000Z",
+  },
+};
+
+const detail = {
+  conversation: {
+    id: "c1",
+    status: "HUMAN_REQUESTED",
+    latestReportId: null,
+    lastMessageAt: "2026-12-09T10:05:00.000Z",
+    lastUserMessageAt: "2026-12-09T10:05:00.000Z",
+    lastAdminMessageAt: null,
+    handoffRequestedAt: "2026-12-09T10:00:00.000Z",
+    assignedAdminId: null,
+    adminUnreadCount: 2,
+    userUnreadCount: 0,
+  },
+  user: listItem.user,
+  messages: [
+    {
+      id: "m1",
+      senderType: "USER",
+      adminId: null,
+      content: "你好，我想咨询屏障修护",
+      metadata: null,
+      createdAt: "2026-12-09T10:05:00.000Z",
+    },
+  ],
+  actions: { canReply: true, canClose: true, canResumeAi: false },
+};
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  searchParamsMock.current = new URLSearchParams();
+  apiGetMock.mockImplementation((url: string) => {
+    if (url.endsWith("/conversations")) {
+      return Promise.resolve({
+        items: [listItem],
+        pagination: { total: 1 },
+        counts: { unread: 2, handoff: 1 },
+      });
+    }
+    if (url.endsWith("/conversations/c1")) {
+      return Promise.resolve(detail);
+    }
+    return Promise.reject(new Error(`unexpected url: ${url}`));
+  });
+});
+
+describe("客服工作台页面", () => {
+  it("从通知深链读取状态筛选并渲染会话列表", async () => {
+    searchParamsMock.current = new URLSearchParams("status=HUMAN_REQUESTED");
+
+    render(<CustomerServicePage />);
+
+    expect(await screen.findByText("张三")).toBeInTheDocument();
+    expect(screen.getByText("选择一个会话")).toBeInTheDocument();
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/admin/customer-service/conversations",
+      expect.objectContaining({ status: "HUMAN_REQUESTED" })
+    );
+  });
+
+  it("点击会话后加载详情并展示消息与回复区", async () => {
+    render(<CustomerServicePage />);
+
+    fireEvent.click((await screen.findByText("张三")).closest("button")!);
+
+    expect(await screen.findByText("你好，我想咨询屏障修护")).toBeInTheDocument();
+    expect(screen.getByLabelText("回复内容")).toBeInTheDocument();
+    expect(apiGetMock).toHaveBeenCalledWith("/api/admin/customer-service/conversations/c1");
+  });
+});

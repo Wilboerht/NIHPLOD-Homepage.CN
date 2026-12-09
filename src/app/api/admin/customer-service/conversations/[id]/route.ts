@@ -4,10 +4,14 @@ import { prisma } from "@/lib/prisma";
 import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
+import { maskPhone } from "@/lib/mask-phone";
+import { createAuditLog } from "@/lib/audit";
 import {
   ADVISOR_CHANNEL,
   SUPPORT_SENDER,
   SUPPORT_STATUS,
+  markConversationReadForAdmin,
+  serializeSupportMessage,
 } from "@/lib/advisor-support";
 import { apiConsole } from "@/lib/logger";
 
@@ -16,6 +20,99 @@ export const dynamic = "force-dynamic";
 const BodySchema = z.object({
   action: z.enum(["close", "resume_ai"]),
 });
+
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  try {
+    const admin = await verifyAuth(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: { code: "UNAUTHORIZED", message: "未授权访问" } },
+        { status: 401 }
+      );
+    }
+    if (!hasAdminPermission(admin, "support:conversations:read")) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "权限不足：客服会话查看" } },
+        { status: 403 }
+      );
+    }
+    const limited = await checkAdminRateLimit(request, "admin-read", admin.id);
+    if (limited) return limited;
+
+    const { id } = await params;
+    if (!validateCUID(id)) return invalidIdResponse();
+
+    const conversation = await prisma.supportConversation.findFirst({
+      where: { id, channel: ADVISOR_CHANNEL },
+      include: {
+        user: {
+          select: {
+            id: true,
+            nickname: true,
+            avatar: true,
+            phone: true,
+            status: true,
+            membershipLevel: true,
+          },
+        },
+        messages: {
+          orderBy: { createdAt: "asc" },
+          take: 100,
+        },
+      },
+    });
+    if (!conversation) {
+      return NextResponse.json(
+        { success: false, error: { code: "NOT_FOUND", message: "会话不存在" } },
+        { status: 404 }
+      );
+    }
+
+    await markConversationReadForAdmin(conversation.id);
+
+    const canWrite = hasAdminPermission(admin, "support:conversations:write");
+    return NextResponse.json({
+      success: true,
+      data: {
+        conversation: {
+          id: conversation.id,
+          status: conversation.status,
+          latestReportId: conversation.latestReportId,
+          lastMessageAt: conversation.lastMessageAt.toISOString(),
+          lastUserMessageAt: conversation.lastUserMessageAt?.toISOString() ?? null,
+          lastAdminMessageAt: conversation.lastAdminMessageAt?.toISOString() ?? null,
+          handoffRequestedAt: conversation.handoffRequestedAt?.toISOString() ?? null,
+          assignedAdminId: conversation.assignedAdminId,
+          adminUnreadCount: 0,
+          userUnreadCount: conversation.userUnreadCount,
+        },
+        user: {
+          id: conversation.user.id,
+          nickname: conversation.user.nickname,
+          avatar: conversation.user.avatar,
+          phone: maskPhone(conversation.user.phone),
+          status: conversation.user.status,
+          membershipLevel: conversation.user.membershipLevel,
+        },
+        messages: conversation.messages.map(serializeSupportMessage),
+        actions: {
+          canReply: canWrite,
+          canClose: canWrite && conversation.status !== SUPPORT_STATUS.CLOSED,
+          canResumeAi: canWrite && conversation.status !== SUPPORT_STATUS.AI_ACTIVE,
+        },
+      },
+    });
+  } catch (error) {
+    apiConsole.error("[AdminCustomerService] detail failed", error);
+    return NextResponse.json(
+      { success: false, error: { code: "INTERNAL_ERROR", message: "获取会话详情失败" } },
+      { status: 500 }
+    );
+  }
+}
 
 export async function PATCH(
   request: NextRequest,
@@ -86,6 +183,21 @@ export async function PATCH(
         },
       });
       return next;
+    });
+
+    void createAuditLog({
+      action: closing ? "advisor_conversation_close" : "advisor_conversation_resume_ai",
+      targetType: "support_conversation",
+      targetId: conversation.id,
+      detail: { status: updated.status },
+      actorType: "ADMIN",
+      actorEmail: admin.email,
+      actorName: admin.name,
+      actorRole: admin.role,
+      authMethod: "session",
+      sessionJti: admin.jti,
+      adminId: admin.id,
+      request,
     });
 
     return NextResponse.json({

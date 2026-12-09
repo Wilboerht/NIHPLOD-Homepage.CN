@@ -87,6 +87,9 @@ describe("GET /api/admin/nav-counts", () => {
         },
       ],
     });
+    expect(prismaMock.supportConversation.count).toHaveBeenCalledWith({
+      where: { channel: "ADVISOR", status: "HUMAN_REQUESTED" },
+    });
     expect(prismaMock.accountDeletionRequest.count).toHaveBeenCalledWith({
       where: { status: "FAILED" },
     });

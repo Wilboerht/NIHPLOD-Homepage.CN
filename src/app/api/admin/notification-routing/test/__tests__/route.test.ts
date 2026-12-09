@@ -33,6 +33,7 @@ import { verifyAuth } from "@/lib/auth";
 import { POST } from "../route";
 
 const OWNER = { id: "admin-1", email: "owner@test.com", name: "Owner", role: "owner" };
+const OPS = { id: "admin-2", email: "ops@test.com", name: "Ops", role: "ops" };
 
 function request(body: unknown): NextRequest {
   return new NextRequest("http://localhost/api/admin/notification-routing/test", {
@@ -63,5 +64,12 @@ describe("notification routing test API", () => {
     sendMock.mockResolvedValue({ success: false, error: "bad gateway" });
     const response = await POST(request({ target: "main" }));
     expect(response.status).toBe(502);
+  });
+
+  it("非 owner 测试综合管理群返回 403", async () => {
+    vi.mocked(verifyAuth).mockResolvedValue(OPS as never);
+    const response = await POST(request({ target: "main" }));
+    expect(response.status).toBe(403);
+    expect(sendMock).not.toHaveBeenCalled();
   });
 });

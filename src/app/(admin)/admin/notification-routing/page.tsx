@@ -1,18 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Bell, LockKeyhole, RefreshCw, Send, ShieldAlert } from "lucide-react";
+import { LockKeyhole, RefreshCw, Send, ShieldAlert } from "lucide-react";
 import { Alert } from "@/components/admin/Alert";
 import {
   AdminHubTabs,
+  DataTable,
+  ListToolbar,
   PageHeader,
   PageStack,
   PanelCard,
   RequirePermission,
+  type Column,
 } from "@/components/admin";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
-import { Empty } from "@/components/ui/Empty";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
@@ -62,6 +64,7 @@ interface RoutingData {
     canWrite: boolean;
     canManageMain: boolean;
     canManageCritical: boolean;
+    canTestMain: boolean;
   };
   now: string;
 }
@@ -145,11 +148,9 @@ function NotificationRoutingContent() {
     deferInEffect(() => void load());
   }, [load]);
 
-  const visibleCategories = useMemo(() => {
-    const keys = new Set((data?.events ?? []).map((event) => event.category));
-    return WECOM_EVENT_CATEGORIES.filter(
-      (entry) => (!category || entry.key === category) && keys.has(entry.key)
-    );
+  const visibleEvents = useMemo(() => {
+    const events = data?.events ?? [];
+    return category ? events.filter((event) => event.category === category) : events;
   }, [category, data?.events]);
 
   const updateRoute = async (
@@ -248,6 +249,102 @@ function NotificationRoutingContent() {
     }
   };
 
+  const targetLabel = (targetId: string) =>
+    (data?.targets ?? []).find((target) => target.id === targetId)?.label ?? targetId;
+
+  const categoryLabel = (categoryKey: WecomEventCategory) =>
+    WECOM_EVENT_CATEGORIES.find((entry) => entry.key === categoryKey)?.label ?? categoryKey;
+
+  const renderTargetControl = (event: WecomEventState, targetId: string) => {
+    const target = sortTargets(event.targets).find((item) => item.target === targetId);
+    if (!target) return <span className="text-xs text-ink-muted">—</span>;
+    const acting = actingKey === `${event.key}:${target.target}`;
+    const disabled =
+      !data?.capabilities.canWrite || !target.allowed || !target.configured || acting;
+    const criticalMain = event.critical && target.target === "main";
+    const canManageMain = data?.capabilities.canManageMain ?? false;
+
+    if (criticalMain) {
+      return (
+        <div className="flex flex-col items-center gap-1">
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={!target.allowed || !data?.capabilities.canManageCritical || acting}
+            onClick={() => void handleToggle(event, target)}
+          >
+            {target.source === "muted" ? "恢复" : "临时静音"}
+          </Button>
+          <span className="text-center text-xs text-ink-muted">{targetText(target)}</span>
+        </div>
+      );
+    }
+
+    return (
+      <div className="flex flex-col items-center gap-1">
+        <Switch
+          ariaLabel={`${event.label} 投递到 ${targetId}`}
+          checked={target.enabled}
+          disabled={disabled || (target.target === "main" && !canManageMain)}
+          onChange={() => void handleToggle(event, target)}
+        />
+        <span className="text-center text-xs text-ink-muted">
+          {!target.allowed
+            ? "—"
+            : target.target === "main" && !canManageMain
+              ? "仅 owner"
+              : targetText(target)}
+        </span>
+      </div>
+    );
+  };
+
+  const eventColumn: Column<WecomEventState> = {
+    key: "event",
+    title: "事件",
+    render: (_, event) => (
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="truncate text-sm font-medium text-ink">{event.label}</p>
+          {event.critical && (
+            <Badge variant="warning" size="sm">
+              <span className="inline-flex items-center gap-1">
+                <LockKeyhole className="h-3 w-3" />
+                强制 main
+              </span>
+            </Badge>
+          )}
+        </div>
+        <p className="mt-0.5 truncate font-mono text-xs text-ink-muted">{event.key}</p>
+        {event.description && (
+          <p className="mt-0.5 truncate text-xs text-ink-muted">{event.description}</p>
+        )}
+      </div>
+    ),
+  };
+
+  const categoryColumn: Column<WecomEventState> = {
+    key: "category",
+    title: "分类",
+    width: "120px",
+    align: "center",
+    render: (_, event) => (
+      <Badge variant="secondary" size="sm">
+        {categoryLabel(event.category)}
+      </Badge>
+    ),
+  };
+
+  const targetColumns: Column<WecomEventState>[] = TARGET_ORDER.map((targetId) => ({
+    key: `target-${targetId}`,
+    title: targetLabel(targetId),
+    width: "140px",
+    align: "center",
+    render: (_, event) => renderTargetControl(event, targetId),
+  }));
+
+  const eventColumns = [eventColumn, ...(category ? [] : [categoryColumn]), ...targetColumns];
+
   if (loading && !data) return <RoutingSkeleton />;
 
   return (
@@ -271,179 +368,143 @@ function NotificationRoutingContent() {
       <AdminHubTabs section="notifications" />
 
       {error && (
-        <Alert tone="warning" density="md" icon={<ShieldAlert className="h-4 w-4" />}>
+        <Alert
+          tone="danger"
+          density="md"
+          icon={<ShieldAlert className="h-4 w-4" />}
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+              onClick={() => void load()}
+            >
+              重试
+            </Button>
+          }
+        >
           {error}
         </Alert>
       )}
 
-      <PanelCard className="space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-sm text-ink-muted">目标状态</span>
-          {(data?.targets ?? []).map((target) => (
-            <Badge key={target.id} variant={target.configured ? "success" : "warning"} size="sm">
-              {target.label}：{target.configured ? "已配置" : "未配置"}
-            </Badge>
-          ))}
-        </div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
-          <div className="w-full sm:w-44">
-            <Select
-              size="sm"
-              aria-label="筛选事件分类"
-              value={category}
-              onChange={(event) => setCategory(event.target.value as "" | WecomEventCategory)}
-              options={[
-                { value: "", label: "全部分类" },
-                ...WECOM_EVENT_CATEGORIES.map((entry) => ({
-                  value: entry.key,
-                  label: entry.label,
-                })),
-              ]}
-            />
+      <PanelCard>
+        <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+          <div className="min-w-0 space-y-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-sm font-medium text-ink">目标状态</span>
+              {(data?.targets ?? []).map((target) => (
+                <Badge
+                  key={target.id}
+                  variant={target.configured ? "success" : "warning"}
+                  size="sm"
+                >
+                  {target.label}：{target.configured ? "已配置" : "未配置"}
+                </Badge>
+              ))}
+            </div>
+            <p className="max-w-2xl text-xs text-ink-muted">
+              综合管理群的 critical 变更仅 owner 可操作；安全/审批/系统告警只允许临时静音，最长 24
+              小时。
+            </p>
           </div>
-          <span className="text-xs text-ink-muted">
-            综合管理群的 critical 变更仅 owner 可操作；安全/审批/系统告警只允许临时静音，最长 24
-            小时。
-          </span>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 border-t border-line pt-3">
-          <span className="text-sm text-ink-muted">测试发送</span>
-          {(data?.targets ?? []).map((target) => (
-            <Button
-              key={target.id}
-              variant="outline"
-              size="sm"
-              leftIcon={<Send className="h-3.5 w-3.5" />}
-              disabled={!data?.capabilities.canWrite || !target.configured}
-              loading={testTarget === target.id}
-              onClick={() => void handleTestSend(target)}
-            >
-              {target.label}
-            </Button>
-          ))}
-          {!data?.capabilities.canWrite && (
-            <span className="text-xs text-ink-muted">当前账号无通知修改权限，仅可查看。</span>
-          )}
+          <div className="flex flex-col gap-2 lg:items-end">
+            <span className="text-sm font-medium text-ink">测试发送</span>
+            <div className="flex flex-wrap items-center gap-2">
+              {(data?.targets ?? []).map((target) => (
+                <Button
+                  key={target.id}
+                  variant="outline"
+                  size="sm"
+                  leftIcon={<Send className="h-4 w-4" />}
+                  disabled={
+                    !data?.capabilities.canWrite ||
+                    !target.configured ||
+                    (target.id === "main" && !data?.capabilities.canTestMain)
+                  }
+                  loading={testTarget === target.id}
+                  onClick={() => void handleTestSend(target)}
+                >
+                  {target.label}
+                </Button>
+              ))}
+            </div>
+            {!data?.capabilities.canWrite && (
+              <span className="text-xs text-ink-muted">当前账号无通知修改权限，仅可查看。</span>
+            )}
+          </div>
         </div>
       </PanelCard>
 
-      {visibleCategories.length === 0 ? (
-        <Empty
-          icon={<Bell className="h-8 w-8 text-ink-muted" />}
-          title="暂无通知事件"
-          description="当前筛选下没有可配置的事件。"
-        />
-      ) : (
-        visibleCategories.map((categoryEntry) => {
-          const events = (data?.events ?? []).filter(
-            (event) => event.category === categoryEntry.key
-          );
-          return (
-            <PanelCard key={categoryEntry.key} className="space-y-3">
-              <div className="flex items-center justify-between gap-2">
-                <h2 className="text-sm font-semibold text-ink">{categoryEntry.label}</h2>
-                <span className="text-xs text-ink-muted">{events.length} 个事件</span>
-              </div>
-              <div className="overflow-x-auto">
-                <div className="min-w-[640px] space-y-2">
-                  <div className="grid grid-cols-[minmax(0,1fr)_repeat(3,minmax(90px,auto))] items-center gap-2 border-b border-line pb-2 text-xs text-ink-muted">
-                    <span>事件</span>
-                    {(data?.targets ?? []).map((target) => (
-                      <span key={target.id} className="text-center">
-                        {target.label}
-                      </span>
-                    ))}
-                  </div>
-                  {events.map((event) => (
-                    <div
-                      key={event.key}
-                      className="grid grid-cols-[minmax(0,1fr)_repeat(3,minmax(90px,auto))] items-center gap-2 rounded-control border border-line px-3 py-2.5"
-                    >
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <p className="truncate text-sm font-medium text-ink">{event.label}</p>
-                          {event.critical && (
-                            <Badge variant="warning" size="sm">
-                              <span className="inline-flex items-center gap-1">
-                                <LockKeyhole className="h-3 w-3" />
-                                强制 main
-                              </span>
-                            </Badge>
-                          )}
-                        </div>
-                        <p className="mt-0.5 truncate font-mono text-xs text-ink-muted">
-                          {event.key}
-                        </p>
-                        {event.description && (
-                          <p className="mt-0.5 truncate text-xs text-ink-muted">
-                            {event.description}
-                          </p>
-                        )}
-                      </div>
-                      {TARGET_ORDER.map((targetId) => {
-                        const target = sortTargets(event.targets).find(
-                          (item) => item.target === targetId
-                        );
-                        if (!target) return <span key={targetId} />;
-                        const acting = actingKey === `${event.key}:${target.target}`;
-                        const disabled =
-                          !data?.capabilities.canWrite ||
-                          !target.allowed ||
-                          !target.configured ||
-                          acting;
-                        const criticalMain = event.critical && target.target === "main";
-                        const canManageMain = data?.capabilities.canManageMain ?? false;
+      <ListToolbar
+        activeCount={category ? 1 : 0}
+        onClear={() => setCategory("")}
+        actions={<span className="text-xs text-ink-muted">共 {visibleEvents.length} 个事件</span>}
+      >
+        <div className="w-full sm:w-44">
+          <Select
+            size="sm"
+            aria-label="筛选事件分类"
+            value={category}
+            onChange={(event) => setCategory(event.target.value as "" | WecomEventCategory)}
+            options={[
+              { value: "", label: "全部分类" },
+              ...WECOM_EVENT_CATEGORIES.map((entry) => ({
+                value: entry.key,
+                label: entry.label,
+              })),
+            ]}
+          />
+        </div>
+      </ListToolbar>
 
-                        return (
-                          <div key={target.target} className="flex flex-col items-center gap-1">
-                            {criticalMain ? (
-                              <>
-                                <Button
-                                  variant="ghost"
-                                  size="sm"
-                                  disabled={
-                                    !target.allowed ||
-                                    !data?.capabilities.canManageCritical ||
-                                    acting
-                                  }
-                                  onClick={() => void handleToggle(event, target)}
-                                >
-                                  {target.source === "muted" ? "恢复" : "临时静音"}
-                                </Button>
-                                <span className="text-center text-xs text-ink-muted">
-                                  {targetText(target)}
-                                </span>
-                              </>
-                            ) : (
-                              <>
-                                <Switch
-                                  ariaLabel={`${event.label} 投递到 ${target.target}`}
-                                  checked={target.enabled}
-                                  disabled={
-                                    disabled || (target.target === "main" && !canManageMain)
-                                  }
-                                  onChange={() => void handleToggle(event, target)}
-                                />
-                                <span className="text-center text-xs text-ink-muted">
-                                  {!target.allowed
-                                    ? "—"
-                                    : target.target === "main" && !canManageMain
-                                      ? "仅 owner"
-                                      : targetText(target)}
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  ))}
+      <PanelCard padding="none">
+        <DataTable
+          columns={eventColumns}
+          data={visibleEvents}
+          rowKey="key"
+          density="compact"
+          tableLayout="fixed"
+          minWidth="880px"
+          ariaLabel="通知路由事件"
+          emptyText="暂无通知事件"
+          isFiltered={Boolean(category)}
+          onClearFilters={() => setCategory("")}
+          mobileCard={(event) => (
+            <div className="space-y-3">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <p className="truncate text-sm font-medium text-ink">{event.label}</p>
+                  {event.critical && (
+                    <Badge variant="warning" size="sm">
+                      <span className="inline-flex items-center gap-1">
+                        <LockKeyhole className="h-3 w-3" />
+                        强制 main
+                      </span>
+                    </Badge>
+                  )}
+                  {!category && (
+                    <Badge variant="secondary" size="sm">
+                      {categoryLabel(event.category)}
+                    </Badge>
+                  )}
                 </div>
+                <p className="truncate font-mono text-xs text-ink-muted">{event.key}</p>
+                {event.description && (
+                  <p className="truncate text-xs text-ink-muted">{event.description}</p>
+                )}
               </div>
-            </PanelCard>
-          );
-        })
-      )}
+              <div className="grid grid-cols-3 gap-2 border-t border-line pt-3">
+                {TARGET_ORDER.map((targetId) => (
+                  <div key={targetId} className="flex flex-col items-center gap-1">
+                    <span className="text-xs text-ink-muted">{targetLabel(targetId)}</span>
+                    {renderTargetControl(event, targetId)}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        />
+      </PanelCard>
 
       <PanelCard className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -492,6 +553,23 @@ function NotificationRoutingContent() {
         title={muteDialog?.mode === "restore" ? "恢复综合管理群通知" : "临时静音综合管理群"}
         size="sm"
         closeOnBackdrop={false}
+        closeOnEscape={!muteSubmitting}
+        closeGuard={() => !muteSubmitting}
+        footer={
+          <div className="flex flex-wrap justify-end gap-3">
+            <Button variant="outline" size="sm" onClick={() => setMuteDialog(null)}>
+              取消
+            </Button>
+            <Button
+              size="sm"
+              loading={muteSubmitting}
+              disabled={muteReason.trim().length < 2}
+              onClick={() => void confirmCriticalChange()}
+            >
+              确认
+            </Button>
+          </div>
+        }
       >
         <div className="space-y-4">
           <Alert tone="warning" density="sm" icon={null}>
@@ -522,19 +600,6 @@ function NotificationRoutingContent() {
           <p className="text-xs text-ink-muted">
             需要 owner 权限并输入一次性二次验证码，操作会写入审计。
           </p>
-          <div className="flex justify-end gap-2">
-            <Button variant="outline" size="sm" onClick={() => setMuteDialog(null)}>
-              取消
-            </Button>
-            <Button
-              size="sm"
-              loading={muteSubmitting}
-              disabled={muteReason.trim().length < 2}
-              onClick={() => void confirmCriticalChange()}
-            >
-              确认
-            </Button>
-          </div>
         </div>
       </Modal>
       {totpModal}

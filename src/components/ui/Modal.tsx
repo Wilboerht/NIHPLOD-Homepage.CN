@@ -341,19 +341,20 @@ export function Modal({
         isAdminTheme
           ? "bg-surface-subtle px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:px-5"
           : "px-4 py-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] sm:px-6",
-        isAdminTheme &&
-          variant === "center" &&
-          !mobileFullScreen &&
-          "rounded-b-xl"
+        isAdminTheme && variant === "center" && !mobileFullScreen && "rounded-b-xl"
       )}
     >
       {footer}
     </div>
   ) : null;
 
+  const hasHeader = Boolean(title || description || showCloseButton);
+
   const bodyClassName = cn(
     "flex-1 overflow-y-auto overscroll-contain",
-    isAdminTheme ? "px-4 pt-2 pb-4 sm:px-5" : "px-4 pt-4 sm:px-6",
+    isAdminTheme
+      ? cn("px-4 pb-4 sm:px-5", hasHeader ? "pt-2" : "pt-4 sm:pt-5")
+      : "px-4 pt-4 sm:px-6",
     !isAdminTheme && (footer ? "pb-4" : "pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"),
     isAdminTheme && !footer && "pb-[calc(1rem+env(safe-area-inset-bottom,0px))]"
   );
@@ -378,8 +379,7 @@ export function Modal({
               "absolute inset-0",
               isAdminTheme ? "bg-black/10" : "bg-black/50",
               // 抽屉通常覆盖大面积表格，backdrop blur 在滑动/退场时容易掉帧
-              variant === "center" &&
-                (isAdminTheme ? "backdrop-blur-[2px]" : "backdrop-blur-sm")
+              variant === "center" && (isAdminTheme ? "backdrop-blur-[2px]" : "backdrop-blur-sm")
             )}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}

@@ -5,6 +5,7 @@ import { withUserAuth } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
 import { requestAdvisorChat } from "@/lib/advisor-internal";
 import {
+  ADVISOR_HANDOFF_MESSAGE,
   buildAdvisorHistory,
   getOrCreateAdvisorConversation,
   hasAdvisorAccess,
@@ -21,6 +22,11 @@ import {
   SUPPORT_SENDER,
   SUPPORT_STATUS,
 } from "@/lib/advisor-support";
+import {
+  ADVISOR_AI_CONSENT_NOTICE,
+  ADVISOR_AI_CONSENT_VERSION,
+  hasAdvisorAiConsent,
+} from "@/lib/advisor-consent";
 import { notifySupportHandoff } from "@/lib/support-notify";
 
 export const dynamic = "force-dynamic";
@@ -40,10 +46,23 @@ export const GET = withUserAuth(
       );
     }
 
+    const readLimit = await rateLimit(`advisor-chat-messages-read:${user.id}`, "default", {
+      maxRequests: 120,
+      windowMs: 60 * 1000,
+    });
+    if (!readLimit.success) {
+      return NextResponse.json(
+        { success: false, error: { code: "RATE_LIMITED", message: "请求过于频繁，请稍后再试" } },
+        { status: 429 }
+      );
+    }
+
     const conversation = await getOrCreateAdvisorConversation(user.id);
     const limit = Number(request.nextUrl.searchParams.get("limit") || 50);
     const messages = await listRecentMessages(conversation.id, Number.isFinite(limit) ? limit : 50);
-    await markConversationReadForUser(conversation.id);
+    if (conversation.userUnreadCount > 0) {
+      await markConversationReadForUser(conversation.id);
+    }
 
     return NextResponse.json({
       success: true,
@@ -125,6 +144,22 @@ export const POST = withUserAuth(
       return NextResponse.json(
         { success: false, error: { code: "INVALID_CLIENT_MESSAGE_ID", message: "消息标识无效" } },
         { status: 400 }
+      );
+    }
+
+    const wantsHandoff = isAdvisorHandoffRequest(content);
+    if (!wantsHandoff && !(await hasAdvisorAiConsent(user.id))) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "ADVISOR_AI_CONSENT_REQUIRED",
+            message: "请先阅读并同意护肤顾问 AI 处理说明",
+            notice: ADVISOR_AI_CONSENT_NOTICE,
+            version: ADVISOR_AI_CONSENT_VERSION,
+          },
+        },
+        { status: 403 }
       );
     }
 
@@ -244,7 +279,7 @@ export const POST = withUserAuth(
           data: {
             conversationId: conversation.id,
             senderType: SUPPORT_SENDER.SYSTEM,
-            content: "????????????????????????AI ??????",
+            content: ADVISOR_HANDOFF_MESSAGE,
           },
         });
         return next;
@@ -268,6 +303,21 @@ export const POST = withUserAuth(
       });
     }
 
+    if (!(await hasAdvisorAiConsent(user.id))) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "ADVISOR_AI_CONSENT_REQUIRED",
+            message: "请先阅读并同意护肤顾问 AI 处理说明",
+            notice: ADVISOR_AI_CONSENT_NOTICE,
+            version: ADVISOR_AI_CONSENT_VERSION,
+          },
+        },
+        { status: 403 }
+      );
+    }
+
     if (current.status === SUPPORT_STATUS.CLOSED) {
       await prisma.supportConversation.update({
         where: { id: conversation.id },
@@ -281,6 +331,7 @@ export const POST = withUserAuth(
     const aiResult = await requestAdvisorChat(
       {
         userId: user.id,
+        requestId: userMessage.clientMessageId ?? userMessage.id,
         messages: await buildAdvisorHistory(conversation.id),
         profile: profileData,
         reportSessionId: reportId,
@@ -289,16 +340,23 @@ export const POST = withUserAuth(
     );
 
     if (!aiResult.ok) {
+      const status =
+        aiResult.status === 429 ? 429 : aiResult.status === 503 ? 503 : 502;
       return NextResponse.json(
         {
           success: false,
           error: {
-            code: "ADVISOR_AI_UNAVAILABLE",
+            code:
+              status === 503
+                ? "ADVISOR_AI_BUSY"
+                : aiResult.code === "USER_LIMIT"
+                  ? "AI_USER_LIMIT"
+                  : "ADVISOR_AI_UNAVAILABLE",
             message: aiResult.message || "护肤顾问暂时无法回复，请稍后重试",
           },
           data: { clientMessageId },
         },
-        { status: aiResult.status === 429 ? 429 : 502 }
+        { status }
       );
     }
 

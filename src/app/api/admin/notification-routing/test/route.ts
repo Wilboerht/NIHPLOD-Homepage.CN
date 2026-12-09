@@ -39,15 +39,17 @@ export async function POST(request: NextRequest) {
     );
     if (rateLimitResponse) return rateLimitResponse;
 
-    const stepUp = await requireAdminStepUp(request, admin);
-    if (stepUp) return stepUp;
-
     const parsed = bodySchema.safeParse(await request.json());
     if (!parsed.success) return jsonError("INVALID_PARAMS", "参数错误");
     const target = parsed.data.target as WecomTargetId;
+    if (target === "main" && admin.role !== "owner") {
+      return jsonError("OWNER_REQUIRED", "综合管理群测试发送仅 owner 可操作", 403);
+    }
     if (!isWecomTargetConfigured(target)) {
       return jsonError("TARGET_NOT_CONFIGURED", "目标群未配置 Webhook", 400);
     }
+    const stepUp = await requireAdminStepUp(request, admin);
+    if (stepUp) return stepUp;
 
     const content = [
       "## 通知路由测试",

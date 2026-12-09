@@ -130,6 +130,7 @@ export async function GET(request: NextRequest) {
             canWrite: hasAdminPermission(admin, "notifications:write"),
             canManageMain: isOwner(admin.role) && hasAdminPermission(admin, "notifications:write"),
             canManageCritical: isOwner(admin.role),
+            canTestMain: isOwner(admin.role) && hasAdminPermission(admin, "notifications:write"),
           },
           now: new Date().toISOString(),
         },

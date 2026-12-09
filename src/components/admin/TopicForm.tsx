@@ -308,15 +308,14 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
           </span>
         }
       >
-        <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
+        <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start">
           <ImageUploader
             value={coverImages}
             onChange={(images) => setCoverImages(images.slice(0, 1))}
             maxImages={1}
-            label="专题封面（选填）"
             accept="image/jpeg,image/png,image/webp,image/gif"
           />
-          <div className="space-y-5">
+          <div className="max-w-xl space-y-5">
             <Input
               label="封面图替代文本（alt）"
               value={coverImageAlt}

@@ -41,6 +41,16 @@ export function useFreshTotpConfirm() {
       title="二次验证"
       size="sm"
       closeOnBackdrop={false}
+      footer={
+        <div className="flex flex-wrap justify-end gap-3">
+          <Button variant="outline" size="sm" onClick={() => finish(null)}>
+            取消
+          </Button>
+          <Button size="sm" disabled={code.length < 6} onClick={() => finish(code)}>
+            确认
+          </Button>
+        </div>
+      }
     >
       <div className="space-y-4">
         <p className="text-sm text-ink-muted">{hint}</p>
@@ -55,14 +65,6 @@ export function useFreshTotpConfirm() {
           autoComplete="one-time-code"
           autoFocus
         />
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => finish(null)}>
-            取消
-          </Button>
-          <Button size="sm" disabled={code.length < 6} onClick={() => finish(code)}>
-            确认
-          </Button>
-        </div>
       </div>
     </Modal>
   );

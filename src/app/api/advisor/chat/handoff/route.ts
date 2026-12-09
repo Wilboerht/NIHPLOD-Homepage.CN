@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { withUserAuth } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
 import {
+  ADVISOR_HANDOFF_MESSAGE,
   getOrCreateAdvisorConversation,
   hasAdvisorAccess,
   loadAdvisorMember,
@@ -64,7 +65,7 @@ export const POST = withUserAuth(
         data: {
           conversationId: conversation.id,
           senderType: SUPPORT_SENDER.SYSTEM,
-          content: "已为您转接人工顾问，请稍候。人工顾问回复前，AI 顾问会暂停。",
+          content: ADVISOR_HANDOFF_MESSAGE,
         },
       });
       return next;

@@ -19,6 +19,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
+import { InlineError } from "@/components/admin/ErrorState";
 import { useToast } from "@/components/ui/Toast";
 import { ApiError, apiPost } from "@/lib/api-client";
 
@@ -97,6 +98,22 @@ export function useTotpConfirm() {
       title="二次验证"
       size="sm"
       closeOnBackdrop={false}
+      closeOnEscape={!submitting}
+      footer={
+        <div className="flex flex-wrap justify-end gap-3">
+          <Button variant="outline" size="sm" onClick={() => finish(false)} disabled={submitting}>
+            取消
+          </Button>
+          <Button
+            size="sm"
+            disabled={code.length < 6}
+            loading={submitting}
+            onClick={() => void submit()}
+          >
+            确认执行
+          </Button>
+        </div>
+      }
     >
       <div className="space-y-4">
         <p className="text-sm text-ink-muted">{hint}</p>
@@ -112,24 +129,7 @@ export function useTotpConfirm() {
           autoFocus
           disabled={submitting}
         />
-        {error && (
-          <p className="rounded-control border border-status-danger-line bg-status-danger-soft px-3 py-2 text-xs text-status-danger-strong">
-            {error}
-          </p>
-        )}
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={() => finish(false)} disabled={submitting}>
-            取消
-          </Button>
-          <Button
-            size="sm"
-            disabled={code.length < 6}
-            loading={submitting}
-            onClick={() => void submit()}
-          >
-            确认执行
-          </Button>
-        </div>
+        {error && <InlineError message={error} />}
       </div>
     </Modal>
   );

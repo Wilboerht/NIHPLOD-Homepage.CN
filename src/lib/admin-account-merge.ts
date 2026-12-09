@@ -618,15 +618,26 @@ export async function mergeUserAccounts(input: {
           where: { conversationId: sourceConversation.id },
           data: { conversationId: targetConversation.id },
         });
+        const sourceIsNewer = sourceConversation.lastMessageAt > targetConversation.lastMessageAt;
         await tx.supportConversation.update({
           where: { id: targetConversation.id },
           data: {
             adminUnreadCount: { increment: sourceConversation.adminUnreadCount },
             userUnreadCount: { increment: sourceConversation.userUnreadCount },
-            lastMessageAt:
-              sourceConversation.lastMessageAt > targetConversation.lastMessageAt
-                ? sourceConversation.lastMessageAt
-                : targetConversation.lastMessageAt,
+            lastMessageAt: sourceIsNewer
+              ? sourceConversation.lastMessageAt
+              : targetConversation.lastMessageAt,
+            ...(sourceIsNewer
+              ? {
+                  status: sourceConversation.status,
+                  latestReportId: sourceConversation.latestReportId,
+                  handoffRequestedAt: sourceConversation.handoffRequestedAt,
+                  assignedAdminId: sourceConversation.assignedAdminId,
+                  lastUserMessageAt: sourceConversation.lastUserMessageAt,
+                  lastAdminMessageAt: sourceConversation.lastAdminMessageAt,
+                  closedAt: sourceConversation.closedAt,
+                }
+              : {}),
           },
         });
         await tx.supportConversation.delete({ where: { id: sourceConversation.id } });
@@ -656,6 +667,32 @@ export async function mergeUserAccounts(input: {
           data: { data: merged as Prisma.InputJsonValue, version: { increment: 1 } },
         });
         await tx.advisorProfile.delete({ where: { id: sourceProfile.id } });
+      }
+
+      const [sourceAiConsent, targetAiConsent] = await Promise.all([
+        tx.advisorAiConsent.findUnique({ where: { userId: source.id } }),
+        tx.advisorAiConsent.findUnique({ where: { userId: target.id } }),
+      ]);
+      if (sourceAiConsent && !targetAiConsent) {
+        await tx.advisorAiConsent.update({
+          where: { id: sourceAiConsent.id },
+          data: { userId: target.id },
+        });
+      } else if (sourceAiConsent && targetAiConsent) {
+        const newer =
+          sourceAiConsent.grantedAt > targetAiConsent.grantedAt
+            ? sourceAiConsent
+            : targetAiConsent;
+        await tx.advisorAiConsent.update({
+          where: { id: targetAiConsent.id },
+          data: {
+            version: newer.version,
+            grantedAt: newer.grantedAt,
+            ipHash: newer.ipHash,
+            userAgent: newer.userAgent,
+          },
+        });
+        await tx.advisorAiConsent.delete({ where: { id: sourceAiConsent.id } });
       }
 
       await tx.loginAttempt.updateMany({

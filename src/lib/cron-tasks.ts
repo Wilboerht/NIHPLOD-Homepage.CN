@@ -70,6 +70,7 @@ import {
   sendRedemptionExpiryReminders,
 } from "./ops-alert";
 import { scanAdvisorAlerts } from "./advisor-alert";
+import { cleanupExpiredAdvisorData } from "./advisor-retention";
 import { scanBaCertificateAlerts } from "./ba-certificate-notify";
 
 export type CronTaskTrigger = "cron" | "manual" | "external";
@@ -135,6 +136,7 @@ const TASK_KEYS: Record<string, string> = {
   "Expire Pending Admin Approvals": "expire-pending-admin-approvals",
   "Process Notification Outbox": "process-notification-outbox",
   "Cleanup Notification Outbox": "cleanup-notification-outbox",
+  "Cleanup Advisor Data": "cleanup-advisor-data",
   "Auto Complete Redemptions": "auto-complete-redemptions",
   "Close Stale After-Sales": "close-stale-after-sales",
   "After-Sales Aging Alert": "after-sales-aging-alert",
@@ -967,6 +969,26 @@ const tasks: ScheduledTask[] = [
       const count = await cleanupNotificationOutbox();
       if (count > 0) {
         apiConsole.info(`[Cron] 清理历史通知 Outbox: ${count} 条`);
+      }
+    },
+  },
+  {
+    name: "Cleanup Advisor Data",
+    cronExpression: "40 4 * * *",
+    isCleanup: true,
+    handler: async () => {
+      try {
+        const result = await cleanupExpiredAdvisorData();
+        if (result.conversations > 0 || result.profiles > 0) {
+          apiConsole.info(
+            `[Cron] 顾问数据清理完成: 会话 ${result.conversations}，画像 ${result.profiles}`
+          );
+        }
+        markCleanupOk("顾问数据");
+      } catch (error) {
+        apiConsole.error("[Cron] 顾问数据清理失败:", error);
+        markCleanupFailed("顾问数据");
+        throw error;
       }
     },
   },

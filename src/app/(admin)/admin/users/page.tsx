@@ -86,6 +86,7 @@ import { useUrlDetail } from "@/hooks/useUrlDetail";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { UserAvatar } from "@/components/admin/UserAvatar";
 import { UserAdvisorPanel } from "@/components/admin/UserAdvisorPanel";
+import { UserAdvisorProfilePanel } from "@/components/admin/users/UserAdvisorProfilePanel";
 import { UserConsentPanel } from "@/components/admin/UserConsentPanel";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
@@ -131,6 +132,7 @@ type DetailTab =
   | "overview"
   | "basic"
   | "advisor"
+  | "advisor-profile"
   | "consent"
   | "points"
   | "address"
@@ -142,6 +144,7 @@ const DETAIL_TABS: { key: DetailTab; label: string; icon: LucideIcon }[] = [
   { key: "overview", label: "概览", icon: LayoutDashboard },
   { key: "basic", label: "账号资料", icon: User },
   { key: "advisor", label: "测肤档案", icon: Sparkles },
+  { key: "advisor-profile", label: "顾问画像", icon: Lock },
   { key: "consent", label: "授权状态", icon: ShieldCheck },
   { key: "points", label: "积分与兑换", icon: Wallet },
   { key: "address", label: "收货地址", icon: MapPin },
@@ -604,7 +607,8 @@ function AdminUsersContent() {
   const canReadRedemptions = canAdmin("redemptions:read");
   const canReadSpent = canAdmin("spent:read");
   const canRevealPhone = canAdmin("users:sensitive:read");
-  const canReadAdvisorProfile = canAdmin("advisor:users:read");
+  const canReadAdvisorOverview = canAdmin("advisor:users:read");
+  const canReadAdvisorProfile = canAdmin("advisor:profile:read");
   const canReadAdvisorReport = canAdmin("advisor:report:read");
   const canRequestApproval = canAdmin("approvals:request");
   const [approvalTarget, setApprovalTarget] = useState<{
@@ -1253,9 +1257,11 @@ function AdminUsersContent() {
     }
   };
 
-  const visibleDetailTabs = DETAIL_TABS.filter(
-    (tab) => tab.key !== "advisor" || canReadAdvisorProfile
-  );
+  const visibleDetailTabs = DETAIL_TABS.filter((tab) => {
+    if (tab.key === "advisor") return canReadAdvisorOverview;
+    if (tab.key === "advisor-profile") return canReadAdvisorProfile;
+    return true;
+  });
 
   const detailMoreItems: DropdownItem[] = [];
   if (detailUser && detailUser.status !== "DELETED") {
@@ -2298,11 +2304,20 @@ function AdminUsersContent() {
                 )}
 
                 {/* 测肤档案 */}
-                {activeDetailTab === "advisor" && canReadAdvisorProfile && (
+                {activeDetailTab === "advisor" && canReadAdvisorOverview && (
                   <UserAdvisorPanel
                     key={detailUser.id}
                     userId={detailUser.id}
                     mainStatus={detailUser.status}
+                  />
+                )}
+
+                {/* 顾问画像 */}
+                {activeDetailTab === "advisor-profile" && canReadAdvisorProfile && (
+                  <UserAdvisorProfilePanel
+                    key={detailUser.id}
+                    userId={detailUser.id}
+                    canReadReport={canReadAdvisorReport}
                   />
                 )}
 
@@ -3119,7 +3134,7 @@ function AdminUsersContent() {
         open={exportOpen}
         total={pagination.total}
         canReadSensitive={canRevealPhone}
-        canReadAdvisor={canReadAdvisorProfile}
+        canReadAdvisor={canReadAdvisorOverview}
         canReadAdvisorReport={canReadAdvisorReport}
         loading={exporting}
         onClose={() => setExportOpen(false)}

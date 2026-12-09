@@ -66,6 +66,11 @@ const tx = {
     update: vi.fn().mockResolvedValue({}),
     delete: vi.fn().mockResolvedValue({}),
   },
+  advisorAiConsent: {
+    findUnique: vi.fn().mockResolvedValue(null),
+    update: vi.fn().mockResolvedValue({}),
+    delete: vi.fn().mockResolvedValue({}),
+  },
   loginAttempt: writeModel(),
   contactMessage: writeModel(),
   jobApplication: writeModel(),

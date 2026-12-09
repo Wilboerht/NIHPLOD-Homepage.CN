@@ -83,6 +83,10 @@ export type AuditAction =
   | "advisor_diary_delete"
   | "advisor_report_view"
   | "advisor_profile_view"
+  | "advisor_conversation_reply"
+  | "advisor_conversation_close"
+  | "advisor_conversation_resume_ai"
+  | "advisor_ai_consent_granted"
   | "application_detail_view"
   | "application_sensitive_view"
   | "resume_download"
@@ -259,6 +263,7 @@ export type AuditTargetType =
   | "audit_retention"
   | "notification"
   | "notification_route"
+  | "support_conversation"
   | "legal_document";
 
 export const AUDIT_ACTIONS = [
@@ -325,6 +330,10 @@ export const AUDIT_ACTIONS = [
   "advisor_diary_delete",
   "advisor_report_view",
   "advisor_profile_view",
+  "advisor_conversation_reply",
+  "advisor_conversation_close",
+  "advisor_conversation_resume_ai",
+  "advisor_ai_consent_granted",
   "application_detail_view",
   "application_sensitive_view",
   "resume_download",
@@ -502,6 +511,7 @@ export const AUDIT_TARGET_TYPES = [
   "audit_hold",
   "audit_retention",
   "notification_route",
+  "support_conversation",
   "legal_document",
 ] as const;
 

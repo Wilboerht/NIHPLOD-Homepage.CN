@@ -406,7 +406,7 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
           </div>
         </div>
 
-        <div className="mt-6">
+        <div className="mt-6 grid gap-6 md:grid-cols-2">
           <FormField
             label={
               <span className="inline-flex items-center gap-1.5">
@@ -442,15 +442,14 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
           </span>
         }
       >
-        <div className="grid gap-6 lg:grid-cols-[280px_1fr] lg:items-center">
+        <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start">
           <ImageUploader
             value={coverImages}
             onChange={(images) => setCoverImages(images.slice(0, 1))}
             maxImages={1}
-            label="封面图（选填）"
             accept="image/jpeg,image/png,image/webp,image/gif"
           />
-          <div className="space-y-4">
+          <div className="max-w-xl">
             <Input
               label="封面图替代文本（alt）"
               value={coverImageAlt}
@@ -513,65 +512,69 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
             </div>
           </div>
 
-          <FormField
-            label={
-              <span className="inline-flex items-center gap-1.5">
-                关联产品
-                <InfoHint content="文章详情页会展示关联产品卡片。" />
-              </span>
-            }
-          >
-            <MultiSelect
-              label="关联产品"
-              options={productOptions}
-              value={relatedProductIds}
-              onChange={(value) => setRelatedProductIds(value)}
-              placeholder={optionsLoading ? "加载中…" : "选择产品"}
-              searchPlaceholder="搜索产品…"
-              emptyText="暂无产品"
-              disabled={optionsLoading}
-            />
-          </FormField>
+          <div className="grid gap-6 md:grid-cols-2 md:items-start">
+            <FormField
+              label={
+                <span className="inline-flex items-center gap-1.5">
+                  关联产品
+                  <InfoHint content="文章详情页会展示关联产品卡片。" />
+                </span>
+              }
+            >
+              <MultiSelect
+                label="关联产品"
+                options={productOptions}
+                value={relatedProductIds}
+                onChange={(value) => setRelatedProductIds(value)}
+                placeholder={optionsLoading ? "加载中…" : "选择产品"}
+                searchPlaceholder="搜索产品…"
+                emptyText="暂无产品"
+                disabled={optionsLoading}
+              />
+            </FormField>
 
-          <div>
-            <TagInput
-              label="标签（选填）"
-              value={tags}
-              onChange={setTags}
-              placeholder="输入后按回车添加，如：成分、屏障修护"
-              maxTags={10}
-              maxLength={30}
-            />
-            {errors.tags && <p className="mt-1.5 text-sm text-status-danger-fg">{errors.tags}</p>}
+            <div>
+              <TagInput
+                label="标签（选填）"
+                value={tags}
+                onChange={setTags}
+                placeholder="输入后按回车添加，如：成分、屏障修护"
+                maxTags={10}
+                maxLength={30}
+              />
+              {errors.tags && <p className="mt-1.5 text-sm text-status-danger-fg">{errors.tags}</p>}
+            </div>
           </div>
 
-          <Input
-            label={
-              <>
-                SEO 标题（选填）
-                <InfoHint className="ml-1" content="留空时使用「文章标题 | NIHPLOD 旎柏」" />
-              </>
-            }
-            value={seoTitle}
-            onChange={(e) => setSeoTitle(e.target.value)}
-            error={errors.seoTitle}
-            hint={`${seoTitle.length}/${ARTICLE_SEO_TITLE_MAX_LENGTH}`}
-            placeholder="留空时使用「标题 | NIHPLOD 旎柏」"
-          />
+          <div className="grid gap-6 md:grid-cols-2 md:items-start">
+            <Input
+              label={
+                <>
+                  SEO 标题（选填）
+                  <InfoHint className="ml-1" content="留空时使用「文章标题 | NIHPLOD 旎柏」" />
+                </>
+              }
+              value={seoTitle}
+              onChange={(e) => setSeoTitle(e.target.value)}
+              error={errors.seoTitle}
+              hint={`${seoTitle.length}/${ARTICLE_SEO_TITLE_MAX_LENGTH}`}
+              placeholder="留空时使用「标题 | NIHPLOD 旎柏」"
+            />
 
-          <Textarea
-            label={
-              <>
-                SEO 描述（选填）
-                <InfoHint className="ml-1" content="留空使用文章摘要" />
-              </>
-            }
-            value={seoDescription}
-            onChange={(e) => setSeoDescription(e.target.value)}
-            error={errors.seoDescription}
-            hint={`${seoDescription.length}/${ARTICLE_SEO_DESCRIPTION_MAX_LENGTH}`}
-            rows={3}
-          />
+            <Textarea
+              label={
+                <>
+                  SEO 描述（选填）
+                  <InfoHint className="ml-1" content="留空使用文章摘要" />
+                </>
+              }
+              value={seoDescription}
+              onChange={(e) => setSeoDescription(e.target.value)}
+              error={errors.seoDescription}
+              hint={`${seoDescription.length}/${ARTICLE_SEO_DESCRIPTION_MAX_LENGTH}`}
+              rows={3}
+            />
+          </div>
         </div>
       </CollapsiblePanel>
 

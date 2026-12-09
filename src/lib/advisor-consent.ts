@@ -1,0 +1,44 @@
+import { prisma } from "@/lib/prisma";
+import { hashIdentifier } from "@/lib/auth-security";
+
+export const ADVISOR_AI_CONSENT_VERSION = "2026-12-09";
+
+export const ADVISOR_AI_CONSENT_NOTICE = [
+  "为提供专属护肤顾问服务，我们需要处理您主动发送的咨询内容、护肤档案和测肤报告摘要。",
+  "其中可能包含过敏史、孕期/备孕/哺乳状态、医美经历、生理周期等敏感个人信息。",
+  "上述内容会发送给第三方 AI 服务（DeepSeek、通义千问）用于生成护肤建议；AI 建议不构成医疗诊断，如有严重皮肤问题请及时就医。",
+  "顾问会话默认保留 90 天，顾问画像默认保留 365 天；账号注销时立即删除。您可以随时停止使用顾问服务。",
+].join("\n");
+
+export async function getAdvisorAiConsent(userId: string) {
+  return prisma.advisorAiConsent.findUnique({ where: { userId } });
+}
+
+export async function hasAdvisorAiConsent(userId: string): Promise<boolean> {
+  const consent = await getAdvisorAiConsent(userId);
+  return consent?.version === ADVISOR_AI_CONSENT_VERSION;
+}
+
+export async function recordAdvisorAiConsent(input: {
+  userId: string;
+  ip?: string | null;
+  userAgent?: string | null;
+}) {
+  const ipHash = input.ip ? hashIdentifier(input.ip) : null;
+  const userAgent = input.userAgent?.replace(/[<>]/g, "").slice(0, 500) || null;
+  return prisma.advisorAiConsent.upsert({
+    where: { userId: input.userId },
+    create: {
+      userId: input.userId,
+      version: ADVISOR_AI_CONSENT_VERSION,
+      ipHash,
+      userAgent,
+    },
+    update: {
+      version: ADVISOR_AI_CONSENT_VERSION,
+      grantedAt: new Date(),
+      ipHash,
+      userAgent,
+    },
+  });
+}

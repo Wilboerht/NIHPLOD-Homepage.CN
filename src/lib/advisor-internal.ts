@@ -207,6 +207,7 @@ export interface AdvisorChatMessage {
 
 export interface AdvisorChatPayload {
   userId: string;
+  requestId?: string | null;
   messages: AdvisorChatMessage[];
   profile: Record<string, string>;
   reportSessionId?: string | null;
@@ -234,6 +235,7 @@ export async function requestAdvisorChat(
     query: { userId: payload.userId },
     body: {
       userId: payload.userId,
+      requestId: payload.requestId ?? null,
       messages: payload.messages,
       profile: payload.profile,
       reportSessionId: payload.reportSessionId ?? null,

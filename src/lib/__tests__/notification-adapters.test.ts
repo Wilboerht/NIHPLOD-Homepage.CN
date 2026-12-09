@@ -1,0 +1,105 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const sendAllMock = vi.hoisted(() => vi.fn());
+const sendTargetMock = vi.hoisted(() => vi.fn());
+const routingMock = vi.hoisted(() => vi.fn());
+
+vi.mock("@/lib/sms", () => ({ sendSMS: vi.fn() }));
+vi.mock("@/lib/wechat-template", () => ({
+  sendSpentAdjustmentReviewMessage: vi.fn(),
+  sendSpentAdjustmentSubmittedMessage: vi.fn(),
+}));
+vi.mock("@/lib/wechat", () => ({
+  sendMiniprogramSubscribeMessage: vi.fn(),
+}));
+vi.mock("@/lib/wecom", () => ({
+  sendWecomNotification: (...args: unknown[]) => sendAllMock(...args),
+  sendWecomNotificationToTarget: (...args: unknown[]) => sendTargetMock(...args),
+}));
+vi.mock("@/lib/miniprogram-clients", () => ({ resolveMiniprogramCredentials: vi.fn() }));
+vi.mock("@/lib/miniprogram-notify", () => ({ POINTS_MP_CLIENT_ID: "points" }));
+vi.mock("@/lib/wecom-events", () => ({
+  isWecomEventKey: (value: string) => value === "contact.message",
+}));
+vi.mock("@/lib/wecom-routing", () => ({
+  resolveWecomEventTargets: (...args: unknown[]) => routingMock(...args),
+}));
+vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+
+import { dispatchNotificationOutbox } from "@/lib/notification-adapters";
+
+function job(payload: Record<string, unknown>, eventType = "contact_message") {
+  return {
+    id: "outbox-1",
+    channel: "WECOM" as const,
+    eventType,
+    userId: null,
+    recipient: null,
+    templateKey: null,
+    payload,
+  };
+}
+
+describe("notification adapters WeCom", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    sendTargetMock.mockResolvedValue({ success: true });
+    sendAllMock.mockResolvedValue({ success: true });
+  });
+
+  it("无 target 且有 eventKey 时按事件路由重新解析目标", async () => {
+    routingMock.mockResolvedValue({
+      targets: [
+        { id: "main", url: "https://example.invalid/main" },
+        { id: "ops", url: "https://example.invalid/ops" },
+      ],
+      configured: true,
+      suppressed: false,
+      suppressedTargets: [],
+    });
+
+    const result = await dispatchNotificationOutbox(
+      job({ content: "hello", wecomType: "contact", eventKey: "contact.message" })
+    );
+
+    expect(result.ok).toBe(true);
+    expect(routingMock).toHaveBeenCalledWith("contact.message", "contact");
+    expect(sendTargetMock).toHaveBeenNthCalledWith(1, "hello", "main");
+    expect(sendTargetMock).toHaveBeenNthCalledWith(2, "hello", "ops");
+    expect(sendAllMock).not.toHaveBeenCalled();
+  });
+
+  it("无 target 且事件被静音时跳过", async () => {
+    routingMock.mockResolvedValue({
+      targets: [],
+      configured: true,
+      suppressed: true,
+      suppressedTargets: ["main"],
+    });
+
+    const result = await dispatchNotificationOutbox(
+      job({ content: "hello", wecomType: "contact", eventKey: "contact.message" })
+    );
+
+    expect(result).toMatchObject({ ok: false, skipped: true });
+    expect(sendTargetMock).not.toHaveBeenCalled();
+    expect(sendAllMock).not.toHaveBeenCalled();
+  });
+
+  it("无 target 且没有 eventKey 时保留旧 type 规则", async () => {
+    const result = await dispatchNotificationOutbox(job({ content: "hello", wecomType: "ops" }));
+
+    expect(result.ok).toBe(true);
+    expect(sendAllMock).toHaveBeenCalledWith("hello", "ops");
+  });
+
+  it("有 target 的记录只发送指定目标", async () => {
+    const result = await dispatchNotificationOutbox(
+      job({ content: "hello", wecomType: "job", target: "jobs" })
+    );
+
+    expect(result.ok).toBe(true);
+    expect(sendTargetMock).toHaveBeenCalledWith("hello", "jobs");
+    expect(routingMock).not.toHaveBeenCalled();
+  });
+});

@@ -9,6 +9,7 @@ import {
   SUPPORT_SENDER,
   SUPPORT_STATUS,
 } from "@/lib/advisor-support";
+import { createAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -75,6 +76,7 @@ export async function POST(
         data: {
           status: SUPPORT_STATUS.HUMAN_ACTIVE,
           closedAt: null,
+          handoffRequestedAt: null,
           assignedAdminId: admin.id,
           lastMessageAt: now,
           lastAdminMessageAt: now,
@@ -91,6 +93,24 @@ export async function POST(
         data: { readByAdminAt: now },
       });
       return created;
+    });
+
+    void createAuditLog({
+      action: "advisor_conversation_reply",
+      targetType: "support_conversation",
+      targetId: conversation.id,
+      detail: {
+        messageId: message.id,
+        contentLength: message.content.length,
+      },
+      actorType: "ADMIN",
+      actorEmail: admin.email,
+      actorName: admin.name,
+      actorRole: admin.role,
+      authMethod: "session",
+      sessionJti: admin.jti,
+      adminId: admin.id,
+      request,
     });
 
     return NextResponse.json({

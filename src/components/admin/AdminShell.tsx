@@ -554,9 +554,6 @@ export function AdminShell({
             {children}
           </Suspense>
         </div>
-        <footer className="mt-auto w-full pt-8 text-center text-xs text-ink-muted lg:px-8 lg:pb-8">
-          © {new Date().getFullYear()} NIHPLOD All Rights Reserved.
-        </footer>
       </main>
     </div>
   );

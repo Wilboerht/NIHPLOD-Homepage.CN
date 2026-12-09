@@ -2,7 +2,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
 export const ADVISOR_CHANNEL = "ADVISOR";
-export const ADVISOR_MEMBER_LEVELS = new Set(["SILVER", "GOLD", "DIAMOND", "ADVANCED"]);
+export const ADVISOR_MEMBER_LEVELS = new Set(["SILVER", "GOLD", "DIAMOND"]);
 
 export const SUPPORT_STATUS = {
   AI_ACTIVE: "AI_ACTIVE",
@@ -24,8 +24,12 @@ export type SupportSender = (typeof SUPPORT_SENDER)[keyof typeof SUPPORT_SENDER]
 export const ADVISOR_WELCOME =
   "您好，我是您的专属护肤顾问。可以告诉我您的肤质、当前诉求，或直接问我护肤和产品搭配问题。";
 
+export const ADVISOR_HANDOFF_MESSAGE =
+  "已为您转接人工顾问，请稍候。AI 顾问已暂停回复。";
+
 const PROFILE_KEY_RE = /^[\w\u4e00-\u9fff（）()·-]{1,20}$/u;
 const STAGE_DATE_KEYS = new Set(["阶段开始", "随访时间"]);
+const MAX_PROFILE_PATCH_ENTRIES = 32;
 
 export function hasAdvisorAccess(membershipLevel?: string | null): boolean {
   return ADVISOR_MEMBER_LEVELS.has(membershipLevel ?? "");
@@ -41,6 +45,7 @@ export function normalizeProfileValue(value: unknown): string | null {
   if (typeof value !== "string" && typeof value !== "number") return null;
   const text = String(value)
     .replace(/[【】[\]档案:：]/g, "")
+    .replace(/[\u0000-\u001f]/g, " ")
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, 100);
@@ -51,6 +56,7 @@ export function sanitizeProfilePatch(input: unknown): Record<string, string> {
   if (!input || typeof input !== "object" || Array.isArray(input)) return {};
   const result: Record<string, string> = {};
   for (const [rawKey, rawValue] of Object.entries(input as Record<string, unknown>)) {
+    if (Object.keys(result).length >= MAX_PROFILE_PATCH_ENTRIES) break;
     const key = rawKey.trim();
     if (!PROFILE_KEY_RE.test(key) || key.startsWith("__")) continue;
     const value = normalizeProfileValue(rawValue);

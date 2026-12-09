@@ -10,6 +10,11 @@ import {
   markConversationReadForUser,
   readProfileData,
 } from "@/lib/advisor-support";
+import {
+  ADVISOR_AI_CONSENT_NOTICE,
+  ADVISOR_AI_CONSENT_VERSION,
+  getAdvisorAiConsent,
+} from "@/lib/advisor-consent";
 
 export const dynamic = "force-dynamic";
 
@@ -78,11 +83,15 @@ export const GET = withUserAuth(async (_request: NextRequest, payload) => {
   }
 
   const conversation = await getOrCreateAdvisorConversation(user.id);
-  const [messages, profile] = await Promise.all([
+  const [messages, profile, consent] = await Promise.all([
     listRecentMessages(conversation.id),
     prisma.advisorProfile.findUnique({ where: { userId: user.id } }),
+    getAdvisorAiConsent(user.id),
   ]);
-  await markConversationReadForUser(conversation.id);
+  if (conversation.userUnreadCount > 0) {
+    await markConversationReadForUser(conversation.id);
+  }
+  const aiConsentGranted = consent?.version === ADVISOR_AI_CONSENT_VERSION;
 
   return NextResponse.json({
     success: true,
@@ -103,6 +112,12 @@ export const GET = withUserAuth(async (_request: NextRequest, payload) => {
         latestReportId: conversation.latestReportId,
         lastMessageAt: conversation.lastMessageAt.toISOString(),
         handoffRequestedAt: conversation.handoffRequestedAt?.toISOString() ?? null,
+      },
+      consent: {
+        required: !aiConsentGranted,
+        version: ADVISOR_AI_CONSENT_VERSION,
+        grantedAt: aiConsentGranted ? consent?.grantedAt.toISOString() ?? null : null,
+        notice: aiConsentGranted ? null : ADVISOR_AI_CONSENT_NOTICE,
       },
       profile: readProfileData(profile?.data),
       messages: messages.map(serializeMessage),

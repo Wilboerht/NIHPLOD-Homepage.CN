@@ -465,6 +465,7 @@ model User {
   userConsentStates    UserConsentState[]
   supportConversations SupportConversation[]
   advisorProfile       AdvisorProfile?
+  advisorAiConsent     AdvisorAiConsent?
 
   externalIdentities     ExternalIdentity[]
   accountDeletionRequest AccountDeletionRequest?
@@ -578,6 +579,25 @@ model AdvisorProfile {
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([updatedAt(sort: Desc)])
+}
+
+/**
+ * 护肤顾问 AI 处理同意记录。
+ * 敏感健康数据进入第三方 AI 前，单独记录版本、时间与审计线索。
+ */
+model AdvisorAiConsent {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  version   String
+  grantedAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+  ipHash    String?
+  userAgent String?  @db.Text
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([version])
+  @@index([grantedAt(sort: Desc)])
 }
 
 /**

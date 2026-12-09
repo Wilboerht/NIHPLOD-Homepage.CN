@@ -15,6 +15,8 @@ import {
   sendWecomNotificationToTarget,
   type WecomNotificationType,
 } from "@/lib/wecom";
+import { isWecomEventKey } from "@/lib/wecom-events";
+import { resolveWecomEventTargets } from "@/lib/wecom-routing";
 import { prisma } from "@/lib/prisma";
 
 export interface NotificationOutboxJob {
@@ -333,14 +335,43 @@ async function sendWecomJob(job: NotificationOutboxJob): Promise<NotificationSen
   const content = str(payload.content);
   if (!content) return { ok: false, skipped: true, error: "缺少 WeCom 内容" };
   const target = str(payload.target);
-  // 新记录按目标角色只重试失败的群，避免其他群重复接收；存量无 target 记录走整组发送
+  const wecomType = (str(payload.wecomType) || "admin") as WecomNotificationType;
+
+  // 新记录按目标角色只重试失败的群，避免其他群重复接收。
+  // 历史无 target 记录：带 eventKey 的按当前事件路由重新解析；没有 eventKey 的才走旧 type 规则。
+  if (!target) {
+    const eventKey = str(payload.eventKey);
+    if (isWecomEventKey(eventKey)) {
+      const routing = await resolveWecomEventTargets(eventKey, wecomType);
+      if (routing.targets.length === 0) {
+        return {
+          ok: false,
+          skipped: true,
+          error: routing.suppressed ? "通知已按路由静音/关闭" : "未配置可投递目标",
+        };
+      }
+      const results = await Promise.all(
+        routing.targets.map((routedTarget) =>
+          sendWecomNotificationToTarget(content, routedTarget.id)
+        )
+      );
+      const errors = results
+        .map((result) => (result.success ? null : (result.error ?? "WeCom 发送失败")))
+        .filter((error): error is string => Boolean(error));
+      if (errors.length === 0) return { ok: true };
+      return {
+        ok: false,
+        skipped: errors.every((error) => nonRetryable(error)),
+        retryable: errors.some((error) => !nonRetryable(error)),
+        error: errors.join("; "),
+      };
+    }
+  }
+
   const result =
     target === "main" || target === "ops" || target === "jobs"
       ? await sendWecomNotificationToTarget(content, target)
-      : await sendWecomNotification(
-          content,
-          (str(payload.wecomType) || "admin") as WecomNotificationType
-        );
+      : await sendWecomNotification(content, wecomType);
   if (result.success) return { ok: true };
   return {
     ok: false,

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { canReadBaComplaints, hasAdminPermission } from "@/lib/admin-permissions";
+import { ADVISOR_CHANNEL, SUPPORT_STATUS } from "@/lib/advisor-support";
 import { fetchBaPendingComplaintsCount } from "@/lib/ba-internal";
 import { AFTER_SALES_QUEUE_STATUSES } from "@/lib/redemption-meta";
 import { apiConsole } from "@/lib/logger";
@@ -59,7 +60,7 @@ export async function GET(request: NextRequest) {
       canReadMessages ? prisma.contactMessage.count({ where: { read: false } }) : 0,
       canReadSupport
         ? prisma.supportConversation.count({
-            where: { adminUnreadCount: { gt: 0 }, channel: "ADVISOR" },
+            where: { channel: ADVISOR_CHANNEL, status: SUPPORT_STATUS.HUMAN_REQUESTED },
           })
         : 0,
       canReadComplaints ? fetchBaPendingComplaintsCount() : 0,

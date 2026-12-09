@@ -67,7 +67,11 @@ export async function GET(request: NextRequest) {
       prisma.supportConversation.count({ where }),
       prisma.supportConversation.findMany({
         where,
-        orderBy: [{ adminUnreadCount: "desc" }, { lastMessageAt: "desc" }],
+        orderBy: [
+          { handoffRequestedAt: { sort: "desc", nulls: "last" } },
+          { adminUnreadCount: "desc" },
+          { lastMessageAt: "desc" },
+        ],
         skip: (params.page - 1) * params.pageSize,
         take: params.pageSize,
         include: {

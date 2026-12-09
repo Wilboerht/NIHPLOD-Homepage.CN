@@ -16,7 +16,7 @@
 - 修改综合管理群：仅 `owner` + step-up 二次验证
 - 安全/审批/系统告警的综合管理群：仅 `owner` + 一次性 TOTP + 填写原因，且只能临时静音，最长 24 小时；不允许永久关闭。
 
-所有修改写入 `wecom_route_update` 审计；测试发送写入 `wecom_route_test`。
+所有修改写入 `wecom_route_update` 审计；测试发送写入 `wecom_route_test`。综合管理群的测试发送仅 `owner` 可操作。
 
 ## 事件与默认目标
 
@@ -38,8 +38,10 @@
 `WecomRouteOverride.mutedUntil` 仅用于 critical main 的临时静音：
 
 - 未到期：该事件暂停投递综合管理群；
-- 到期：自动恢复默认开启；
+- 到期：resolver 自动恢复默认开启，无需 cron 清理；
 - 非 critical 事件通过 `enabled=false` 关闭；critical main 的永久关闭会被 resolver 忽略。
+
+历史无 target 的 WeCom Outbox 记录：payload 带 `eventKey` 的会按当前事件路由重新解析；没有 `eventKey` 的旧记录才按 `wecomType` 旧规则发送。
 
 ## 缓存
 

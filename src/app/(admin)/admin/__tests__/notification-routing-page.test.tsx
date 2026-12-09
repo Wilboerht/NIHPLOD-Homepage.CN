@@ -1,0 +1,175 @@
+// @vitest-environment jsdom
+
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+
+const apiGetMock = vi.fn();
+const apiPatchMock = vi.fn();
+const apiPostMock = vi.fn();
+
+vi.mock("@/lib/api-client", () => ({
+  apiGet: (...args: unknown[]) => apiGetMock(...args),
+  apiPatch: (...args: unknown[]) => apiPatchMock(...args),
+  apiPost: (...args: unknown[]) => apiPostMock(...args),
+  getApiErrorMessage: (_error: unknown, fallback: string) => fallback,
+  ApiError: class ApiError extends Error {
+    code?: string;
+  },
+}));
+
+const canMock = vi.fn().mockReturnValue(true);
+vi.mock("@/hooks/useAdminPermissions", () => ({
+  useAdminPermissions: () => ({
+    id: "admin-1",
+    can: canMock,
+    role: "owner",
+    permissions: ["notifications:read", "notifications:write"],
+    loading: false,
+  }),
+}));
+vi.mock("@/contexts/AdminSessionContext", () => ({
+  useAdminSession: () => ({
+    can: canMock,
+    loading: false,
+    redirecting: false,
+    error: null,
+    refresh: vi.fn(),
+  }),
+}));
+vi.mock("@/hooks/useTotpConfirm", () => ({
+  useTotpConfirm: () => ({ requireTotp: vi.fn().mockResolvedValue(true), totpModal: null }),
+  isTotpRequired: () => false,
+}));
+vi.mock("@/hooks/useFreshTotpConfirm", () => ({
+  useFreshTotpConfirm: () => ({
+    requireFreshTotp: vi.fn().mockResolvedValue("123456"),
+    freshTotpModal: null,
+  }),
+}));
+vi.mock("@/components/ui/Toast", () => ({
+  useToast: () => ({ success: vi.fn(), error: vi.fn() }),
+}));
+vi.mock("next/navigation", () => ({
+  usePathname: () => "/admin/notification-routing",
+}));
+
+import NotificationRoutingPage from "../notification-routing/page";
+
+const targets = [
+  {
+    target: "main",
+    allowed: true,
+    defaultEnabled: true,
+    configured: true,
+    enabled: true,
+    mutedUntil: null,
+    source: "default",
+  },
+  {
+    target: "ops",
+    allowed: true,
+    defaultEnabled: true,
+    configured: true,
+    enabled: true,
+    mutedUntil: null,
+    source: "default",
+  },
+  {
+    target: "jobs",
+    allowed: false,
+    defaultEnabled: false,
+    configured: true,
+    enabled: false,
+    mutedUntil: null,
+    source: "default",
+  },
+];
+
+const routingData = {
+  targets: [
+    { id: "main", label: "综合管理群", configured: true },
+    { id: "ops", label: "运营群", configured: true },
+    { id: "jobs", label: "招聘群", configured: true },
+  ],
+  events: [
+    {
+      key: "contact.message",
+      label: "新留言",
+      description: "官网留言提交",
+      category: "business",
+      type: "contact",
+      critical: false,
+      targets,
+    },
+    {
+      key: "cron.failure",
+      label: "定时任务失败",
+      description: "cron 失败",
+      category: "system",
+      type: "admin",
+      critical: true,
+      targets,
+    },
+  ],
+  recentOutbox: { items: [], counts: {} },
+  capabilities: {
+    canWrite: true,
+    canManageMain: true,
+    canManageCritical: true,
+    canTestMain: true,
+  },
+  now: "2026-12-09T00:00:00.000Z",
+};
+
+describe("通知路由页面", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    canMock.mockReturnValue(true);
+    apiGetMock.mockResolvedValue(routingData);
+    apiPatchMock.mockResolvedValue({ success: true });
+    apiPostMock.mockResolvedValue({ success: true });
+  });
+
+  it("展示事件并提交普通目标开关", async () => {
+    render(<NotificationRoutingPage />);
+
+    const table = await screen.findByRole("table", { name: "通知路由事件" });
+    expect(within(table).getByText("新留言")).toBeInTheDocument();
+    const opsSwitch = within(table).getByRole("switch", { name: "新留言 投递到 ops" });
+    fireEvent.click(opsSwitch);
+
+    await waitFor(() => {
+      expect(apiPatchMock).toHaveBeenCalledWith("/api/admin/notification-routing", {
+        eventKey: "contact.message",
+        target: "ops",
+        enabled: false,
+      });
+    });
+  });
+
+  it("critical 事件展示临时静音入口", async () => {
+    render(<NotificationRoutingPage />);
+
+    const table = await screen.findByRole("table", { name: "通知路由事件" });
+    expect(within(table).getByText("定时任务失败")).toBeInTheDocument();
+    fireEvent.click(within(table).getByRole("button", { name: "临时静音" }));
+    expect(await screen.findByText("临时静音综合管理群")).toBeInTheDocument();
+  });
+
+  it("非 owner 不可测试综合管理群", async () => {
+    apiGetMock.mockResolvedValue({
+      ...routingData,
+      capabilities: {
+        ...routingData.capabilities,
+        canManageMain: false,
+        canManageCritical: false,
+        canTestMain: false,
+      },
+    });
+
+    render(<NotificationRoutingPage />);
+
+    const mainTestButton = await screen.findByRole("button", { name: "综合管理群" });
+    await waitFor(() => expect(mainTestButton).toBeDisabled());
+  });
+});

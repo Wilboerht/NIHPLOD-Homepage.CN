@@ -5,6 +5,7 @@ import { AlertTriangle, Info, CheckCircle, XCircle } from "lucide-react";
 import { Modal } from "./Modal";
 import { Button } from "./Button";
 import { cn } from "@/lib/utils";
+import { useAdminTheme } from "@/hooks/useAdminTheme";
 import { useToast } from "@/components/ui/Toast";
 
 type DialogType = "info" | "warning" | "danger" | "success";
@@ -66,6 +67,7 @@ export function ConfirmDialog({
 }: ConfirmDialogProps) {
   const Icon = iconMap[type];
   const { error: showError } = useToast();
+  const isAdminTheme = useAdminTheme();
   const cancelRef = useRef<HTMLButtonElement>(null);
   const confirmRef = useRef<HTMLButtonElement>(null);
 
@@ -91,7 +93,11 @@ export function ConfirmDialog({
       closeOnEscape={!loading}
       // 危险操作默认聚焦“取消”，避免直接按 Enter 执行不可逆操作
       initialFocusRef={
-        confirmDisabled ? undefined : type === "danger" || type === "warning" ? cancelRef : confirmRef
+        confirmDisabled
+          ? undefined
+          : type === "danger" || type === "warning"
+            ? cancelRef
+            : confirmRef
       }
       footer={
         <div className="flex flex-wrap justify-end gap-3">
@@ -120,7 +126,14 @@ export function ConfirmDialog({
           <Icon className="h-5 w-5" />
         </div>
         <div className="flex-1">
-          <h3 className="text-lg font-semibold text-brand-charcoal">{title}</h3>
+          <h3
+            className={cn(
+              "text-ink",
+              isAdminTheme ? "text-base font-medium" : "text-lg font-semibold"
+            )}
+          >
+            {title}
+          </h3>
           {description && <p className="mt-1 text-sm text-ink-muted">{description}</p>}
           {children && <div className="mt-3">{children}</div>}
         </div>
