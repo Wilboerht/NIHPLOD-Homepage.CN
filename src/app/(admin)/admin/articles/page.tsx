@@ -353,10 +353,6 @@ function AdminArticlesContent() {
       />
 
       <ListToolbar
-        activeCount={
-          (searchParam ? 1 : 0) + (statusFilter !== "all" ? 1 : 0) + (topicFilter ? 1 : 0)
-        }
-        onClear={() => updateParams({ search: null, status: null, topic: null })}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <div className="w-full shrink-0 sm:w-40">

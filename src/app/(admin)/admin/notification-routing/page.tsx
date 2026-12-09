@@ -436,8 +436,6 @@ function NotificationRoutingContent() {
       </PanelCard>
 
       <ListToolbar
-        activeCount={category ? 1 : 0}
-        onClear={() => setCategory("")}
         actions={<span className="text-xs text-ink-muted">共 {visibleEvents.length} 个事件</span>}
       >
         <div className="w-full sm:w-44">

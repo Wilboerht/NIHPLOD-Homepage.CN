@@ -4,7 +4,7 @@
  */
 import { cookies } from "next/headers";
 import { NextRequest, NextResponse } from "next/server";
-import { verifyToken, verifyUserToken } from "./jwt";
+import { verifyToken, verifyUserToken, verifyOAuthAccessToken } from "./jwt";
 import { validateCSRFToken, csrfForbiddenResponse } from "./csrf";
 import {
   AUTH_COOKIE_NAME,
@@ -468,6 +468,106 @@ export function withUserAuth<T extends NextRequest>(
     }
 
     const user = await verifyUserAuth(request);
+
+    if (!user) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "UNAUTHORIZED",
+            message: "请先登录",
+          },
+        },
+        { status: 401 }
+      );
+    }
+
+    const pathname = request.nextUrl?.pathname;
+    const requireLegalConsent =
+      options.requireLegalConsent ?? (pathname ? userRouteRequiresConsent(pathname) : true);
+    if (requireLegalConsent) {
+      const consent = await getConsentStatus(user.id);
+      if (consent.required) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: "CONSENT_REQUIRED",
+              message: "请先完成隐私政策和服务条款同意",
+              consentUri: "/consent",
+            },
+          },
+          { status: 403 }
+        );
+      }
+    }
+
+    return handler(request, user);
+  };
+}
+
+/**
+ * 验证请求中的用户身份（双通道）。
+ * 1. 浏览器会话通道：__Host-user_token Cookie（与 verifyUserAuth 完全一致，含 CSRF 校验）
+ * 2. 小程序/服务端通道：Authorization: Bearer <OAuth access token>（aud=client_id）
+ *
+ * 仅用于同时服务 H5（Cookie）与小程序（Bearer）的接口。OAuth 通道拒绝 M2M 凭证
+ * 与 DPoP 绑定 token（本层不校验 DPoP proof，交由 /api/oauth/* 资源端点处理）。
+ */
+export async function verifyUserOrOAuthAuth(request: NextRequest): Promise<UserJWTPayload | null> {
+  const cookieToken = request.cookies.get(USER_COOKIE_NAME)?.value;
+  const authHeader = request.headers.get("authorization");
+  const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
+
+  // 小程序无浏览器 Cookie：Bearer 视为 OAuth 通道
+  if (!cookieToken && bearerToken) {
+    const payload = await verifyOAuthAccessToken(bearerToken);
+    if (!payload || payload.type !== "access_token" || !payload.id) {
+      return null;
+    }
+    // client_credentials（M2M）没有用户身份；DPoP 绑定 token 需 proof 校验，本通道不支持
+    if (payload.client_type === "m2m" || payload.id.startsWith("client:")) {
+      return null;
+    }
+    if (payload.cnf?.jkt) {
+      return null;
+    }
+    // 与 verifyUserAuth 对齐：补充账号状态校验（verifyOAuthAccessToken 已含黑名单/失效时间/sid 校验）
+    const statusCheck = await checkUserStatus(payload.id);
+    if (!statusCheck.valid) {
+      return null;
+    }
+    return {
+      id: payload.id,
+      type: "user",
+      iat: payload.iat,
+      exp: payload.exp,
+      auth_time: payload.auth_time,
+    };
+  }
+
+  return verifyUserAuth(request);
+}
+
+/**
+ * API 路由保护高阶函数（C端用户，Cookie 会话 / OAuth Bearer 双通道）。
+ * 供 H5（Cookie）与小程序（Bearer）共用的接口使用；鉴权、账号状态、
+ * 法律同意校验语义与 withUserAuth 保持一致。
+ */
+export function withUserOrOAuthAuth<T extends NextRequest>(
+  handler: (request: T, user: UserJWTPayload) => Promise<Response>,
+  options: UserAuthOptions = {}
+): (request: T) => Promise<Response> {
+  return async (request: T) => {
+    const method = request.method?.toUpperCase() ?? "";
+    const authHeader = request.headers.get("authorization");
+    const isBearerAuth = authHeader?.startsWith("Bearer ") ?? false;
+
+    if (!CSRF_SAFE_METHODS.has(method) && !isBearerAuth && !validateCSRFToken(request)) {
+      return csrfForbiddenResponse();
+    }
+
+    const user = await verifyUserOrOAuthAuth(request);
 
     if (!user) {
       return NextResponse.json(

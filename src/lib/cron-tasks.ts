@@ -72,6 +72,8 @@ import {
 import { scanAdvisorAlerts } from "./advisor-alert";
 import { cleanupExpiredAdvisorData } from "./advisor-retention";
 import { scanBaCertificateAlerts } from "./ba-certificate-notify";
+import { syncAllEmailAccounts } from "./email/imap-sync";
+import { cleanupEmailData } from "./email/retention";
 
 export type CronTaskTrigger = "cron" | "manual" | "external";
 export type CronTaskRunStatus = "RUNNING" | "SUCCESS" | "FAILED" | "TIMEOUT" | "SKIPPED";
@@ -142,6 +144,8 @@ const TASK_KEYS: Record<string, string> = {
   "After-Sales Aging Alert": "after-sales-aging-alert",
   "BA Certificate Alerts": "ba-certificate-alerts",
   "Reap Stale Cron Runs": "reap-stale-cron-runs",
+  "Sync Email Inboxes": "sync-email-inboxes",
+  "Cleanup Email Data": "cleanup-email-data",
 };
 
 function envPositiveNumber(name: string, fallback: number): number {
@@ -1056,6 +1060,39 @@ const tasks: ScheduledTask[] = [
       const count = await reapStaleCronRuns();
       if (count > 0) {
         apiConsole.warn(`[Cron] 回收超时/崩溃残留运行记录: ${count} 条`);
+      }
+    },
+  },
+  {
+    name: "Sync Email Inboxes",
+    cronExpression: "* * * * *",
+    timeoutMs: 4 * 60 * 1000,
+    suppressFailureAlert: true,
+    handler: async () => {
+      const results = await syncAllEmailAccounts();
+      const created = results.reduce((sum, result) => sum + result.created, 0);
+      const failures = results.filter((result) => result.error);
+      if (created > 0) {
+        apiConsole.info(`[Cron] 邮箱同步完成：新邮件 ${created} 封`);
+      }
+      for (const failure of failures) {
+        apiConsole.warn(
+          `[Cron] 邮箱同步失败: ${failure.address || failure.accountId} ${failure.error}`
+        );
+      }
+    },
+  },
+  {
+    name: "Cleanup Email Data",
+    cronExpression: "10 5 * * *",
+    isCleanup: true,
+    timeoutMs: 10 * 60 * 1000,
+    handler: async () => {
+      const result = await cleanupEmailData();
+      if (result.messages > 0 || result.attachments > 0) {
+        apiConsole.info(
+          `[Cron] 邮件缓存清理完成: 邮件 ${result.messages} 封，附件 ${result.attachments} 个（文件 ${result.files}）`
+        );
       }
     },
   },

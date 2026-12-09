@@ -65,6 +65,12 @@ export const ADMIN_PAGE_RULES: readonly AdminPageRule[] = [
   { match: (pathname) => pathname === "/admin/sso/denied", authenticatedOnly: true },
   { match: (pathname) => pathname === "/admin/sso-audit", authenticatedOnly: true },
 
+  // 邮件服务
+  {
+    match: (pathname) => pathname === "/admin/email",
+    anyOf: ["email:read", "email:write", "email:accounts:write"],
+  },
+
   // 会员与管理员
   { match: (pathname) => pathname === "/admin/users", allOf: ["users:read"] },
   { match: (pathname) => pathname === "/admin/account-deletions", allOf: ["users:read"] },

@@ -13,6 +13,8 @@ const { prismaMock, hasPermissionMock } = vi.hoisted(() => ({
     webhookDeliveryFailure: { count: vi.fn() },
     backchannelLogoutFailure: { count: vi.fn() },
     cronTaskRun: { count: vi.fn() },
+    emailMessage: { count: vi.fn() },
+    emailAccount: { count: vi.fn() },
   },
   hasPermissionMock: vi.fn(),
 }));
@@ -54,6 +56,8 @@ describe("GET /api/admin/nav-counts", () => {
     prismaMock.webhookDeliveryFailure.count.mockResolvedValue(0);
     prismaMock.backchannelLogoutFailure.count.mockResolvedValue(0);
     prismaMock.cronTaskRun.count.mockResolvedValue(0);
+    prismaMock.emailMessage.count.mockResolvedValue(0);
+    prismaMock.emailAccount.count.mockResolvedValue(0);
     hasPermissionMock.mockReturnValue(true);
   });
 
@@ -72,6 +76,7 @@ describe("GET /api/admin/nav-counts", () => {
       redemptionAfterSales: 4,
       applications: 6,
       approvals: 1,
+      emailUnread: 0,
       systemAlerts: [
         {
           key: "account-deletions",
@@ -125,6 +130,7 @@ describe("GET /api/admin/nav-counts", () => {
       redemptionAfterSales: 0,
       applications: 0,
       approvals: 0,
+      emailUnread: 0,
       systemAlerts: [],
     });
     expect(prismaMock.accountDeletionRequest.count).not.toHaveBeenCalled();

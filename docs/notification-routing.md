@@ -26,6 +26,7 @@
 - `cron.failure`、`outbox.dead`
 - `approval.requested`、`audit.high_risk`
 - `support.handoff`
+- `email.received`（共享邮箱新邮件；默认仅综合管理群，可在邮箱管理中按邮箱收窄目标）
 
 默认目标与旧行为一致：
 

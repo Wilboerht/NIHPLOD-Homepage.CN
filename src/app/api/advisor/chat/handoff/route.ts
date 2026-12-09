@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { withUserAuth } from "@/lib/auth";
+import { withUserOrOAuthAuth } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
 import {
   ADVISOR_HANDOFF_MESSAGE,
@@ -14,7 +14,7 @@ import { notifySupportHandoff } from "@/lib/support-notify";
 
 export const dynamic = "force-dynamic";
 
-export const POST = withUserAuth(
+export const POST = withUserOrOAuthAuth(
   async (_request: NextRequest, payload) => {
     const user = await loadAdvisorMember(payload.id);
     if (!user || user.status !== "ACTIVE" || !hasAdvisorAccess(user.membershipLevel)) {

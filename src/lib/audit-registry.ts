@@ -159,6 +159,12 @@ const SECURITY_ACTIONS = new Set([
   "admin_approval_execution_failed",
   "admin_approval_stale",
   "admin_approval_result_unknown",
+  "email_admin_credential_view",
+  "email_admin_credential_update",
+  "email_account_create",
+  "email_account_update",
+  "email_account_disable",
+  "email_settings_update",
 ]);
 
 const CONTENT_ACTIONS = new Set([
@@ -274,6 +280,11 @@ const HIGH_ACTIONS = new Set([
   "admin_approval_stale",
   "admin_approval_result_unknown",
   "legal_document_published",
+  "email_admin_credential_view",
+  "email_admin_credential_update",
+  "email_account_create",
+  "email_account_update",
+  "email_account_disable",
 ]);
 
 const MEDIUM_ACTIONS = new Set([
@@ -330,6 +341,9 @@ const MEDIUM_ACTIONS = new Set([
   "legal_document_draft_discarded",
   "legal_document_version_restored",
   "legal_document_seeded",
+  "email_send",
+  "email_sync_manual",
+  "email_account_test",
 ]);
 
 const REASON_REQUIRED_ACTIONS = new Set([

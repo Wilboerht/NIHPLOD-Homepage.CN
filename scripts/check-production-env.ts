@@ -116,6 +116,23 @@ if (!isProduction && !force) {
     );
   }
 
+  const emailKey = process.env.EMAIL_CREDENTIALS_ENCRYPTION_KEY?.trim();
+  if (emailKey) {
+    if (emailKey.length < 16) {
+      warn("EMAIL_CREDENTIALS_ENCRYPTION_KEY", "长度不足 16 字符，邮箱凭据加密不可用");
+    } else {
+      pass("EMAIL_CREDENTIALS_ENCRYPTION_KEY", "已配置邮箱凭据加密密钥");
+    }
+    if (!process.env.ALI_OSS_PRIVATE_BUCKET && process.env.ALLOW_LOCAL_EMAIL_STORAGE !== "true") {
+      warn(
+        "EMAIL_ATTACHMENT_STORAGE",
+        "未配置私有 OSS 且未开启 ALLOW_LOCAL_EMAIL_STORAGE：邮件附件写入会失败"
+      );
+    }
+  } else {
+    skip("EMAIL_CREDENTIALS_ENCRYPTION_KEY", "未启用邮件服务（如需共享邮箱收发请配置）");
+  }
+
   if (process.env.STORAGE_MODE === "local") {
     warn("STORAGE_MODE", "local：其他公开上传也写本地磁盘，请确认持久卷/备份");
   }

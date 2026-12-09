@@ -1,0 +1,112 @@
+import { NextRequest, NextResponse } from "next/server";
+import { createReadStream } from "fs";
+import { stat } from "fs/promises";
+import { Readable } from "stream";
+import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
+import { hasAdminPermission } from "@/lib/admin-permissions";
+import { validateCUID, invalidIdResponse } from "@/lib/validation";
+import { prisma } from "@/lib/prisma";
+import { apiConsole } from "@/lib/logger";
+import {
+  buildContentDisposition,
+  readEmailAttachmentBuffer,
+  resolveEmailAttachmentDownload,
+} from "@/lib/email/attachments";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const NO_STORE_HEADERS = {
+  "Cache-Control": "no-store, private",
+  "X-Content-Type-Options": "nosniff",
+} as const;
+
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const admin = await verifyAuth(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: { code: "UNAUTHORIZED", message: "未授权" } },
+        { status: 401, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (!hasAdminPermission(admin, "email:read")) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "权限不足：邮件附件查看" } },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+    const limited = await checkAdminRateLimit(request, "email:read", admin.id);
+    if (limited) return limited;
+
+    const { id } = await params;
+    if (!validateCUID(id)) return invalidIdResponse();
+
+    const attachment = await prisma.emailAttachment.findUnique({
+      where: { id },
+      select: { filename: true, contentType: true, storageKey: true },
+    });
+    if (!attachment) {
+      return NextResponse.json(
+        { success: false, error: { code: "NOT_FOUND", message: "附件不存在" } },
+        { status: 404, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const inline = request.nextUrl.searchParams.get("inline") === "1";
+    const contentType = (attachment.contentType || "application/octet-stream")
+      .replace(/[\r\n]/g, "")
+      .slice(0, 200);
+
+    if (inline) {
+      const buffer = await readEmailAttachmentBuffer(attachment.storageKey);
+      if (!buffer) {
+        return NextResponse.json(
+          { success: false, error: { code: "ATTACHMENT_UNAVAILABLE", message: "附件文件不可用" } },
+          { status: 404, headers: NO_STORE_HEADERS }
+        );
+      }
+      return new NextResponse(new Uint8Array(buffer), {
+        headers: {
+          ...NO_STORE_HEADERS,
+          "Content-Type": contentType,
+          "Content-Length": String(buffer.length),
+          "Content-Disposition": buildContentDisposition(attachment.filename, true),
+        },
+      });
+    }
+
+    const resolved = await resolveEmailAttachmentDownload(
+      attachment.storageKey,
+      attachment.filename,
+      false
+    );
+    if (!resolved) {
+      return NextResponse.json(
+        { success: false, error: { code: "ATTACHMENT_UNAVAILABLE", message: "附件文件不可用" } },
+        { status: 404, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    if (resolved.kind === "redirect") {
+      return NextResponse.redirect(resolved.url, { status: 302 });
+    }
+
+    const fileStat = await stat(resolved.path);
+    const stream = Readable.toWeb(createReadStream(resolved.path)) as unknown as ReadableStream;
+    return new NextResponse(stream, {
+      headers: {
+        ...NO_STORE_HEADERS,
+        "Content-Type": contentType,
+        "Content-Length": String(fileStat.size),
+        "Content-Disposition": buildContentDisposition(attachment.filename, inline),
+      },
+    });
+  } catch (error) {
+    apiConsole.error("[AdminEmail] 附件下载失败:", error);
+    return NextResponse.json(
+      { success: false, error: { code: "INTERNAL_ERROR", message: "服务器错误" } },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
+  }
+}

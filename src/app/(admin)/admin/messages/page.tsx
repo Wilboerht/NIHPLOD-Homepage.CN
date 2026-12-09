@@ -10,7 +10,7 @@ import {
 
 import { useEffect, useState, useCallback, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
-import { Mail, MailOpen, Trash2, Clock, Copy, X, Eye, RefreshCw } from "lucide-react";
+import { Mail, MailOpen, Trash2, Clock, Copy, Eye, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { Badge } from "@/components/ui/Badge";
@@ -686,19 +686,6 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
               aria-label="按留言类型筛选"
             />
           </div>
-
-          {(searchParam || statusFilter !== "all" || notedFilter !== "all" || typeFilter) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              leftIcon={<X className="h-4 w-4" />}
-              onClick={() => {
-                update({ search: null, status: null, noted: null, type: null }, { replace: true });
-              }}
-            >
-              清除筛选
-            </Button>
-          )}
         </div>
       </PanelCard>
 

@@ -58,6 +58,7 @@ const EMPTY_NAV_COUNTS: NavCounts = {
   redemptionAfterSales: 0,
   applications: 0,
   approvals: 0,
+  emailUnread: 0,
 };
 
 function buildSiteMenuItems(
@@ -285,7 +286,8 @@ export function AdminShell({
       permissionList.includes("approvals:request") ||
       permissionList.includes("approvals:review") ||
       permissionList.includes("webhooks:read") ||
-      permissionList.includes("cron:read");
+      permissionList.includes("cron:read") ||
+      permissionList.includes("email:read");
     if (!canReadAny) return;
 
     let cancelled = false;

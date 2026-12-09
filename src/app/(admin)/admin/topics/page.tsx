@@ -272,7 +272,7 @@ function AdminTopicsContent() {
         }
       />
 
-      <ListToolbar activeCount={searchParam ? 1 : 0} onClear={() => updateParams({ search: null })}>
+      <ListToolbar>
         <AdminSearchInput
           value={searchParam}
           onCommit={(next) => updateParams({ search: next || null })}

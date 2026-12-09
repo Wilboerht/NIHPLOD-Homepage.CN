@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { withUserAuth } from "@/lib/auth";
+import { withUserOrOAuthAuth } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
 import { requestAdvisorChat } from "@/lib/advisor-internal";
 import {
@@ -33,7 +33,7 @@ export const dynamic = "force-dynamic";
 
 const CLIENT_MESSAGE_ID_RE = /^[0-9A-Za-z_-]{8,128}$/;
 
-export const GET = withUserAuth(
+export const GET = withUserOrOAuthAuth(
   async (request: NextRequest, payload) => {
     const user = await loadAdvisorMember(payload.id);
     if (!user || user.status !== "ACTIVE" || !hasAdvisorAccess(user.membershipLevel)) {
@@ -80,7 +80,7 @@ export const GET = withUserAuth(
   { requireLegalConsent: true }
 );
 
-export const POST = withUserAuth(
+export const POST = withUserOrOAuthAuth(
   async (request: NextRequest, payload) => {
     const user = await loadAdvisorMember(payload.id);
     if (!user || user.status !== "ACTIVE") {

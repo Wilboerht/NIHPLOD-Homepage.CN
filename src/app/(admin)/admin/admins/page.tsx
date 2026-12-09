@@ -750,7 +750,6 @@ function AdminAdminsContent() {
   const hasFilters = Boolean(
     search || statusFilter || roleFilter || totpFilter || customizedFilter
   );
-  const clearFilters = () => router.push("/admin/admins");
 
   const columns: Column<AdminItem>[] = [
     ...(canManage && isOwnerActor
@@ -949,11 +948,6 @@ function AdminAdminsContent() {
                   ]}
                 />
               </div>
-              {hasFilters && (
-                <Button variant="ghost" size="sm" onClick={clearFilters}>
-                  清除筛选
-                </Button>
-              )}
               {canManage && isOwnerActor && selection.selectedCount > 0 && (
                 <div className="flex items-center gap-2">
                   <span className="text-sm text-ink-muted">已选 {selection.selectedCount} 项</span>

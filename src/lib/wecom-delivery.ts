@@ -29,6 +29,8 @@ export interface WecomEventInput {
   aggregateId?: string;
   /** 业务通知在完全未配置 webhook 时入队一条无 target 记录，便于后台发现配置缺失 */
   enqueueWhenUnconfigured?: boolean;
+  /** 调用方进一步收窄目标（如按邮箱通知配置），不能扩大路由允许范围 */
+  targetAllowlist?: readonly WecomTargetId[];
 }
 
 export interface WecomDeliveryResult {
@@ -66,9 +68,23 @@ export async function deliverWecomNotification(
   input: WecomEventInput
 ): Promise<WecomDeliveryResult> {
   const routing = await resolveWecomEventTargets(input.eventKey, input.type);
-  const targets = routing.targets;
+  const allowlist = input.targetAllowlist;
+  const targets = allowlist
+    ? routing.targets.filter((target) => allowlist.includes(target.id))
+    : routing.targets;
+  const filteredByCaller = targets.length === 0 && routing.targets.length > 0;
 
   if (targets.length === 0) {
+    if (filteredByCaller) {
+      return {
+        status: "suppressed",
+        configured: routing.configured,
+        sent: [],
+        queued: [],
+        failed: [],
+        suppressed: routing.targets.map((target) => target.id),
+      };
+    }
     if (routing.suppressed) {
       apiConsole.info(
         `[WeComDelivery] ${input.eventType} 已按路由静音/关闭: ${routing.suppressedTargets.join(",") || "-"}`

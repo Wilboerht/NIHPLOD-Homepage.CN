@@ -85,6 +85,10 @@ const ALLOWLIST = new Map<string, string>([
     "src/app/api/admin/legal/[slug]/restore/route.ts",
     "恢复草稿审计在 legal-document-service.ts 的事务内完成",
   ],
+  [
+    "src/app/api/admin/email/messages/[id]/route.ts",
+    "仅更新本地已读/星标状态并尽力回写 IMAP，不涉及敏感数据变更",
+  ],
 ]);
 
 function walk(dir: string): string[] {

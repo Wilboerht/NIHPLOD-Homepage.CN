@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { withUserAuth } from "@/lib/auth";
+import { withUserOrOAuthAuth } from "@/lib/auth";
 import {
   hasAdvisorAccess,
   loadAdvisorMember,
@@ -9,7 +9,7 @@ import {
 
 export const dynamic = "force-dynamic";
 
-export const GET = withUserAuth(async (_request: NextRequest, payload) => {
+export const GET = withUserOrOAuthAuth(async (_request: NextRequest, payload) => {
   const user = await loadAdvisorMember(payload.id);
   if (!user || user.status !== "ACTIVE" || !hasAdvisorAccess(user.membershipLevel)) {
     return NextResponse.json(

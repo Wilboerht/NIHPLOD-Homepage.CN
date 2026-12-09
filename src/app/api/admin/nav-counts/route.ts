@@ -39,6 +39,7 @@ export async function GET(request: NextRequest) {
     const canReadDeletionFailures = hasAdminPermission(admin, "users:security:write");
     const canReadWebhooks = hasAdminPermission(admin, "webhooks:read");
     const canReadCron = hasAdminPermission(admin, "cron:read");
+    const canReadEmail = hasAdminPermission(admin, "email:read");
     const now = new Date();
     const expiringBefore = new Date(now.getTime() + 24 * 60 * 60 * 1000);
 
@@ -56,6 +57,8 @@ export async function GET(request: NextRequest) {
       deletionFailures,
       webhookFailures,
       cronFailures,
+      emailUnread,
+      emailSyncFailures,
     ] = await Promise.all([
       canReadMessages ? prisma.contactMessage.count({ where: { read: false } }) : 0,
       canReadSupport
@@ -106,6 +109,19 @@ export async function GET(request: NextRequest) {
             },
           })
         : 0,
+      canReadEmail
+        ? prisma.emailMessage.count({
+            where: {
+              isRead: false,
+              isOutbound: false,
+              folder: "INBOX",
+              account: { isEnabled: true },
+            },
+          })
+        : 0,
+      canReadEmail
+        ? prisma.emailAccount.count({ where: { isEnabled: true, lastSyncError: { not: null } } })
+        : 0,
     ]);
 
     const systemAlerts = [
@@ -133,6 +149,12 @@ export async function GET(request: NextRequest) {
         count: approvalsExpiringSoon,
         href: "/admin/approvals?status=PENDING&expiring=1",
       },
+      {
+        key: "email-sync",
+        label: "邮件同步异常",
+        count: emailSyncFailures,
+        href: "/admin/email",
+      },
     ].filter((alert) => alert.count > 0);
 
     return NextResponse.json({
@@ -147,6 +169,7 @@ export async function GET(request: NextRequest) {
         redemptionAfterSales,
         applications,
         approvals,
+        emailUnread,
         systemAlerts,
       },
     });

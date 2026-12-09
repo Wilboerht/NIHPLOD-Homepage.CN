@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { LogOut, Trash2, Key, ShieldCheck, Eye, ExternalLink, RefreshCw, X } from "lucide-react";
+import { LogOut, Trash2, Key, ShieldCheck, Eye, ExternalLink, RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -170,12 +170,6 @@ function OAuthSessionsPage() {
   }, [canReadClients]);
 
   const hasFilters = Boolean(debouncedSearch.trim() || searchClientId);
-
-  const handleReset = () => {
-    setDebouncedSearch("");
-    setSearchClientId("");
-    setPage(1);
-  };
 
   const handleTerminate = async () => {
     if (!terminateTarget) return;
@@ -456,16 +450,6 @@ function OAuthSessionsPage() {
                   ]}
                 />
               </div>
-            )}
-            {hasFilters && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleReset}
-                leftIcon={<X className="h-4 w-4" />}
-              >
-                清除筛选
-              </Button>
             )}
           </div>
           <span className="text-sm text-ink-muted md:ml-auto">共 {total} 条会话</span>

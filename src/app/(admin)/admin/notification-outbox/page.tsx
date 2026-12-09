@@ -6,7 +6,7 @@
  */
 import { Suspense, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { RefreshCw, RotateCcw, Trash2, X } from "lucide-react";
+import { RefreshCw, RotateCcw, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -291,20 +291,6 @@ function NotificationOutboxContent() {
               ]}
             />
           </div>
-          {(statusFilter || channelFilter) && (
-            <Button
-              variant="ghost"
-              size="sm"
-              leftIcon={<X className="h-4 w-4" />}
-              onClick={() => {
-                setPage(1);
-                setStatusFilter("");
-                setChannelFilter("");
-              }}
-            >
-              清除筛选
-            </Button>
-          )}
         </div>
       </PanelCard>
 

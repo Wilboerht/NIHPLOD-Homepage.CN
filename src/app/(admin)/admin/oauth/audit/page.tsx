@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { Download, RotateCw, ChevronDown, RefreshCw } from "lucide-react";
+import { Download, ChevronDown, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { Select } from "@/components/ui/Select";
@@ -178,17 +178,6 @@ function OAuthAuditPage() {
   const hasFilters = Boolean(
     eventType || debouncedClientId || debouncedUserId || dateFrom || dateTo || successFilter
   );
-
-  const handleReset = () => {
-    setEventType("");
-    setDebouncedClientId("");
-    setDebouncedUserId("");
-    setDateFrom("");
-    setDateTo("");
-    setSuccessFilter("");
-    setExpandedId(null);
-    setPage(1);
-  };
 
   const handleExportCsv = async () => {
     const params = new URLSearchParams();
@@ -404,16 +393,6 @@ function OAuthAuditPage() {
               debounceMs={400}
               className="sm:w-44"
             />
-            {hasFilters && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleReset}
-                leftIcon={<RotateCw className="h-4 w-4" />}
-              >
-                重置
-              </Button>
-            )}
           </div>
         </div>
       </PanelCard>

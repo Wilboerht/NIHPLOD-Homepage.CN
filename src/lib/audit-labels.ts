@@ -214,6 +214,15 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   legal_document_version_restored: "恢复法务文档历史版本为草稿",
   admin_stats_refresh: "手动刷新后台统计缓存",
   legal_document_seeded: "导入法务文档初始内容",
+  email_send: "发送邮件",
+  email_account_create: "新增邮箱账号",
+  email_account_update: "更新邮箱账号",
+  email_account_disable: "停用邮箱账号",
+  email_account_test: "测试邮箱连接",
+  email_settings_update: "更新邮件服务设置",
+  email_admin_credential_view: "查看邮箱管理员凭据",
+  email_admin_credential_update: "更新邮箱管理员凭据",
+  email_sync_manual: "手动同步邮箱",
 };
 
 export const AUDIT_TARGET_TYPE_LABELS: Record<string, string> = {
@@ -250,6 +259,9 @@ export const AUDIT_TARGET_TYPE_LABELS: Record<string, string> = {
   ba_complaint: "BA 举报",
   ba_emergency_account: "BA 应急账号",
   ba_certificate: "BA 证书",
+  email_account: "共享邮箱",
+  email_message: "邮件",
+  email_admin_credential: "邮箱管理员凭据",
 };
 
 export const BA_SSO_ACTION_ALIASES: Record<string, string> = {

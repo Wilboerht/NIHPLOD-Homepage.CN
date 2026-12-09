@@ -168,6 +168,13 @@ export function signPrivateObjectUrl(
   });
 }
 
+export async function getPrivateOSSObject(objectName: string): Promise<Buffer | null> {
+  const client = getPrivateOssClient();
+  if (!client) return null;
+  const result = await client.get(objectName);
+  return Buffer.isBuffer(result.content) ? result.content : null;
+}
+
 /** 删除私有 bucket 对象；未配置时返回 false。 */
 export async function deletePrivateOSSObject(objectName: string): Promise<boolean> {
   const client = getPrivateOssClient();

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { withUserAuth } from "@/lib/auth";
+import { withUserOrOAuthAuth } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
 import { createAuditLog } from "@/lib/audit";
 import { getClientIP } from "@/lib/client-ip";
@@ -12,7 +12,7 @@ import { hasAdvisorAccess, loadAdvisorMember } from "@/lib/advisor-support";
 
 export const dynamic = "force-dynamic";
 
-export const POST = withUserAuth(
+export const POST = withUserOrOAuthAuth(
   async (request: NextRequest, payload) => {
     const user = await loadAdvisorMember(payload.id);
     if (!user || user.status !== "ACTIVE" || !hasAdvisorAccess(user.membershipLevel)) {

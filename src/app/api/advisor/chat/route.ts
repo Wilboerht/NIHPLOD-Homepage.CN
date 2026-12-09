@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { withUserAuth } from "@/lib/auth";
+import { withUserOrOAuthAuth } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
 import {
   ADVISOR_CHANNEL,
@@ -35,7 +35,7 @@ function serializeMessage(message: {
   };
 }
 
-export const GET = withUserAuth(async (_request: NextRequest, payload) => {
+export const GET = withUserOrOAuthAuth(async (_request: NextRequest, payload) => {
   const user = await prisma.user.findUnique({
     where: { id: payload.id },
     select: {

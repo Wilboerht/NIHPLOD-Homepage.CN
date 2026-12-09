@@ -2144,3 +2144,125 @@ model ResumeDeletionTask {
 
   @@index([nextAttemptAt])
 }
+
+// ============================================
+// 邮件服务（共享邮箱收发）
+// ============================================
+
+/// 共享邮箱账号：IMAP 收信 + SMTP 发信；密码 AES-256-GCM 加密存储
+model EmailAccount {
+  id               String   @id @default(cuid())
+  address          String   @unique
+  displayName      String?
+  imapHost         String   @default("imap.qiye.aliyun.com")
+  imapPort         Int      @default(993)
+  imapSecure       Boolean  @default(true)
+  smtpHost         String   @default("smtp.qiye.aliyun.com")
+  smtpPort         Int      @default(465)
+  smtpSecure       Boolean  @default(true)
+  username         String
+  passwordEnc      String   @db.Text
+  isEnabled        Boolean  @default(true)
+  isDefaultSender  Boolean  @default(false)
+  signatureText    String?  @db.Text
+  notifyEnabled    Boolean  @default(true)
+  notifyTargets    String[] @default(["main"])
+  lastSyncAt       DateTime?
+  lastSyncError    String?  @db.Text
+  createdByAdminId String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  messages   EmailMessage[]
+  syncStates EmailSyncState[]
+
+  @@index([isEnabled])
+}
+
+/// IMAP 增量同步游标（按账号 + 文件夹）
+model EmailSyncState {
+  accountId   String
+  folder      String
+  uidValidity BigInt?
+  lastUid     BigInt?
+  lastSyncAt  DateTime?
+  lastError   String?  @db.Text
+
+  account EmailAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@id([accountId, folder])
+}
+
+/// 邮件（收件 / 本地已发送副本）
+model EmailMessage {
+  id           String   @id @default(cuid())
+  accountId    String
+  folder       String   @default("INBOX")
+  uid          BigInt?
+  messageId    String?
+  inReplyTo    String?
+  references   String?  @db.Text
+  subject      String   @db.Text
+  fromName     String?
+  fromAddress  String
+  toAddresses  Json
+  ccAddresses  Json?
+  bccAddresses Json?
+  replyTo      String?
+  textBody     String?  @db.Text
+  htmlBody     String?  @db.Text
+  snippet      String?  @db.Text
+  receivedAt   DateTime
+  isRead       Boolean  @default(false)
+  isStarred    Boolean  @default(false)
+  isOutbound   Boolean  @default(false)
+  sizeBytes    Int?
+  metadata     Json?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  account     EmailAccount      @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  attachments EmailAttachment[]
+
+  @@unique([accountId, folder, uid])
+  @@index([accountId, receivedAt(sort: Desc)])
+  @@index([accountId, isRead, receivedAt(sort: Desc)])
+  @@index([messageId])
+  @@index([receivedAt(sort: Desc)])
+}
+
+/// 邮件附件：私有存储，禁止公开访问
+model EmailAttachment {
+  id          String   @id @default(cuid())
+  messageId   String
+  filename    String
+  contentType String
+  sizeBytes   Int
+  storageKey  String   @db.Text
+  contentId   String?
+  createdAt   DateTime @default(now())
+
+  message EmailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+}
+
+/// 邮件服务全局设置单例（id 固定为 default）
+model EmailSettings {
+  id               String   @id @default("default")
+  signatureText    String?  @db.Text
+  updatedByAdminId String?
+  updatedAt        DateTime @updatedAt
+}
+
+/// 阿里云企业邮箱管理后台凭据（postmaster）：仅 owner + 每次 TOTP 可见
+model EmailAdminCredential {
+  id               String   @id @default(cuid())
+  provider         String   @unique
+  consoleUrl       String   @default("https://qiye.aliyun.com/")
+  account          String
+  passwordEnc      String   @db.Text
+  updatedByAdminId String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}

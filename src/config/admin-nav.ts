@@ -11,6 +11,7 @@ import {
   Key,
   Layers,
   LayoutDashboard,
+  Mail,
   MessageSquare,
   Newspaper,
   Package,
@@ -38,7 +39,8 @@ export type AdminNavCountKey =
   | "pointRedemptions"
   | "redemptionAfterSales"
   | "applications"
-  | "approvals";
+  | "approvals"
+  | "emailUnread";
 
 export interface NavItem {
   title: string;
@@ -218,6 +220,13 @@ export const adminNavGroups: NavGroup[] = [
         permissionsAny: ["legal:read", "legal:write"],
       },
       { title: "定时任务", href: "/admin/cron-tasks", icon: Timer, permission: "cron:read" },
+      {
+        title: "邮件服务",
+        href: "/admin/email",
+        icon: Mail,
+        permissionsAny: ["email:read", "email:write", "email:accounts:write"],
+        countKeys: ["emailUnread"],
+      },
       {
         title: "通知投递",
         href: "/admin/notification-outbox",

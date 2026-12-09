@@ -80,6 +80,9 @@ const nextConfig = {
     "ali-oss",
     "archiver",
     "isomorphic-dompurify",
+    "imapflow",
+    "mailparser",
+    "nodemailer",
   ],
 
   // 优化: 减小包体积

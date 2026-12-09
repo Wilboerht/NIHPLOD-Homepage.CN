@@ -208,14 +208,6 @@ function PointsLedgerContent() {
 
   const summary = data?.summary;
   const hasFilters = Boolean(search || type || reference || dateFrom || dateTo);
-  const clearFilters = () =>
-    update({
-      search: null,
-      type: null,
-      reference: null,
-      dateFrom: null,
-      dateTo: null,
-    });
 
   return (
     <PageStack>
@@ -297,11 +289,6 @@ function PointsLedgerContent() {
             to={dateTo}
             onChange={({ from, to }) => update({ dateFrom: from || null, dateTo: to || null })}
           />
-          {hasFilters && (
-            <Button variant="ghost" size="sm" onClick={clearFilters}>
-              清除筛选
-            </Button>
-          )}
         </div>
       </PanelCard>
 

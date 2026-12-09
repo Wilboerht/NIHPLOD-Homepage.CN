@@ -31,11 +31,8 @@ import {
   RefreshCw,
   Download,
   Eye,
-  EyeOff,
-  Clock,
   ChevronRight,
   User,
-  Smartphone,
   Ban,
   CheckCircle,
   Lock,
@@ -53,7 +50,6 @@ import {
   Sparkles,
   ShieldCheck,
   Copy,
-  X,
   LayoutDashboard,
   MoreHorizontal,
   type LucideIcon,
@@ -61,7 +57,6 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
-import { Spinner } from "@/components/ui/Spinner";
 import { Switch } from "@/components/ui/Switch";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
@@ -87,6 +82,7 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { UserAvatar } from "@/components/admin/UserAvatar";
 import { UserAdvisorPanel } from "@/components/admin/UserAdvisorPanel";
 import { UserAdvisorProfilePanel } from "@/components/admin/users/UserAdvisorProfilePanel";
+import { UserProfileCard } from "@/components/admin/users/UserProfileCard";
 import { UserConsentPanel } from "@/components/admin/UserConsentPanel";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
@@ -1691,18 +1687,6 @@ function AdminUsersContent() {
                 aria-label="按会员等级筛选"
               />
             </div>
-            {(search || status || level) && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  updateParams({ search: null, status: null, level: null });
-                }}
-                leftIcon={<X className="h-4 w-4" />}
-              >
-                清除筛选
-              </Button>
-            )}
           </div>
         </div>
       </PanelCard>
@@ -1801,101 +1785,20 @@ function AdminUsersContent() {
             }
           />
         ) : (
-          <div className="flex min-h-full flex-col gap-4">
-            {/* 用户摘要：身份/状态；全局操作固定在抽屉底部 */}
-            <div className="-mx-4 -mt-2 border-b border-line bg-surface-subtle px-4 py-4 sm:-mx-5 sm:px-5 sm:py-5">
-              <div className="flex flex-wrap items-start gap-4">
-                <UserAvatar src={detailUser.avatar} name={detailUser.nickname} size="lg" />
-                <div className="min-w-0 flex-1 space-y-2.5">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h2 className="max-w-full truncate text-xl font-semibold tracking-tight text-ink">
-                      {detailUser.nickname || "未设置昵称"}
-                    </h2>
-                    <StatusBadge domain="userStatus" status={detailUser.status} />
-                    {detailUser.membershipLevel && (
-                      <StatusBadge domain="membershipLevel" status={detailUser.membershipLevel} />
-                    )}
-                    {detailUser.accountDeletion &&
-                      !["CANCELLED", "COMPLETED"].includes(detailUser.accountDeletion.status) && (
-                        <Badge variant="warning" className="px-1.5 py-0 text-xs">
-                          注销申请中
-                        </Badge>
-                      )}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-ink-muted">
-                    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
-                      <Smartphone className="h-4 w-4 shrink-0" aria-hidden="true" />
-                      <span className="font-mono text-ink">
-                        {revealedPhone || detailUser.phone || "未绑定手机号"}
-                      </span>
-                      {detailUser.phoneVerified && (
-                        <Badge variant="success" className="px-1.5 py-0 text-xs">
-                          已验证
-                        </Badge>
-                      )}
-                      {canRevealPhone &&
-                        !phoneRevealed &&
-                        detailUser.phone &&
-                        detailUser.phone.includes("*") && (
-                          <Tooltip content="显示完整号码" side="top">
-                            <IconButton
-                              label="显示完整号码"
-                              onClick={() => void revealPhone()}
-                              disabled={revealingPhone}
-                            >
-                              {revealingPhone ? (
-                                <Spinner className="h-3.5 w-3.5" />
-                              ) : (
-                                <Eye className="h-3.5 w-3.5" />
-                              )}
-                            </IconButton>
-                          </Tooltip>
-                        )}
-                      {phoneRevealed && (
-                        <>
-                          <Tooltip content="隐藏完整号码" side="top">
-                            <IconButton label="隐藏完整号码" onClick={hidePhone}>
-                              <EyeOff className="h-3.5 w-3.5" />
-                            </IconButton>
-                          </Tooltip>
-                          <span className="inline-flex items-center gap-1 text-xs text-ink-muted">
-                            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-                            {Math.floor(phoneRevealRemaining / 60)}:
-                            {String(phoneRevealRemaining % 60).padStart(2, "0")}
-                          </span>
-                        </>
-                      )}
-                    </span>
-                    <span
-                      aria-hidden="true"
-                      className="hidden h-3.5 w-px bg-line-strong sm:block"
-                    />
-                    <span className="flex min-w-0 items-center gap-1">
-                      <span className="shrink-0 text-xs text-ink-muted">ID</span>
-                      <code
-                        className="max-w-[18rem] truncate font-mono text-xs"
-                        title={detailUser.id}
-                      >
-                        {detailUser.id}
-                      </code>
-                      <Tooltip content="复制用户 ID" side="top">
-                        <IconButton
-                          label="复制用户 ID"
-                          onClick={() => void copyText(detailUser.id, "用户 ID")}
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                        </IconButton>
-                      </Tooltip>
-                    </span>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            {/* 分区导航 + 内容 */}
-            <div className="flex flex-col gap-4 lg:flex-1 lg:flex-row lg:items-start lg:gap-0 lg:rounded-card lg:bg-surface-page lg:p-3">
-              <div className="shrink-0 lg:sticky lg:top-2 lg:w-44 lg:self-start">
-                {/* 移动端用 Select 收敛 9 个分区，避免横向滚动藏入口 */}
+          <div className="flex min-h-full flex-col gap-4 lg:flex-row lg:items-start lg:gap-5">
+            <UserProfileCard
+              user={detailUser}
+              canRevealPhone={canRevealPhone}
+              revealedPhone={revealedPhone}
+              phoneRevealed={phoneRevealed}
+              revealingPhone={revealingPhone}
+              phoneRevealRemaining={phoneRevealRemaining}
+              onRevealPhone={() => void revealPhone()}
+              onHidePhone={hidePhone}
+              onCopyId={() => void copyText(detailUser.id, "用户 ID")}
+            />
+            <div className="flex min-w-0 flex-1 flex-col gap-4">
+              <div className="shrink-0 bg-surface pb-2 lg:sticky lg:top-0 lg:z-20">
                 <div className="lg:hidden">
                   <Select
                     aria-label="选择用户详情分区"
@@ -1913,8 +1816,8 @@ function AdminUsersContent() {
                 <div
                   role="tablist"
                   aria-label="用户详情分区"
-                  aria-orientation="vertical"
-                  className="scrollbar-hide hidden gap-1 lg:flex lg:flex-col"
+                  aria-orientation="horizontal"
+                  className="scrollbar-hide hidden gap-1 overflow-x-auto lg:flex"
                 >
                   {visibleDetailTabs.map((tab) => {
                     const Icon = tab.icon;
@@ -1956,7 +1859,7 @@ function AdminUsersContent() {
                 ref={panelRef}
                 id={`detail-panel-${activeDetailTab}`}
                 aria-labelledby={`detail-tab-${activeDetailTab}`}
-                className="min-w-0 flex-1 scroll-mt-2 lg:ml-4 lg:min-h-full lg:rounded-card lg:bg-surface lg:p-5 lg:ring-1 lg:ring-line"
+                className="min-w-0 flex-1 scroll-mt-2 lg:rounded-card lg:bg-surface lg:p-5 lg:ring-1 lg:ring-line"
               >
                 {/* 概览 */}
                 {activeDetailTab === "overview" && (

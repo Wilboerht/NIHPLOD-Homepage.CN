@@ -229,6 +229,15 @@ export type AuditAction =
   | "legal_document_draft_discarded"
   | "legal_document_version_restored"
   | "legal_document_seeded"
+  | "email_send"
+  | "email_account_create"
+  | "email_account_update"
+  | "email_account_disable"
+  | "email_account_test"
+  | "email_settings_update"
+  | "email_admin_credential_view"
+  | "email_admin_credential_update"
+  | "email_sync_manual"
   | "admin_stats_refresh";
 
 export type AuditTargetType =
@@ -264,6 +273,9 @@ export type AuditTargetType =
   | "notification"
   | "notification_route"
   | "support_conversation"
+  | "email_account"
+  | "email_message"
+  | "email_admin_credential"
   | "legal_document";
 
 export const AUDIT_ACTIONS = [
@@ -478,6 +490,15 @@ export const AUDIT_ACTIONS = [
   "legal_document_draft_discarded",
   "legal_document_version_restored",
   "legal_document_seeded",
+  "email_send",
+  "email_account_create",
+  "email_account_update",
+  "email_account_disable",
+  "email_account_test",
+  "email_settings_update",
+  "email_admin_credential_view",
+  "email_admin_credential_update",
+  "email_sync_manual",
 ] as const;
 
 export const AUDIT_TARGET_TYPES = [
@@ -513,6 +534,9 @@ export const AUDIT_TARGET_TYPES = [
   "notification_route",
   "support_conversation",
   "legal_document",
+  "email_account",
+  "email_message",
+  "email_admin_credential",
 ] as const;
 
 export type AuditSource = "WEB" | "CRON" | "INTEGRATION" | "SYSTEM";

@@ -12,7 +12,7 @@ import {
 
 import { useEffect, useState, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
-import { RefreshCw, X, XCircle } from "lucide-react";
+import { RefreshCw, XCircle } from "lucide-react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -148,13 +148,6 @@ function OAuthConsentsPage() {
   }, [fetchConsents]);
 
   const hasFilters = Boolean(debouncedPhone || debouncedClientId || statusFilter);
-
-  const handleReset = () => {
-    setDebouncedPhone("");
-    setDebouncedClientId("");
-    setStatusFilter("");
-    setPage(1);
-  };
 
   const handleRevoke = async () => {
     if (!revokeTarget) return;
@@ -441,16 +434,6 @@ function OAuthConsentsPage() {
               debounceMs={350}
               className="sm:w-56"
             />
-            {hasFilters && (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={handleReset}
-                leftIcon={<X className="h-4 w-4" />}
-              >
-                清除筛选
-              </Button>
-            )}
           </div>
         </div>
       </PanelCard>

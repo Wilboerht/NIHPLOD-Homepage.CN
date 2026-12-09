@@ -429,8 +429,6 @@ function AdminJobsContent() {
 
         {/* 筛选栏：搜索 + 发布状态，单行排列 */}
         <ListToolbar
-          activeCount={(searchParam ? 1 : 0) + (statusFilter !== "all" ? 1 : 0)}
-          onClear={() => updateParams({ search: null, status: null })}
           actions={
             <SegmentedControl
               ariaLabel="按发布状态筛选"

@@ -7,7 +7,7 @@
 import type { WecomNotificationType, WecomTargetId } from "@/lib/wecom";
 
 export type WecomEventCategory =
-  "business" | "ba" | "approval" | "system" | "audit" | "ops" | "support";
+  "business" | "ba" | "approval" | "system" | "audit" | "ops" | "support" | "email";
 
 export interface WecomEventDefinition {
   key: string;
@@ -33,6 +33,7 @@ export const WECOM_EVENT_CATEGORIES: readonly {
   { key: "audit", label: "安全审计" },
   { key: "ops", label: "运营提醒" },
   { key: "support", label: "客服" },
+  { key: "email", label: "邮件" },
 ];
 
 export const WECOM_EVENTS = [
@@ -43,6 +44,15 @@ export const WECOM_EVENTS = [
     category: "business",
     type: "contact",
     defaultTargets: ["main", "ops"],
+  },
+  {
+    key: "email.received",
+    label: "新邮件",
+    description: "共享邮箱收到新邮件",
+    category: "email",
+    type: "ops",
+    defaultTargets: ["main"],
+    allowedTargets: ["main", "ops"],
   },
   {
     key: "job.application",
@@ -455,5 +465,3 @@ export interface WecomEventState {
   critical: boolean;
   targets: WecomEventTargetState[];
 }
-
-

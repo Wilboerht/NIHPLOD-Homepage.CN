@@ -129,6 +129,11 @@ export const ADMIN_PERMISSIONS = [
 
   "legal:read",
   "legal:write",
+
+  "email:read",
+  "email:write",
+  "email:accounts:write",
+  "email:credentials:read",
 ] as const;
 
 export type AdminPermission = (typeof ADMIN_PERMISSIONS)[number];
@@ -275,6 +280,10 @@ export const PERMISSION_GROUPS: { group: string; permissions: AdminPermission[] 
     group: "法务文档",
     permissions: ["legal:read", "legal:write"],
   },
+  {
+    group: "邮件服务",
+    permissions: ["email:read", "email:write", "email:accounts:write", "email:credentials:read"],
+  },
 ];
 
 export const PERMISSION_LABELS: Record<AdminPermission, string> = {
@@ -369,6 +378,10 @@ export const PERMISSION_LABELS: Record<AdminPermission, string> = {
   "ba:certificates:sensitive:read": "BA 证书敏感字段查看（手机号）",
   "legal:read": "法务文档查看（服务条款/隐私政策）",
   "legal:write": "法务文档编辑与发布（高风险）",
+  "email:read": "邮件服务查看（收件箱/邮件详情）",
+  "email:write": "邮件发送/回复/标记（高风险）",
+  "email:accounts:write": "邮箱账号与通知配置管理（高风险）",
+  "email:credentials:read": "查看阿里云邮箱管理员凭据（仅 owner，每次 TOTP）",
 };
 
 /**
@@ -479,6 +492,9 @@ export const ROLE_TEMPLATES: Record<
     "advisor:profile:read",
     "audit:read",
     "legal:read",
+    "email:read",
+    "email:write",
+    "email:accounts:write",
     "notifications:read",
     "notifications:write",
     "redemptions:after-sales",
@@ -516,6 +532,8 @@ export const ROLE_TEMPLATES: Record<
     "advisor:report:read",
     "advisor:profile:read",
     "legal:read",
+    "email:read",
+    "email:write",
     "notifications:read",
     "notifications:write",
     "redemptions:after-sales",
@@ -537,6 +555,8 @@ export const ROLE_TEMPLATES: Record<
     "redemptions:fulfill",
     "redemptions:after-sales",
     "notifications:read",
+    "email:read",
+    "email:write",
     "advisor:users:read",
     "advisor:report:read",
     "advisor:profile:read",

@@ -389,66 +389,48 @@ function AdminCustomerServiceContent() {
           </Badge>
         }
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            leftIcon={<RefreshCw className="h-4 w-4" />}
-            onClick={() => {
-              void fetchList();
-              if (selectedId) void fetchDetail(selectedId);
-            }}
-          >
-            刷新
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <SegmentedControl
+              ariaLabel="按会话状态筛选"
+              value={status}
+              onChange={(next) => updateParams({ status: next })}
+              options={STATUS_FILTERS}
+              size="sm"
+              className="max-sm:w-full"
+            />
+            <Switch
+              label={counts.unread > 0 ? `仅未读（${counts.unread}）` : "仅未读"}
+              checked={unreadOnly}
+              onChange={(checked) => updateParams({ unread: checked ? "1" : null })}
+              className="shrink-0 items-center"
+            />
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+              onClick={() => {
+                void fetchList();
+                if (selectedId) void fetchDetail(selectedId);
+              }}
+            >
+              刷新
+            </Button>
+          </div>
         }
       />
 
-      <div className="grid gap-4 xl:h-[calc(100dvh-15rem)] xl:min-h-[560px] xl:grid-cols-[360px_minmax(0,1fr)]">
+      <div className="grid gap-4 xl:h-[calc(100dvh-20rem)] xl:min-h-[560px] xl:grid-cols-[360px_minmax(0,1fr)]">
         <PanelCard
           padding="none"
           className={cn("flex min-h-0 flex-col overflow-hidden", selectedId && "max-xl:hidden")}
         >
-          <div className="shrink-0 space-y-3 border-b border-line p-4">
+          <div className="shrink-0 border-b border-line p-4">
             <AdminSearchInput
               value={search}
               onCommit={(next) => updateParams({ search: next || null })}
               ariaLabel="搜索会话"
               placeholder="搜索昵称 / 手机号 / 用户 ID"
             />
-            <div className="space-y-2">
-              <SegmentedControl
-                ariaLabel="按会话状态筛选"
-                value={status}
-                onChange={(next) => updateParams({ status: next })}
-                options={STATUS_FILTERS}
-                size="sm"
-                className="w-full"
-              />
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <Switch
-                    ariaLabel="仅显示未读会话"
-                    checked={unreadOnly}
-                    onChange={(checked) => updateParams({ unread: checked ? "1" : null })}
-                  />
-                  <span className="text-xs text-ink-muted">
-                    仅未读
-                    {counts.unread > 0 && (
-                      <span className="ml-1 tabular-nums">{counts.unread}</span>
-                    )}
-                  </span>
-                </div>
-                {hasFilters && (
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => updateParams({ search: null, status: null, unread: null })}
-                  >
-                    清除筛选
-                  </Button>
-                )}
-              </div>
-            </div>
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto max-xl:max-h-[60vh] max-xl:min-h-[320px]">

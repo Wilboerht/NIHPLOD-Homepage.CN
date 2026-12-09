@@ -16,6 +16,7 @@ export const BODY_LIMITS = {
   imageUpload: 12 * 1024 * 1024,
   spentImportUpload: 6 * 1024 * 1024,
   spentImportExecute: 3 * 1024 * 1024,
+  emailSend: 26 * 1024 * 1024,
 } as const;
 
 const EXACT_LIMITS: ReadonlyArray<[string, number]> = [
@@ -23,6 +24,7 @@ const EXACT_LIMITS: ReadonlyArray<[string, number]> = [
   ["/api/admin/spent-import/upload", BODY_LIMITS.spentImportUpload],
   ["/api/admin/spent-import/execute", BODY_LIMITS.spentImportExecute],
   ["/api/admin/spent-adjustments/upload", BODY_LIMITS.imageUpload],
+  ["/api/admin/email/send", BODY_LIMITS.emailSend],
   ["/api/admin/upload", BODY_LIMITS.imageUpload],
   ["/api/upload", BODY_LIMITS.imageUpload],
   ["/api/user/profile", BODY_LIMITS.imageUpload],

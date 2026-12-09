@@ -11,7 +11,6 @@ import {
   Image as ImageIcon,
   RefreshCw,
   Trash2,
-  X,
   XCircle,
 } from "lucide-react";
 import { apiDelete, apiGet, apiPatch, ApiError } from "@/lib/api-client";
@@ -325,20 +324,6 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
               aria-label="按举报状态筛选"
             />
           </div>
-          {(debouncedSearch || status !== "ALL") && (
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                setDebouncedSearch("");
-                setStatus("ALL");
-                setPage(1);
-              }}
-            >
-              <X className="h-4 w-4" />
-              清除筛选
-            </Button>
-          )}
         </div>
       </PanelCard>
 
