@@ -7,6 +7,7 @@ import { decryptAccountPassword, getEnabledEmailAccounts } from "@/lib/email/acc
 import { storeEmailAttachment } from "@/lib/email/attachments";
 import { buildEmailSnippet } from "@/lib/email/render";
 import { notifyNewEmailMessages, type NotifiableEmail } from "@/lib/email/notify";
+import { formatMailError } from "@/lib/email/errors";
 
 const FOLDER = "INBOX";
 const activeSyncs = new Set<string>();
@@ -20,6 +21,8 @@ const BATCH_SIZE = envInt("EMAIL_SYNC_BATCH_SIZE", 50);
 const INITIAL_LIMIT = envInt("EMAIL_INITIAL_SYNC_LIMIT", 200);
 const MAX_MESSAGE_BYTES = envInt("EMAIL_MAX_MESSAGE_BYTES", 30 * 1024 * 1024);
 const MAX_ATTACHMENT_BYTES = envInt("EMAIL_ATTACHMENT_MAX_BYTES", 15 * 1024 * 1024);
+const ACCOUNT_TIMEOUT_MS = envInt("EMAIL_ACCOUNT_SYNC_TIMEOUT_MS", 120000);
+const RUN_BUDGET_MS = envInt("EMAIL_SYNC_RUN_BUDGET_MS", 240000);
 
 export interface EmailSyncAccountResult {
   accountId: string;
@@ -64,12 +67,6 @@ function normalizeReferences(value: string[] | string | undefined): string | nul
   return joined.trim() || null;
 }
 
-function safeError(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error))
-    .replace(/[\r\n]+/g, " ")
-    .slice(0, 400);
-}
-
 function createClient(account: {
   imapHost: string;
   imapPort: number;
@@ -77,7 +74,7 @@ function createClient(account: {
   username: string;
   passwordEnc: string;
 }): ImapFlow {
-  return new ImapFlow({
+  const client = new ImapFlow({
     host: account.imapHost,
     port: account.imapPort,
     secure: account.imapSecure,
@@ -87,6 +84,10 @@ function createClient(account: {
     greetingTimeout: 15000,
     socketTimeout: 90000,
   });
+  client.on("error", (error) => {
+    apiConsole.warn("[EmailIMAP] 连接错误:", formatMailError(error));
+  });
+  return client;
 }
 
 async function persistParsedMessage(input: {
@@ -197,7 +198,7 @@ async function persistParsedMessage(input: {
           },
         });
       } catch (error) {
-        apiConsole.error("[EmailSync] 附件存储失败:", safeError(error));
+        apiConsole.error("[EmailSync] 附件存储失败:", formatMailError(error));
       }
     }
   }
@@ -227,6 +228,14 @@ async function syncAccount(accountId: string): Promise<EmailSyncAccountResult> {
   };
   const createdInbound: NotifiableEmail[] = [];
   const client = createClient(account);
+  apiConsole.info(`[EmailSync] 开始同步 ${account.address}`);
+  const accountTimer = setTimeout(() => {
+    apiConsole.warn(`[EmailSync] 账号 ${account.address} 同步超时，主动关闭 IMAP 连接`);
+    try {
+      client.close();
+    } catch {}
+  }, ACCOUNT_TIMEOUT_MS);
+  accountTimer.unref();
 
   try {
     await client.connect();
@@ -304,7 +313,7 @@ async function syncAccount(accountId: string): Promise<EmailSyncAccountResult> {
             try {
               parsed = await simpleParser(source);
             } catch (error) {
-              apiConsole.warn("[EmailSync] 邮件解析失败，降级为信封信息:", safeError(error));
+              apiConsole.warn("[EmailSync] 邮件解析失败，降级为信封信息:", formatMailError(error));
             }
           }
 
@@ -353,7 +362,7 @@ async function syncAccount(accountId: string): Promise<EmailSyncAccountResult> {
             }
           } catch (error) {
             result.skipped += 1;
-            apiConsole.error("[EmailSync] 邮件入库失败:", safeError(error));
+            apiConsole.error("[EmailSync] 邮件入库失败:", formatMailError(error));
           }
 
           await prisma.emailSyncState.update({
@@ -371,7 +380,7 @@ async function syncAccount(accountId: string): Promise<EmailSyncAccountResult> {
       lock.release();
     }
   } catch (error) {
-    const message = safeError(error);
+    const message = formatMailError(error);
     result.error = message;
     await prisma.emailAccount
       .update({ where: { id: accountId }, data: { lastSyncError: message } })
@@ -384,14 +393,21 @@ async function syncAccount(accountId: string): Promise<EmailSyncAccountResult> {
       })
       .catch(() => undefined);
   } finally {
+    clearTimeout(accountTimer);
     await client.logout().catch(() => undefined);
   }
+
+  apiConsole.info(
+    `[EmailSync] ${account.address} 完成：拉取 ${result.fetched}，入库 ${result.created}，跳过 ${result.skipped}${
+      result.error ? `，错误：${result.error}` : ""
+    }`
+  );
 
   if (createdInbound.length > 0) {
     try {
       await notifyNewEmailMessages({ account, messages: createdInbound });
     } catch (error) {
-      apiConsole.error("[EmailSync] 企微通知发送失败:", safeError(error));
+      apiConsole.error("[EmailSync] 企微通知发送失败:", formatMailError(error));
     }
   }
 
@@ -420,9 +436,18 @@ export async function syncEmailAccountById(accountId: string): Promise<EmailSync
 export async function syncAllEmailAccounts(): Promise<EmailSyncAccountResult[]> {
   const accounts = await getEnabledEmailAccounts();
   const results: EmailSyncAccountResult[] = [];
+  const startedAt = Date.now();
+
   for (const account of accounts) {
+    if (Date.now() - startedAt >= RUN_BUDGET_MS) {
+      apiConsole.warn(
+        `[EmailSync] 达到本轮运行上限 ${RUN_BUDGET_MS}ms，剩余 ${accounts.length - results.length} 个账号下一轮继续`
+      );
+      break;
+    }
     results.push(await syncEmailAccountById(account.id));
   }
+
   return results;
 }
 
@@ -450,7 +475,7 @@ export async function setEmailMessageSeen(input: {
       lock.release();
     }
   } catch (error) {
-    apiConsole.warn("[EmailSync] 回写已读状态失败:", safeError(error));
+    apiConsole.warn("[EmailSync] 回写已读状态失败:", formatMailError(error));
     return false;
   } finally {
     await client.logout().catch(() => undefined);

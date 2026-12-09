@@ -13,7 +13,8 @@ import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { apiDelete, apiPatch, apiPost, apiPut } from "@/lib/api-client";
-import type { EmailAccountSummary, EmailSettings } from "./types";
+import { AdminCredentialCard } from "./AdminCredentialCard";
+import type { EmailAccountSummary, EmailAdminCredentialInfo, EmailSettings } from "./types";
 
 interface AccountManagerProps {
   open: boolean;
@@ -21,8 +22,11 @@ interface AccountManagerProps {
   accounts: EmailAccountSummary[];
   settings: EmailSettings;
   canManage: boolean;
+  canViewCredential: boolean;
+  credential: EmailAdminCredentialInfo | null;
   onChanged: () => void;
   onSettingsChanged: (settings: EmailSettings) => void;
+  onCredentialChanged: () => void;
 }
 
 interface Draft {
@@ -94,8 +98,11 @@ export function AccountManager({
   accounts,
   settings,
   canManage,
+  canViewCredential,
+  credential,
   onChanged,
   onSettingsChanged,
+  onCredentialChanged,
 }: AccountManagerProps) {
   const toast = useToast();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -476,6 +483,10 @@ export function AccountManager({
               </ul>
             )}
           </div>
+
+          {canViewCredential && (
+            <AdminCredentialCard info={credential} onChanged={onCredentialChanged} />
+          )}
         </div>
       )}
     </Modal>

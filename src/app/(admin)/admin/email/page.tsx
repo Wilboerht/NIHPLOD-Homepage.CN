@@ -14,10 +14,15 @@ import {
   Settings2,
   Star,
 } from "lucide-react";
-import { AdminSearchInput, InlineError, PageStack, RequirePermission } from "@/components/admin";
+import {
+  AdminSearchInput,
+  InlineError,
+  PageStack,
+  RequirePermission,
+  SegmentedControl,
+} from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { PanelCard } from "@/components/admin/PanelCard";
-import { AdminCredentialCard } from "@/components/admin/email/AdminCredentialCard";
 import { AccountManager } from "@/components/admin/email/AccountManager";
 import { ComposeDialog, type ComposeInitial } from "@/components/admin/email/ComposeDialog";
 import type {
@@ -368,16 +373,6 @@ function AdminEmailContent() {
         }
       />
 
-      {canViewCredential && (
-        <AdminCredentialCard
-          info={credential}
-          onChanged={() => {
-            void loadCredential();
-            toast.success("凭据状态已更新");
-          }}
-        />
-      )}
-
       <div className="grid gap-4 xl:h-[72vh] xl:min-h-[560px] xl:grid-cols-[380px_minmax(0,1fr)]">
         <PanelCard
           padding="none"
@@ -402,7 +397,7 @@ function AdminEmailContent() {
                   setPage(1);
                   setSelectedId(null);
                 }}
-                className="h-8 min-w-0 flex-1 rounded-control border border-line bg-surface px-2 text-sm text-ink"
+                className="h-8 min-w-0 flex-1 basis-40 rounded-control border border-line bg-surface px-2 text-sm text-ink"
               >
                 <option value="">全部邮箱</option>
                 {accounts.map((account) => (
@@ -411,30 +406,20 @@ function AdminEmailContent() {
                   </option>
                 ))}
               </select>
-              <Button
+              <SegmentedControl<"INBOX" | "SENT">
+                ariaLabel="邮件文件夹"
                 size="sm"
-                variant={folder === "INBOX" ? "primary" : "outline"}
-                onClick={() => {
-                  setFolder("INBOX");
+                value={folder}
+                options={[
+                  { value: "INBOX", label: "收件箱" },
+                  { value: "SENT", label: "已发送" },
+                ]}
+                onChange={(next) => {
+                  setFolder(next);
                   setPage(1);
                   setSelectedId(null);
                 }}
-              >
-                收件箱
-              </Button>
-              <Button
-                size="sm"
-                variant={folder === "SENT" ? "primary" : "outline"}
-                onClick={() => {
-                  setFolder("SENT");
-                  setPage(1);
-                  setSelectedId(null);
-                }}
-              >
-                已发送
-              </Button>
-            </div>
-            <div className="flex items-center justify-between gap-2">
+              />
               <Button
                 size="sm"
                 variant={unreadOnly ? "warning-outline" : "outline"}
@@ -446,7 +431,7 @@ function AdminEmailContent() {
                 仅未读
                 {unreadTotal > 0 && <span className="tabular-nums">{unreadTotal}</span>}
               </Button>
-              <span className="text-xs text-ink-muted">共 {total} 封</span>
+              <span className="ml-auto text-xs text-ink-muted">共 {total} 封</span>
             </div>
           </div>
 
@@ -737,12 +722,14 @@ function AdminEmailContent() {
         accounts={accounts}
         settings={settings}
         canManage={canManageAccounts}
+        canViewCredential={canViewCredential}
+        credential={credential}
         onChanged={() => {
           void loadAccounts();
           void loadMessages({ silent: true });
-          void loadCredential();
         }}
         onSettingsChanged={(next) => setSettings(next)}
+        onCredentialChanged={() => void loadCredential()}
       />
     </PageStack>
   );

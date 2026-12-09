@@ -1066,15 +1066,17 @@ const tasks: ScheduledTask[] = [
   {
     name: "Sync Email Inboxes",
     cronExpression: "* * * * *",
-    timeoutMs: 4 * 60 * 1000,
+    timeoutMs: 10 * 60 * 1000,
     suppressFailureAlert: true,
     handler: async () => {
       const results = await syncAllEmailAccounts();
       const created = results.reduce((sum, result) => sum + result.created, 0);
       const failures = results.filter((result) => result.error);
-      if (created > 0) {
-        apiConsole.info(`[Cron] 邮箱同步完成：新邮件 ${created} 封`);
-      }
+      apiConsole.info(
+        `[Cron] 邮箱同步完成：处理 ${results.length} 个账号，新邮件 ${created} 封${
+          failures.length > 0 ? `，失败 ${failures.length} 个` : ""
+        }`
+      );
       for (const failure of failures) {
         apiConsole.warn(
           `[Cron] 邮箱同步失败: ${failure.address || failure.accountId} ${failure.error}`

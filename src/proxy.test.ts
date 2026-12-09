@@ -162,6 +162,15 @@ describe("proxy", () => {
     expect(res.status).not.toBe(401);
   });
 
+  it("POST /api/advisor/** 直通（由路由 withUserOrOAuthAuth 鉴权）", async () => {
+    const res = await proxy(
+      new NextRequest("https://nihplod.cn/api/advisor/chat/messages", { method: "POST" })
+    );
+
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(res.status).not.toBe(401);
+  });
+
   it("未登录 POST 未知 API 返回 401（Secure by Default）", async () => {
     const res = await proxy(
       new NextRequest("https://nihplod.cn/api/unknown-write", { method: "POST" })

@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Copy, ExternalLink, Eye, EyeOff, KeyRound } from "lucide-react";
+import { Copy, Eye, EyeOff, KeyRound } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -91,76 +91,51 @@ export function AdminCredentialCard({ info, onChanged }: AdminCredentialCardProp
   };
 
   return (
-    <div className="rounded-card border border-line bg-surface p-4">
+    <div className="rounded-control border border-line bg-surface-subtle px-3 py-2.5">
       {freshTotpModal}
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="space-y-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <KeyRound className="h-4 w-4 text-ink-muted" />
-            <h2 className="text-sm font-medium text-ink">阿里云邮箱管理账号</h2>
-            <Badge size="sm" variant={info?.configured ? "success" : "warning"}>
-              {info?.configured ? "已配置" : "未配置"}
-            </Badge>
-          </div>
-          <p className="text-xs text-ink-muted">
-            凭据加密存储，仅主管理员 + 每次 TOTP 可查看；所有查看写入审计。
-          </p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <KeyRound className="h-4 w-4 shrink-0 text-ink-muted" />
+          <span className="text-sm font-medium text-ink">阿里云管理凭据</span>
+          <Badge size="sm" variant={info?.configured ? "success" : "warning"}>
+            {info?.configured ? "已配置" : "未配置"}
+          </Badge>
+          <span className="text-xs text-ink-muted">仅主管理员 + TOTP</span>
         </div>
-        <Button
-          variant="outline"
-          size="sm"
-          leftIcon={<ExternalLink className="h-4 w-4" />}
-          onClick={() =>
-            window.open(
-              info?.consoleUrl ?? "https://qiye.aliyun.com/",
-              "_blank",
-              "noopener,noreferrer"
-            )
-          }
-        >
-          邮箱服务管理
-        </Button>
+        <span className="text-sm text-ink-secondary">
+          {info?.account ?? "postmaster@nihplod.cn"}
+        </span>
+        <span className="font-mono text-sm text-ink">{password ?? "••••••••"}</span>
+        {password && (
+          <button
+            type="button"
+            aria-label="复制管理员密码"
+            className="rounded p-1 text-ink-muted hover:bg-surface-muted"
+            onClick={() => void copy(password)}
+          >
+            <Copy className="h-3.5 w-3.5" />
+          </button>
+        )}
+        <div className="ml-auto flex items-center gap-1">
+          <Button
+            size="sm"
+            variant="ghost"
+            loading={revealing}
+            leftIcon={
+              password ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />
+            }
+            onClick={() => (password ? setPassword(null) : void reveal())}
+          >
+            {password ? "隐藏" : "查看密码"}
+          </Button>
+          <Button size="sm" variant="ghost" onClick={openUpdate}>
+            更新
+          </Button>
+        </div>
       </div>
-
-      <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
-        <div>
-          <dt className="text-xs text-ink-muted">管理员账号</dt>
-          <dd className="mt-1 font-medium text-ink">{info?.account ?? "postmaster@nihplod.cn"}</dd>
-        </div>
-        <div>
-          <dt className="text-xs text-ink-muted">管理员密码</dt>
-          <dd className="mt-1 flex flex-wrap items-center gap-2">
-            <span className="font-mono text-ink">{password ? password : "••••••••"}</span>
-            {password && (
-              <button
-                type="button"
-                aria-label="复制管理员密码"
-                className="rounded p-1 text-ink-muted hover:bg-surface-muted"
-                onClick={() => void copy(password)}
-              >
-                <Copy className="h-3.5 w-3.5" />
-              </button>
-            )}
-            <Button
-              size="sm"
-              variant="ghost"
-              loading={revealing}
-              leftIcon={
-                password ? <EyeOff className="h-3.5 w-3.5" /> : <Eye className="h-3.5 w-3.5" />
-              }
-              onClick={() => (password ? setPassword(null) : void reveal())}
-            >
-              {password ? "隐藏" : "查看密码"}
-            </Button>
-            <Button size="sm" variant="ghost" onClick={openUpdate}>
-              更新
-            </Button>
-          </dd>
-          <p className="mt-1 text-xs text-ink-muted">
-            最近更新：{formatTime(info?.updatedAt ?? null)}
-          </p>
-        </div>
-      </dl>
+      <p className="mt-1.5 text-xs text-ink-muted">
+        加密存储 · 每次查看需 TOTP · 最近更新 {formatTime(info?.updatedAt ?? null)}
+      </p>
 
       <Modal
         open={updateOpen}

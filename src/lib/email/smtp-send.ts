@@ -8,6 +8,7 @@ import { apiConsole } from "@/lib/logger";
 import { decryptAccountPassword, getEmailSettings } from "@/lib/email/accounts";
 import { storeEmailAttachment } from "@/lib/email/attachments";
 import { buildEmailSnippet } from "@/lib/email/render";
+import { formatMailError } from "@/lib/email/errors";
 
 export interface OutgoingAttachment {
   filename: string;
@@ -57,12 +58,6 @@ function escapeHtml(value: string): string {
 
 function asJson(value: unknown): Prisma.InputJsonValue {
   return value as Prisma.InputJsonValue;
-}
-
-function sanitizeError(error: unknown): string {
-  return (error instanceof Error ? error.message : String(error))
-    .replace(/[\r\n]+/g, " ")
-    .slice(0, 400);
 }
 
 function buildSignature(
@@ -123,7 +118,7 @@ async function appendToSentFolder(account: SendEmailInput["account"], raw: Buffe
     if (!sent) return;
     await client.append(sent.path, raw, ["\\Seen"]);
   } catch (error) {
-    apiConsole.warn("[EmailSend] 已发送文件夹回写失败:", sanitizeError(error));
+    apiConsole.warn("[EmailSend] 已发送文件夹回写失败:", formatMailError(error));
   } finally {
     await client.logout().catch(() => undefined);
   }
@@ -178,7 +173,7 @@ export async function sendEmailMessage(input: SendEmailInput): Promise<SendEmail
     const composer = new MailComposer(mailOptions);
     raw = await composer.compile().build();
   } catch (error) {
-    apiConsole.warn("[EmailSend] 生成已发送副本失败:", sanitizeError(error));
+    apiConsole.warn("[EmailSend] 生成已发送副本失败:", formatMailError(error));
   }
 
   const internetMessageId = typeof info.messageId === "string" ? info.messageId : null;
@@ -232,7 +227,7 @@ export async function sendEmailMessage(input: SendEmailInput): Promise<SendEmail
         },
       });
     } catch (error) {
-      apiConsole.error("[EmailSend] 发件附件留档失败:", sanitizeError(error));
+      apiConsole.error("[EmailSend] 发件附件留档失败:", formatMailError(error));
     }
   }
 

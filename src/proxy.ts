@@ -70,6 +70,8 @@ const PUBLIC_API_PREFIXES = [
   "/api/v1/internal/",
   "/api/oauth/",
   "/api/account/",
+  // 顾问对话接口自带双通道鉴权（withUserOrOAuthAuth），POST 需直通到路由
+  "/api/advisor/",
 ];
 
 async function verifyToken(token: string): Promise<boolean> {

@@ -8,6 +8,7 @@ import {
   isValidMailPort,
   normalizeEmailAddress,
 } from "@/lib/email/address";
+import { formatMailError } from "@/lib/email/errors";
 
 function envPort(name: string, fallback: number): number {
   const value = Number(process.env[name]);
@@ -46,11 +47,6 @@ export interface EmailAccountInput {
 export interface EmailConnectionTestResult {
   imap: { ok: boolean; error?: string };
   smtp: { ok: boolean; error?: string };
-}
-
-function sanitizeError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error);
-  return message.replace(/[\r\n]+/g, " ").slice(0, 300);
 }
 
 function normalizeNotifyTargets(targets: string[] | undefined): string[] {
@@ -249,7 +245,7 @@ export async function testEmailConnection(input: {
     await client.connect();
     result.imap.ok = true;
   } catch (error) {
-    result.imap.error = sanitizeError(error);
+    result.imap.error = formatMailError(error);
   } finally {
     await client.logout().catch(() => undefined);
   }
@@ -267,7 +263,7 @@ export async function testEmailConnection(input: {
     await transporter.verify();
     result.smtp.ok = true;
   } catch (error) {
-    result.smtp.error = sanitizeError(error);
+    result.smtp.error = formatMailError(error);
   } finally {
     transporter.close();
   }
