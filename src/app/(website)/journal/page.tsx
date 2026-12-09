@@ -26,8 +26,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
 
   return {
     title: "品牌动态",
-    description:
-      "NIHPLOD 旎柏官方内容专栏：成分研究、肌肤问题、护理方法与摩纳哥实验室手记。更少的产品，更清楚的逻辑。",
+    description: "NIHPLOD 旎柏官方品牌动态：品牌新闻、活动资讯、媒体报道与护肤灵感。",
     authors: [{ name: "NIHPLOD 官方" }],
     keywords: [
       "NIHPLOD",
@@ -56,8 +55,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
       url: pagePath,
       siteName: "NIHPLOD 旎柏",
       title: "品牌动态 | NIHPLOD 旎柏",
-      description:
-        "关于成分、肌肤与方法的长期笔记。NIHPLOD 旎柏官方内容专栏，更少的产品，更清楚的逻辑。",
+      description: "NIHPLOD 旎柏官方品牌动态：品牌新闻、活动资讯、媒体报道与护肤灵感。",
       images: [
         {
           url: "/images/og-image.png",
@@ -70,7 +68,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
     twitter: {
       card: "summary_large_image",
       title: "品牌动态 | NIHPLOD 旎柏",
-      description: "关于成分、肌肤与方法的长期笔记。",
+      description: "NIHPLOD 旎柏官方品牌动态：品牌新闻、活动资讯与护肤灵感。",
       images: ["/images/og-image.png"],
     },
     robots: hasArticles ? { index: true, follow: true } : { index: false, follow: true },

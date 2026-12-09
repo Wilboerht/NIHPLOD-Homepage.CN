@@ -35,7 +35,7 @@ export const ADVISOR_URL = "https://smart.nihplod.cn";
 
 function buildJournalLinks(siteUrl: string, topics: LlmsTopic[]): string {
   return [
-    `- [品牌动态](${siteUrl}/journal): NIHPLOD 官方内容专栏，收录成分、肌肤问题、护理方法与品牌手记。`,
+    `- [品牌动态](${siteUrl}/journal): NIHPLOD 官方品牌动态，品牌新闻、活动资讯与护肤灵感。`,
     ...topics.map((topic) => `- [${topic.title}](${siteUrl}/journal/topics/${topic.slug})`),
   ].join("\n");
 }

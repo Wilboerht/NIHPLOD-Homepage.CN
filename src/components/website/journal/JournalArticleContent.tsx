@@ -76,10 +76,14 @@ export function JournalArticleContent({ article, relatedArticles }: JournalArtic
   }, [article.title, success]);
 
   return (
-    <article className="mx-auto w-full max-w-4xl">
+    <article className="mx-auto flex w-full max-w-4xl flex-1 flex-col">
       <header>
         <div className="flex items-start justify-between gap-3">
-          <h1 className="min-w-0 flex-1 font-sans text-[20px] font-normal tracking-[0.05em] text-brand-charcoal sm:text-[22px] lg:text-[28px]">
+          <h1
+            data-journal-heading
+            tabIndex={-1}
+            className="min-w-0 flex-1 font-sans text-[20px] font-normal tracking-[0.05em] text-brand-charcoal focus:outline-none sm:text-[22px] lg:text-[28px]"
+          >
             {article.title}
           </h1>
           <button
@@ -200,7 +204,7 @@ export function JournalArticleContent({ article, relatedArticles }: JournalArtic
         </section>
       )}
 
-      <div className="mt-16 flex flex-col items-center gap-2 pb-6">
+      <div className="mt-auto flex flex-col items-center gap-2 pb-6 pt-16">
         <p className="text-center text-[11px] font-light tracking-[0.15em] text-brand-charcoal/[0.55]">
           <FooterCopyright />
         </p>

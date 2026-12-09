@@ -15,6 +15,7 @@ import { TagInput } from "@/components/ui/TagInput";
 import { Switch } from "@/components/ui/Switch";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { CollapsiblePanel } from "@/components/admin/CollapsiblePanel";
 import { FormActions } from "@/components/admin/FormActions";
 import { FormSection } from "@/components/admin/FormSection";
 import { ImageUploader } from "@/components/admin/ImageUploader";
@@ -82,6 +83,15 @@ interface ProductOption {
   published: boolean;
 }
 
+const ADVANCED_FIELDS = new Set([
+  "authorName",
+  "relatedProductIds",
+  "tags",
+  "seoTitle",
+  "seoDescription",
+  "featured",
+]);
+
 function plainTextToExcerpt(content: string, maxLength = 150): string {
   const text = htmlToPlainText(content).replace(/\s+/g, " ").trim();
   if (!text) return "";
@@ -98,6 +108,7 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
 
   const [submitting, setSubmitting] = useState<null | "draft" | "publish">(null);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
   const [title, setTitle] = useState(initialData?.title ?? "");
@@ -113,9 +124,6 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
   const [tags, setTags] = useState<string[]>(initialData?.tags ?? []);
   const [authorName, setAuthorName] = useState(initialData?.authorName ?? "");
   const [featured, setFeatured] = useState(initialData?.featured ?? false);
-  const [order, setOrder] = useState<string>(
-    initialData?.order !== undefined && initialData.order !== 0 ? String(initialData.order) : ""
-  );
   const [seoTitle, setSeoTitle] = useState(initialData?.seoTitle ?? "");
   const [seoDescription, setSeoDescription] = useState(initialData?.seoDescription ?? "");
   const [published, setPublished] = useState(initialData?.published ?? false);
@@ -140,7 +148,6 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
         tags,
         authorName,
         featured,
-        order,
         seoTitle,
         seoDescription,
         collectionIds,
@@ -156,7 +163,6 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
       tags,
       authorName,
       featured,
-      order,
       seoTitle,
       seoDescription,
       collectionIds,
@@ -238,7 +244,6 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
       tags,
       authorName: authorName.trim() || null,
       featured,
-      order: order.trim() === "" ? undefined : Number(order),
       seoTitle: seoTitle.trim() || null,
       seoDescription: seoDescription.trim() || null,
       published: publish,
@@ -254,7 +259,14 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
       if (key && !next[key]) next[key] = issue.message;
     }
     setErrors(next);
-    focusFirstInvalid(formRef.current);
+    const hasAdvancedError = Object.keys(next).some((key) => ADVANCED_FIELDS.has(key));
+    if (hasAdvancedError) {
+      setAdvancedOpen(true);
+      // 等 details 展开后再聚焦，否则隐藏字段无法获得焦点
+      requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+    } else {
+      focusFirstInvalid(formRef.current);
+    }
     showError(error.issues[0]?.message ?? "请检查表单内容");
   };
 
@@ -300,12 +312,23 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
 
   const topicOptions = topics.map((topic) => ({
     value: topic.id,
-    label: `${topic.title}（${topic.slug}）`,
+    label: topic.title,
   }));
   const productOptions = products.map((product) => ({
     value: product.id,
     label: `${product.name}${product.published ? "" : "（未发布）"}`,
   }));
+
+  const advancedSummary =
+    [
+      authorName.trim() ? `作者：${authorName.trim()}` : null,
+      relatedProductIds.length > 0 ? `关联产品 ${relatedProductIds.length}` : null,
+      tags.length > 0 ? `标签 ${tags.length}` : null,
+      seoTitle.trim() || seoDescription.trim() ? "SEO 已自定义" : null,
+      featured ? "精选文章" : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || "作者、关联产品、标签、SEO 与精选";
 
   return (
     <form
@@ -339,22 +362,6 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
             hint={`用于 /journal/…，只能小写字母、数字和连字符，最长 ${ARTICLE_SLUG_MAX_LENGTH} 字符`}
             required
           />
-          <Input
-            label="作者（选填）"
-            value={authorName}
-            onChange={(e) => setAuthorName(e.target.value)}
-            error={errors.authorName}
-            placeholder="留空显示为 NIHPLOD 旎柏"
-          />
-          <Input
-            label="显示排序（选填）"
-            type="number"
-            min={0}
-            value={order}
-            onChange={(e) => setOrder(e.target.value)}
-            error={errors.order}
-            hint="数字越小越靠前；留空使用默认排序"
-          />
         </div>
 
         <div className="mt-6">
@@ -382,6 +389,28 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
             </Button>
           </div>
         </div>
+
+        <div className="mt-6">
+          <MultiSelect
+            label="所属专题"
+            options={topicOptions}
+            value={collectionIds}
+            onChange={(value) => {
+              setCollectionIds(value);
+              clearError("collectionIds");
+            }}
+            placeholder={optionsLoading ? "加载中…" : "选择专题"}
+            searchPlaceholder="搜索专题…"
+            emptyText="暂无专题，请先在专题管理中创建"
+            disabled={optionsLoading}
+          />
+          {errors.collectionIds && (
+            <p className="mt-1.5 text-sm text-status-danger-fg">{errors.collectionIds}</p>
+          )}
+          <p className="mt-1.5 text-xs text-ink-muted">
+            发布时至少归属一个专题；专题页文章按发布时间排序。
+          </p>
+        </div>
       </FormSection>
 
       <FormSection title="封面图">
@@ -399,10 +428,10 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
               value={coverImageAlt}
               onChange={(e) => setCoverImageAlt(e.target.value)}
               error={errors.coverImageAlt}
-              placeholder="描述图片内容，利于 SEO 与无障碍"
+              placeholder="留空使用文章标题"
             />
             <p className="text-xs text-ink-muted">
-              建议尺寸 1600×900 以上；首页精选专题与社交分享会使用封面图。
+              建议尺寸 1600×900 以上；列表卡片与社交分享会使用封面图。
             </p>
           </div>
         </div>
@@ -430,29 +459,31 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
         </p>
       </FormSection>
 
-      <FormSection title="组织与标签">
-        <div className="grid gap-6 md:grid-cols-2">
-          <div>
-            <MultiSelect
-              label="所属专题"
-              options={topicOptions}
-              value={collectionIds}
-              onChange={(value) => {
-                setCollectionIds(value);
-                clearError("collectionIds");
-              }}
-              placeholder={optionsLoading ? "加载中…" : "选择专题"}
-              searchPlaceholder="搜索专题…"
-              emptyText="暂无专题，请先在专题管理中创建"
-              disabled={optionsLoading}
+      <CollapsiblePanel
+        title="更多设置"
+        summary={advancedSummary}
+        open={advancedOpen}
+        onToggle={setAdvancedOpen}
+      >
+        <div className="space-y-6">
+          <div className="grid gap-6 md:grid-cols-2">
+            <Input
+              label="作者（选填）"
+              value={authorName}
+              onChange={(e) => setAuthorName(e.target.value)}
+              error={errors.authorName}
+              placeholder="留空显示为 NIHPLOD 旎柏"
             />
-            {errors.collectionIds && (
-              <p className="mt-1.5 text-sm text-status-danger-fg">{errors.collectionIds}</p>
-            )}
-            <p className="mt-1.5 text-xs text-ink-muted">
-              发布时至少归属一个专题；专题页文章按发布时间排序。
-            </p>
+            <div className="flex items-start pt-1">
+              <Switch
+                label="精选文章"
+                description="在品牌动态首页优先展示"
+                checked={featured}
+                onChange={setFeatured}
+              />
+            </div>
           </div>
+
           <div>
             <MultiSelect
               label="关联产品"
@@ -466,22 +497,19 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
             />
             <p className="mt-1.5 text-xs text-ink-muted">文章详情页会展示关联产品卡片。</p>
           </div>
-        </div>
-        <div className="mt-6">
-          <TagInput
-            label="标签（选填）"
-            value={tags}
-            onChange={setTags}
-            placeholder="输入后按回车添加，如：成分、屏障修护"
-            maxTags={10}
-            maxLength={30}
-          />
-          {errors.tags && <p className="mt-1.5 text-sm text-status-danger-fg">{errors.tags}</p>}
-        </div>
-      </FormSection>
 
-      <FormSection title="SEO 与发布设置">
-        <div className="grid gap-6">
+          <div>
+            <TagInput
+              label="标签（选填）"
+              value={tags}
+              onChange={setTags}
+              placeholder="输入后按回车添加，如：成分、屏障修护"
+              maxTags={10}
+              maxLength={30}
+            />
+            {errors.tags && <p className="mt-1.5 text-sm text-status-danger-fg">{errors.tags}</p>}
+          </div>
+
           <Input
             label="SEO 标题（选填）"
             value={seoTitle}
@@ -490,6 +518,7 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
             hint={`${seoTitle.length}/${ARTICLE_SEO_TITLE_MAX_LENGTH}，留空使用文章标题`}
             placeholder="留空时使用「标题 | NIHPLOD 旎柏」"
           />
+
           <Textarea
             label="SEO 描述（选填）"
             value={seoDescription}
@@ -498,24 +527,8 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
             hint={`${seoDescription.length}/${ARTICLE_SEO_DESCRIPTION_MAX_LENGTH}，留空使用摘要`}
             rows={3}
           />
-          <div className="flex flex-wrap items-center gap-8">
-            <Switch
-              label="精选文章"
-              description="在品牌动态首页优先展示"
-              checked={featured}
-              onChange={setFeatured}
-            />
-            <p className="text-xs text-ink-muted">
-              当前状态：{published ? "已发布" : "草稿"}
-              {isEdit && published
-                ? "；点击「保存草稿」会下架文章"
-                : isEdit
-                  ? "；点击「保存并发布」将上线"
-                  : ""}
-            </p>
-          </div>
         </div>
-      </FormSection>
+      </CollapsiblePanel>
 
       <FormActions sticky>
         <Button

@@ -61,6 +61,16 @@ describe("sanitizeArticleHtml", () => {
     expect(sanitized).toContain("<table>");
   });
 
+  it("为正文图片补原生懒加载与异步解码，且不重复已有属性", () => {
+    const sanitized = sanitizeArticleHtml(
+      '<img src="/uploads/articles/a.webp"><img src="/uploads/articles/b.webp" loading="eager">'
+    );
+    expect(sanitized).toContain('loading="lazy"');
+    expect(sanitized).toContain('decoding="async"');
+    expect(sanitized).toContain('loading="eager"');
+    expect((sanitized.match(/loading=/g) ?? []).length).toBe(2);
+  });
+
   it("移除脚本、事件处理器、style/class/id", () => {
     const sanitized = sanitizeArticleHtml(
       '<p class="x" style="color:red" id="y" onclick="alert(1)">正文</p><script>alert(1)</script><img src="/uploads/articles/a.webp" onerror="alert(1)">'

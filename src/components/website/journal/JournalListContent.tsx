@@ -4,7 +4,6 @@ import Image from "next/image";
 import { Link } from "next-view-transitions";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { JournalArticleCard, JournalTopicSummary } from "@/lib/articles";
-import { cn } from "@/lib/utils";
 import { formatDate } from "@/lib/format";
 
 interface JournalListContentProps {
@@ -50,7 +49,9 @@ function TopicCard({ topic }: { topic: JournalTopicSummary }) {
         <p className="text-[12px] font-light tracking-[0.08em] opacity-80">
           专题 · {topic.publishedCount} 篇
         </p>
-        <h3 className="mt-1 text-[19px] font-normal tracking-[0.1em]">{topic.title}</h3>
+        <h3 className="mt-1 line-clamp-2 text-[19px] font-normal tracking-[0.1em]">
+          {topic.title}
+        </h3>
         {topic.subtitle && (
           <p className="mt-1 line-clamp-2 text-[13px] font-light leading-6 opacity-85">
             {topic.subtitle}
@@ -116,11 +117,11 @@ export function JournalListContent({
   const isTopicMode = mode === "topic";
 
   return (
-    <div className="w-full">
+    <div className="flex w-full flex-1 flex-col">
       {isTopicMode ? (
         <div className="mb-8">
           {topic?.coverImage && (
-            <div className="relative mb-6 aspect-[21/9] overflow-hidden rounded-2xl bg-brand-beige/30">
+            <div className="relative mb-6 aspect-[16/9] overflow-hidden rounded-2xl bg-brand-beige/30 lg:aspect-[21/9]">
               <Image
                 src={topic.coverImage}
                 alt={topic.coverImageAlt || topic.title}
@@ -131,7 +132,11 @@ export function JournalListContent({
               />
             </div>
           )}
-          <h1 className="font-sans text-[20px] font-normal tracking-[0.05em] text-brand-charcoal sm:text-[22px] lg:text-[28px]">
+          <h1
+            data-journal-heading
+            tabIndex={-1}
+            className="font-sans text-[20px] font-normal tracking-[0.05em] text-brand-charcoal focus:outline-none sm:text-[22px] lg:text-[28px]"
+          >
             {topic?.title}
           </h1>
           {topic?.subtitle && (
@@ -147,11 +152,15 @@ export function JournalListContent({
         </div>
       ) : (
         <div className="mb-8">
-          <h1 className="font-sans text-[20px] font-normal tracking-[0.05em] text-brand-charcoal sm:text-[22px] lg:text-[28px]">
+          <h1
+            data-journal-heading
+            tabIndex={-1}
+            className="font-sans text-[20px] font-normal tracking-[0.05em] text-brand-charcoal focus:outline-none sm:text-[22px] lg:text-[28px]"
+          >
             品牌动态
           </h1>
           <p className="mt-3 max-w-2xl text-[14px] font-light leading-[1.8] tracking-[0.02em] text-brand-charcoal/70">
-            关于成分、肌肤与方法的长期笔记。更少的产品，更清楚的逻辑。
+            了解 NIHPLOD 旎柏的品牌新闻、活动资讯与护肤灵感。
           </p>
         </div>
       )}
@@ -211,39 +220,49 @@ export function JournalListContent({
           aria-label="分页"
           className="mt-10 flex items-center justify-center gap-3 text-[12px] font-light tracking-[0.04em] text-brand-charcoal/60"
         >
-          <Link
-            href={pagination.page > 2 ? `/journal?page=${pagination.page - 1}` : "/journal"}
-            aria-disabled={pagination.page <= 1}
-            className={cn(
-              "inline-flex items-center gap-1 rounded-full border border-brand-charcoal/[0.08] px-3 py-1.5 transition-colors",
-              pagination.page <= 1
-                ? "pointer-events-none opacity-40"
-                : "hover:border-brand-charcoal/20 hover:text-brand-charcoal"
-            )}
-          >
-            <ChevronLeft className="h-4 w-4" />
-            上一页
-          </Link>
+          {pagination.page <= 1 ? (
+            <span
+              aria-disabled="true"
+              className="inline-flex items-center gap-1 rounded-full border border-brand-charcoal/[0.08] px-3 py-1.5 opacity-40"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              上一页
+            </span>
+          ) : (
+            <Link
+              href={pagination.page > 2 ? `/journal?page=${pagination.page - 1}` : "/journal"}
+              rel="prev"
+              className="inline-flex items-center gap-1 rounded-full border border-brand-charcoal/[0.08] px-3 py-1.5 transition-colors hover:border-brand-charcoal/20 hover:text-brand-charcoal"
+            >
+              <ChevronLeft className="h-4 w-4" />
+              上一页
+            </Link>
+          )}
           <span className="tracking-[0.06em]">
             {pagination.page} / {pagination.totalPages}
           </span>
-          <Link
-            href={`/journal?page=${pagination.page + 1}`}
-            aria-disabled={pagination.page >= pagination.totalPages}
-            className={cn(
-              "inline-flex items-center gap-1 rounded-full border border-brand-charcoal/[0.08] px-3 py-1.5 transition-colors",
-              pagination.page >= pagination.totalPages
-                ? "pointer-events-none opacity-40"
-                : "hover:border-brand-charcoal/20 hover:text-brand-charcoal"
-            )}
-          >
-            下一页
-            <ChevronRight className="h-4 w-4" />
-          </Link>
+          {pagination.page >= pagination.totalPages ? (
+            <span
+              aria-disabled="true"
+              className="inline-flex items-center gap-1 rounded-full border border-brand-charcoal/[0.08] px-3 py-1.5 opacity-40"
+            >
+              下一页
+              <ChevronRight className="h-4 w-4" />
+            </span>
+          ) : (
+            <Link
+              href={`/journal?page=${pagination.page + 1}`}
+              rel="next"
+              className="inline-flex items-center gap-1 rounded-full border border-brand-charcoal/[0.08] px-3 py-1.5 transition-colors hover:border-brand-charcoal/20 hover:text-brand-charcoal"
+            >
+              下一页
+              <ChevronRight className="h-4 w-4" />
+            </Link>
+          )}
         </nav>
       )}
 
-      <div className="mt-16 flex flex-col items-center gap-2 pb-6">
+      <div className="mt-auto flex flex-col items-center gap-2 pb-6 pt-16">
         <p className="text-center text-[11px] font-light tracking-[0.15em] text-brand-charcoal/[0.55]">
           <FooterCopyright />
         </p>

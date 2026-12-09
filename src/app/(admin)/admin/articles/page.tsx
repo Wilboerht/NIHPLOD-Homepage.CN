@@ -346,15 +346,17 @@ function AdminArticlesContent() {
         onClear={() => updateParams({ search: null, status: null, topic: null })}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Select
-              aria-label="按专题筛选"
-              value={topicFilter}
-              onChange={(e) => updateParams({ topic: e.target.value || null })}
-              options={[
-                { value: "", label: "全部专题" },
-                ...topics.map((topic) => ({ value: topic.slug, label: topic.title })),
-              ]}
-            />
+            <div className="w-full shrink-0 sm:w-40">
+              <Select
+                aria-label="按专题筛选"
+                value={topicFilter}
+                onChange={(e) => updateParams({ topic: e.target.value || null })}
+                options={[
+                  { value: "", label: "全部专题" },
+                  ...topics.map((topic) => ({ value: topic.slug, label: topic.title })),
+                ]}
+              />
+            </div>
             <SegmentedControl
               ariaLabel="按发布状态筛选"
               value={statusFilter}

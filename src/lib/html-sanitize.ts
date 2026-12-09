@@ -52,6 +52,7 @@ const ARTICLE_ALLOWED_ATTR = [
   "colspan",
   "rowspan",
   "loading",
+  "decoding",
 ];
 
 // 仅允许 http/https/mailto/tel 协议以及相对路径/锚点
@@ -183,12 +184,27 @@ export function sanitizeHtml(html: string | null | undefined): string {
 }
 
 /**
+ * 正文 HTML 无法直接交给 next/image 处理，这里为站内 <img> 补上浏览器原生懒加载/异步解码。
+ * 图片本身仍会经过上传管线的压缩，封面图继续使用 next/image。
+ */
+function addArticleImageAttributes(html: string): string {
+  return html.replace(/<img\b([^>]*?)(\/?)>/gi, (match, attrs: string, selfClosing: string) => {
+    let extra = "";
+    if (!/\bloading\s*=/i.test(attrs)) extra += ' loading="lazy"';
+    if (!/\bdecoding\s*=/i.test(attrs)) extra += ' decoding="async"';
+    return extra ? `<img${attrs}${extra}${selfClosing}>` : match;
+  });
+}
+
+/**
  * 消毒品牌动态文章正文。
  * 相比通用 sanitizeHtml，额外允许图片、引用、分隔线与表格（不含任何内联样式/事件）。
  */
 export function sanitizeArticleHtml(html: string | null | undefined): string {
   if (!html) return "";
-  return sanitizeWithConfig(html, ARTICLE_ALLOWED_TAGS, ARTICLE_ALLOWED_ATTR);
+  return addArticleImageAttributes(
+    sanitizeWithConfig(html, ARTICLE_ALLOWED_TAGS, ARTICLE_ALLOWED_ATTR)
+  );
 }
 
 /**

@@ -41,7 +41,7 @@ export async function GET() {
     "  <channel>",
     "    <title>NIHPLOD 旎柏 · 品牌动态</title>",
     `    <link>${escapeXml(channelUrl)}</link>`,
-    "    <description>关于成分、肌肤与方法的长期笔记。NIHPLOD 旎柏官方内容专栏。</description>",
+    "    <description>NIHPLOD 旎柏官方品牌动态：品牌新闻、活动资讯、媒体报道与护肤灵感。</description>",
     "    <language>zh-cn</language>",
     `    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>`,
     `    <atom:link href="${escapeXml(feedUrl)}" rel="self" type="application/rss+xml"/>`,

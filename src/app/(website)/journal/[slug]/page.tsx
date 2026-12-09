@@ -25,7 +25,7 @@ function toDescription(article: {
   excerpt?: string | null;
   content?: string | null;
 }): string {
-  const fallback = "NIHPLOD 旎柏官方内容专栏：成分研究、肌肤问题、护理方法与摩纳哥实验室手记。";
+  const fallback = "NIHPLOD 旎柏官方品牌动态：品牌新闻、活动资讯、媒体报道与护肤灵感。";
   const raw =
     article.seoDescription ||
     article.excerpt ||

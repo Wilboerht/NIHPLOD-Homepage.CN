@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
 import { Switch } from "@/components/ui/Switch";
 import { Button } from "@/components/ui/Button";
+import { CollapsiblePanel } from "@/components/admin/CollapsiblePanel";
 import { FormActions } from "@/components/admin/FormActions";
 import { FormSection } from "@/components/admin/FormSection";
 import { ImageUploader } from "@/components/admin/ImageUploader";
@@ -56,6 +57,8 @@ interface TopicFormProps {
   initialData?: Partial<TopicFormInitialData>;
 }
 
+const ADVANCED_FIELDS = new Set(["subtitle", "order", "articleIds"]);
+
 export function TopicForm({ topicId, initialData }: TopicFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -66,6 +69,7 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
 
   const [submitting, setSubmitting] = useState(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [advancedOpen, setAdvancedOpen] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
   const [title, setTitle] = useState(initialData?.title ?? "");
@@ -118,6 +122,12 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
   const { guard: guardNavigation } = useUnsavedChanges(snapshot !== initialSnapshot);
 
   useEffect(() => {
+    // 新建专题时不展示文章选择（创建后在编辑页维护），避免无效请求
+    if (!isEdit) {
+      setArticlesLoading(false);
+      return;
+    }
+
     let cancelled = false;
     apiGet<{ items: ArticleOption[] }>("/api/admin/articles", { pageSize: 100 })
       .then((data) => {
@@ -132,7 +142,7 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
     return () => {
       cancelled = true;
     };
-  }, [showError]);
+  }, [isEdit, showError]);
 
   const uploadImage = useCallback(async (file: File): Promise<string> => {
     const formData = new FormData();
@@ -176,7 +186,13 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
           if (key && !next[key]) next[key] = issue.message;
         }
         setErrors(next);
-        focusFirstInvalid(formRef.current);
+        const hasAdvancedError = Object.keys(next).some((key) => ADVANCED_FIELDS.has(key));
+        if (hasAdvancedError) {
+          setAdvancedOpen(true);
+          requestAnimationFrame(() => focusFirstInvalid(formRef.current));
+        } else {
+          focusFirstInvalid(formRef.current);
+        }
         showError(parsed.error.issues[0]?.message ?? "请检查表单内容");
         return;
       }
@@ -204,6 +220,19 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
   };
 
   const indexedEnoughArticles = articleIds.length >= JOURNAL_TOPIC_MIN_INDEXABLE_ARTICLES;
+
+  const advancedSummary =
+    [
+      subtitle.trim() ? `副标题：${subtitle.trim()}` : null,
+      order.trim() ? `排序 ${order}` : null,
+      isEdit && articleIds.length > 0
+        ? `已选 ${articleIds.length} 篇文章${
+            indexedEnoughArticles ? "" : `（索引需至少 ${JOURNAL_TOPIC_MIN_INDEXABLE_ARTICLES} 篇）`
+          }`
+        : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || (isEdit ? "副标题、显示排序与专题文章" : "副标题与显示排序");
 
   return (
     <form
@@ -239,22 +268,6 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
             disabled={isEdit}
             required
           />
-          <Input
-            label="副标题（选填）"
-            value={subtitle}
-            onChange={(e) => setSubtitle(e.target.value)}
-            error={errors.subtitle}
-            placeholder="一句话说明专题视角"
-          />
-          <Input
-            label="显示排序（选填）"
-            type="number"
-            min={0}
-            value={order}
-            onChange={(e) => setOrder(e.target.value)}
-            error={errors.order}
-            hint="数字越小越靠前"
-          />
         </div>
 
         <div className="mt-6">
@@ -284,7 +297,7 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
             value={coverImageAlt}
             onChange={(e) => setCoverImageAlt(e.target.value)}
             error={errors.coverImageAlt}
-            placeholder="描述图片内容"
+            placeholder="留空使用专题名称"
           />
         </div>
         {errors.coverImage && (
@@ -306,32 +319,57 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
             checked={indexable}
             onChange={setIndexable}
           />
-          <p className="text-xs text-ink-muted">
-            当前已选 {articleIds.length} 篇文章
-            {!indexedEnoughArticles &&
-              `（索引至少需要 ${JOURNAL_TOPIC_MIN_INDEXABLE_ARTICLES} 篇已发布）`}
-          </p>
         </div>
       </FormSection>
 
-      <FormSection title="专题文章">
-        <MultiSelect
-          label="选择文章（展示顺序按勾选先后）"
-          options={articles.map((article) => ({
-            value: article.id,
-            label: `${article.title}${article.published ? "" : "（草稿）"}`,
-          }))}
-          value={articleIds}
-          onChange={setArticleIds}
-          placeholder={articlesLoading ? "加载中…" : "选择文章"}
-          searchPlaceholder="搜索文章…"
-          emptyText="暂无文章，请先创建文章"
-          disabled={articlesLoading}
-        />
-        <p className="mt-1.5 text-xs text-ink-muted">
-          只有已发布文章会出现在专题页；草稿可预先关联。
-        </p>
-      </FormSection>
+      <CollapsiblePanel
+        title="更多设置"
+        summary={advancedSummary}
+        open={advancedOpen}
+        onToggle={setAdvancedOpen}
+      >
+        <div className="space-y-6">
+          <div className="grid gap-6 md:grid-cols-2">
+            <Input
+              label="副标题（选填）"
+              value={subtitle}
+              onChange={(e) => setSubtitle(e.target.value)}
+              error={errors.subtitle}
+              placeholder="一句话说明专题视角"
+            />
+            <Input
+              label="显示排序（选填）"
+              type="number"
+              min={0}
+              value={order}
+              onChange={(e) => setOrder(e.target.value)}
+              error={errors.order}
+              hint="数字越小越靠前"
+            />
+          </div>
+
+          {isEdit && (
+            <div>
+              <MultiSelect
+                label="选择文章（展示顺序按勾选先后）"
+                options={articles.map((article) => ({
+                  value: article.id,
+                  label: `${article.title}${article.published ? "" : "（草稿）"}`,
+                }))}
+                value={articleIds}
+                onChange={setArticleIds}
+                placeholder={articlesLoading ? "加载中…" : "选择文章"}
+                searchPlaceholder="搜索文章…"
+                emptyText="暂无文章，请先创建文章"
+                disabled={articlesLoading}
+              />
+              <p className="mt-1.5 text-xs text-ink-muted">
+                只有已发布文章会出现在专题页；草稿可预先关联。
+              </p>
+            </div>
+          )}
+        </div>
+      </CollapsiblePanel>
 
       <FormActions sticky>
         <Button
@@ -344,7 +382,7 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
         </Button>
         <Button type="button" onClick={handleSave} loading={submitting} disabled={submitting}>
           <Save className="h-4 w-4" />
-          保存
+          {isEdit ? "保存专题" : "创建专题"}
         </Button>
       </FormActions>
     </form>

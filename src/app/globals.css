@@ -546,9 +546,13 @@
   }
 
   .article-prose table {
+    display: block;
     width: 100%;
+    max-width: 100%;
+    overflow-x: auto;
     border-collapse: collapse;
     font-size: 14px;
+    -webkit-overflow-scrolling: touch;
   }
 
   .article-prose th,

@@ -7,6 +7,9 @@ interface CollapsiblePanelProps {
   /** 收起状态下的一行摘要，展开后自动隐藏 */
   summary?: ReactNode;
   defaultOpen?: boolean;
+  /** 受控展开状态；不传时为非受控 */
+  open?: boolean;
+  onToggle?: (open: boolean) => void;
   className?: string;
   children: ReactNode;
 }
@@ -19,12 +22,15 @@ export function CollapsiblePanel({
   title,
   summary,
   defaultOpen = false,
+  open,
+  onToggle,
   className,
   children,
 }: CollapsiblePanelProps) {
   return (
     <details
-      open={defaultOpen || undefined}
+      open={open ?? (defaultOpen || undefined)}
+      onToggle={(event) => onToggle?.(event.currentTarget.open)}
       className={cn("group rounded-card bg-surface ring-1 ring-line", className)}
     >
       <summary className="flex min-h-[52px] cursor-pointer list-none items-center justify-between gap-3 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">

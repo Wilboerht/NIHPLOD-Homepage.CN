@@ -72,7 +72,7 @@ const DOWNLOADS = [
 
 function SectionHeading({ id, children }: { id: string; children: ReactNode }) {
   return (
-    <h2 id={id} className="text-[13px] font-medium tracking-[0.16em] text-brand-charcoal/70">
+    <h2 id={id} className="text-[14px] font-normal tracking-[0.08em] text-brand-charcoal">
       {children}
     </h2>
   );
@@ -83,10 +83,10 @@ export default function PressPage() {
     <div className="mx-auto w-full max-w-5xl px-6 pb-16 pt-10 lg:px-10 lg:pt-16">
       <div className="rounded-3xl border border-brand-charcoal/[0.06] bg-brand-cream/95 p-6 shadow-panel backdrop-blur lg:p-10">
         <header>
-          <h1 className="text-[30px] font-medium tracking-[0.06em] text-brand-charcoal lg:text-[40px]">
+          <h1 className="text-[22px] font-normal tracking-[0.08em] text-brand-charcoal sm:text-[26px]">
             媒体资料
           </h1>
-          <p className="mt-4 max-w-3xl text-[14px] leading-7 text-brand-charcoal/70">
+          <p className="mt-4 max-w-3xl text-[14px] font-light leading-[1.9] tracking-[0.04em] text-brand-charcoal/70">
             NIHPLOD 旎柏是源自摩纳哥的高端护肤品牌，2008 年由 TWK 朵科资本与 Dr. Stefan Rokem
             博士联合创立。品牌以脂质体技术（Dolphin-Skin）为核心，坚持「Less but
             better」的精简护肤理念，通过前沿科技与珍贵成分，为用户提供简单、高效的护肤体验。
@@ -101,10 +101,12 @@ export default function PressPage() {
                 key={fact.label}
                 className="flex items-baseline justify-between gap-4 border-b border-brand-charcoal/[0.06] py-2"
               >
-                <dt className="shrink-0 text-[12px] tracking-[0.06em] text-brand-charcoal/50">
+                <dt className="shrink-0 text-[14px] font-light tracking-[0.04em] text-brand-charcoal/50">
                   {fact.label}
                 </dt>
-                <dd className="text-right text-[13px] text-brand-charcoal/80">{fact.value}</dd>
+                <dd className="text-right text-[14px] font-light tracking-[0.04em] text-brand-charcoal/70">
+                  {fact.value}
+                </dd>
               </div>
             ))}
           </dl>
@@ -112,7 +114,7 @@ export default function PressPage() {
 
         <section className="mt-10" aria-labelledby="press-science">
           <SectionHeading id="press-science">创始人与核心技术</SectionHeading>
-          <div className="mt-4 space-y-4 text-[14px] leading-7 text-brand-charcoal/75">
+          <div className="mt-4 space-y-4 text-[14px] font-light leading-[1.9] tracking-[0.04em] text-brand-charcoal/70">
             <p>
               Dr. Stefan Rokem 博士与 TWK 朵科资本于 2008 年在摩纳哥共同创立
               NIHPLOD，品牌注册及生产地位于法国。品牌将医药级脂质体技术应用于护肤，并与 NexStar
@@ -124,11 +126,17 @@ export default function PressPage() {
             </p>
             <p>
               更多信息请见{" "}
-              <Link href="/technology" className="text-brand-charcoal underline underline-offset-4">
+              <Link
+                href="/technology"
+                className="text-brand-primary underline decoration-brand-primary/40 underline-offset-2 transition-colors hover:decoration-brand-primary"
+              >
                 脂质体技术
               </Link>{" "}
               与{" "}
-              <Link href="/about" className="text-brand-charcoal underline underline-offset-4">
+              <Link
+                href="/about"
+                className="text-brand-primary underline decoration-brand-primary/40 underline-offset-2 transition-colors hover:decoration-brand-primary"
+              >
                 品牌故事
               </Link>
               。
@@ -142,7 +150,7 @@ export default function PressPage() {
             {AWARD_TITLES.map((award) => (
               <li
                 key={award}
-                className="border-b border-brand-charcoal/[0.06] py-2 text-[13px] leading-6 text-brand-charcoal/75"
+                className="border-b border-brand-charcoal/[0.06] py-2 text-[14px] font-light leading-[1.9] tracking-[0.04em] text-brand-charcoal/70"
               >
                 {award}
               </li>
@@ -160,16 +168,16 @@ export default function PressPage() {
                 download
                 className="rounded-xl border border-brand-charcoal/[0.08] bg-white/60 p-4 transition-colors hover:border-brand-charcoal/20 hover:bg-white"
               >
-                <span className="block text-[13px] font-medium text-brand-charcoal">
+                <span className="block text-[14px] font-normal tracking-[0.04em] text-brand-charcoal">
                   {asset.label}
                 </span>
-                <span className="mt-1 block text-[11px] leading-5 text-brand-charcoal/50">
+                <span className="mt-1 block text-[13px] font-light leading-[1.9] tracking-[0.04em] text-brand-charcoal/50">
                   {asset.description}
                 </span>
               </a>
             ))}
           </div>
-          <p className="mt-4 text-[12px] leading-6 text-brand-charcoal/50">
+          <p className="mt-4 text-[14px] font-light leading-[1.9] tracking-[0.04em] text-brand-charcoal/50">
             以上标识仅限用于对 NIHPLOD
             旎柏的新闻报道、评测与官方合作物料，请勿修改图形、比例或颜色。
           </p>
@@ -177,18 +185,18 @@ export default function PressPage() {
 
         <section className="mt-10" aria-labelledby="press-contact">
           <SectionHeading id="press-contact">媒体联络</SectionHeading>
-          <div className="mt-4 text-[14px] leading-7 text-brand-charcoal/75">
+          <div className="mt-4 text-[14px] font-light leading-[1.9] tracking-[0.04em] text-brand-charcoal/70">
             <p>
               媒体采访、素材申请与品牌合作请联系：{" "}
               <a
                 href="mailto:contact@nihplod.cn"
-                className="text-brand-charcoal underline underline-offset-4"
+                className="text-brand-primary underline decoration-brand-primary/40 underline-offset-2 transition-colors hover:decoration-brand-primary"
               >
                 contact@nihplod.cn
               </a>
             </p>
           </div>
-          <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-[12px] tracking-[0.04em]">
+          <div className="mt-6 flex flex-wrap gap-x-6 gap-y-2 text-[13px] font-light tracking-[0.04em]">
             <Link href="/journal" className="text-brand-charcoal/60 hover:text-brand-charcoal">
               品牌动态
             </Link>
