@@ -78,6 +78,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   advisor_conversation_close: "结束客服会话",
   advisor_conversation_resume_ai: "恢复 AI 客服会话",
   advisor_ai_consent_granted: "同意护肤顾问 AI 处理",
+  advisor_ai_consent_revoked: "撤回护肤顾问 AI 处理同意",
   application_detail_view: "查看简历详情（PII）",
   application_sensitive_view: "查看候选人完整手机号",
   resume_download: "下载简历文件（PII）",
@@ -223,6 +224,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   email_admin_credential_view: "查看邮箱管理员凭据",
   email_admin_credential_update: "更新邮箱管理员凭据",
   email_sync_manual: "手动同步邮箱",
+  email_attachment_repair: "邮件附件维护",
 };
 
 export const AUDIT_TARGET_TYPE_LABELS: Record<string, string> = {

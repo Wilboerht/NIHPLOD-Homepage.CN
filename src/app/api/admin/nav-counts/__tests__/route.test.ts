@@ -77,18 +77,21 @@ describe("GET /api/admin/nav-counts", () => {
       applications: 6,
       approvals: 1,
       emailUnread: 0,
+      generatedAt: expect.any(String),
       systemAlerts: [
         {
           key: "account-deletions",
           label: "注销执行失败",
           count: 2,
           href: "/admin/account-deletions",
+          severity: "danger",
         },
         {
           key: "approvals-expiring",
           label: "审批即将过期",
           count: 1,
           href: "/admin/approvals?status=PENDING&expiring=1",
+          severity: "warning",
         },
       ],
     });
@@ -98,6 +101,8 @@ describe("GET /api/admin/nav-counts", () => {
     expect(prismaMock.accountDeletionRequest.count).toHaveBeenCalledWith({
       where: { status: "FAILED" },
     });
+    // 导航计数与告警共用一个失败计数结果，不应重复查询
+    expect(prismaMock.accountDeletionRequest.count).toHaveBeenCalledTimes(1);
     expect(prismaMock.spentAdjustmentApplication.count).toHaveBeenCalledWith({
       where: { status: "PENDING" },
     });
@@ -131,6 +136,7 @@ describe("GET /api/admin/nav-counts", () => {
       applications: 0,
       approvals: 0,
       emailUnread: 0,
+      generatedAt: expect.any(String),
       systemAlerts: [],
     });
     expect(prismaMock.accountDeletionRequest.count).not.toHaveBeenCalled();
@@ -140,5 +146,52 @@ describe("GET /api/admin/nav-counts", () => {
     expect(prismaMock.jobApplication.count).not.toHaveBeenCalled();
     expect(prismaMock.adminApprovalRequest.count).not.toHaveBeenCalled();
     expect(fetchBaPendingComplaintsCount).not.toHaveBeenCalled();
+  });
+
+  it("邮件同步异常进入系统告警", async () => {
+    hasPermissionMock.mockImplementation((_admin: unknown, permission: string) => {
+      return permission === "email:read";
+    });
+    prismaMock.emailAccount.count.mockResolvedValue(2);
+
+    const res = await GET(new NextRequest("http://localhost/api/admin/nav-counts"));
+    const body = await res.json();
+
+    expect(body.data.systemAlerts).toEqual([
+      {
+        key: "email-sync",
+        label: "邮件同步异常",
+        count: 2,
+        href: "/admin/email",
+        severity: "warning",
+      },
+    ]);
+    expect(prismaMock.accountDeletionRequest.count).not.toHaveBeenCalled();
+  });
+
+  it("注销告警需要 users:read 才能进入目标页，避免 403 深链", async () => {
+    hasPermissionMock.mockImplementation((_admin: unknown, permission: string) => {
+      return permission === "users:security:write";
+    });
+
+    const res = await GET(new NextRequest("http://localhost/api/admin/nav-counts"));
+    const body = await res.json();
+
+    expect(body.data.accountDeletions).toBe(0);
+    expect(body.data.systemAlerts).toEqual([]);
+    expect(prismaMock.accountDeletionRequest.count).not.toHaveBeenCalled();
+  });
+
+  it("仅有 users:read 时保留侧栏计数但不展示安全告警", async () => {
+    hasPermissionMock.mockImplementation((_admin: unknown, permission: string) => {
+      return permission === "users:read";
+    });
+
+    const res = await GET(new NextRequest("http://localhost/api/admin/nav-counts"));
+    const body = await res.json();
+
+    expect(body.data.accountDeletions).toBe(2);
+    expect(body.data.systemAlerts).toEqual([]);
+    expect(prismaMock.accountDeletionRequest.count).toHaveBeenCalledTimes(1);
   });
 });

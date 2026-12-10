@@ -545,6 +545,26 @@ export const PUT = withAuth(async (request, admin) => {
       );
     }
 
+    // 非 owner 的启用/禁用必须走审批中心（禁用会立即吊销目标全部会话）
+    if (
+      isAdminApprovalEnforced() &&
+      admin.role !== "owner" &&
+      data.status !== undefined &&
+      data.status !== targetAdmin.status
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "APPROVAL_REQUIRED",
+            message: "修改管理员状态需要 owner 审批，请前往审批中心提交申请",
+            details: { policyKey: "admin.status" },
+          },
+        },
+        { status: 403 }
+      );
+    }
+
     // 最后一名 owner 保护：将 owner 降级为任意非 owner 角色前必须确认还有其他 owner
     if (targetAdmin.role === "owner" && data.role !== undefined && data.role !== "owner") {
       const ownerCount = await prisma.admin.count({
@@ -681,6 +701,21 @@ export const PUT = withAuth(async (request, admin) => {
     const permissionsChanged =
       permissionOverrides !== undefined &&
       !samePermissions(permissionOverrides, targetAdmin.permissions);
+
+    // 角色/权限变更收归 owner：审批流不覆盖这类高权限治理操作，
+    // 避免委派管理员在自身权限范围内相互提权/削权而不留二次审批。
+    if (admin.role !== "owner" && (roleChanged || permissionsChanged)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "FORBIDDEN",
+            message: "仅超级管理员可修改管理员的角色或权限",
+          },
+        },
+        { status: 403 }
+      );
+    }
 
     if (emailChanged) updateData.email = data.email;
     if (nameChanged) updateData.name = data.name;

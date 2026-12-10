@@ -6,7 +6,11 @@ import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { requireFreshAdminTotp } from "@/lib/admin-totp";
 import { createAuditLogStrict } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
-import { decryptEmailAdminPassword, getEmailAdminCredential } from "@/lib/email/accounts";
+import {
+  decryptEmailAdminPassword,
+  getEmailAdminCredential,
+  sanitizeEmailConsoleUrl,
+} from "@/lib/email/accounts";
 import { isEmailCredentialKeyConfigured } from "@/lib/email/credentials";
 
 export const dynamic = "force-dynamic";
@@ -74,7 +78,7 @@ export async function POST(request: NextRequest) {
         data: {
           account: credential.account,
           password,
-          consoleUrl: credential.consoleUrl,
+          consoleUrl: sanitizeEmailConsoleUrl(credential.consoleUrl),
           updatedAt: credential.updatedAt.toISOString(),
         },
       },

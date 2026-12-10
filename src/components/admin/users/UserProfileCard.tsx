@@ -60,11 +60,10 @@ export function UserProfileCard({
   onCopyId,
 }: UserProfileCardProps) {
   const deletionActive =
-    user.accountDeletion &&
-    !["CANCELLED", "COMPLETED"].includes(user.accountDeletion.status);
+    user.accountDeletion && !["CANCELLED", "COMPLETED"].includes(user.accountDeletion.status);
 
   return (
-    <aside className="rounded-card border border-line bg-surface p-4 shadow-sm lg:sticky lg:top-0 lg:w-[300px] lg:shrink-0 lg:self-start">
+    <section className="rounded-surface border border-line bg-surface p-4 shadow-panel">
       <div className="flex items-start gap-3">
         <UserAvatar src={user.avatar} name={user.nickname} size="lg" />
         <div className="min-w-0 flex-1">
@@ -100,24 +99,17 @@ export function UserProfileCard({
               已验证
             </Badge>
           )}
-          {canRevealPhone &&
-            user.phone &&
-            user.phone.includes("*") &&
-            !phoneRevealed && (
-              <Tooltip content="显示完整号码" side="top">
-                <IconButton
-                  label="显示完整号码"
-                  onClick={onRevealPhone}
-                  disabled={revealingPhone}
-                >
-                  {revealingPhone ? (
-                    <Spinner className="h-3.5 w-3.5" />
-                  ) : (
-                    <Eye className="h-3.5 w-3.5" />
-                  )}
-                </IconButton>
-              </Tooltip>
-            )}
+          {canRevealPhone && user.phone && user.phone.includes("*") && !phoneRevealed && (
+            <Tooltip content="显示完整号码" side="top">
+              <IconButton label="显示完整号码" onClick={onRevealPhone} disabled={revealingPhone}>
+                {revealingPhone ? (
+                  <Spinner className="h-3.5 w-3.5" />
+                ) : (
+                  <Eye className="h-3.5 w-3.5" />
+                )}
+              </IconButton>
+            </Tooltip>
+          )}
           {phoneRevealed && (
             <>
               <Tooltip content="隐藏完整号码" side="top">
@@ -156,6 +148,6 @@ export function UserProfileCard({
           </FactRow>
         )}
       </dl>
-    </aside>
+    </section>
   );
 }

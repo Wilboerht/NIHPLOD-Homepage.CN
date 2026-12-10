@@ -7,6 +7,7 @@ import {
   getPhoneChangePreflight,
 } from "@/lib/admin-account-security";
 import { invalidIdResponse, validateCUID } from "@/lib/validation";
+import { isAdminApprovalEnforced } from "@/lib/admin-approval-guard";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -51,7 +52,7 @@ export async function POST(request: NextRequest, { params }: Context) {
       rateLimitKey: "user:phone-change",
     });
     if (!access.ok) return access.response;
-    if (access.admin.role !== "owner") {
+    if (isAdminApprovalEnforced() && access.admin.role !== "owner") {
       return NextResponse.json(
         {
           success: false,

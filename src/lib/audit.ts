@@ -87,6 +87,7 @@ export type AuditAction =
   | "advisor_conversation_close"
   | "advisor_conversation_resume_ai"
   | "advisor_ai_consent_granted"
+  | "advisor_ai_consent_revoked"
   | "application_detail_view"
   | "application_sensitive_view"
   | "resume_download"
@@ -238,6 +239,7 @@ export type AuditAction =
   | "email_admin_credential_view"
   | "email_admin_credential_update"
   | "email_sync_manual"
+  | "email_attachment_repair"
   | "admin_stats_refresh";
 
 export type AuditTargetType =
@@ -346,6 +348,7 @@ export const AUDIT_ACTIONS = [
   "advisor_conversation_close",
   "advisor_conversation_resume_ai",
   "advisor_ai_consent_granted",
+  "advisor_ai_consent_revoked",
   "application_detail_view",
   "application_sensitive_view",
   "resume_download",
@@ -499,6 +502,7 @@ export const AUDIT_ACTIONS = [
   "email_admin_credential_view",
   "email_admin_credential_update",
   "email_sync_manual",
+  "email_attachment_repair",
 ] as const;
 
 export const AUDIT_TARGET_TYPES = [

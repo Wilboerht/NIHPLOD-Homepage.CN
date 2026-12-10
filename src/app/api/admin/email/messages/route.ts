@@ -4,6 +4,9 @@ import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
+import { EMAIL_FOLDERS } from "@/lib/email/folders";
+import { emailAccountAccessWhere } from "@/lib/email/access";
+import { resolveThreadRoot } from "@/lib/email/threads";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -12,7 +15,7 @@ const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" } as const;
 
 const QuerySchema = z.object({
   accountId: z.string().trim().max(64).optional(),
-  folder: z.enum(["INBOX", "SENT"]).default("INBOX"),
+  folder: z.enum(EMAIL_FOLDERS).default("INBOX"),
   unread: z.enum(["0", "1"]).default("0"),
   search: z.string().trim().max(100).optional(),
   page: z.coerce.number().int().min(1).default(1),
@@ -55,6 +58,7 @@ export async function GET(request: NextRequest) {
     const query = parsed.data;
 
     const where = {
+      ...emailAccountAccessWhere(admin.role),
       folder: query.folder,
       ...(query.accountId ? { accountId: query.accountId } : {}),
       ...(query.folder === "INBOX" ? { isOutbound: false } : {}),
@@ -65,6 +69,7 @@ export async function GET(request: NextRequest) {
               { subject: { contains: query.search, mode: "insensitive" as const } },
               { fromAddress: { contains: query.search, mode: "insensitive" as const } },
               { fromName: { contains: query.search, mode: "insensitive" as const } },
+              { textBody: { contains: query.search, mode: "insensitive" as const } },
             ],
           }
         : {}),
@@ -84,16 +89,21 @@ export async function GET(request: NextRequest) {
           fromName: true,
           fromAddress: true,
           snippet: true,
+          messageId: true,
+          inReplyTo: true,
+          references: true,
           receivedAt: true,
           isRead: true,
           isStarred: true,
           isOutbound: true,
+          metadata: true,
           account: { select: { address: true } },
           _count: { select: { attachments: true } },
         },
       }),
       prisma.emailMessage.count({
         where: {
+          ...emailAccountAccessWhere(admin.role),
           folder: "INBOX",
           isOutbound: false,
           isRead: false,
@@ -118,6 +128,8 @@ export async function GET(request: NextRequest) {
             isRead: item.isRead,
             isStarred: item.isStarred,
             isOutbound: item.isOutbound,
+            isBounce: Boolean((item.metadata as { bounce?: unknown } | null)?.bounce),
+            threadId: resolveThreadRoot(item),
             attachmentCount: item._count.attachments,
           })),
           pagination: { page: query.page, pageSize: query.pageSize, total },

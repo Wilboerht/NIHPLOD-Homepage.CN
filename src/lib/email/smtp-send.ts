@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import nodemailer from "nodemailer";
 import type { SendMailOptions, SentMessageInfo } from "nodemailer";
 import MailComposer from "nodemailer/lib/mail-composer";
@@ -6,7 +7,7 @@ import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
 import { decryptAccountPassword, getEmailSettings } from "@/lib/email/accounts";
-import { storeEmailAttachment } from "@/lib/email/attachments";
+import { isDangerousEmailAttachment, storeEmailAttachmentWithRetry } from "@/lib/email/attachments";
 import { buildEmailSnippet } from "@/lib/email/render";
 import { formatMailError } from "@/lib/email/errors";
 
@@ -39,7 +40,13 @@ export interface SendEmailInput {
   html?: string | null;
   addSignature: boolean;
   inReplyToId?: string | null;
+  internetMessageId?: string;
   attachments: OutgoingAttachment[];
+}
+
+export function createEmailMessageId(address: string): string {
+  const domain = address.split("@")[1] || "nihplod.cn";
+  return `<${randomUUID()}@${domain}>`;
 }
 
 export interface SendEmailResult {
@@ -109,6 +116,9 @@ async function appendToSentFolder(account: SendEmailInput["account"], raw: Buffe
     greetingTimeout: 15000,
     socketTimeout: 30000,
   });
+  client.on("error", (error) => {
+    apiConsole.warn("[EmailSend] IMAP 连接错误:", formatMailError(error));
+  });
   try {
     await client.connect();
     const mailboxes = await client.list();
@@ -120,7 +130,9 @@ async function appendToSentFolder(account: SendEmailInput["account"], raw: Buffe
   } catch (error) {
     apiConsole.warn("[EmailSend] 已发送文件夹回写失败:", formatMailError(error));
   } finally {
-    await client.logout().catch(() => undefined);
+    try {
+      client.close();
+    } catch {}
   }
 }
 
@@ -133,9 +145,11 @@ export async function sendEmailMessage(input: SendEmailInput): Promise<SendEmail
   const from = input.account.displayName
     ? `${input.account.displayName} <${input.account.address}>`
     : input.account.address;
+  const messageId = input.internetMessageId || createEmailMessageId(input.account.address);
 
   const mailOptions: SendMailOptions = {
     from,
+    messageId,
     to: input.to,
     cc: input.cc.length > 0 ? input.cc : undefined,
     bcc: input.bcc.length > 0 ? input.bcc : undefined,
@@ -176,7 +190,7 @@ export async function sendEmailMessage(input: SendEmailInput): Promise<SendEmail
     apiConsole.warn("[EmailSend] 生成已发送副本失败:", formatMailError(error));
   }
 
-  const internetMessageId = typeof info.messageId === "string" ? info.messageId : null;
+  const internetMessageId = typeof info.messageId === "string" ? info.messageId : messageId;
   const message = await prisma.emailMessage.create({
     data: {
       accountId: input.account.id,
@@ -210,7 +224,7 @@ export async function sendEmailMessage(input: SendEmailInput): Promise<SendEmail
 
   for (const attachment of input.attachments) {
     try {
-      const stored = await storeEmailAttachment({
+      const stored = await storeEmailAttachmentWithRetry({
         accountId: input.account.id,
         messageKey: message.id,
         filename: attachment.filename,
@@ -222,6 +236,7 @@ export async function sendEmailMessage(input: SendEmailInput): Promise<SendEmail
           messageId: message.id,
           filename: attachment.filename.slice(0, 200),
           contentType: (attachment.contentType || "application/octet-stream").slice(0, 200),
+          isDangerous: isDangerousEmailAttachment(attachment.filename, attachment.contentType),
           sizeBytes: attachment.content.length,
           storageKey: stored.storageKey,
         },
@@ -232,7 +247,7 @@ export async function sendEmailMessage(input: SendEmailInput): Promise<SendEmail
   }
 
   if (raw) {
-    await appendToSentFolder(input.account, raw);
+    void appendToSentFolder(input.account, raw);
   }
 
   return { messageId: message.id, internetMessageId };

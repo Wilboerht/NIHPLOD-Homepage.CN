@@ -6,6 +6,8 @@ import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
+import { canAccessEmailAccount } from "@/lib/email/access";
+import { isEmailAttachmentBlocked } from "@/lib/email/antivirus";
 import { apiConsole } from "@/lib/logger";
 import {
   buildContentDisposition,
@@ -44,12 +46,40 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     const attachment = await prisma.emailAttachment.findUnique({
       where: { id },
-      select: { filename: true, contentType: true, storageKey: true },
+      select: {
+        filename: true,
+        contentType: true,
+        storageKey: true,
+        scanStatus: true,
+        scanSignature: true,
+        message: { select: { account: { select: { allowedRoles: true } } } },
+      },
     });
     if (!attachment) {
       return NextResponse.json(
         { success: false, error: { code: "NOT_FOUND", message: "附件不存在" } },
         { status: 404, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (!canAccessEmailAccount(admin.role, attachment.message.account.allowedRoles)) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "无权查看该邮箱附件" } },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    if (isEmailAttachmentBlocked(attachment.scanStatus)) {
+      const infected = attachment.scanStatus === "INFECTED";
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: infected ? "ATTACHMENT_QUARANTINED" : "ATTACHMENT_SCAN_BLOCKED",
+            message: infected ? "附件已被病毒扫描隔离" : "附件扫描失败，已按策略阻断下载",
+            details: attachment.scanSignature ? { signature: attachment.scanSignature } : undefined,
+          },
+        },
+        { status: 451, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -59,6 +89,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       .slice(0, 200);
 
     if (inline) {
+      if (!/^image\/(?:png|jpe?g|gif|webp|bmp|avif)$/i.test(contentType)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: "UNSUPPORTED_INLINE_TYPE", message: "该附件不支持内联预览" },
+          },
+          { status: 415, headers: NO_STORE_HEADERS }
+        );
+      }
       const buffer = await readEmailAttachmentBuffer(attachment.storageKey);
       if (!buffer) {
         return NextResponse.json(
@@ -72,6 +111,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           "Content-Type": contentType,
           "Content-Length": String(buffer.length),
           "Content-Disposition": buildContentDisposition(attachment.filename, true),
+          "Content-Security-Policy": "default-src 'none'; sandbox",
         },
       });
     }

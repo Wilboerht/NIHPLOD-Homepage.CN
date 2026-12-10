@@ -16,6 +16,10 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { requireMoneyOperationTotp } from "@/lib/admin-totp";
 import { isRedemptionCancelApprovalRequired } from "@/lib/admin-approval-policy";
 import { isAdminApprovalEnforced } from "@/lib/admin-approval-guard";
+import {
+  assertDirectRefundLimit,
+  DirectMoneyLimitExceededError,
+} from "@/lib/admin-direct-limits";
 import { prisma } from "@/lib/prisma";
 import { cancelRedemption } from "@/lib/point-gifts";
 import { parseAdminJsonBody } from "@/lib/request-body";
@@ -103,6 +107,25 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           },
           { status: 403 }
         );
+      }
+      // 单笔阈值可被拆单绕过：非 owner 直连退分还受日累计上限约束
+      try {
+        await assertDirectRefundLimit(admin.id, redemption.points);
+      } catch (error) {
+        if (error instanceof DirectMoneyLimitExceededError) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: {
+                code: "APPROVAL_REQUIRED",
+                message: `今日直连退分已累计 ${error.used} 分，本次 ${error.requested} 分将超过上限 ${error.cap} 分，请提交 owner 审批`,
+                details: { policyKey: "redemption.cancel", reason: "cumulative" },
+              },
+            },
+            { status: 403 }
+          );
+        }
+        throw error;
       }
     }
 

@@ -80,8 +80,13 @@ interface ModalProps {
   showCloseButton?: boolean;
   /** 弹窗形态：center 居中弹窗（默认）/ drawer 右侧抽屉 */
   variant?: "center" | "drawer";
-  /** 抽屉外观：flush 贴边（默认）/ floating 桌面端悬浮卡片、移动端仍全屏 */
-  drawerStyle?: "flush" | "floating";
+  /**
+   * 抽屉外观：
+   * - flush 贴边（默认）
+   * - floating 桌面端单张悬浮卡片、移动端仍全屏
+   * - sheet 对齐 Co-data Sheet：透明抽屉内容区（固定最大宽度 980px）+ 由 children 自绘悬浮卡片
+   */
+  drawerStyle?: "flush" | "floating" | "sheet";
   /** 无 title 时提供给读屏的对话框名称 */
   ariaLabel?: string;
   /** 固定底部操作区（不随内容滚动） */
@@ -135,6 +140,7 @@ export function Modal({
   const mounted = useMounted();
   const isAdminTheme = useAdminTheme();
   const floatingDrawer = variant === "drawer" && drawerStyle === "floating";
+  const sheetDrawer = variant === "drawer" && drawerStyle === "sheet";
   useScrollLock(open);
   const wasOpenRef = useRef(false);
   const baseId = useId();
@@ -272,9 +278,10 @@ export function Modal({
   const dialogAria = {
     role,
     "aria-modal": true as const,
-    "aria-labelledby": title ? titleId : undefined,
-    "aria-describedby": description ? descriptionId : undefined,
-    "aria-label": !title ? (ariaLabel ?? "对话框") : undefined,
+    // sheet 抽屉的标题由 children 自绘（无内置 header），统一使用 aria-label
+    "aria-labelledby": !sheetDrawer && title ? titleId : undefined,
+    "aria-describedby": !sheetDrawer && description ? descriptionId : undefined,
+    "aria-label": sheetDrawer || !title ? (ariaLabel ?? title ?? "对话框") : undefined,
   };
 
   const closeButton = showCloseButton ? (
@@ -282,18 +289,21 @@ export function Modal({
       type="button"
       onClick={requestClose}
       className={cn(
-        isAdminTheme
-          ? cn(
-              "absolute right-2 z-10 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-brand-charcoal sm:h-7 sm:w-7",
-              variant === "drawer" || mobileFullScreen
-                ? "top-[calc(0.5rem+env(safe-area-inset-top,0px))]"
-                : "top-2"
-            )
-          : "-mr-2 -mt-2 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-charcoal sm:h-9 sm:w-9"
+        sheetDrawer
+          ? // 桌面沿用 Co-data 的 28px 悬浮关闭按钮；移动端保持 44px 触控区
+            "absolute right-2 top-[calc(0.5rem+env(safe-area-inset-top,0px))] z-20 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-control text-ink-muted transition-colors hover:bg-surface-muted hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 sm:right-5 sm:top-[calc(1.25rem+env(safe-area-inset-top,0px))] sm:h-7 sm:w-7"
+          : isAdminTheme
+            ? cn(
+                "absolute right-2 z-10 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-md text-ink-muted transition-colors hover:bg-surface-muted hover:text-brand-charcoal sm:h-7 sm:w-7",
+                variant === "drawer" || mobileFullScreen
+                  ? "top-[calc(0.5rem+env(safe-area-inset-top,0px))]"
+                  : "top-2"
+              )
+            : "-mr-2 -mt-2 flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-charcoal sm:h-9 sm:w-9"
       )}
       aria-label="关闭"
     >
-      <X className={isAdminTheme ? "h-4 w-4" : "h-5 w-5"} />
+      <X className={sheetDrawer || isAdminTheme ? "h-4 w-4" : "h-5 w-5"} />
     </button>
   ) : null;
 
@@ -378,13 +388,19 @@ export function Modal({
             className={cn(
               "absolute inset-0",
               isAdminTheme ? "bg-black/10" : "bg-black/50",
-              // 抽屉通常覆盖大面积表格，backdrop blur 在滑动/退场时容易掉帧
-              variant === "center" && (isAdminTheme ? "backdrop-blur-[2px]" : "backdrop-blur-sm")
+              // 抽屉通常覆盖大面积表格，backdrop blur 在滑动/退场时容易掉帧；
+              // sheet 抽屉对齐 Co-data Sheet，保留轻量 blur
+              (variant === "center" || sheetDrawer) &&
+                (isAdminTheme
+                  ? sheetDrawer
+                    ? "backdrop-blur-[4px]"
+                    : "backdrop-blur-[2px]"
+                  : "backdrop-blur-sm")
             )}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
+            transition={{ duration: sheetDrawer ? 0.1 : 0.15 }}
             onClick={
               closeOnBackdrop
                 ? () => {
@@ -399,25 +415,32 @@ export function Modal({
             <m.div
               ref={dialogRef}
               {...dialogAria}
-              initial={{ x: "100%" }}
-              animate={{ x: 0 }}
-              exit={{ x: "100%" }}
+              initial={sheetDrawer ? { opacity: 0, x: 40 } : { x: "100%" }}
+              animate={sheetDrawer ? { opacity: 1, x: 0 } : { x: 0 }}
+              exit={sheetDrawer ? { opacity: 0, x: 40 } : { x: "100%" }}
               transition={{
-                duration: isAdminTheme ? 0.2 : 0.22,
+                duration: sheetDrawer || isAdminTheme ? 0.2 : 0.22,
                 ease: [0.4, 0, 0.2, 1],
               }}
               className={cn(
                 "absolute right-0 top-0 z-10 flex h-dvh w-full flex-col",
-                floatingDrawer
-                  ? "bg-transparent p-0 sm:p-3"
-                  : cn(
-                      "bg-surface",
-                      isAdminTheme ? "border-l border-line shadow-popover" : "shadow-modal"
-                    ),
-                sizeStyles[size]
+                sheetDrawer
+                  ? "bg-transparent sm:max-w-[980px]"
+                  : floatingDrawer
+                    ? "bg-transparent p-0 sm:p-3"
+                    : cn(
+                        "bg-surface",
+                        isAdminTheme ? "border-l border-line shadow-popover" : "shadow-modal"
+                      ),
+                !sheetDrawer && sizeStyles[size]
               )}
             >
-              {floatingDrawer ? (
+              {sheetDrawer ? (
+                <>
+                  {closeButton}
+                  {children}
+                </>
+              ) : floatingDrawer ? (
                 <div
                   className={cn(
                     "relative flex min-h-0 w-full flex-1 flex-col overflow-hidden bg-surface",

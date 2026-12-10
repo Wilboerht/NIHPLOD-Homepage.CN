@@ -26,6 +26,7 @@ import {
 import { collectAdminActivitySnapshot } from "./admin-stats-activity";
 import { collectAdminBaseSnapshot } from "./admin-stats-base";
 import { collectAdminInsightsSnapshot } from "./admin-stats-insights";
+import { APPROVAL_EXPIRING_SOON_MS } from "./admin-approval-policy";
 
 export type { AdminStatsData, AdminStatsSnapshot, RecentMessageRecord } from "./admin-stats-data";
 
@@ -123,7 +124,7 @@ async function getApprovalCounts(admin: AdminUser): Promise<AdminApprovalCounts>
             status: "PENDING",
             expiresAt: {
               gt: new Date(),
-              lte: new Date(Date.now() + 24 * 60 * 60 * 1000),
+              lte: new Date(Date.now() + APPROVAL_EXPIRING_SOON_MS),
             },
           },
         })
@@ -138,13 +139,19 @@ export async function getAdminBaseStats(
 ): Promise<Omit<AdminStatsData, "distributions" | "activity">> {
   const dateKey = getUtc8DateKey();
   const canReadMessages = hasAdminPermission(admin, "messages:read");
+  const canReadEmail = hasAdminPermission(admin, "email:read");
 
-  const [base, recentMessages, approvals, baPendingComplaints] = await Promise.all([
-    getCachedBaseStats(dateKey),
-    canReadMessages ? getCachedRecentMessages(dateKey) : Promise.resolve(undefined),
-    getApprovalCounts(admin),
-    getAdminBaPendingComplaints(admin),
-  ]);
+  const [base, recentMessages, approvals, baPendingComplaints, emailSyncFailures] =
+    await Promise.all([
+      getCachedBaseStats(dateKey),
+      canReadMessages ? getCachedRecentMessages(dateKey) : Promise.resolve(undefined),
+      getApprovalCounts(admin),
+      getAdminBaPendingComplaints(admin),
+      // 邮件同步异常数量很小，实时查询，避免跟随 5 分钟缓存导致仪表盘告警滞后
+      canReadEmail
+        ? prisma.emailAccount.count({ where: { isEnabled: true, lastSyncError: { not: null } } })
+        : Promise.resolve(undefined),
+    ]);
 
   const data = buildAdminBaseStatsData(admin, base, recentMessages);
   if (approvals.pendingApprovals !== undefined) {
@@ -155,6 +162,9 @@ export async function getAdminBaseStats(
   }
   if (baPendingComplaints !== undefined) {
     data.pendingBaComplaints = baPendingComplaints;
+  }
+  if (emailSyncFailures !== undefined) {
+    data.emailSyncFailures = emailSyncFailures;
   }
   return data;
 }

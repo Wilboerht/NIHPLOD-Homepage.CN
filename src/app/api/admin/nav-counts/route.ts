@@ -5,6 +5,8 @@ import { canReadBaComplaints, hasAdminPermission } from "@/lib/admin-permissions
 import { ADVISOR_CHANNEL, SUPPORT_STATUS } from "@/lib/advisor-support";
 import { fetchBaPendingComplaintsCount } from "@/lib/ba-internal";
 import { AFTER_SALES_QUEUE_STATUSES } from "@/lib/redemption-meta";
+import { buildSystemAlerts } from "@/lib/system-alerts";
+import { APPROVAL_EXPIRING_SOON_MS } from "@/lib/admin-approval-policy";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -36,12 +38,16 @@ export async function GET(request: NextRequest) {
     const canReviewApprovals = hasAdminPermission(admin, "approvals:review");
     const canRequestApprovals = hasAdminPermission(admin, "approvals:request");
     const canReadComplaints = canReadBaComplaints(admin);
-    const canReadDeletionFailures = hasAdminPermission(admin, "users:security:write");
+    // 注销失败告警与目标页一致：需要 users:read 才能进入页面，security:write 才能处理。
+    const canReadDeletionFailures =
+      canReadUsers && hasAdminPermission(admin, "users:security:write");
     const canReadWebhooks = hasAdminPermission(admin, "webhooks:read");
     const canReadCron = hasAdminPermission(admin, "cron:read");
     const canReadEmail = hasAdminPermission(admin, "email:read");
+    const emailAccountRoleScope =
+      admin.role === "owner" ? {} : { allowedRoles: { has: admin.role } };
     const now = new Date();
-    const expiringBefore = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+    const expiringBefore = new Date(now.getTime() + APPROVAL_EXPIRING_SOON_MS);
 
     const [
       messages,
@@ -54,7 +60,6 @@ export async function GET(request: NextRequest) {
       applications,
       approvals,
       approvalsExpiringSoon,
-      deletionFailures,
       webhookFailures,
       cronFailures,
       emailUnread,
@@ -92,9 +97,6 @@ export async function GET(request: NextRequest) {
             where: { status: "PENDING", expiresAt: { gt: now, lte: expiringBefore } },
           })
         : 0,
-      canReadDeletionFailures
-        ? prisma.accountDeletionRequest.count({ where: { status: "FAILED" } })
-        : 0,
       canReadWebhooks
         ? Promise.all([
             prisma.webhookDeliveryFailure.count(),
@@ -115,47 +117,24 @@ export async function GET(request: NextRequest) {
               isRead: false,
               isOutbound: false,
               folder: "INBOX",
-              account: { isEnabled: true },
+              account: { isEnabled: true, ...emailAccountRoleScope },
             },
           })
         : 0,
       canReadEmail
-        ? prisma.emailAccount.count({ where: { isEnabled: true, lastSyncError: { not: null } } })
+        ? prisma.emailAccount.count({
+            where: { isEnabled: true, lastSyncError: { not: null }, ...emailAccountRoleScope },
+          })
         : 0,
     ]);
 
-    const systemAlerts = [
-      {
-        key: "account-deletions",
-        label: "注销执行失败",
-        count: deletionFailures,
-        href: "/admin/account-deletions",
-      },
-      {
-        key: "webhooks",
-        label: "通知投递失败",
-        count: webhookFailures,
-        href: "/admin/webhook-failures",
-      },
-      {
-        key: "cron",
-        label: "定时任务失败",
-        count: cronFailures,
-        href: "/admin/cron-tasks",
-      },
-      {
-        key: "approvals-expiring",
-        label: "审批即将过期",
-        count: approvalsExpiringSoon,
-        href: "/admin/approvals?status=PENDING&expiring=1",
-      },
-      {
-        key: "email-sync",
-        label: "邮件同步异常",
-        count: emailSyncFailures,
-        href: "/admin/email",
-      },
-    ].filter((alert) => alert.count > 0);
+    const systemAlerts = buildSystemAlerts({
+      failedAccountDeletions: canReadDeletionFailures ? accountDeletions : undefined,
+      webhookFailures,
+      cronFailures24h: cronFailures,
+      pendingApprovalsExpiringSoon: approvalsExpiringSoon,
+      emailSyncFailures,
+    });
 
     return NextResponse.json({
       success: true,
@@ -171,6 +150,7 @@ export async function GET(request: NextRequest) {
         approvals,
         emailUnread,
         systemAlerts,
+        generatedAt: now.toISOString(),
       },
     });
   } catch (error) {

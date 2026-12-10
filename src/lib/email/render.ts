@@ -141,8 +141,16 @@ function applyStyleAndAttributePolicy(html: string, allowRemoteImages: boolean):
 
 function applyLinkPolicy(html: string): string {
   return html.replace(/<a\b([^>]*)>/gi, (match, attrs: string) => {
-    if (!/\bhref\s*=/i.test(attrs)) return match;
+    const hrefMatch = attrs.match(/\bhref\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i);
+    if (!hrefMatch) return match;
+
+    const href: string = (hrefMatch[2] ?? hrefMatch[3] ?? hrefMatch[4] ?? "").trim();
+    const allowed = /^(?:https?:|mailto:|tel:|#|\/(?!\/))/i.test(href);
     let next = attrs.replace(/\s(?:target|rel)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "");
+    if (!allowed) {
+      next = next.replace(/\s(?:href)\s*=\s*("([^"]*)"|'([^']*)'|([^\s>]+))/i, "");
+      return `<a${next}>`;
+    }
     next += ' target="_blank" rel="noopener noreferrer"';
     return `<a${next}>`;
   });

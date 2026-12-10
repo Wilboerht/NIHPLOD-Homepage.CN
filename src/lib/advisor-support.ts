@@ -1,8 +1,24 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { resolveMiniprogramClientIds } from "@/lib/miniprogram-clients";
+import type { UserOrOAuthAuthOptions } from "@/lib/auth";
 
 export const ADVISOR_CHANNEL = "ADVISOR";
-export const ADVISOR_MEMBER_LEVELS = new Set(["SILVER", "GOLD", "DIAMOND"]);
+// ADVANCED 为历史等级值（等价 GOLD），保留访问权限避免历史账号被拒
+export const ADVISOR_MEMBER_LEVELS = new Set(["SILVER", "GOLD", "DIAMOND", "ADVANCED"]);
+
+/**
+ * 顾问接口统一鉴权选项：
+ * - 必须完成主站隐私政策/条款同意
+ * - Bearer 通道要求 membership scope，且仅限已知小程序 client（H5 走 Cookie 不受限）
+ */
+export function advisorAuthOptions(): UserOrOAuthAuthOptions {
+  return {
+    requireLegalConsent: true,
+    requiredOAuthScope: "membership",
+    allowedOAuthClientIds: resolveMiniprogramClientIds(),
+  };
+}
 
 export const SUPPORT_STATUS = {
   AI_ACTIVE: "AI_ACTIVE",
@@ -110,6 +126,7 @@ export function serializeSupportMessage(message: {
   id: string;
   senderType: string;
   adminId: string | null;
+  clientMessageId: string | null;
   content: string;
   metadata: Prisma.JsonValue | null;
   createdAt: Date;
@@ -117,6 +134,7 @@ export function serializeSupportMessage(message: {
   return {
     id: message.id,
     senderType: message.senderType,
+    clientMessageId: message.clientMessageId,
     content: message.content,
     metadata: message.metadata ?? null,
     createdAt: message.createdAt.toISOString(),
@@ -172,11 +190,53 @@ export async function listRecentMessages(conversationId: string, limit = 50) {
   return rows.reverse();
 }
 
+/**
+ * 消息分页（ascending 返回 + 向前游标）。
+ * beforeId：加载该消息之前（更早）的一页；nextCursor 为返回页最旧一条 id。
+ */
+export async function listMessagesPage(
+  conversationId: string,
+  options: { beforeId?: string | null; limit?: number } = {}
+) {
+  const safeLimit = Math.min(50, Math.max(1, options.limit ?? 30));
+  let cursor: { id: string; createdAt: Date } | null = null;
+  if (options.beforeId) {
+    cursor = await prisma.supportMessage.findFirst({
+      where: { id: options.beforeId, conversationId },
+      select: { id: true, createdAt: true },
+    });
+  }
+  const where: Prisma.SupportMessageWhereInput = {
+    conversationId,
+    ...(cursor
+      ? {
+          OR: [
+            { createdAt: { lt: cursor.createdAt } },
+            { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+          ],
+        }
+      : {}),
+  };
+  const rows = await prisma.supportMessage.findMany({
+    where,
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: safeLimit + 1,
+  });
+  const hasMore = rows.length > safeLimit;
+  const messages = rows.slice(0, safeLimit).reverse();
+  return {
+    messages,
+    hasMore,
+    nextCursor: messages.length ? messages[0].id : null,
+  };
+}
+
 export async function buildAdvisorHistory(conversationId: string) {
   const rows = await prisma.supportMessage.findMany({
     where: {
       conversationId,
-      senderType: { in: [SUPPORT_SENDER.USER, SUPPORT_SENDER.AI] },
+      // 人工接待内容也要进入上下文，避免“恢复 AI 后失忆”重复提问
+      senderType: { in: [SUPPORT_SENDER.USER, SUPPORT_SENDER.AI, SUPPORT_SENDER.ADMIN] },
     },
     orderBy: { createdAt: "desc" },
     take: 20,
@@ -184,7 +244,10 @@ export async function buildAdvisorHistory(conversationId: string) {
   });
   return rows.reverse().map((row) => ({
     role: row.senderType === SUPPORT_SENDER.USER ? ("user" as const) : ("assistant" as const),
-    content: row.content,
+    content:
+      row.senderType === SUPPORT_SENDER.ADMIN
+        ? `【人工顾问】${row.content}`
+        : row.content,
   }));
 }
 

@@ -8,6 +8,8 @@ import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
 import { renderEmailHtmlDocument } from "@/lib/email/render";
 import { setEmailMessageSeen } from "@/lib/email/imap-sync";
+import { canAccessEmailAccount } from "@/lib/email/access";
+import { isEmailAttachmentBlocked } from "@/lib/email/antivirus";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -50,7 +52,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     const message = await prisma.emailMessage.findUnique({
       where: { id },
       include: {
-        account: { select: { address: true, displayName: true } },
+        account: { select: { address: true, displayName: true, allowedRoles: true } },
         attachments: {
           orderBy: { createdAt: "asc" },
           select: {
@@ -59,6 +61,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             contentType: true,
             sizeBytes: true,
             contentId: true,
+            isDangerous: true,
+            scanStatus: true,
+            scanSignature: true,
           },
         },
       },
@@ -70,14 +75,24 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       );
     }
 
+    if (!canAccessEmailAccount(admin.role, message.account.allowedRoles)) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "无权查看该邮箱邮件" } },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const showRemoteImages = request.nextUrl.searchParams.get("images") === "1";
     const renderedHtml = renderEmailHtmlDocument({
       html: message.htmlBody,
       text: message.textBody,
-      allowRemoteImages: false,
-      inlineAttachments: message.attachments.map((attachment) => ({
-        id: attachment.id,
-        contentId: attachment.contentId,
-      })),
+      allowRemoteImages: showRemoteImages,
+      inlineAttachments: message.attachments
+        .filter((attachment) => !isEmailAttachmentBlocked(attachment.scanStatus))
+        .map((attachment) => ({
+          id: attachment.id,
+          contentId: attachment.contentId,
+        })),
     });
 
     return NextResponse.json(
@@ -100,6 +115,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             isRead: message.isRead,
             isStarred: message.isStarred,
             isOutbound: message.isOutbound,
+            isBounce: Boolean((message.metadata as { bounce?: unknown } | null)?.bounce),
             inReplyTo: message.inReplyTo,
             renderedHtml,
             textBody: message.textBody,
@@ -110,6 +126,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             contentType: attachment.contentType,
             sizeBytes: attachment.sizeBytes,
             isInline: Boolean(attachment.contentId),
+            isDangerous: attachment.isDangerous,
+            scanStatus: attachment.scanStatus,
+            scanSignature: attachment.scanSignature,
+            blocked: isEmailAttachmentBlocked(attachment.scanStatus),
           })),
         },
       },
@@ -157,11 +177,20 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       );
     }
 
-    const existing = await prisma.emailMessage.findUnique({ where: { id } });
+    const existing = await prisma.emailMessage.findUnique({
+      where: { id },
+      include: { account: { select: { allowedRoles: true } } },
+    });
     if (!existing) {
       return NextResponse.json(
         { success: false, error: { code: "NOT_FOUND", message: "邮件不存在" } },
         { status: 404, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (!canAccessEmailAccount(admin.role, existing.account.allowedRoles)) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "无权操作该邮箱邮件" } },
+        { status: 403, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -179,7 +208,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       !existing.isOutbound &&
       existing.uid
     ) {
-      await setEmailMessageSeen({
+      void setEmailMessageSeen({
         accountId: existing.accountId,
         folder: existing.folder,
         uid: existing.uid,

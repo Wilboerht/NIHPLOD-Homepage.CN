@@ -22,6 +22,7 @@ import { enqueueSecurityActionNotification } from "./security-notify";
 import { AdminApprovalError } from "./admin-approval-errors";
 import {
   adminDeletePayloadSchema,
+  adminStatusPayloadSchema,
   pointsAdjustPayloadSchema,
   redemptionCancelPayloadSchema,
   redemptionRefundPayloadSchema,
@@ -598,6 +599,99 @@ async function executeAdminDelete(ctx: ApprovalExecutorContext): Promise<Approva
   return { resultMeta: { deletedAdminId: target.id } };
 }
 
+async function executeAdminStatus(ctx: ApprovalExecutorContext): Promise<ApprovalExecutorResult> {
+  const payload = adminStatusPayloadSchema.parse(ctx.payload);
+  const target = await prisma.admin.findUnique({
+    where: { id: payload.adminId, deletedAt: null },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      role: true,
+      status: true,
+      permissions: true,
+    },
+  });
+  if (!target) throw new AdminApprovalError("TARGET_NOT_FOUND", "管理员不存在", 404);
+  assertSnapshot(ctx, { role: target.role, status: target.status });
+  if (target.status === payload.status) {
+    throw new AdminApprovalError("STALE", "管理员状态已变化，申请已过期", 409);
+  }
+
+  const changed = await prisma.$transaction(async (tx) => {
+    // 与 admin-safety / admins PUT 使用同一把锁，避免并发禁用导致零可用 owner
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('nihplod_admin_owner_guard'))`;
+    const current = await tx.admin.findUnique({
+      where: { id: target.id, deletedAt: null },
+      select: { role: true, status: true },
+    });
+    if (!current) throw new AdminApprovalError("NOT_FOUND", "管理员不存在", 404);
+    if (current.status === payload.status) return false;
+    if (current.role === "owner" && payload.status === "DISABLED") {
+      const ownerCount = await tx.admin.count({
+        where: { role: "owner", status: "ACTIVE", deletedAt: null },
+      });
+      if (ownerCount <= 1) {
+        throw new AdminApprovalError("LAST_OWNER", "不能禁用最后一个 owner 账号", 409);
+      }
+    }
+    await tx.admin.update({
+      where: { id: target.id },
+      data: { status: payload.status, tokenVersion: { increment: 1 } },
+    });
+    return true;
+  });
+  if (!changed) {
+    throw new AdminApprovalError("STALE", "管理员状态已变化，申请已过期", 409);
+  }
+
+  const subsiteRevocations =
+    payload.status === "DISABLED"
+      ? await revokeSubsiteAdminSessionsSafe(
+          {
+            id: target.id,
+            email: target.email,
+            name: target.name ?? "",
+            role: target.role,
+            permissionOverrides: target.permissions ?? [],
+          },
+          "AdminApproval:status",
+          {
+            actor: {
+              id: ctx.approver.id,
+              email: ctx.approver.email ?? "",
+              name: ctx.approver.name ?? "",
+              role: ctx.approver.role,
+            },
+            reason: "admin_status_change",
+          }
+        )
+      : [];
+
+  await writeExecutorAudit({
+    ctx,
+    action: "update_admin",
+    targetType: "admin",
+    targetId: target.id,
+    targetLabel: target.name || target.email,
+    detail: {
+      previousStatus: target.status,
+      newStatus: payload.status,
+      sessionsRevoked: true,
+      subsiteRevocations,
+    },
+  });
+
+  return {
+    resultMeta: {
+      adminId: target.id,
+      previousStatus: target.status,
+      newStatus: payload.status,
+      subsiteRevocations,
+    },
+  };
+}
+
 async function executeUserStatus(ctx: ApprovalExecutorContext): Promise<ApprovalExecutorResult> {
   const payload = userStatusPayloadSchema.parse(ctx.payload);
   const user = await prisma.user.findUnique({
@@ -926,6 +1020,8 @@ export async function executeApprovalPolicy(
       return executeSpentImportUndo(ctx);
     case "admin.delete":
       return executeAdminDelete(ctx);
+    case "admin.status":
+      return executeAdminStatus(ctx);
     case "user.status":
       return executeUserStatus(ctx);
     case "user.delete":

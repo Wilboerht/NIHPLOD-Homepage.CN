@@ -34,6 +34,9 @@ export interface AlertClaim {
 /**
  * 告警去重：同一 ruleKey 在 cooldownMs 内只发送一次。
  * 复用 AuditAlertState 表（ruleKey 主键 + lastSentAt/lastCount）。
+ *
+ * 使用原子 upsert：只有“记录不存在”或“上次发送已超出冷却窗口”时才写入并返回，
+ * 多实例并发扫描时也只会有一个实例 claim 成功，避免重复发送。
  * 返回 claimedAt 供失败时精确释放，不影响并发实例的新 claim。
  */
 export async function claimAlertWithToken(
@@ -42,16 +45,19 @@ export async function claimAlertWithToken(
   cooldownMs: number,
   now = new Date()
 ): Promise<AlertClaim> {
-  const state = await prisma.auditAlertState.findUnique({ where: { ruleKey } });
-  if (state && now.getTime() - state.lastSentAt.getTime() < cooldownMs) {
-    return { claimed: false, claimedAt: null };
-  }
-  await prisma.auditAlertState.upsert({
-    where: { ruleKey },
-    create: { ruleKey, lastSentAt: now, lastCount: count },
-    update: { lastSentAt: now, lastCount: count },
-  });
-  return { claimed: true, claimedAt: now };
+  const cutoff = new Date(now.getTime() - cooldownMs);
+  const rows = await prisma.$queryRaw<{ lastSentAt: Date }[]>`
+    INSERT INTO "AuditAlertState" ("ruleKey", "lastSentAt", "lastCount", "updatedAt")
+    VALUES (${ruleKey}, ${now}, ${count}, ${now})
+    ON CONFLICT ("ruleKey") DO UPDATE
+    SET "lastSentAt" = EXCLUDED."lastSentAt",
+        "lastCount" = EXCLUDED."lastCount",
+        "updatedAt" = EXCLUDED."updatedAt"
+    WHERE "AuditAlertState"."lastSentAt" <= ${cutoff}
+    RETURNING "lastSentAt"
+  `;
+  const claimedAt = rows[0]?.lastSentAt ?? null;
+  return { claimed: Boolean(claimedAt), claimedAt };
 }
 
 /** 兼容入口：只返回是否 claim 成功。 */

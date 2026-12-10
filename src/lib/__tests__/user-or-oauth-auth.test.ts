@@ -117,7 +117,77 @@ describe("withUserOrOAuthAuth", () => {
     expect(handler).not.toHaveBeenCalled();
   });
 
-  it("小程序 Bearer：账号被禁返回 401", async () => {
+  it("小程序 Bearer：要求 scope 时缺失返回 403 OAUTH_SCOPE_MISSING", async () => {
+    mockVerifyOAuthAccessToken.mockResolvedValue({
+      id: "user-mp",
+      type: "access_token",
+      client_id: "wechat-mp-skin",
+      scope: "openid profile",
+    });
+    const handler = okHandler();
+    const res = await withUserOrOAuthAuth(handler, {
+      requireLegalConsent: false,
+      requiredOAuthScope: "membership",
+    })(request({ authorization: "Bearer mp-token" }));
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.error.code).toBe("OAUTH_SCOPE_MISSING");
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("小程序 Bearer：scope 满足时放行", async () => {
+    mockVerifyOAuthAccessToken.mockResolvedValue({
+      id: "user-mp",
+      type: "access_token",
+      client_id: "wechat-mp-skin",
+      scope: "openid profile membership",
+    });
+    const handler = okHandler();
+    const res = await withUserOrOAuthAuth(handler, {
+      requireLegalConsent: false,
+      requiredOAuthScope: "membership",
+    })(request({ authorization: "Bearer mp-token" }));
+    expect(res.status).toBe(200);
+    expect(handler).toHaveBeenCalledOnce();
+  });
+
+  it("小程序 Bearer：client 不在白名单返回 403 OAUTH_CLIENT_FORBIDDEN", async () => {
+    mockVerifyOAuthAccessToken.mockResolvedValue({
+      id: "user-mp",
+      type: "access_token",
+      client_id: "third-party-client",
+      scope: "openid profile membership",
+    });
+    const handler = okHandler();
+    const res = await withUserOrOAuthAuth(handler, {
+      requireLegalConsent: false,
+      allowedOAuthClientIds: ["wechat-mp-skin"],
+    })(request({ authorization: "Bearer mp-token" }));
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.error.code).toBe("OAUTH_CLIENT_FORBIDDEN");
+    expect(handler).not.toHaveBeenCalled();
+  });
+
+  it("同时带 Cookie 与 Bearer 时按 Bearer 身份处理（不混用）", async () => {
+    mockVerifyOAuthAccessToken.mockResolvedValue({
+      id: "user-mp",
+      type: "access_token",
+      client_id: "wechat-mp-skin",
+    });
+    const handler = okHandler();
+    const res = await withUserOrOAuthAuth(handler, { requireLegalConsent: false })(
+      request({
+        authorization: "Bearer mp-token",
+        cookie: "__Host-user_token=web-token",
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(handler.mock.calls[0][1].id).toBe("user-mp");
+    expect(mockVerifyUserToken).not.toHaveBeenCalled();
+  });
+
+  it("小程序 Bearer：账号被禁返回 403 ACCOUNT_DISABLED", async () => {
     mockVerifyOAuthAccessToken.mockResolvedValue({
       id: "user-mp",
       type: "access_token",
@@ -128,7 +198,9 @@ describe("withUserOrOAuthAuth", () => {
     const res = await withUserOrOAuthAuth(handler, { requireLegalConsent: false })(
       request({ authorization: "Bearer mp-token" })
     );
-    expect(res.status).toBe(401);
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.error.code).toBe("ACCOUNT_DISABLED");
     expect(handler).not.toHaveBeenCalled();
   });
 

@@ -312,6 +312,7 @@ const MEDIUM_ACTIONS = new Set([
   "advisor_conversation_close",
   "advisor_conversation_resume_ai",
   "advisor_ai_consent_granted",
+  "advisor_ai_consent_revoked",
   "application_detail_view",
   "application_sensitive_view",
   "application_list_view",
@@ -344,6 +345,7 @@ const MEDIUM_ACTIONS = new Set([
   "email_send",
   "email_sync_manual",
   "email_account_test",
+  "email_attachment_repair",
 ]);
 
 const REASON_REQUIRED_ACTIONS = new Set([

@@ -100,12 +100,15 @@ export type AdminJsonBodyResult<T> = { ok: true; data: T } | { ok: false; respon
 /**
  * 管理端 JSON body 统一入口：流式硬上限 + 统一 413/400 映射。
  * 路由只需判断 ok 并直接返回 response。
+ *
+ * @param maxBytes 可选覆盖上限（如审批导入令牌需要超过默认 2MB）
  */
 export async function parseAdminJsonBody<T = unknown>(
-  request: Request
+  request: Request,
+  maxBytes: number = BODY_LIMITS.adminJson
 ): Promise<AdminJsonBodyResult<T>> {
   try {
-    return { ok: true, data: await readJsonBody<T>(request, BODY_LIMITS.adminJson) };
+    return { ok: true, data: await readJsonBody<T>(request, maxBytes) };
   } catch (error) {
     if (isBodyTooLargeError(error)) {
       return { ok: false, response: payloadTooLargeResponse(error.limit) };

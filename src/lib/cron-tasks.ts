@@ -39,7 +39,11 @@ import { cleanupExpiredAdminTotpRecoveries } from "./admin-totp-recovery";
 import { anchorMissingAuditDays, verifyRecentAuditDays } from "./audit-integrity";
 import { archiveAuditDay } from "./audit-archive";
 import { expireAuditExportJobs, processAuditExportJobs } from "./audit-export";
-import { expirePendingApprovals, reconcileStaleApprovedApprovals } from "./admin-approval";
+import {
+  cleanupAdminApprovals,
+  expirePendingApprovals,
+  reconcileStaleApprovedApprovals,
+} from "./admin-approval";
 import { cleanupNotificationOutbox, processNotificationOutbox } from "./notification-outbox";
 import { reapStalePendingAuditLogs } from "./audit";
 import {
@@ -70,10 +74,14 @@ import {
   sendRedemptionExpiryReminders,
 } from "./ops-alert";
 import { scanAdvisorAlerts } from "./advisor-alert";
+import { syncSystemAlertStates } from "./system-alert-state";
 import { cleanupExpiredAdvisorData } from "./advisor-retention";
 import { scanBaCertificateAlerts } from "./ba-certificate-notify";
 import { syncAllEmailAccounts } from "./email/imap-sync";
 import { cleanupEmailData } from "./email/retention";
+import { processEmailSendJobs } from "./email/send-queue";
+import { repairMissingEmailAttachments } from "./email/repair";
+import { scanPendingEmailAttachments } from "./email/scan";
 
 export type CronTaskTrigger = "cron" | "manual" | "external";
 export type CronTaskRunStatus = "RUNNING" | "SUCCESS" | "FAILED" | "TIMEOUT" | "SKIPPED";
@@ -115,6 +123,7 @@ const TASK_KEYS: Record<string, string> = {
   "Process Audit Export Jobs": "process-audit-export-jobs",
   "Process Audit Retention Jobs": "process-audit-retention-jobs",
   "Audit Anomaly Scan": "audit-anomaly-scan",
+  "Sync System Alert States": "sync-system-alert-states",
   "Audit Daily Digest": "audit-daily-digest",
   "Audit Retention Eligibility Alert": "audit-retention-eligibility-alert",
   "Retry Failed Backchannel Logout Notifications": "retry-failed-backchannel-logout-notifications",
@@ -136,6 +145,7 @@ const TASK_KEYS: Record<string, string> = {
   "Process Media Deletion Tasks": "process-media-deletion-tasks",
   "Reconcile Stale Approved Admin Approvals": "reconcile-stale-approved-admin-approvals",
   "Expire Pending Admin Approvals": "expire-pending-admin-approvals",
+  "Cleanup Admin Approvals": "cleanup-admin-approvals",
   "Process Notification Outbox": "process-notification-outbox",
   "Cleanup Notification Outbox": "cleanup-notification-outbox",
   "Cleanup Advisor Data": "cleanup-advisor-data",
@@ -146,6 +156,9 @@ const TASK_KEYS: Record<string, string> = {
   "Reap Stale Cron Runs": "reap-stale-cron-runs",
   "Sync Email Inboxes": "sync-email-inboxes",
   "Cleanup Email Data": "cleanup-email-data",
+  "Process Email Send Queue": "process-email-send-queue",
+  "Repair Email Attachments": "repair-email-attachments",
+  "Scan Email Attachments": "scan-email-attachments",
 };
 
 function envPositiveNumber(name: string, fallback: number): number {
@@ -574,6 +587,21 @@ const tasks: ScheduledTask[] = [
     },
   },
   {
+    name: "Sync System Alert States",
+    cronExpression: "*/2 * * * *",
+    isCleanup: true,
+    handler: async () => {
+      const transitions = await syncSystemAlertStates();
+      if (transitions.length > 0) {
+        apiConsole.info(
+          `[Cron] 系统告警状态变更 ${transitions.length} 项：${transitions
+            .map((item) => `${item.key}:${item.transition}`)
+            .join(", ")}`
+        );
+      }
+    },
+  },
+  {
     name: "Audit Daily Digest",
     cronExpression: "0 9 * * *",
     handler: async () => {
@@ -949,6 +977,23 @@ const tasks: ScheduledTask[] = [
     },
   },
   {
+    name: "Cleanup Admin Approvals",
+    // 清理终态审批：先清空导入类大 payload，再按保留期删除历史记录。
+    cronExpression: "50 3 * * *",
+    isCleanup: true,
+    handler: async () => {
+      try {
+        const { stripped, deleted } = await cleanupAdminApprovals();
+        if (stripped > 0 || deleted > 0) {
+          apiConsole.info(`[Cron] 清理审批历史：清空 payload ${stripped} 条，删除 ${deleted} 条`);
+        }
+      } catch (error) {
+        apiConsole.error("[Cron] 清理审批历史失败:", error);
+        throw error;
+      }
+    },
+  },
+  {
     name: "Process Notification Outbox",
     cronExpression: "* * * * *",
     isCleanup: true,
@@ -1071,7 +1116,9 @@ const tasks: ScheduledTask[] = [
     handler: async () => {
       const results = await syncAllEmailAccounts();
       const created = results.reduce((sum, result) => sum + result.created, 0);
-      const failures = results.filter((result) => result.error);
+      const failures = results.filter(
+        (result) => result.error && !result.error.includes("正在同步中")
+      );
       apiConsole.info(
         `[Cron] 邮箱同步完成：处理 ${results.length} 个账号，新邮件 ${created} 封${
           failures.length > 0 ? `，失败 ${failures.length} 个` : ""
@@ -1080,6 +1127,48 @@ const tasks: ScheduledTask[] = [
       for (const failure of failures) {
         apiConsole.warn(
           `[Cron] 邮箱同步失败: ${failure.address || failure.accountId} ${failure.error}`
+        );
+      }
+    },
+  },
+  {
+    name: "Process Email Send Queue",
+    cronExpression: "* * * * *",
+    timeoutMs: 5 * 60 * 1000,
+    suppressFailureAlert: true,
+    handler: async () => {
+      const results = await processEmailSendJobs(3);
+      const sent = results.filter((result) => result.status === "SENT").length;
+      const failed = results.filter((result) => result.status === "FAILED").length;
+      if (results.length > 0) {
+        apiConsole.info(
+          `[Cron] 邮件发送队列处理 ${results.length} 个任务：成功 ${sent}，失败 ${failed}`
+        );
+      }
+    },
+  },
+  {
+    name: "Scan Email Attachments",
+    cronExpression: "15 */6 * * *",
+    timeoutMs: 10 * 60 * 1000,
+    suppressFailureAlert: true,
+    handler: async () => {
+      const result = await scanPendingEmailAttachments();
+      if (result.configured && result.infected > 0) {
+        apiConsole.warn(`[Cron] 邮件附件扫描发现 ${result.infected} 个感染文件`);
+      }
+    },
+  },
+  {
+    name: "Repair Email Attachments",
+    cronExpression: "0 */6 * * *",
+    timeoutMs: 10 * 60 * 1000,
+    suppressFailureAlert: true,
+    handler: async () => {
+      const result = await repairMissingEmailAttachments();
+      if (result.missing > 0) {
+        apiConsole.info(
+          `[Cron] 邮件附件修复：检查 ${result.checked}，缺失 ${result.missing}，修复 ${result.repaired}，失败 ${result.failed}`
         );
       }
     },

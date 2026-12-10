@@ -7,6 +7,7 @@ import { createAuditLogStrict } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { isEmailCredentialKeyConfigured } from "@/lib/email/credentials";
+import { canAccessEmailAccount, EMAIL_ACCOUNT_ROLES } from "@/lib/email/access";
 import {
   createEmailAccount,
   listEmailAccounts,
@@ -38,6 +39,7 @@ const AccountSchema = z.object({
     .array(z.enum(["main", "ops"]))
     .max(2)
     .optional(),
+  allowedRoles: z.array(z.enum(EMAIL_ACCOUNT_ROLES)).max(EMAIL_ACCOUNT_ROLES.length).optional(),
 });
 
 function unauthorized() {
@@ -62,7 +64,7 @@ export async function GET(request: NextRequest) {
     const limited = await checkAdminRateLimit(request, "email:read", admin.id);
     if (limited) return limited;
 
-    const accounts = await listEmailAccounts();
+    const accounts = await listEmailAccounts(admin.role);
     return NextResponse.json(
       { success: true, data: { accounts: accounts.map(serializeEmailAccount) } },
       { headers: NO_STORE_HEADERS }
@@ -169,6 +171,12 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: { code: "NOT_FOUND", message: "邮箱账号不存在" } },
         { status: 404, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (!canAccessEmailAccount(admin.role, existing.allowedRoles)) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "无权操作该邮箱账号" } },
+        { status: 403, headers: NO_STORE_HEADERS }
       );
     }
     const updated = await prisma.emailAccount.update({

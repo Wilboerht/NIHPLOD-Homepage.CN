@@ -34,7 +34,7 @@ export async function GET(request: NextRequest) {
         { status: 403 }
       );
     }
-    const limited = await checkAdminRateLimit(request, "admin-read");
+    const limited = await checkAdminRateLimit(request, "admin-read", admin.id);
     if (limited) return limited;
 
     const { searchParams } = new URL(request.url);
@@ -46,17 +46,26 @@ export async function GET(request: NextRequest) {
       search: searchParams.get("search") || undefined,
     });
 
+    const searchTerm = params.search?.trim() ?? "";
+    // 手机号搜索：支持完整号码或后 4-11 位（过短片段不做手机号匹配，避免大范围枚举）
+    const phoneQuery = searchTerm.replace(/[\s-]/g, "");
+    const phoneFilter =
+      /^\d{4,11}$/.test(phoneQuery)
+        ? phoneQuery.length === 11
+          ? { equals: phoneQuery }
+          : { endsWith: phoneQuery }
+        : null;
     const where = {
       channel: ADVISOR_CHANNEL,
       ...(params.status !== "all" ? { status: params.status } : {}),
       ...(params.unread === "unread" ? { adminUnreadCount: { gt: 0 } } : {}),
-      ...(params.search
+      ...(searchTerm
         ? {
             user: {
               OR: [
-                { nickname: { contains: params.search, mode: "insensitive" as const } },
-                { phone: { equals: params.search } },
-                { id: { equals: params.search } },
+                { nickname: { contains: searchTerm, mode: "insensitive" as const } },
+                { id: { equals: searchTerm } },
+                ...(phoneFilter ? [{ phone: phoneFilter }] : []),
               ],
             },
           }
@@ -110,6 +119,7 @@ export async function GET(request: NextRequest) {
           handoffRequestedAt: row.handoffRequestedAt?.toISOString() ?? null,
           lastMessageAt: row.lastMessageAt.toISOString(),
           latestReportId: row.latestReportId,
+          assignedAdminId: row.assignedAdminId,
           user: {
             ...row.user,
             phone: maskPhone(row.user.phone),

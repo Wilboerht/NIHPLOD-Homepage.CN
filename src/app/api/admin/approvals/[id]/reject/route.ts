@@ -5,6 +5,7 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { rejectApprovalRequest } from "@/lib/admin-approval";
 import { approvalErrorResponse } from "@/lib/admin-approval-http";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -39,7 +40,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const rateLimitResponse = await checkAdminRateLimit(request, "approval:review");
     if (rateLimitResponse) return rateLimitResponse;
 
-    const parsed = bodySchema.safeParse(await request.json());
+    const bodyResult = await parseAdminJsonBody(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsed = bodySchema.safeParse(bodyResult.data);
     if (!parsed.success) {
       return NextResponse.json(
         {

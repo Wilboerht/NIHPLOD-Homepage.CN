@@ -7,8 +7,11 @@ import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
 import { createAuditLog } from "@/lib/audit";
 import { isValidEmailAddress, normalizeEmailAddress, splitEmailList } from "@/lib/email/address";
-import { sanitizeHtml } from "@/lib/html-sanitize";
+import { sanitizeEmailComposeHtml } from "@/lib/html-sanitize";
 import { sendEmailMessage, type OutgoingAttachment } from "@/lib/email/smtp-send";
+import { enqueueEmailSendJob, processEmailSendJobs } from "@/lib/email/send-queue";
+import { canAccessEmailAccount } from "@/lib/email/access";
+import { scanOutgoingAttachments } from "@/lib/email/antivirus";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import { isBodyTooLargeError, payloadTooLargeResponse, readFormDataBody } from "@/lib/request-body";
 import { sanitizeEmailAttachmentFilename } from "@/lib/email/attachments";
@@ -75,11 +78,12 @@ export async function POST(request: NextRequest) {
 
     subject = String(formData.get("subject") ?? "").trim();
     if (!subject) return jsonError("INVALID_SUBJECT", "请填写邮件主题");
+    if (/[\r\n]/.test(subject)) return jsonError("INVALID_SUBJECT", "邮件主题不能包含换行");
     if (subject.length > MAX_SUBJECT_LENGTH) return jsonError("INVALID_SUBJECT", "邮件主题过长");
 
     const text = String(formData.get("text") ?? "").trim();
     const rawHtml = String(formData.get("html") ?? "").trim();
-    const html = rawHtml ? sanitizeHtml(rawHtml) : null;
+    const html = rawHtml ? sanitizeEmailComposeHtml(rawHtml) : null;
     if (!text && !html) return jsonError("INVALID_BODY", "请填写邮件内容");
     if (text.length > MAX_BODY_LENGTH || (html?.length ?? 0) > MAX_BODY_LENGTH) {
       return jsonError("INVALID_BODY", "邮件内容过长");
@@ -111,9 +115,59 @@ export async function POST(request: NextRequest) {
       });
     }
 
+    if (attachments.length > 0) {
+      const scan = await scanOutgoingAttachments(attachments);
+      if (!scan.ok) {
+        const infected = scan.result.status === "INFECTED";
+        return jsonError(
+          infected ? "ATTACHMENT_INFECTED" : "ATTACHMENT_SCAN_BLOCKED",
+          infected
+            ? `附件 ${scan.filename} 检测到病毒${scan.result.signature ? `：${scan.result.signature}` : ""}`
+            : `附件 ${scan.filename} 扫描失败，已按策略阻断发送`,
+          422
+        );
+      }
+    }
+
     const account = await prisma.emailAccount.findUnique({ where: { id: accountId } });
     if (!account || !account.isEnabled)
       return jsonError("EMAIL_ACCOUNT_UNAVAILABLE", "发件邮箱不可用", 404);
+    if (!canAccessEmailAccount(admin.role, account.allowedRoles))
+      return jsonError("FORBIDDEN", "无权使用该发件邮箱", 403);
+
+    if (attachments.length > 0) {
+      const { jobId } = await enqueueEmailSendJob({
+        accountId: account.id,
+        accountAddress: account.address,
+        adminId: admin.id,
+        adminEmail: admin.email,
+        adminName: admin.name,
+        to,
+        cc,
+        bcc,
+        subject,
+        text,
+        html,
+        addSignature,
+        inReplyToId,
+        attachments,
+      });
+      success = true;
+      void processEmailSendJobs(1).catch((error) => {
+        apiConsole.error("[AdminEmail] 队列发送任务立即处理失败:", error);
+      });
+      return NextResponse.json(
+        {
+          success: true,
+          data: {
+            queued: true,
+            jobId,
+            message: "邮件已加入发送队列，完成后会出现在已发送",
+          },
+        },
+        { status: 202, headers: NO_STORE_HEADERS }
+      );
+    }
 
     const result = await sendEmailMessage({
       account: {
@@ -167,7 +221,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       {
         success: true,
-        data: { messageId: result.messageId, internetMessageId: result.internetMessageId },
+        data: {
+          queued: false,
+          messageId: result.messageId,
+          internetMessageId: result.internetMessageId,
+        },
       },
       { headers: NO_STORE_HEADERS }
     );

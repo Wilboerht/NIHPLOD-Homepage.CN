@@ -1,6 +1,7 @@
 import nodemailer from "nodemailer";
 import { ImapFlow } from "imapflow";
 import { prisma } from "@/lib/prisma";
+import { apiConsole } from "@/lib/logger";
 import { decryptEmailSecret, encryptEmailSecret } from "@/lib/email/credentials";
 import {
   isAllowedMailHost,
@@ -9,6 +10,7 @@ import {
   normalizeEmailAddress,
 } from "@/lib/email/address";
 import { formatMailError } from "@/lib/email/errors";
+import { EMAIL_ACCOUNT_ROLES } from "@/lib/email/access";
 
 function envPort(name: string, fallback: number): number {
   const value = Number(process.env[name]);
@@ -42,6 +44,7 @@ export interface EmailAccountInput {
   signatureText?: string | null;
   notifyEnabled?: boolean;
   notifyTargets?: string[];
+  allowedRoles?: string[];
 }
 
 export interface EmailConnectionTestResult {
@@ -54,6 +57,13 @@ function normalizeNotifyTargets(targets: string[] | undefined): string[] {
   const normalized = (targets ?? ["main"]).map((target) => target.trim().toLowerCase());
   const result = Array.from(new Set(normalized.filter((target) => allowed.has(target))));
   return result.length > 0 ? result : ["main"];
+}
+
+function normalizeAllowedRoles(roles: string[] | undefined, fallback: string[]): string[] {
+  const allowed = new Set<string>(EMAIL_ACCOUNT_ROLES);
+  const normalized = (roles ?? fallback).map((role) => role.trim().toLowerCase());
+  const result = Array.from(new Set(normalized.filter((role) => allowed.has(role))));
+  return result;
 }
 
 export function validateEmailAccountInput(
@@ -93,6 +103,7 @@ export function serializeEmailAccount(account: {
   signatureText: string | null;
   notifyEnabled: boolean;
   notifyTargets: string[];
+  allowedRoles: string[];
   lastSyncAt: Date | null;
   lastSyncError: string | null;
   createdAt: Date;
@@ -114,6 +125,7 @@ export function serializeEmailAccount(account: {
     signatureText: account.signatureText,
     notifyEnabled: account.notifyEnabled,
     notifyTargets: account.notifyTargets,
+    allowedRoles: account.allowedRoles,
     lastSyncAt: account.lastSyncAt?.toISOString() ?? null,
     lastSyncError: account.lastSyncError,
     createdAt: account.createdAt.toISOString(),
@@ -121,8 +133,9 @@ export function serializeEmailAccount(account: {
   };
 }
 
-export async function listEmailAccounts() {
+export async function listEmailAccounts(adminRole?: string) {
   return prisma.emailAccount.findMany({
+    where: adminRole && adminRole !== "owner" ? { allowedRoles: { has: adminRole } } : undefined,
     orderBy: [{ isDefaultSender: "desc" }, { address: "asc" }],
   });
 }
@@ -163,10 +176,11 @@ export async function createEmailAccount(input: EmailAccountInput, adminId: stri
     username: normalizeEmailAddress(input.username || address),
     passwordEnc: encryptEmailSecret(input.password ?? ""),
     isEnabled: input.isEnabled ?? true,
-    isDefaultSender: input.isDefaultSender ?? false,
+    isDefaultSender: (input.isDefaultSender ?? false) && (input.isEnabled ?? true),
     signatureText: input.signatureText?.trim() || null,
     notifyEnabled: input.notifyEnabled ?? true,
     notifyTargets: normalizeNotifyTargets(input.notifyTargets),
+    allowedRoles: normalizeAllowedRoles(input.allowedRoles, ["admin", "ops", "support"]),
     createdByAdminId: adminId,
   };
 
@@ -183,6 +197,7 @@ export async function updateEmailAccount(id: string, input: EmailAccountInput, a
   if (!existing) return null;
 
   const address = normalizeEmailAddress(input.address);
+  const nextEnabled = input.isEnabled ?? existing.isEnabled;
   const updateData: Record<string, unknown> = {
     address,
     displayName: input.displayName?.trim() || null,
@@ -193,11 +208,12 @@ export async function updateEmailAccount(id: string, input: EmailAccountInput, a
     smtpPort: input.smtpPort ?? DEFAULT_SMTP_PORT,
     smtpSecure: input.smtpSecure ?? true,
     username: normalizeEmailAddress(input.username || address),
-    isEnabled: input.isEnabled ?? existing.isEnabled,
-    isDefaultSender: input.isDefaultSender ?? existing.isDefaultSender,
+    isEnabled: nextEnabled,
+    isDefaultSender: (input.isDefaultSender ?? existing.isDefaultSender) && nextEnabled,
     signatureText: input.signatureText?.trim() || null,
     notifyEnabled: input.notifyEnabled ?? existing.notifyEnabled,
     notifyTargets: normalizeNotifyTargets(input.notifyTargets ?? existing.notifyTargets),
+    allowedRoles: normalizeAllowedRoles(input.allowedRoles, existing.allowedRoles),
     createdByAdminId: adminId,
   };
   if (input.password) {
@@ -241,13 +257,24 @@ export async function testEmailConnection(input: {
     greetingTimeout: 15000,
     socketTimeout: 30000,
   });
+  client.on("error", (error) => {
+    apiConsole.warn("[EmailIMAP] 测试连接错误:", formatMailError(error));
+  });
   try {
     await client.connect();
+    const lock = await client.getMailboxLock("INBOX");
+    try {
+      if (!client.mailbox) throw new Error("无法打开 INBOX");
+    } finally {
+      lock.release();
+    }
     result.imap.ok = true;
   } catch (error) {
     result.imap.error = formatMailError(error);
   } finally {
-    await client.logout().catch(() => undefined);
+    try {
+      client.close();
+    } catch {}
   }
 
   const transporter = nodemailer.createTransport({
@@ -309,6 +336,11 @@ export async function getEmailAdminCredential() {
   return prisma.emailAdminCredential.findUnique({ where: { provider: EMAIL_PROVIDER } });
 }
 
+export function sanitizeEmailConsoleUrl(value: string | null | undefined): string {
+  const trimmed = (value ?? "").trim();
+  return /^https?:\/\//i.test(trimmed) ? trimmed.slice(0, 500) : "https://qiye.aliyun.com/";
+}
+
 export async function upsertEmailAdminCredential(input: {
   account: string;
   password?: string | null;
@@ -316,7 +348,7 @@ export async function upsertEmailAdminCredential(input: {
   adminId: string;
 }) {
   const account = normalizeEmailAddress(input.account);
-  const consoleUrl = (input.consoleUrl?.trim() || "https://qiye.aliyun.com/").slice(0, 500);
+  const consoleUrl = sanitizeEmailConsoleUrl(input.consoleUrl);
   const existing = await getEmailAdminCredential();
   const passwordEnc = input.password ? encryptEmailSecret(input.password) : existing?.passwordEnc;
   if (!passwordEnc) throw new Error("EMAIL_ADMIN_PASSWORD_REQUIRED");

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  APPROVAL_EXPIRING_SOON_MS,
   APPROVAL_POLICIES,
   APPROVAL_POLICY_KEYS,
+  APPROVAL_TTL_MS,
   getApprovalPolicy,
   isApprovalPolicyKey,
   isPointsAdjustApprovalRequired,
@@ -51,5 +53,20 @@ describe("admin approval policy", () => {
     expect(APPROVAL_POLICIES["user.phone.change"].hidden).toBe(true);
     expect(APPROVAL_POLICIES["user.accounts.merge"].hidden).toBe(true);
     expect(APPROVAL_POLICIES["user.accounts.merge"].executionMode).toBe("AUTO");
+  });
+
+  it("管理员状态变更走 owner 审批且隐藏于通用下拉", () => {
+    const policy = APPROVAL_POLICIES["admin.status"];
+    expect(policy.executionMode).toBe("AUTO");
+    expect(policy.requestPermission).toBe("admins:write");
+    expect(policy.hidden).toBe(true);
+    expect(policy.payloadSchema.safeParse({ adminId: "cjld2cjxh0000qzrmn831i7rn", status: "DISABLED" }).success).toBe(true);
+    expect(policy.payloadSchema.safeParse({ adminId: "cjld2cjxh0000qzrmn831i7rn", status: "BANNED" }).success).toBe(false);
+  });
+
+  it("临期窗口必须显著短于审批有效期", () => {
+    expect(APPROVAL_EXPIRING_SOON_MS).toBeLessThan(APPROVAL_TTL_MS);
+    expect(APPROVAL_TTL_MS).toBe(24 * 60 * 60 * 1000);
+    expect(APPROVAL_EXPIRING_SOON_MS).toBe(2 * 60 * 60 * 1000);
   });
 });

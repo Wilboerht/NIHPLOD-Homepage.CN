@@ -4,8 +4,10 @@ import { withUserOrOAuthAuth } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
 import {
   ADVISOR_HANDOFF_MESSAGE,
+  advisorAuthOptions,
   getOrCreateAdvisorConversation,
   hasAdvisorAccess,
+  isSupportReportId,
   loadAdvisorMember,
   SUPPORT_SENDER,
   SUPPORT_STATUS,
@@ -15,16 +17,39 @@ import { notifySupportHandoff } from "@/lib/support-notify";
 export const dynamic = "force-dynamic";
 
 export const POST = withUserOrOAuthAuth(
-  async (_request: NextRequest, payload) => {
+  async (request: NextRequest, payload) => {
     const user = await loadAdvisorMember(payload.id);
-    if (!user || user.status !== "ACTIVE" || !hasAdvisorAccess(user.membershipLevel)) {
+    if (!user || user.status !== "ACTIVE") {
       return NextResponse.json(
         {
           success: false,
-          error: { code: "ADVISOR_UNAVAILABLE", message: "当前账号暂不可使用护肤顾问" },
+          error: { code: "ACCOUNT_UNAVAILABLE", message: "当前账号不可用，请联系客服" },
         },
         { status: 403 }
       );
+    }
+    if (!hasAdvisorAccess(user.membershipLevel)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "ADVISOR_MEMBERSHIP_REQUIRED",
+            message: "银卡及以上会员可使用专属护肤顾问",
+          },
+          data: { membershipLevel: user.membershipLevel },
+        },
+        { status: 403 }
+      );
+    }
+
+    let reportSessionId: string | null = null;
+    try {
+      const body = (await request.json()) as Record<string, unknown> | null;
+      if (body && isSupportReportId(body.reportSessionId)) {
+        reportSessionId = body.reportSessionId;
+      }
+    } catch {
+      reportSessionId = null;
     }
 
     const limit = await rateLimit(`advisor-handoff:${user.id}`, "chat-user");
@@ -59,6 +84,7 @@ export const POST = withUserOrOAuthAuth(
           closedAt: null,
           lastMessageAt: now,
           adminUnreadCount: { increment: 1 },
+          ...(reportSessionId ? { latestReportId: reportSessionId } : {}),
         },
       });
       await tx.supportMessage.create({
@@ -87,5 +113,5 @@ export const POST = withUserOrOAuthAuth(
       },
     });
   },
-  { requireLegalConsent: true }
+  advisorAuthOptions()
 );

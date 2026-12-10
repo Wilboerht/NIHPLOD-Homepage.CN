@@ -35,4 +35,16 @@ describe("email credential encryption", () => {
     vi.stubEnv("EMAIL_CREDENTIALS_ENCRYPTION_KEY", "x".repeat(32));
     expect(() => decryptEmailSecret("plain-text")).toThrow();
   });
+
+  it("轮换密钥时可以用 previous key 解密旧凭据", () => {
+    vi.stubEnv("EMAIL_CREDENTIALS_ENCRYPTION_KEY", "a".repeat(32));
+    const encrypted = encryptEmailSecret("secret");
+
+    vi.stubEnv("EMAIL_CREDENTIALS_ENCRYPTION_KEY", "b".repeat(32));
+    vi.stubEnv("EMAIL_CREDENTIALS_ENCRYPTION_KEY_PREVIOUS", "a".repeat(32));
+    expect(decryptEmailSecret(encrypted)).toBe("secret");
+
+    vi.stubEnv("EMAIL_CREDENTIALS_ENCRYPTION_KEY_PREVIOUS", "");
+    expect(() => decryptEmailSecret(encrypted)).toThrow();
+  });
 });

@@ -6,8 +6,10 @@ import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { createAuditLogStrict } from "@/lib/audit";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
+import { runWithTimeout, TaskTimeoutError } from "@/lib/task-timeout";
 import { apiConsole } from "@/lib/logger";
 import { isEmailCredentialKeyConfigured } from "@/lib/email/credentials";
+import { canAccessEmailAccount, EMAIL_ACCOUNT_ROLES } from "@/lib/email/access";
 import {
   serializeEmailAccount,
   testEmailAccountById,
@@ -39,6 +41,7 @@ const AccountSchema = z.object({
     .array(z.enum(["main", "ops"]))
     .max(2)
     .optional(),
+  allowedRoles: z.array(z.enum(EMAIL_ACCOUNT_ROLES)).max(EMAIL_ACCOUNT_ROLES.length).optional(),
 });
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -71,6 +74,23 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
+
+    const existing = await prisma.emailAccount.findUnique({
+      where: { id },
+      select: { allowedRoles: true },
+    });
+    if (!existing) {
+      return NextResponse.json(
+        { success: false, error: { code: "NOT_FOUND", message: "邮箱账号不存在" } },
+        { status: 404, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (!canAccessEmailAccount(admin.role, existing.allowedRoles)) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "无权操作该邮箱账号" } },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
 
     const parsed = AccountSchema.safeParse(await request.json());
     if (!parsed.success) {
@@ -154,6 +174,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!validateCSRFToken(request)) return csrfForbiddenResponse();
     const limited = await checkAdminRateLimit(request, "email:test", admin.id);
     if (limited) return limited;
+    if (!isEmailCredentialKeyConfigured()) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "EMAIL_NOT_CONFIGURED", message: "邮件服务未配置加密密钥" },
+        },
+        { status: 503, headers: NO_STORE_HEADERS }
+      );
+    }
 
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
@@ -165,8 +194,28 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         { status: 404, headers: NO_STORE_HEADERS }
       );
     }
+    if (!canAccessEmailAccount(admin.role, account.allowedRoles)) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "无权操作该邮箱账号" } },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
 
-    const result = await testEmailAccountById(id);
+    let result: Awaited<ReturnType<typeof testEmailAccountById>>;
+    try {
+      result = await runWithTimeout(() => testEmailAccountById(id), 45000);
+    } catch (error) {
+      if (error instanceof TaskTimeoutError) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: "EMAIL_TEST_TIMEOUT", message: "连接测试超时，请检查服务器地址与网络" },
+          },
+          { status: 504, headers: NO_STORE_HEADERS }
+        );
+      }
+      throw error;
+    }
     if (!result) {
       return NextResponse.json(
         { success: false, error: { code: "NOT_FOUND", message: "邮箱账号不存在" } },

@@ -176,6 +176,27 @@ describe("privacy consent evidence", () => {
     });
   });
 
+  it("revokes a document across all channels when channel is null", async () => {
+    await revokeConsent("user-1", "PRIVACY", null);
+
+    expect(tx.userConsentState.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: "user-1", document: "PRIVACY", revokedAt: null },
+      })
+    );
+    expect(tx.privacyConsent.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { userId: "user-1", document: "PRIVACY", revokedAt: null },
+      })
+    );
+    expect(tx.consentEvent.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        action: "REVOKED",
+        channel: "all",
+      }),
+    });
+  });
+
   it("deletes only evidence past its retention date", async () => {
     await expect(cleanupExpiredConsentEvents()).resolves.toBe(2);
     expect(prismaMock.consentEvent.deleteMany).toHaveBeenCalledWith({

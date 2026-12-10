@@ -89,6 +89,15 @@ const ALLOWLIST = new Map<string, string>([
     "src/app/api/admin/email/messages/[id]/route.ts",
     "仅更新本地已读/星标状态并尽力回写 IMAP，不涉及敏感数据变更",
   ],
+  ["src/app/api/admin/email/drafts/route.ts", "草稿为管理员个人未发送内容，不写审计以避免记录正文"],
+  [
+    "src/app/api/admin/email/drafts/[id]/route.ts",
+    "草稿为管理员个人未发送内容，不写审计以避免记录正文",
+  ],
+  [
+    "src/app/api/admin/email/drafts/[id]/attachments/route.ts",
+    "草稿附件为未发送内容，不写审计以避免记录附件元数据",
+  ],
 ]);
 
 function walk(dir: string): string[] {

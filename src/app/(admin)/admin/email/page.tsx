@@ -1,10 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowLeft,
   ExternalLink,
+  FileText,
+  Image as ImageIcon,
+  ListChecks,
   Mail,
+  MessagesSquare,
   MailOpen,
   Paperclip,
   PenLine,
@@ -13,9 +17,11 @@ import {
   Send,
   Settings2,
   Star,
+  Wrench,
 } from "lucide-react";
 import {
   AdminSearchInput,
+  Alert,
   InlineError,
   PageStack,
   RequirePermission,
@@ -25,6 +31,9 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { PanelCard } from "@/components/admin/PanelCard";
 import { AccountManager } from "@/components/admin/email/AccountManager";
 import { ComposeDialog, type ComposeInitial } from "@/components/admin/email/ComposeDialog";
+import { SendQueueDialog } from "@/components/admin/email/SendQueueDialog";
+import { ThreadDialog } from "@/components/admin/email/ThreadDialog";
+import { DraftDialog } from "@/components/admin/email/DraftDialog";
 import type {
   EmailAccountSummary,
   EmailAdminCredentialInfo,
@@ -32,6 +41,7 @@ import type {
   EmailListItem,
   EmailSettings,
 } from "@/components/admin/email/types";
+import { EMAIL_FOLDER_LABELS, EMAIL_FOLDERS, type EmailFolder } from "@/lib/email/folders";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Empty } from "@/components/ui/Empty";
@@ -77,7 +87,7 @@ function AdminEmailContent() {
   const [credential, setCredential] = useState<EmailAdminCredentialInfo | null>(null);
 
   const [accountId, setAccountId] = useState("");
-  const [folder, setFolder] = useState<"INBOX" | "SENT">("INBOX");
+  const [folder, setFolder] = useState<EmailFolder>("INBOX");
   const [unreadOnly, setUnreadOnly] = useState(false);
   const [search, setSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -94,15 +104,22 @@ function AdminEmailContent() {
   const [detailError, setDetailError] = useState(false);
   const [replyText, setReplyText] = useState("");
   const [sendingReply, setSendingReply] = useState(false);
+  const [showRemoteImages, setShowRemoteImages] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const syncPollRef = useRef<number | null>(null);
 
   const [composeOpen, setComposeOpen] = useState(false);
   const [composeInitial, setComposeInitial] = useState<ComposeInitial | undefined>();
   const [accountManagerOpen, setAccountManagerOpen] = useState(false);
+  const [sendQueueOpen, setSendQueueOpen] = useState(false);
+  const [threadMessageId, setThreadMessageId] = useState<string | null>(null);
+  const [draftsOpen, setDraftsOpen] = useState(false);
+  const [repairingAttachments, setRepairingAttachments] = useState(false);
 
   const defaultAccountId =
-    accounts.find((account) => account.isDefaultSender)?.id ??
-    accounts.find((a) => a.isEnabled)?.id;
+    accounts.find((account) => account.isEnabled && account.isDefaultSender)?.id ??
+    accounts.find((account) => account.isEnabled)?.id;
+  const failedAccounts = accounts.filter((account) => account.isEnabled && account.lastSyncError);
 
   const refreshNavCounts = useCallback(() => {
     window.dispatchEvent(new CustomEvent("admin:nav-counts-refresh"));
@@ -165,10 +182,12 @@ function AdminEmailContent() {
   );
 
   const loadDetail = useCallback(
-    async (id: string) => {
+    async (id: string, options: { showImages?: boolean } = {}) => {
       setDetailLoading(true);
       try {
-        const data = await apiGet<EmailDetail>(`/api/admin/email/messages/${id}`);
+        const data = await apiGet<EmailDetail>(
+          `/api/admin/email/messages/${id}${options.showImages ? "?images=1" : ""}`
+        );
         setDetail(data);
         setDetailError(false);
         if (!data.message.isRead && canWrite) {
@@ -213,35 +232,102 @@ function AdminEmailContent() {
   }, [loadMessages]);
 
   useEffect(() => {
+    return () => {
+      if (syncPollRef.current !== null) {
+        window.clearInterval(syncPollRef.current);
+        syncPollRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     deferInEffect(() => {
       setReplyText("");
       setDetail(null);
+      setShowRemoteImages(false);
       if (selectedId) void loadDetail(selectedId);
     });
   }, [selectedId, loadDetail]);
 
+  const startSyncPolling = useCallback(() => {
+    if (syncPollRef.current !== null) {
+      window.clearInterval(syncPollRef.current);
+    }
+    let ticks = 0;
+    syncPollRef.current = window.setInterval(() => {
+      ticks += 1;
+      if (document.visibilityState === "visible") {
+        void loadMessages({ silent: true });
+        void loadAccounts();
+      }
+      if (ticks >= 20) {
+        if (syncPollRef.current !== null) {
+          window.clearInterval(syncPollRef.current);
+          syncPollRef.current = null;
+        }
+        refreshNavCounts();
+      }
+    }, 15000);
+  }, [loadMessages, loadAccounts, refreshNavCounts]);
+
   const manualSync = async () => {
     if (syncing) return;
+    const selected = accounts.find((account) => account.id === accountId);
+    if (selected && !selected.isEnabled) {
+      toast.error("该邮箱已停用，无法同步");
+      return;
+    }
     setSyncing(true);
     try {
-      const result = await apiPost<{
-        results: Array<{ address: string; fetched: number; created: number; error: string | null }>;
-      }>("/api/admin/email/sync", accountId ? { accountId } : {});
-      const created = result.results.reduce((sum, item) => sum + item.created, 0);
-      const failures = result.results.filter((item) => item.error);
-      if (failures.length > 0) {
-        toast.error(`同步完成，${failures.length} 个邮箱失败：${failures[0].error ?? ""}`);
-      } else {
-        toast.success(`同步完成，新邮件 ${created} 封`);
-      }
-      await loadMessages({ silent: true });
-      await loadAccounts();
-      refreshNavCounts();
+      const result = await apiPost<{ started: boolean; message?: string }>(
+        "/api/admin/email/sync",
+        accountId ? { accountId } : {}
+      );
+      toast.success(result.message || "同步已开始，稍后自动刷新");
+      startSyncPolling();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "同步失败");
     } finally {
       setSyncing(false);
     }
+  };
+
+  const repairAttachments = async () => {
+    if (repairingAttachments) return;
+    setRepairingAttachments(true);
+    try {
+      const result = await apiPost<{ started: boolean; message?: string }>(
+        "/api/admin/email/attachments/repair"
+      );
+      toast.success(result.message || "附件修复与补扫已开始");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "附件维护启动失败");
+    } finally {
+      setRepairingAttachments(false);
+    }
+  };
+
+  const syncAccountById = useCallback(
+    async (id: string) => {
+      try {
+        const result = await apiPost<{ started: boolean; message?: string }>(
+          "/api/admin/email/sync",
+          { accountId: id }
+        );
+        toast.success(result.message || "同步已开始，稍后自动刷新");
+        startSyncPolling();
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "同步失败");
+      }
+    },
+    [startSyncPolling, toast]
+  );
+
+  const toggleRemoteImages = async () => {
+    if (!detail || detailLoading) return;
+    const next = !showRemoteImages;
+    setShowRemoteImages(next);
+    await loadDetail(detail.message.id, { showImages: next });
   };
 
   const toggleStar = async () => {
@@ -340,10 +426,36 @@ function AdminEmailContent() {
             <Button
               variant="outline"
               size="sm"
+              leftIcon={<Wrench className="h-4 w-4" />}
+              loading={repairingAttachments}
+              disabled={!canManageAccounts}
+              onClick={() => void repairAttachments()}
+            >
+              附件维护
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
               leftIcon={<Settings2 className="h-4 w-4" />}
               onClick={() => setAccountManagerOpen(true)}
             >
               邮箱管理
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<ListChecks className="h-4 w-4" />}
+              onClick={() => setSendQueueOpen(true)}
+            >
+              发送队列
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<FileText className="h-4 w-4" />}
+              onClick={() => setDraftsOpen(true)}
+            >
+              草稿
             </Button>
             <Button
               size="sm"
@@ -373,6 +485,28 @@ function AdminEmailContent() {
         }
       />
 
+      {failedAccounts.length > 0 && (
+        <Alert
+          tone="warning"
+          density="sm"
+          title="邮箱同步异常"
+          action={
+            <Button size="sm" variant="outline" onClick={() => setAccountManagerOpen(true)}>
+              查看邮箱管理
+            </Button>
+          }
+        >
+          <span className="line-clamp-2">
+            {failedAccounts
+              .slice(0, 3)
+              .map((account) => account.address)
+              .join("、")}
+            {failedAccounts.length > 3 ? ` 等 ${failedAccounts.length} 个邮箱` : ""}：
+            {failedAccounts[0].lastSyncError}
+          </span>
+        </Alert>
+      )}
+
       <div className="grid gap-4 xl:h-[72vh] xl:min-h-[560px] xl:grid-cols-[380px_minmax(0,1fr)]">
         <PanelCard
           padding="none"
@@ -386,7 +520,7 @@ function AdminEmailContent() {
                 setPage(1);
               }}
               ariaLabel="搜索邮件"
-              placeholder="搜索主题 / 发件人"
+              placeholder="搜索主题 / 发件人 / 正文"
             />
             <div className="flex flex-wrap items-center gap-2">
               <select
@@ -406,31 +540,34 @@ function AdminEmailContent() {
                   </option>
                 ))}
               </select>
-              <SegmentedControl<"INBOX" | "SENT">
+              <SegmentedControl<EmailFolder>
                 ariaLabel="邮件文件夹"
                 size="sm"
                 value={folder}
-                options={[
-                  { value: "INBOX", label: "收件箱" },
-                  { value: "SENT", label: "已发送" },
-                ]}
+                options={EMAIL_FOLDERS.map((value) => ({
+                  value,
+                  label: EMAIL_FOLDER_LABELS[value],
+                }))}
                 onChange={(next) => {
                   setFolder(next);
+                  setUnreadOnly(false);
                   setPage(1);
                   setSelectedId(null);
                 }}
               />
-              <Button
-                size="sm"
-                variant={unreadOnly ? "warning-outline" : "outline"}
-                onClick={() => {
-                  setUnreadOnly((value) => !value);
-                  setPage(1);
-                }}
-              >
-                仅未读
-                {unreadTotal > 0 && <span className="tabular-nums">{unreadTotal}</span>}
-              </Button>
+              {folder === "INBOX" && (
+                <Button
+                  size="sm"
+                  variant={unreadOnly ? "warning-outline" : "outline"}
+                  onClick={() => {
+                    setUnreadOnly((value) => !value);
+                    setPage(1);
+                  }}
+                >
+                  仅未读
+                  {unreadTotal > 0 && <span className="tabular-nums">{unreadTotal}</span>}
+                </Button>
+              )}
               <span className="ml-auto text-xs text-ink-muted">共 {total} 封</span>
             </div>
           </div>
@@ -483,6 +620,11 @@ function AdminEmailContent() {
                           {item.isStarred && (
                             <Star className="text-status-warning h-3.5 w-3.5 fill-current" />
                           )}
+                          {item.isBounce && (
+                            <Badge size="sm" variant="warning">
+                              退信
+                            </Badge>
+                          )}
                         </div>
                         <p className="mt-1 line-clamp-1 text-sm text-ink-secondary">
                           {item.subject || "（无主题）"}
@@ -516,7 +658,15 @@ function AdminEmailContent() {
 
           {total > 0 && (
             <div className="shrink-0 border-t border-line px-4 py-2">
-              <Pagination page={page} pageSize={PAGE_SIZE} total={total} onChange={setPage} />
+              <Pagination
+                page={page}
+                pageSize={PAGE_SIZE}
+                total={total}
+                onChange={(next) => {
+                  setPage(next);
+                  setSelectedId(null);
+                }}
+              />
             </div>
           )}
         </PanelCard>
@@ -572,6 +722,11 @@ function AdminEmailContent() {
                         未读
                       </Badge>
                     )}
+                    {detail.message.isBounce && (
+                      <Badge size="sm" variant="warning">
+                        退信
+                      </Badge>
+                    )}
                   </div>
                   <p className="mt-1 text-xs text-ink-muted">
                     {detail.message.fromName
@@ -594,6 +749,23 @@ function AdminEmailContent() {
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    leftIcon={<MessagesSquare className="h-4 w-4" />}
+                    onClick={() => setThreadMessageId(detail.message.id)}
+                  >
+                    会话
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    leftIcon={<ImageIcon className="h-4 w-4" />}
+                    loading={detailLoading}
+                    onClick={() => void toggleRemoteImages()}
+                  >
+                    {showRemoteImages ? "隐藏图片" : "显示图片"}
+                  </Button>
                   {canWrite && (
                     <>
                       <Button
@@ -632,7 +804,7 @@ function AdminEmailContent() {
               <div className="min-h-0 flex-1 overflow-y-auto p-4">
                 <iframe
                   title="邮件正文"
-                  sandbox="allow-popups allow-popups-to-escape-sandbox"
+                  sandbox="allow-same-origin allow-popups allow-popups-to-escape-sandbox"
                   srcDoc={detail.message.renderedHtml}
                   className="h-[420px] w-full rounded-control border border-line bg-white xl:h-[52vh]"
                 />
@@ -642,22 +814,61 @@ function AdminEmailContent() {
                       附件（{detail.attachments.length}）
                     </h3>
                     <ul className="space-y-1.5">
-                      {detail.attachments.map((attachment) => (
-                        <li key={attachment.id}>
-                          <a
-                            href={`/api/admin/email/attachments/${attachment.id}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="flex items-center gap-2 rounded-control border border-line px-3 py-2 text-sm text-ink hover:bg-surface-muted"
-                          >
+                      {detail.attachments.map((attachment) => {
+                        const infected = attachment.scanStatus === "INFECTED";
+                        const blocked = attachment.blocked ?? infected;
+                        const content = (
+                          <>
                             <Paperclip className="h-4 w-4 shrink-0 text-ink-muted" />
                             <span className="min-w-0 flex-1 truncate">{attachment.filename}</span>
+                            {attachment.isDangerous && (
+                              <Badge size="sm" variant="danger">
+                                可执行
+                              </Badge>
+                            )}
+                            {infected && (
+                              <Badge
+                                size="sm"
+                                variant="danger"
+                                title={attachment.scanSignature ?? undefined}
+                              >
+                                已隔离
+                              </Badge>
+                            )}
+                            {attachment.scanStatus === "ERROR" && (
+                              <Badge size="sm" variant={blocked ? "danger" : "warning"}>
+                                {blocked ? "已阻断" : "扫描失败"}
+                              </Badge>
+                            )}
+                            {attachment.scanStatus === "CLEAN" && (
+                              <Badge size="sm" variant="success">
+                                已扫描
+                              </Badge>
+                            )}
                             <span className="shrink-0 text-xs text-ink-muted">
                               {(attachment.sizeBytes / 1024).toFixed(0)} KB
                             </span>
-                          </a>
-                        </li>
-                      ))}
+                          </>
+                        );
+                        return (
+                          <li key={attachment.id}>
+                            {blocked ? (
+                              <div className="flex items-center gap-2 rounded-control border border-line bg-surface-muted px-3 py-2 text-sm text-ink-muted">
+                                {content}
+                              </div>
+                            ) : (
+                              <a
+                                href={`/api/admin/email/attachments/${attachment.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="flex items-center gap-2 rounded-control border border-line px-3 py-2 text-sm text-ink hover:bg-surface-muted"
+                              >
+                                {content}
+                              </a>
+                            )}
+                          </li>
+                        );
+                      })}
                     </ul>
                   </div>
                 )}
@@ -716,12 +927,48 @@ function AdminEmailContent() {
         }}
       />
 
+      <SendQueueDialog
+        open={sendQueueOpen}
+        onClose={() => setSendQueueOpen(false)}
+        canRetry={canWrite}
+      />
+
+      <ThreadDialog
+        open={threadMessageId !== null}
+        messageId={threadMessageId}
+        onClose={() => setThreadMessageId(null)}
+        onSelect={(id) => {
+          setSelectedId(id);
+          setThreadMessageId(null);
+        }}
+      />
+
+      <DraftDialog
+        open={draftsOpen}
+        onClose={() => setDraftsOpen(false)}
+        onOpenDraft={(draft) => {
+          openCompose({
+            draftId: draft.id,
+            accountId: draft.accountId,
+            to: draft.to.join(", "),
+            cc: draft.cc.join(", "),
+            bcc: draft.bcc.join(", "),
+            subject: draft.subject,
+            bodyHtml: draft.html || "<p></p>",
+            addSignature: draft.addSignature,
+            draftAttachments: draft.attachments,
+            inReplyToId: draft.inReplyToId ?? undefined,
+          });
+        }}
+      />
+
       <AccountManager
         open={accountManagerOpen}
         onClose={() => setAccountManagerOpen(false)}
         accounts={accounts}
         settings={settings}
         canManage={canManageAccounts}
+        canSync={canWrite}
         canViewCredential={canViewCredential}
         credential={credential}
         onChanged={() => {
@@ -730,6 +977,7 @@ function AdminEmailContent() {
         }}
         onSettingsChanged={(next) => setSettings(next)}
         onCredentialChanged={() => void loadCredential()}
+        onSyncAccount={syncAccountById}
       />
     </PageStack>
   );

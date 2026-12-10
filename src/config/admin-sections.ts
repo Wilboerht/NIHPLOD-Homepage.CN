@@ -33,6 +33,7 @@ export const ADMIN_SECTIONS: Record<AdminSectionKey, AdminSection> = {
     title: "审计中心",
     tabs: [
       { label: "审计日志", href: "/admin/audit-logs", permission: "audit:read" },
+      { label: "告警历史", href: "/admin/alerts", permission: "audit:read" },
       { label: "审计完整性", href: "/admin/audit-integrity", permission: "audit:read" },
       {
         label: "审计保留",

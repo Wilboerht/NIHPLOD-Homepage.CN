@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { hashIdentifier } from "@/lib/auth-security";
 
@@ -9,6 +10,11 @@ export const ADVISOR_AI_CONSENT_NOTICE = [
   "上述内容会发送给第三方 AI 服务（DeepSeek、通义千问）用于生成护肤建议；AI 建议不构成医疗诊断，如有严重皮肤问题请及时就医。",
   "顾问会话默认保留 90 天，顾问画像默认保留 365 天；账号注销时立即删除。您可以随时停止使用顾问服务。",
 ].join("\n");
+
+/** 说明文本内容指纹：客户端同意时必须回传其实际阅读过的内容版本 */
+export const ADVISOR_AI_CONSENT_NOTICE_HASH = createHash("sha256")
+  .update(ADVISOR_AI_CONSENT_NOTICE)
+  .digest("hex");
 
 export async function getAdvisorAiConsent(userId: string) {
   return prisma.advisorAiConsent.findUnique({ where: { userId } });
@@ -41,4 +47,9 @@ export async function recordAdvisorAiConsent(input: {
       userAgent,
     },
   });
+}
+
+/** 撤回 AI 处理同意：删除同意记录，之后 AI 回复被阻断（人工接待不受影响）。 */
+export async function revokeAdvisorAiConsent(userId: string): Promise<void> {
+  await prisma.advisorAiConsent.deleteMany({ where: { userId } });
 }

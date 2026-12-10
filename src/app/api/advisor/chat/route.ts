@@ -4,14 +4,16 @@ import { withUserOrOAuthAuth } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
 import {
   ADVISOR_CHANNEL,
+  advisorAuthOptions,
   getOrCreateAdvisorConversation,
   hasAdvisorAccess,
-  listRecentMessages,
+  listMessagesPage,
   markConversationReadForUser,
   readProfileData,
 } from "@/lib/advisor-support";
 import {
   ADVISOR_AI_CONSENT_NOTICE,
+  ADVISOR_AI_CONSENT_NOTICE_HASH,
   ADVISOR_AI_CONSENT_VERSION,
   getAdvisorAiConsent,
 } from "@/lib/advisor-consent";
@@ -22,6 +24,7 @@ function serializeMessage(message: {
   id: string;
   senderType: string;
   adminId: string | null;
+  clientMessageId: string | null;
   content: string;
   metadata: unknown;
   createdAt: Date;
@@ -29,6 +32,7 @@ function serializeMessage(message: {
   return {
     id: message.id,
     senderType: message.senderType,
+    clientMessageId: message.clientMessageId,
     content: message.content,
     metadata: message.metadata ?? null,
     createdAt: message.createdAt.toISOString(),
@@ -83,8 +87,8 @@ export const GET = withUserOrOAuthAuth(async (_request: NextRequest, payload) =>
   }
 
   const conversation = await getOrCreateAdvisorConversation(user.id);
-  const [messages, profile, consent] = await Promise.all([
-    listRecentMessages(conversation.id),
+  const [page, profile, consent] = await Promise.all([
+    listMessagesPage(conversation.id, { limit: 50 }),
     prisma.advisorProfile.findUnique({ where: { userId: user.id } }),
     getAdvisorAiConsent(user.id),
   ]);
@@ -115,12 +119,19 @@ export const GET = withUserOrOAuthAuth(async (_request: NextRequest, payload) =>
       },
       consent: {
         required: !aiConsentGranted,
+        granted: aiConsentGranted,
         version: ADVISOR_AI_CONSENT_VERSION,
+        noticeHash: ADVISOR_AI_CONSENT_NOTICE_HASH,
         grantedAt: aiConsentGranted ? consent?.grantedAt.toISOString() ?? null : null,
-        notice: aiConsentGranted ? null : ADVISOR_AI_CONSENT_NOTICE,
+        // 已同意后仍返回当前说明，供“查看 AI 处理说明”入口展示
+        notice: ADVISOR_AI_CONSENT_NOTICE,
       },
       profile: readProfileData(profile?.data),
-      messages: messages.map(serializeMessage),
+      messages: page.messages.map(serializeMessage),
+      history: {
+        hasMore: page.hasMore,
+        nextCursor: page.nextCursor,
+      },
     },
   });
-}, { requireLegalConsent: true });
+}, advisorAuthOptions());

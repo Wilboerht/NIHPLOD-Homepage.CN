@@ -20,6 +20,11 @@ const USER_STATUS_LABELS: Record<string, string> = {
   DELETED: "已注销",
 };
 
+const ADMIN_STATUS_LABELS: Record<string, string> = {
+  ACTIVE: "启用",
+  DISABLED: "禁用",
+};
+
 const formatValue = (value: unknown): string => {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? "是" : "否";
@@ -73,9 +78,25 @@ export function buildApprovalSummary(input: {
       break;
     case "spent.import.execute":
       add("文件", target);
-      add("行数", snapshot.rowCount);
+      add(
+        "入账金额",
+        snapshot.totalAmount === undefined
+          ? undefined
+          : `¥${Number(snapshot.totalAmount).toLocaleString("zh-CN")}`,
+        "warning"
+      );
+      add(
+        "可入账 / 选中行",
+        `${formatValue(snapshot.okCount)} / ${formatValue(snapshot.selectedCount ?? snapshot.rowCount)}`
+      );
+      add("文件总行数", snapshot.rowCount);
+      if (snapshot.errorCount !== undefined && Number(snapshot.errorCount) > 0) {
+        add("异常行", snapshot.errorCount, "danger");
+        riskNotes.push("预览中存在异常行，审批通过后仅导入可入账行。");
+      }
       add("文件哈希", snapshot.fileHash ? `${String(snapshot.fileHash).slice(0, 16)}…` : undefined);
       add("导入原因", payload.reason);
+      riskNotes.push("审批通过后将按预览快照自动入账，请核对金额与行数。");
       break;
     case "spent.import.undo":
       add("批次", target);
@@ -86,7 +107,16 @@ export function buildApprovalSummary(input: {
     case "admin.delete":
       add("目标管理员", target);
       add("角色", snapshot.role);
-      add("当前状态", snapshot.status);
+      add("当前状态", ADMIN_STATUS_LABELS[String(snapshot.status)] ?? snapshot.status);
+      break;
+    case "admin.status":
+      add("目标管理员", target);
+      add("角色", snapshot.role);
+      add("当前状态", ADMIN_STATUS_LABELS[String(snapshot.status)] ?? snapshot.status);
+      add("目标状态", ADMIN_STATUS_LABELS[String(payload.status)] ?? payload.status, "warning");
+      if (payload.status === "DISABLED") {
+        riskNotes.push("禁用管理员会立即吊销其全部登录会话与子站权限。");
+      }
       break;
     case "user.status":
       add("用户", target);

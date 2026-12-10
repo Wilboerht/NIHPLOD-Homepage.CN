@@ -30,7 +30,7 @@ export async function GET(
         { status: 403 }
       );
     }
-    const limited = await checkAdminRateLimit(request, "admin-read");
+    const limited = await checkAdminRateLimit(request, "admin-read", admin.id);
     if (limited) return limited;
 
     const { id } = await params;

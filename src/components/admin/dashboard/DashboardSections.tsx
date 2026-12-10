@@ -25,6 +25,7 @@ import {
 } from "@/lib/admin-stats";
 import { getOwnerGovernanceData, getSecurityMonitorData } from "@/lib/admin-dashboard-governance";
 import { hasAdminPermission } from "@/lib/admin-permissions";
+import { buildSystemAlerts } from "@/lib/system-alerts";
 import { apiConsole } from "@/lib/logger";
 import { cn } from "@/lib/utils";
 import {
@@ -42,6 +43,7 @@ import {
   type TrendSeries,
 } from "@/components/admin";
 import { Empty } from "@/components/ui/Empty";
+import { Button } from "@/components/ui/Button";
 import { ActivityCalendar } from "@/components/admin/charts/ActivityCalendar";
 import { DistributionCard } from "@/components/admin/charts/DistributionCard";
 import { DashboardStatsRefresh } from "@/components/admin/DashboardStatsRefresh";
@@ -257,39 +259,13 @@ export async function DashboardOverviewSection({ admin }: { admin: AdminUser }) 
 
   const pendingQueueItems = buildPendingQueueItems(stats);
 
-  const systemAlerts: SystemAlert[] = [];
-  if (stats.failedAccountDeletions !== undefined && stats.failedAccountDeletions > 0) {
-    systemAlerts.push({
-      key: "account-deletions",
-      label: "注销执行失败",
-      count: stats.failedAccountDeletions,
-      href: "/admin/account-deletions",
-    });
-  }
-  if (stats.webhookFailures !== undefined && stats.webhookFailures > 0) {
-    systemAlerts.push({
-      key: "webhooks",
-      label: "通知投递失败",
-      count: stats.webhookFailures,
-      href: "/admin/webhook-failures",
-    });
-  }
-  if (stats.cronFailures24h !== undefined && stats.cronFailures24h > 0) {
-    systemAlerts.push({
-      key: "cron",
-      label: "定时任务失败",
-      count: stats.cronFailures24h,
-      href: "/admin/cron-tasks",
-    });
-  }
-  if (stats.pendingApprovalsExpiringSoon !== undefined && stats.pendingApprovalsExpiringSoon > 0) {
-    systemAlerts.push({
-      key: "approvals-expiring",
-      label: "审批即将过期",
-      count: stats.pendingApprovalsExpiringSoon,
-      href: "/admin/approvals?status=PENDING&expiring=1",
-    });
-  }
+  const systemAlerts: SystemAlert[] = buildSystemAlerts({
+    failedAccountDeletions: stats.failedAccountDeletions,
+    webhookFailures: stats.webhookFailures,
+    cronFailures24h: stats.cronFailures24h,
+    pendingApprovalsExpiringSoon: stats.pendingApprovalsExpiringSoon,
+    emailSyncFailures: stats.emailSyncFailures,
+  });
 
   const overviewCards: DashboardOverviewMetric[] = [];
   if (stats.totalUsers !== undefined) {
@@ -498,15 +474,14 @@ export async function DashboardGovernanceSection({ admin }: { admin: AdminUser }
   return (
     <>
       {governanceError && (
-        <SystemAlertsPanel
-          alerts={[
-            {
-              key: "owner-governance",
-              label: "Owner 治理数据加载失败",
-              count: 1,
-              href: "/admin/approvals",
-            },
-          ]}
+        <ErrorState
+          title="Owner 治理数据加载失败"
+          description="治理概览加载异常，可重新加载本页重试。"
+          action={
+            <Button asChild variant="outline" size="sm">
+              <Link href="/admin?tab=governance">重新加载</Link>
+            </Button>
+          }
         />
       )}
       {(hasGovernanceCard || hasSecurityCard) && (

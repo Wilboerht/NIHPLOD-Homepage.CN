@@ -10,6 +10,8 @@ export const BODY_LIMITS = {
   oauthJson: 64 * 1024,
   defaultJson: 1024 * 1024,
   adminJson: 2 * 1024 * 1024,
+  /** 审批创建需要容纳 Excel 导入预览令牌（最大 2,000,000 字符）+ JSON 包装 */
+  approvalJson: 3 * 1024 * 1024,
   internalApi: 1024 * 1024,
   cron: 256 * 1024,
   resumeUpload: 12 * 1024 * 1024,
@@ -20,6 +22,7 @@ export const BODY_LIMITS = {
 } as const;
 
 const EXACT_LIMITS: ReadonlyArray<[string, number]> = [
+  ["/api/admin/approvals", BODY_LIMITS.approvalJson],
   ["/api/careers/apply", BODY_LIMITS.resumeUpload],
   ["/api/admin/spent-import/upload", BODY_LIMITS.spentImportUpload],
   ["/api/admin/spent-import/execute", BODY_LIMITS.spentImportExecute],

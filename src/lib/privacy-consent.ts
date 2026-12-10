@@ -185,7 +185,7 @@ export async function recordConsent(input: RecordConsentInput): Promise<void> {
 export async function revokeConsent(
   userId: string,
   document: PrivacyConsentDocument,
-  channel = "web"
+  channel: string | null = "web"
 ): Promise<void> {
   const version = getDocumentVersion(document);
   if (!version) {
@@ -194,6 +194,7 @@ export async function revokeConsent(
 
   const occurredAt = new Date();
   const isMarketing = document === "MARKETING";
+  const effectiveChannel = channel ?? "all";
 
   await prisma.$transaction(async (tx) => {
     const policy = isMarketing ? null : await getConsentPolicySnapshotFresh(tx);
@@ -201,11 +202,14 @@ export async function revokeConsent(
     const documentVersion = documentPolicy?.publishedVersion ?? null;
     const legalDocumentVersionId = documentPolicy?.publishedVersionId ?? null;
 
+    // channel=null 表示撤回该文档在所有渠道（web / 各 OAuth client）的同意
+    const channelFilter = channel ? { channel } : {};
+
     const stateResult = await tx.userConsentState.updateMany({
       where: {
         userId,
         document,
-        channel,
+        ...channelFilter,
         revokedAt: null,
       },
       data: {
@@ -218,7 +222,7 @@ export async function revokeConsent(
       where: {
         userId,
         document,
-        channel,
+        ...channelFilter,
         revokedAt: null,
       },
       data: { revokedAt: occurredAt },
@@ -231,14 +235,14 @@ export async function revokeConsent(
         userId,
         subjectType: "USER",
         subjectHash: hashIdentifier(userId),
-        project: resolveConsentProject(channel),
+        project: resolveConsentProject(effectiveChannel),
         document,
         version,
         documentVersion,
         legalDocumentVersionId,
         contentHash: documentPolicy?.publishedContentHash ?? null,
         action: "REVOKED",
-        channel,
+        channel: effectiveChannel,
         occurredAt,
         ipHash: null,
         userAgent: null,

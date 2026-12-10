@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
-import { getApprovalRequestForAdmin } from "@/lib/admin-approval";
+import { approvalSummary, getApprovalRequestForAdmin } from "@/lib/admin-approval";
 import { approvalErrorResponse } from "@/lib/admin-approval-http";
+import { invalidIdResponse, validateCUID } from "@/lib/validation";
 
 export const dynamic = "force-dynamic";
 
@@ -34,27 +35,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     if (rateLimitResponse) return rateLimitResponse;
 
     const { id } = await params;
-    if (!id || id.length > 64) {
-      return NextResponse.json(
-        { success: false, error: { code: "INVALID_ID", message: "无效的申请 ID" } },
-        { status: 400, headers: NO_STORE_HEADERS }
-      );
-    }
+    if (!validateCUID(id)) return invalidIdResponse();
 
     const record = await getApprovalRequestForAdmin(admin, id);
+    // 统一 DTO：隐藏 leaseToken/heartbeatAt，导入预览令牌始终占位
     return NextResponse.json(
-      {
-        success: true,
-        data: {
-          ...record,
-          createdAt: record.createdAt.toISOString(),
-          updatedAt: record.updatedAt.toISOString(),
-          approvedAt: record.approvedAt?.toISOString() ?? null,
-          approvalTotpVerifiedAt: record.approvalTotpVerifiedAt?.toISOString() ?? null,
-          executedAt: record.executedAt?.toISOString() ?? null,
-          expiresAt: record.expiresAt.toISOString(),
-        },
-      },
+      { success: true, data: approvalSummary(record) },
       { headers: NO_STORE_HEADERS }
     );
   } catch (error) {

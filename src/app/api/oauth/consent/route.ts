@@ -10,7 +10,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { authenticateOAuthUserRequest } from "@/lib/oauth-user-auth";
 import { decorateOAuthResponse } from "@/lib/oauth-resource-auth";
-import { getConsentStatus, recordConsent } from "@/lib/privacy-consent";
+import { getConsentStatus, recordConsent, revokeConsent } from "@/lib/privacy-consent";
+import { revokeSubsiteConsent } from "@/lib/subsite-consent";
+import { createAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import {
@@ -122,4 +124,82 @@ export async function POST(request: NextRequest) {
 export async function OPTIONS(request: NextRequest) {
   const { getOAuthCorsHeaders } = await import("@/lib/oauth-cors");
   return new NextResponse(null, { status: 204, headers: await getOAuthCorsHeaders(request) });
+}
+
+/**
+ * DELETE /api/oauth/consent?document=PRIVACY|TERMS|MARKETING|ALL
+ * 撤回用户同意（全局生效：同时撤销 web 与所有 OAuth 渠道；ALL = 隐私政策 + 服务条款）。
+ */
+export async function DELETE(request: NextRequest) {
+  try {
+    const auth = await authenticateOAuthUserRequest(request, "DELETE", {
+      scope: "membership",
+      action: "privacy_consent_revoke",
+      // 撤回同意本身不能被“未同意”拦截
+      requireLegalConsent: false,
+    });
+    if (!auth.ok) return auth.response;
+
+    const documentParam = new URL(request.url).searchParams.get("document");
+    const documents =
+      documentParam === "ALL"
+        ? (["PRIVACY", "TERMS"] as const)
+        : documentParam === "PRIVACY" ||
+            documentParam === "TERMS" ||
+            documentParam === "MARKETING"
+          ? ([documentParam] as const)
+          : null;
+    if (!documents) {
+      return auth.resJson(
+        {
+          error: "invalid_request",
+          error_description: "document 需为 PRIVACY、TERMS、MARKETING 或 ALL",
+        },
+        400
+      );
+    }
+
+    for (const document of documents) {
+      await revokeConsent(auth.payload.id, document, null);
+    }
+
+    // 跨端同步：撤回主站法务同意后同步撤销子站隐私/条款授权
+    const subsiteSynced = await revokeSubsiteConsent(auth.payload.id, documents);
+    void createAuditLog({
+      action: "oauth_consent_revoke",
+      targetType: "user",
+      targetId: auth.payload.id,
+      detail: {
+        documents,
+        channel: auth.payload.client_id ?? null,
+        subsiteSynced,
+      },
+      actorType: "USER",
+      userId: auth.payload.id,
+      request,
+    });
+    if (!subsiteSynced) {
+      return auth.resJson(
+        {
+          success: false,
+          error: {
+            code: "SUBSITE_SYNC_FAILED",
+            message: "撤回已登记，但数据服务同步失败，请重试",
+          },
+        },
+        502
+      );
+    }
+
+    return decorateOAuthResponse(
+      NextResponse.json({ success: true, data: await getConsentStatus(auth.payload.id) }),
+      auth.corsHeaders
+    );
+  } catch (error) {
+    apiConsole.error("[OAuthConsent] 撤回异常:", error);
+    return NextResponse.json(
+      { success: false, error: { code: "INTERNAL_ERROR", message: "服务器错误" } },
+      { status: 500 }
+    );
+  }
 }

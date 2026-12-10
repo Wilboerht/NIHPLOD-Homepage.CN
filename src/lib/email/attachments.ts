@@ -24,6 +24,18 @@ export function isLocalEmailStorageAllowed(): boolean {
   return process.env.NODE_ENV !== "production" || process.env.ALLOW_LOCAL_EMAIL_STORAGE === "true";
 }
 
+const DANGEROUS_EXTENSION =
+  /\.(?:exe|com|bat|cmd|msi|scr|pif|hta|vbs|vbe|jse|wsf|wsh|ps1|jar|lnk|reg|iso|img)$/i;
+const DANGEROUS_CONTENT_TYPE =
+  /^(?:application\/(?:x-msdownload|x-msdos-program|x-executable|x-sh|x-bat|vnd\.microsoft\.portable-executable|java-archive)|text\/javascript|application\/javascript)$/i;
+
+export function isDangerousEmailAttachment(
+  filename: string | null | undefined,
+  contentType: string | null | undefined
+): boolean {
+  return DANGEROUS_EXTENSION.test(filename ?? "") || DANGEROUS_CONTENT_TYPE.test(contentType ?? "");
+}
+
 export function sanitizeEmailAttachmentFilename(input: string | null | undefined): string {
   const base = (input ?? "")
     .replace(/\\/g, "/")
@@ -92,6 +104,30 @@ export async function storeEmailAttachment(input: {
   await fs.mkdir(dirname(target), { recursive: true, mode: 0o700 });
   await fs.writeFile(target, input.buffer, { mode: 0o600 });
   return { storageKey: `${LOCAL_KEY_PREFIX}${objectName}` };
+}
+
+export async function storeEmailAttachmentWithRetry(
+  input: {
+    accountId: string;
+    messageKey: string;
+    filename: string;
+    contentType: string;
+    buffer: Buffer;
+  },
+  attempts = 3
+): Promise<{ storageKey: string }> {
+  let lastError: unknown = null;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await storeEmailAttachment(input);
+    } catch (error) {
+      lastError = error;
+      if (attempt < attempts - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
+      }
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("EMAIL_ATTACHMENT_STORE_FAILED");
 }
 
 export async function resolveEmailAttachmentDownload(

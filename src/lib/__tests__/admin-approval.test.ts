@@ -19,6 +19,7 @@ const { prismaMock, createAuditLogMock, notifyOperationalMock, executeApprovalPo
         count: vi.fn(),
         groupBy: vi.fn(),
         updateMany: vi.fn(),
+        deleteMany: vi.fn(),
       },
     },
     createAuditLogMock: vi.fn().mockResolvedValue(true),
@@ -40,9 +41,12 @@ vi.mock("@/lib/admin-totp", () => ({
 }));
 
 import {
+  approvalSummary,
   approveApprovalRequest,
+  cleanupAdminApprovals,
   createApprovalRequest,
   expirePendingApprovals,
+  reconcileStaleApprovedApprovals,
   retryApprovalRequest,
 } from "@/lib/admin-approval";
 import { AdminApprovalError } from "@/lib/admin-approval-errors";
@@ -84,7 +88,7 @@ function makeRequest(overrides: Record<string, unknown> = {}) {
     id: "approval-1",
     policyKey: "points.adjust",
     action: "user_points_adjust",
-    executionMode: "AUTO",
+    executionMode: "AUTO" as const,
     targetType: "user",
     targetId: "cjld2cjxh0000qzrmn831i7rn",
     targetLabel: "Test",
@@ -96,7 +100,7 @@ function makeRequest(overrides: Record<string, unknown> = {}) {
     requesterEmail: OPS.email,
     requesterName: OPS.name,
     requesterRole: OPS.role,
-    status: "PENDING",
+    status: "PENDING" as const,
     approverId: null,
     approverEmail: null,
     approverName: null,
@@ -106,6 +110,8 @@ function makeRequest(overrides: Record<string, unknown> = {}) {
     executionResult: null,
     executedAt: null,
     error: null,
+    leaseToken: null,
+    heartbeatAt: null,
     expiresAt: new Date(now.getTime() + 60_000),
     createdAt: now,
     updatedAt: now,
@@ -232,6 +238,19 @@ describe("createApprovalRequest", () => {
       })
     ).rejects.toBeInstanceOf(AdminApprovalError);
   });
+
+  it("待审批数量超过上限时拒绝，避免刷单/刷通知", async () => {
+    prismaMock.adminApprovalRequest.count.mockResolvedValue(20);
+    await expect(
+      createApprovalRequest({
+        admin: OPS,
+        policyKey: "points.adjust",
+        payload: { userId: "cjld2cjxh0000qzrmn831i7rn", amount: 1000, note: "test" },
+        reason: "test reason",
+      })
+    ).rejects.toMatchObject({ code: "TOO_MANY_PENDING" });
+    expect(prismaMock.adminApprovalRequest.create).not.toHaveBeenCalled();
+  });
 });
 
 describe("retryApprovalRequest", () => {
@@ -344,5 +363,153 @@ describe("expirePendingApprovals", () => {
     expect(createAuditLogMock).toHaveBeenCalledWith(
       expect.objectContaining({ action: "admin_approval_execution_failed" })
     );
+  });
+});
+
+describe("approvalSummary", () => {
+  it("隐藏执行租约，并对导入预览令牌占位", () => {
+    const summary = approvalSummary(
+      makeRequest({
+        policyKey: "spent.import.execute",
+        action: "import_spent_records",
+        targetType: "spent_import",
+        targetId: null,
+        targetSnapshot: { rowCount: 2, totalAmount: 100 },
+        payload: { previewToken: "cipher-token", reason: "补录" },
+      }) as unknown as Parameters<typeof approvalSummary>[0]
+    );
+
+    expect(summary).not.toHaveProperty("leaseToken");
+    expect(summary).not.toHaveProperty("heartbeatAt");
+    expect((summary.payload as Record<string, unknown>).previewToken).toContain("隐藏");
+  });
+});
+
+describe("cleanupAdminApprovals", () => {
+  it("清空导入类 payload 并按保留期删除终态审批", async () => {
+    prismaMock.adminApprovalRequest.updateMany.mockResolvedValue({ count: 3 });
+    prismaMock.adminApprovalRequest.deleteMany.mockResolvedValue({ count: 5 });
+
+    const result = await cleanupAdminApprovals(new Date("2026-01-01T00:00:00Z"));
+
+    expect(result).toEqual({ stripped: 3, deleted: 5 });
+    expect(prismaMock.adminApprovalRequest.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ policyKey: "spent.import.execute" }),
+        data: { payload: { cleaned: true } },
+      })
+    );
+    expect(prismaMock.adminApprovalRequest.deleteMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ status: expect.any(Object) }),
+      })
+    );
+  });
+});
+
+describe("reconcileStaleApprovedApprovals", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    prismaMock.adminApprovalRequest.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.adminApprovalRequest.findMany.mockResolvedValue([]);
+  });
+
+  it("审批人失效时落 EXECUTION_FAILED，并使用稳定通知键", async () => {
+    const failed = makeRequest({
+      status: "APPROVED",
+      approverId: "owner-gone",
+      approverEmail: "gone@test.com",
+      approverName: "Gone",
+      approvedAt: new Date(Date.now() - 5 * 60 * 1000),
+    });
+    prismaMock.adminApprovalRequest.findMany.mockResolvedValue([
+      {
+        id: failed.id,
+        policyKey: failed.policyKey,
+        requesterId: failed.requesterId,
+        approverId: failed.approverId,
+        requesterName: failed.requesterName,
+        requesterEmail: failed.requesterEmail,
+      },
+    ]);
+    prismaMock.adminApprovalRequest.findUnique.mockResolvedValue(failed);
+    prismaMock.admin.findFirst.mockResolvedValue(null);
+
+    const executed = await reconcileStaleApprovedApprovals(new Date());
+
+    expect(executed).toBe(0);
+    expect(prismaMock.adminApprovalRequest.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: failed.id, status: "APPROVED" },
+        data: expect.objectContaining({ status: "EXECUTION_FAILED" }),
+      })
+    );
+    expect(notifyOperationalMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idempotencyKey: `approval:${failed.id}:compensation-failed:APPROVER_INACTIVE`,
+      })
+    );
+  });
+
+  it("执行器失败（非抛出）时发送失败通知", async () => {
+    const failed = makeRequest({
+      status: "APPROVED",
+      approverId: "owner-1",
+      approvedAt: new Date(Date.now() - 5 * 60 * 1000),
+    });
+    prismaMock.adminApprovalRequest.findMany.mockResolvedValue([
+      {
+        id: failed.id,
+        policyKey: failed.policyKey,
+        requesterId: failed.requesterId,
+        approverId: failed.approverId,
+        requesterName: failed.requesterName,
+        requesterEmail: failed.requesterEmail,
+      },
+    ]);
+    prismaMock.adminApprovalRequest.findUnique.mockResolvedValue(failed);
+    prismaMock.admin.findFirst.mockResolvedValue({ id: "owner-1" });
+    executeApprovalPolicyMock.mockRejectedValue(
+      new AdminApprovalError("EXECUTION_FAILED", "boom", 500)
+    );
+
+    const executed = await reconcileStaleApprovedApprovals(new Date());
+
+    expect(executed).toBe(0);
+    expect(notifyOperationalMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idempotencyKey: `approval:${failed.id}:compensated-failed`,
+      })
+    );
+  });
+});
+
+describe("retryApprovalRequest recovery code", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    prismaMock.adminApprovalRequest.updateMany.mockResolvedValue({ count: 1 });
+    executeApprovalPolicyMock.mockResolvedValue({ resultMeta: {} });
+  });
+
+  it("恢复码申请只允许当前审批人重试领取", async () => {
+    prismaMock.adminApprovalRequest.findUnique.mockResolvedValue(
+      makeRequest({
+        status: "EXECUTION_FAILED",
+        policyKey: "totp.recovery.issue",
+        action: "admin_totp_recovery_issued",
+        targetType: "admin",
+        targetId: "admin-target",
+        approverId: "owner-2",
+        approverEmail: "owner2@test.com",
+        approverName: "Owner 2",
+        approvedAt: new Date(),
+      })
+    );
+    prismaMock.admin.findFirst.mockResolvedValue({ id: "owner-2" });
+
+    await expect(
+      retryApprovalRequest({ admin: OWNER, id: "approval-1", totpCode: "123456" })
+    ).rejects.toMatchObject({ code: "FORBIDDEN" });
+    expect(executeApprovalPolicyMock).not.toHaveBeenCalled();
   });
 });

@@ -114,7 +114,9 @@ AUDIT_INTEGRITY_HMAC_KEY=...
 
 通知使用 `WECOM_BOT_WEBHOOK`（审计类只进综合管理群）；未配置时写失败审计并释放冷却。
 
-告警/审批/BA 通知统一写入 `admin_alert_sent`，`detail.delivery` 为 `sent | queued | failed`，管理端「告警历史」会展示投递状态；即时发送失败的目标写入 `NotificationOutbox`（WECOM），由 cron 每分钟重试，死信再触发"事务通知出现死信"告警。`alert_delivery_failed` 保留为审计明细。
+告警/审批/BA 通知统一写入 `admin_alert_sent`，`detail.delivery` 为 `sent | queued | failed | suppressed`；管理端「告警历史 → 通知流水」通过 `GET /api/admin/alerts` 读取脱敏子集（标题/类型/投递状态/脱敏明细）并展示投递状态，`lines` 仅对 `audit:sensitive:read` 返回。即时发送失败的目标写入 `NotificationOutbox`（WECOM），由 cron 每分钟重试，死信再触发"事务通知出现死信"告警。`alert_delivery_failed` 保留为审计明细。
+
+系统告警生命周期（触发/恢复）由 cron `Sync System Alert States`（每 2 分钟）采集，写入 `SystemAlertState` 与 `SystemAlertEvent`，管理端「告警历史 → 告警事件」读取 `GET /api/admin/alerts/events`；该时间线与通知流水相互独立。
 
 ## 生产部署（本地归档）
 

@@ -511,42 +511,88 @@ export function withUserAuth<T extends NextRequest>(
  * 1. 浏览器会话通道：__Host-user_token Cookie（与 verifyUserAuth 完全一致，含 CSRF 校验）
  * 2. 小程序/服务端通道：Authorization: Bearer <OAuth access token>（aud=client_id）
  *
- * 仅用于同时服务 H5（Cookie）与小程序（Bearer）的接口。OAuth 通道拒绝 M2M 凭证
- * 与 DPoP 绑定 token（本层不校验 DPoP proof，交由 /api/oauth/* 资源端点处理）。
+ * 仅用于同时服务 H5（Cookie）与小程序（Bearer）的接口。两条通道互斥：
+ * 请求带 Bearer 时只按 OAuth 校验，不再回退 Cookie，避免身份混淆与 CSRF 绕过。
+ * OAuth 通道拒绝 M2M 凭证与 DPoP 绑定 token（本层不校验 DPoP proof）。
  */
-export async function verifyUserOrOAuthAuth(request: NextRequest): Promise<UserJWTPayload | null> {
-  const cookieToken = request.cookies.get(USER_COOKIE_NAME)?.value;
+export interface UserOrOAuthAuthOptions extends UserAuthOptions {
+  /** Bearer 通道要求 token scope 包含该值（Cookie 通道不校验） */
+  requiredOAuthScope?: string;
+  /** Bearer 通道允许的 client_id 白名单；不传则不限制 */
+  allowedOAuthClientIds?: readonly string[];
+}
+
+export type UserOrOAuthAuthResult =
+  | { ok: true; user: UserJWTPayload }
+  | { ok: false; code: "UNAUTHORIZED" }
+  | { ok: false; code: "ACCOUNT_DISABLED"; message: string }
+  | { ok: false; code: "OAUTH_CLIENT_FORBIDDEN"; message: string }
+  | { ok: false; code: "OAUTH_SCOPE_MISSING"; message: string };
+
+export async function verifyUserOrOAuthAuth(
+  request: NextRequest,
+  options: UserOrOAuthAuthOptions = {}
+): Promise<UserOrOAuthAuthResult> {
   const authHeader = request.headers.get("authorization");
   const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
 
-  // 小程序无浏览器 Cookie：Bearer 视为 OAuth 通道
-  if (!cookieToken && bearerToken) {
+  // 带 Bearer 时只走 OAuth 通道（小程序无 Cookie），不与 Cookie 会话混用
+  if (bearerToken) {
     const payload = await verifyOAuthAccessToken(bearerToken);
     if (!payload || payload.type !== "access_token" || !payload.id) {
-      return null;
+      return { ok: false, code: "UNAUTHORIZED" };
     }
     // client_credentials（M2M）没有用户身份；DPoP 绑定 token 需 proof 校验，本通道不支持
     if (payload.client_type === "m2m" || payload.id.startsWith("client:")) {
-      return null;
+      return { ok: false, code: "UNAUTHORIZED" };
     }
     if (payload.cnf?.jkt) {
-      return null;
+      return { ok: false, code: "UNAUTHORIZED" };
+    }
+    if (options.allowedOAuthClientIds && options.allowedOAuthClientIds.length > 0) {
+      if (!payload.client_id || options.allowedOAuthClientIds.indexOf(payload.client_id) === -1) {
+        return {
+          ok: false,
+          code: "OAUTH_CLIENT_FORBIDDEN",
+          message: "当前客户端无权访问该服务，请使用小程序重新进入",
+        };
+      }
+    }
+    if (options.requiredOAuthScope) {
+      const scopes = (payload.scope || "").split(" ").filter(Boolean);
+      if (scopes.indexOf(options.requiredOAuthScope) === -1) {
+        // 不回 401：避免客户端误判登录过期而清会话/跳登录（配置缺 scope 时更可诊断）
+        return {
+          ok: false,
+          code: "OAUTH_SCOPE_MISSING",
+          message: "登录凭证缺少服务所需权限（membership），请重新登录或联系客服",
+        };
+      }
     }
     // 与 verifyUserAuth 对齐：补充账号状态校验（verifyOAuthAccessToken 已含黑名单/失效时间/sid 校验）
     const statusCheck = await checkUserStatus(payload.id);
     if (!statusCheck.valid) {
-      return null;
+      // 有效 token + 账号不可用：返回 403 让小程序区分“登录过期”与“账号被限制”
+      return {
+        ok: false,
+        code: "ACCOUNT_DISABLED",
+        message: statusCheck.reason || "账号状态异常，请联系客服",
+      };
     }
     return {
-      id: payload.id,
-      type: "user",
-      iat: payload.iat,
-      exp: payload.exp,
-      auth_time: payload.auth_time,
+      ok: true,
+      user: {
+        id: payload.id,
+        type: "user",
+        iat: payload.iat,
+        exp: payload.exp,
+        auth_time: payload.auth_time,
+      },
     };
   }
 
-  return verifyUserAuth(request);
+  const user = await verifyUserAuth(request);
+  return user ? { ok: true, user } : { ok: false, code: "UNAUTHORIZED" };
 }
 
 /**
@@ -556,7 +602,7 @@ export async function verifyUserOrOAuthAuth(request: NextRequest): Promise<UserJ
  */
 export function withUserOrOAuthAuth<T extends NextRequest>(
   handler: (request: T, user: UserJWTPayload) => Promise<Response>,
-  options: UserAuthOptions = {}
+  options: UserOrOAuthAuthOptions = {}
 ): (request: T) => Promise<Response> {
   return async (request: T) => {
     const method = request.method?.toUpperCase() ?? "";
@@ -567,9 +613,25 @@ export function withUserOrOAuthAuth<T extends NextRequest>(
       return csrfForbiddenResponse();
     }
 
-    const user = await verifyUserOrOAuthAuth(request);
+    const authResult = await verifyUserOrOAuthAuth(request, options);
 
-    if (!user) {
+    if (!authResult.ok) {
+      if (
+        authResult.code === "ACCOUNT_DISABLED" ||
+        authResult.code === "OAUTH_CLIENT_FORBIDDEN" ||
+        authResult.code === "OAUTH_SCOPE_MISSING"
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: authResult.code,
+              message: authResult.message,
+            },
+          },
+          { status: 403 }
+        );
+      }
       return NextResponse.json(
         {
           success: false,
@@ -581,6 +643,8 @@ export function withUserOrOAuthAuth<T extends NextRequest>(
         { status: 401 }
       );
     }
+
+    const user = authResult.user;
 
     const pathname = request.nextUrl?.pathname;
     const requireLegalConsent =

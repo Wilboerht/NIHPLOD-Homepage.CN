@@ -7,6 +7,8 @@ import { listApprovalRequests, createApprovalRequest } from "@/lib/admin-approva
 import { approvalErrorResponse } from "@/lib/admin-approval-http";
 import { APPROVAL_POLICY_KEYS } from "@/lib/admin-approval-policy";
 import { parseAdminDateRange } from "@/lib/admin-list-date-range";
+import { parseAdminJsonBody } from "@/lib/request-body";
+import { BODY_LIMITS } from "@/lib/body-limits";
 
 export const dynamic = "force-dynamic";
 
@@ -127,10 +129,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const rateLimitResponse = await checkAdminRateLimit(request, "approval:request");
+    const rateLimitResponse = await checkAdminRateLimit(request, "approval:request", admin.id);
     if (rateLimitResponse) return rateLimitResponse;
 
-    const body = createSchema.safeParse(await request.json());
+    const bodyResult = await parseAdminJsonBody(request, BODY_LIMITS.approvalJson);
+    if (!bodyResult.ok) return bodyResult.response;
+    const body = createSchema.safeParse(bodyResult.data);
     if (!body.success) {
       return NextResponse.json(
         {

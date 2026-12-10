@@ -4,6 +4,7 @@ import { requireAdminSupportAccess, supportError, supportReasonSchema } from "@/
 import { AccountSecurityError } from "@/lib/admin-account-security";
 import { getAccountMergePreflight, mergeUserAccounts } from "@/lib/admin-account-merge";
 import { cuidSchema, invalidIdResponse, validateCUID } from "@/lib/validation";
+import { isAdminApprovalEnforced } from "@/lib/admin-approval-guard";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -50,7 +51,7 @@ export async function POST(request: NextRequest, { params }: Context) {
       rateLimitKey: "user:merge-execute",
     });
     if (!access.ok) return access.response;
-    if (access.admin.role !== "owner") {
+    if (isAdminApprovalEnforced() && access.admin.role !== "owner") {
       return NextResponse.json(
         {
           success: false,

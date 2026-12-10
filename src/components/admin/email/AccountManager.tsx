@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { Mail, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -15,6 +15,15 @@ import { deferInEffect } from "@/hooks/deferInEffect";
 import { apiDelete, apiPatch, apiPost, apiPut } from "@/lib/api-client";
 import { AdminCredentialCard } from "./AdminCredentialCard";
 import type { EmailAccountSummary, EmailAdminCredentialInfo, EmailSettings } from "./types";
+import { EMAIL_ACCOUNT_ROLES } from "@/lib/email/access";
+
+const ROLE_LABELS: Record<string, string> = {
+  admin: "管理员",
+  ops: "运营",
+  support: "客服",
+  hr: "人事",
+  finance: "财务",
+};
 
 interface AccountManagerProps {
   open: boolean;
@@ -22,11 +31,13 @@ interface AccountManagerProps {
   accounts: EmailAccountSummary[];
   settings: EmailSettings;
   canManage: boolean;
+  canSync: boolean;
   canViewCredential: boolean;
   credential: EmailAdminCredentialInfo | null;
   onChanged: () => void;
   onSettingsChanged: (settings: EmailSettings) => void;
   onCredentialChanged: () => void;
+  onSyncAccount: (accountId: string) => Promise<void>;
 }
 
 interface Draft {
@@ -46,6 +57,7 @@ interface Draft {
   signatureText: string;
   notifyEnabled: boolean;
   notifyTargets: string[];
+  allowedRoles: string[];
 }
 
 const EMPTY_DRAFT: Draft = {
@@ -64,6 +76,7 @@ const EMPTY_DRAFT: Draft = {
   signatureText: "",
   notifyEnabled: true,
   notifyTargets: ["main"],
+  allowedRoles: ["admin", "ops", "support"],
 };
 
 function toDraft(account: EmailAccountSummary): Draft {
@@ -84,6 +97,7 @@ function toDraft(account: EmailAccountSummary): Draft {
     signatureText: account.signatureText ?? "",
     notifyEnabled: account.notifyEnabled,
     notifyTargets: account.notifyTargets,
+    allowedRoles: account.allowedRoles ?? [],
   };
 }
 
@@ -98,16 +112,19 @@ export function AccountManager({
   accounts,
   settings,
   canManage,
+  canSync,
   canViewCredential,
   credential,
   onChanged,
   onSettingsChanged,
   onCredentialChanged,
+  onSyncAccount,
 }: AccountManagerProps) {
   const toast = useToast();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [saving, setSaving] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [syncingId, setSyncingId] = useState<string | null>(null);
   const [signature, setSignature] = useState(settings.signatureText ?? "");
   const [savingSignature, setSavingSignature] = useState(false);
 
@@ -129,6 +146,14 @@ export function AccountManager({
       ? draft.notifyTargets.filter((item) => item !== target)
       : [...draft.notifyTargets, target];
     updateDraft({ notifyTargets: next.length > 0 ? next : ["main"] });
+  };
+
+  const toggleRole = (role: string) => {
+    if (!draft) return;
+    const next = draft.allowedRoles.includes(role)
+      ? draft.allowedRoles.filter((item) => item !== role)
+      : [...draft.allowedRoles, role];
+    updateDraft({ allowedRoles: next });
   };
 
   const save = async () => {
@@ -157,6 +182,7 @@ export function AccountManager({
       signatureText: draft.signatureText.trim() || null,
       notifyEnabled: draft.notifyEnabled,
       notifyTargets: draft.notifyTargets,
+      allowedRoles: draft.allowedRoles,
     };
 
     setSaving(true);
@@ -176,13 +202,23 @@ export function AccountManager({
     }
   };
 
+  const syncNow = async (id: string) => {
+    if (syncingId) return;
+    setSyncingId(id);
+    try {
+      await onSyncAccount(id);
+    } finally {
+      setSyncingId(null);
+    }
+  };
+
   const test = async (id: string) => {
     setTestingId(id);
     try {
       const result = await apiPost<{
         imap: { ok: boolean; error?: string };
         smtp: { ok: boolean; error?: string };
-      }>(`/api/admin/email/accounts/${id}`);
+      }>(`/api/admin/email/accounts/${id}`, undefined, { timeoutMs: 90000 });
       if (result.imap.ok && result.smtp.ok) {
         toast.success("IMAP / SMTP 连接正常");
       } else {
@@ -377,6 +413,23 @@ export function AccountManager({
               ))}
             </div>
           </div>
+
+          <div className="space-y-2 rounded-control border border-line p-3">
+            <p className="text-sm font-medium text-ink">邮箱访问角色</p>
+            <p className="text-xs text-ink-muted">
+              主管理员始终可见；勾选的角色可查看和操作该邮箱。未勾选任何角色时仅主管理员可见。
+            </p>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {EMAIL_ACCOUNT_ROLES.map((role) => (
+                <Checkbox
+                  key={role}
+                  label={ROLE_LABELS[role] ?? role}
+                  checked={draft.allowedRoles.includes(role)}
+                  onChange={() => toggleRole(role)}
+                />
+              ))}
+            </div>
+          </div>
         </div>
       ) : (
         <div className="space-y-6">
@@ -449,33 +502,49 @@ export function AccountManager({
                         {account.lastSyncError ? ` · 异常：${account.lastSyncError}` : ""}
                       </p>
                     </div>
-                    {canManage && (
+                    {(canManage || canSync) && (
                       <div className="flex flex-wrap items-center gap-2">
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
-                          loading={testingId === account.id}
-                          onClick={() => void test(account.id)}
-                        >
-                          测试连接
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          leftIcon={<Pencil className="h-3.5 w-3.5" />}
-                          onClick={() => setDraft(toDraft(account))}
-                        >
-                          编辑
-                        </Button>
-                        <Button
-                          size="sm"
-                          variant="ghost"
-                          leftIcon={<Trash2 className="h-3.5 w-3.5" />}
-                          onClick={() => void disable(account)}
-                        >
-                          停用
-                        </Button>
+                        {canSync && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            leftIcon={<Mail className="h-3.5 w-3.5" />}
+                            loading={syncingId === account.id}
+                            disabled={!account.isEnabled || syncingId !== null}
+                            onClick={() => void syncNow(account.id)}
+                          >
+                            同步
+                          </Button>
+                        )}
+                        {canManage && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+                              loading={testingId === account.id}
+                              onClick={() => void test(account.id)}
+                            >
+                              测试连接
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              leftIcon={<Pencil className="h-3.5 w-3.5" />}
+                              onClick={() => setDraft(toDraft(account))}
+                            >
+                              编辑
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="ghost"
+                              leftIcon={<Trash2 className="h-3.5 w-3.5" />}
+                              onClick={() => void disable(account)}
+                            >
+                              停用
+                            </Button>
+                          </>
+                        )}
                       </div>
                     )}
                   </li>

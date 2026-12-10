@@ -4,20 +4,47 @@ on:
   push:
     branches: ["**"]
   pull_request:
+  schedule:
+    # 每周一 03:00 UTC 全量 lint，弥补增量 lint 的覆盖缺口
+    - cron: "0 3 * * 1"
+  workflow_dispatch:
 
 jobs:
   checks:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          # 增量 lint 需要基准提交历史
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: 22.12.0
           cache: npm
       - run: npm ci
       - run: npm run typecheck
-      - run: npm run lint
+      - name: Lint (changed files)
+        run: |
+          set -e
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            BASE="${{ github.event.pull_request.base.sha }}"
+          else
+            BASE="${{ github.event.before }}"
+          fi
+          if [ -z "$BASE" ] || [ "$BASE" = "0000000000000000000000000000000000000000" ]; then
+            echo "缺少基准提交，回退全量 lint"
+            npm run lint
+          else
+            CHANGED=$(git diff --name-only --diff-filter=ACMR "$BASE" HEAD -- '*.ts' '*.tsx' '*.mjs' '*.cjs')
+            if [ -z "$CHANGED" ]; then
+              echo "无 TS/JS 变更，跳过 lint"
+            else
+              echo "$CHANGED"
+              npx eslint $CHANGED
+            fi
+          fi
       - run: npm run format:check:admin
       - run: npm run check:admin-tokens -- --strict
       - run: npm run check:admin-cuid
@@ -25,6 +52,19 @@ jobs:
       - run: npm test
       - run: npm run check:audit-coverage
       - run: npm run build
+
+  full-lint:
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.0
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
 
   db-smoke:
     runs-on: ubuntu-latest

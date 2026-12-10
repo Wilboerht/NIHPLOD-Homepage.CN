@@ -183,6 +183,13 @@ export function sanitizeHtml(html: string | null | undefined): string {
   return sanitizeWithConfig(html, ALLOWED_TAGS, ALLOWED_ATTR);
 }
 
+const EMAIL_COMPOSE_ALLOWED_TAGS = [...ALLOWED_TAGS, "s", "strike", "code", "pre", "blockquote"];
+
+export function sanitizeEmailComposeHtml(html: string | null | undefined): string {
+  if (!html) return "";
+  return sanitizeWithConfig(html, EMAIL_COMPOSE_ALLOWED_TAGS, ALLOWED_ATTR);
+}
+
 /**
  * 正文 HTML 无法直接交给 next/image 处理，这里为站内 <img> 补上浏览器原生懒加载/异步解码。
  * 图片本身仍会经过上传管线的压缩，封面图继续使用 next/image。

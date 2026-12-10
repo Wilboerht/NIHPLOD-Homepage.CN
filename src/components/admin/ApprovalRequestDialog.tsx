@@ -25,6 +25,7 @@ export interface ApprovalInitialValues {
   reviewNote?: string;
   adminId?: string;
   status?: "ACTIVE" | "SUSPENDED" | "BANNED";
+  adminStatus?: "ACTIVE" | "DISABLED";
   reason?: string;
 }
 
@@ -61,6 +62,9 @@ export function ApprovalRequestDialog({
   const [adminId, setAdminId] = useState(initialValues?.adminId ?? "");
   const [status, setStatus] = useState<"ACTIVE" | "SUSPENDED" | "BANNED">(
     initialValues?.status ?? "SUSPENDED"
+  );
+  const [adminStatus, setAdminStatus] = useState<"ACTIVE" | "DISABLED">(
+    initialValues?.adminStatus ?? "DISABLED"
   );
   const [reason, setReason] = useState(initialValues?.reason ?? "");
   const [submitting, setSubmitting] = useState(false);
@@ -120,6 +124,9 @@ export function ApprovalRequestDialog({
       case "admin.delete":
         if (!adminId.trim()) return null;
         return { adminId: adminId.trim() };
+      case "admin.status":
+        if (!adminId.trim()) return null;
+        return { adminId: adminId.trim(), status: adminStatus };
       case "user.status":
         if (!userId.trim()) return null;
         return { userId: userId.trim(), status };
@@ -162,6 +169,7 @@ export function ApprovalRequestDialog({
       setReviewAmount("");
       setReviewNote("");
       setAdminId("");
+      setAdminStatus("DISABLED");
       setReason("");
       onCreated?.();
       onClose();
@@ -271,12 +279,28 @@ export function ApprovalRequestDialog({
           </>
         )}
 
-        {(policyKey === "admin.delete" || policyKey === "totp.recovery.issue") && (
+        {(policyKey === "admin.delete" ||
+          policyKey === "admin.status" ||
+          policyKey === "totp.recovery.issue") && (
           <Input
             label="管理员 ID"
             value={adminId}
             onChange={(event) => setAdminId(event.target.value)}
             placeholder="Admin ID"
+          />
+        )}
+
+        {policyKey === "admin.status" && (
+          <Select
+            label="目标状态"
+            options={[
+              { value: "DISABLED", label: "禁用（立即吊销会话）" },
+              { value: "ACTIVE", label: "启用" },
+            ]}
+            value={adminStatus}
+            onChange={(event) =>
+              setAdminStatus(event.target.value as "ACTIVE" | "DISABLED")
+            }
           />
         )}
 

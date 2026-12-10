@@ -263,7 +263,7 @@ describe("owner 账号保护（委派管理员越权防护）", () => {
     expect(res.status).toBe(200);
   });
 
-  it("委派边界：同权限范围内的角色与撤销条目允许", async () => {
+  it("委派边界：非 owner 修改权限被拒（角色/权限收归 owner）", async () => {
     (prisma.admin.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: TARGET_ID,
       role: "ops",
@@ -283,7 +283,8 @@ describe("owner 账号保护（委派管理员越权防护）", () => {
       DELEGATED as never
     );
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(403);
+    expect(prisma.admin.update).not.toHaveBeenCalled();
   });
 
   it("委派边界：移除目标的 !撤销条目（变相授权超出自身权限）被拒（回归）", async () => {
@@ -319,7 +320,7 @@ describe("owner 账号保护（委派管理员越权防护）", () => {
     expect(prisma.admin.update).not.toHaveBeenCalled();
   });
 
-  it("委派边界：移除自身权限范围内的 !撤销条目（变相授权）允许", async () => {
+  it("委派边界：非 owner 移除 !撤销条目（变相授权）同样被拒", async () => {
     // ops 自身拥有 gifts:read，允许其清除目标 admin 上的 !gifts:read 撤销
     (prisma.admin.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: TARGET_ID,
@@ -338,7 +339,8 @@ describe("owner 账号保护（委派管理员越权防护）", () => {
 
     const res = await PUT(createRequest({ id: TARGET_ID, permissions: [] }), DELEGATED as never);
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(403);
+    expect(prisma.admin.update).not.toHaveBeenCalled();
   });
 
   it("支持 CUID2 目标 ID（Prisma 新版 ID）", async () => {
@@ -369,7 +371,7 @@ describe("owner 账号保护（委派管理员越权防护）", () => {
     expect(prisma.admin.update).not.toHaveBeenCalled();
   });
 
-  it("委派管理员停用同权限范围的管理员允许", async () => {
+  it("委派管理员停用同权限范围的管理员需要 owner 审批（回归）", async () => {
     (prisma.admin.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: TARGET_ID,
       role: "ops",
@@ -379,7 +381,10 @@ describe("owner 账号保护（委派管理员越权防护）", () => {
 
     const res = await PUT(createRequest({ id: TARGET_ID, status: "DISABLED" }), DELEGATED as never);
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.error?.code).toBe("APPROVAL_REQUIRED");
+    expect(prisma.admin.update).not.toHaveBeenCalled();
   });
 
   it("owner 批量删除其他 owner（仍有 owner 保留）允许", async () => {

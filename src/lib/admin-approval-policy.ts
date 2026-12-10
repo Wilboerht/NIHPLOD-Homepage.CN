@@ -11,6 +11,7 @@ export const APPROVAL_POLICY_KEYS = [
   "spent.import.execute",
   "spent.import.undo",
   "admin.delete",
+  "admin.status",
   "user.status",
   "user.delete",
   "user.phone.change",
@@ -19,6 +20,10 @@ export const APPROVAL_POLICY_KEYS = [
 ] as const;
 
 export type ApprovalPolicyKey = (typeof APPROVAL_POLICY_KEYS)[number];
+/**
+ * AUTO：owner 批准后由系统立即执行（当前全部策略）；
+ * REQUESTER：owner 批准后由申请人执行并领取一次性密钥（当前无策略使用，保留扩展位）。
+ */
 export type ApprovalExecutionMode = "AUTO" | "REQUESTER";
 
 export interface ApprovalPolicy {
@@ -36,6 +41,16 @@ export interface ApprovalPolicy {
   /** 仅供专用入口发起，不在通用“发起审批”下拉框中展示 */
   hidden?: boolean;
 }
+
+/** 审批单有效期（创建后 24h 未处理即过期） */
+export const APPROVAL_TTL_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * “即将过期”告警/筛选窗口。
+ * 必须显著短于 APPROVAL_TTL_MS：若两者相等，所有待办都会被判定为“即将过期”，
+ * 告警与筛选将失去区分度（历史缺陷）。
+ */
+export const APPROVAL_EXPIRING_SOON_MS = 2 * 60 * 60 * 1000;
 
 export const APPROVAL_THRESHOLDS = {
   pointsAdjust: 1000,
@@ -94,6 +109,11 @@ export const spentImportUndoPayloadSchema = z.object({
 
 export const adminDeletePayloadSchema = z.object({
   adminId: cuidSchema,
+});
+
+export const adminStatusPayloadSchema = z.object({
+  adminId: cuidSchema,
+  status: z.enum(["ACTIVE", "DISABLED"]),
 });
 
 export const userStatusPayloadSchema = z.object({
@@ -216,6 +236,18 @@ export const APPROVAL_POLICIES: Record<ApprovalPolicyKey, ApprovalPolicy> = {
     actionPermission: "admins:write",
     payloadSchema: adminDeletePayloadSchema,
     summary: "非 owner 删除管理员需要 owner 审批",
+  },
+  "admin.status": {
+    key: "admin.status",
+    label: "启用/禁用管理员",
+    action: "update_admin",
+    targetType: "admin",
+    executionMode: "AUTO",
+    requestPermission: "admins:write",
+    actionPermission: "admins:write",
+    payloadSchema: adminStatusPayloadSchema,
+    summary: "非 owner 启用/禁用管理员需要 owner 审批（禁用会立即吊销目标会话）",
+    hidden: true,
   },
   "user.status": {
     key: "user.status",

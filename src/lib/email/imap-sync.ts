@@ -1,16 +1,23 @@
-import { ImapFlow } from "imapflow";
+import { ImapFlow, type FetchMessageObject } from "imapflow";
 import { simpleParser, type AddressObject, type ParsedMail } from "mailparser";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
 import { decryptAccountPassword, getEnabledEmailAccounts } from "@/lib/email/accounts";
-import { storeEmailAttachment } from "@/lib/email/attachments";
+import { isDangerousEmailAttachment, storeEmailAttachmentWithRetry } from "@/lib/email/attachments";
+import { scanEmailAttachment } from "@/lib/email/antivirus";
 import { buildEmailSnippet } from "@/lib/email/render";
 import { notifyNewEmailMessages, type NotifiableEmail } from "@/lib/email/notify";
 import { formatMailError } from "@/lib/email/errors";
+import { runWithTimeout, TaskTimeoutError } from "@/lib/task-timeout";
+import { acquireCronLock, releaseCronLock } from "@/lib/cron-lock";
+import { SECONDARY_EMAIL_FOLDERS, type EmailFolder } from "@/lib/email/folders";
 
-const FOLDER = "INBOX";
-const activeSyncs = new Set<string>();
+const globalForEmailSync = globalThis as unknown as {
+  __emailActiveSyncs?: Set<string>;
+};
+const activeSyncs = globalForEmailSync.__emailActiveSyncs ?? new Set<string>();
+globalForEmailSync.__emailActiveSyncs = activeSyncs;
 
 function envInt(name: string, fallback: number): number {
   const value = Number(process.env[name]);
@@ -23,6 +30,8 @@ const MAX_MESSAGE_BYTES = envInt("EMAIL_MAX_MESSAGE_BYTES", 30 * 1024 * 1024);
 const MAX_ATTACHMENT_BYTES = envInt("EMAIL_ATTACHMENT_MAX_BYTES", 15 * 1024 * 1024);
 const ACCOUNT_TIMEOUT_MS = envInt("EMAIL_ACCOUNT_SYNC_TIMEOUT_MS", 120000);
 const RUN_BUDGET_MS = envInt("EMAIL_SYNC_RUN_BUDGET_MS", 240000);
+const ACCOUNT_SOFT_BUDGET_MS = Math.max(30000, ACCOUNT_TIMEOUT_MS - 30000);
+const SECONDARY_BATCH_SIZE = Math.min(BATCH_SIZE, 10);
 
 export interface EmailSyncAccountResult {
   accountId: string;
@@ -36,6 +45,11 @@ export interface EmailSyncAccountResult {
 interface AddressEntry {
   name: string | null;
   address: string;
+}
+
+interface DiscoveredFolder {
+  folder: EmailFolder;
+  path: string;
 }
 
 function flattenParsedAddresses(
@@ -61,10 +75,38 @@ function asJson(value: unknown): Prisma.InputJsonValue {
   return value as Prisma.InputJsonValue;
 }
 
+function isBounceEmail(fromAddress: string, subject: string): boolean {
+  const from = fromAddress.toLowerCase();
+  const normalizedSubject = subject.toLowerCase();
+  return (
+    from.includes("mailer-daemon") ||
+    from.includes("postmaster") ||
+    /undeliverable|delivery status notification|delivery failure|mail delivery failed|退信|投递失败|发送失败/i.test(
+      normalizedSubject
+    )
+  );
+}
+
 function normalizeReferences(value: string[] | string | undefined): string | null {
   if (!value) return null;
   const joined = Array.isArray(value) ? value.join(" ") : value;
   return joined.trim() || null;
+}
+
+const TRANSIENT_DB_ERROR_CODES = new Set(["P1000", "P1001", "P1002", "P1008", "P1017", "P2024"]);
+
+function isTransientDbError(error: unknown): boolean {
+  const code = (error as { code?: string } | null)?.code;
+  return typeof code === "string" && TRANSIENT_DB_ERROR_CODES.has(code);
+}
+
+function safeEmailDate(value: Date | string | null | undefined): Date | null {
+  if (!value) return null;
+  const date = value instanceof Date ? value : new Date(value);
+  if (!Number.isFinite(date.getTime())) return null;
+  const year = date.getUTCFullYear();
+  if (year < 1970 || year > 2100) return null;
+  return date;
 }
 
 function createClient(account: {
@@ -90,8 +132,49 @@ function createClient(account: {
   return client;
 }
 
+async function discoverFolders(client: ImapFlow): Promise<DiscoveredFolder[]> {
+  const result: DiscoveredFolder[] = [{ folder: "INBOX", path: "INBOX" }];
+  let mailboxes: Awaited<ReturnType<ImapFlow["list"]>>;
+  try {
+    mailboxes = await client.list();
+  } catch (error) {
+    apiConsole.warn("[EmailSync] 读取文件夹列表失败，仅同步 INBOX:", formatMailError(error));
+    return result;
+  }
+
+  const bySpecialUse = (values: string[]) =>
+    mailboxes.find((mailbox) => {
+      const special = mailbox.specialUse?.toLowerCase();
+      return special ? values.includes(special) : false;
+    });
+
+  const add = (folder: EmailFolder, mailbox: (typeof mailboxes)[number] | undefined) => {
+    if (!mailbox || mailbox.path === "INBOX") return;
+    if (result.some((entry) => entry.path === mailbox.path)) return;
+    result.push({ folder, path: mailbox.path });
+  };
+
+  add(
+    "SENT",
+    bySpecialUse(["\\sent"]) ?? mailboxes.find((mailbox) => /sent|已发送/i.test(mailbox.path))
+  );
+  add(
+    "JUNK",
+    bySpecialUse(["\\junk", "\\spam"]) ??
+      mailboxes.find((mailbox) => /junk|spam|垃圾/i.test(mailbox.path))
+  );
+  add(
+    "TRASH",
+    bySpecialUse(["\\trash"]) ??
+      mailboxes.find((mailbox) => /trash|deleted|已删除/i.test(mailbox.path))
+  );
+  return result;
+}
+
 async function persistParsedMessage(input: {
   accountId: string;
+  folder: EmailFolder;
+  isOutbound: boolean;
   uid: bigint;
   flags: Set<string> | undefined;
   internalDate: Date | null;
@@ -104,6 +187,7 @@ async function persistParsedMessage(input: {
         from?: Array<{ name?: string; address?: string }>;
         to?: Array<{ name?: string; address?: string }>;
         cc?: Array<{ name?: string; address?: string }>;
+        bcc?: Array<{ name?: string; address?: string }>;
         replyTo?: Array<{ name?: string; address?: string }>;
         date?: Date | string;
       }
@@ -112,16 +196,20 @@ async function persistParsedMessage(input: {
   oversized: boolean;
 }): Promise<{ created: boolean; messageId: string | null }> {
   const { parsed, envelope } = input;
-  const from = parsed
-    ? flattenParsedAddresses(parsed.from)[0]
-    : envelopeAddresses(envelope?.from)[0];
+  const from = flattenParsedAddresses(parsed?.from)[0] ?? envelopeAddresses(envelope?.from)[0];
   const fromAddress = from?.address ?? "";
   if (!fromAddress) return { created: false, messageId: null };
 
-  const to = parsed ? flattenParsedAddresses(parsed.to) : envelopeAddresses(envelope?.to);
-  const cc = parsed ? flattenParsedAddresses(parsed.cc) : envelopeAddresses(envelope?.cc);
-  const bcc = parsed ? flattenParsedAddresses(parsed.bcc) : [];
-  const replyTo = parsed ? (flattenParsedAddresses(parsed.replyTo)[0]?.address ?? null) : null;
+  const parsedTo = flattenParsedAddresses(parsed?.to);
+  const parsedCc = flattenParsedAddresses(parsed?.cc);
+  const parsedBcc = flattenParsedAddresses(parsed?.bcc);
+  const to = parsedTo.length > 0 ? parsedTo : envelopeAddresses(envelope?.to);
+  const cc = parsedCc.length > 0 ? parsedCc : envelopeAddresses(envelope?.cc);
+  const bcc = parsedBcc.length > 0 ? parsedBcc : envelopeAddresses(envelope?.bcc);
+  const replyTo =
+    flattenParsedAddresses(parsed?.replyTo)[0]?.address ??
+    envelopeAddresses(envelope?.replyTo)[0]?.address ??
+    null;
   const subject = (parsed?.subject ?? envelope?.subject ?? "").trim() || "（无主题）";
   const htmlBody = typeof parsed?.html === "string" ? parsed.html : null;
   const oversizedNotice = input.oversized
@@ -129,22 +217,32 @@ async function persistParsedMessage(input: {
     : null;
   const textBody = parsed?.text ?? oversizedNotice;
   const receivedAt =
-    parsed?.date instanceof Date
-      ? parsed.date
-      : input.internalDate instanceof Date
-        ? input.internalDate
-        : envelope?.date instanceof Date
-          ? envelope.date
-          : new Date();
+    safeEmailDate(parsed?.date) ??
+    safeEmailDate(input.internalDate) ??
+    safeEmailDate(envelope?.date) ??
+    new Date();
+  const messageId = parsed?.messageId ?? envelope?.messageId ?? null;
+  const bounce = isBounceEmail(fromAddress, subject);
+  const metadata: Record<string, unknown> = {};
+  if (input.oversized) metadata.oversized = true;
+  if (bounce) metadata.bounce = true;
+
+  if (input.folder === "SENT" && messageId) {
+    const existing = await prisma.emailMessage.findFirst({
+      where: { accountId: input.accountId, folder: input.folder, messageId },
+      select: { id: true },
+    });
+    if (existing) return { created: false, messageId: null };
+  }
 
   let createdMessageId: string | null = null;
   try {
     const message = await prisma.emailMessage.create({
       data: {
         accountId: input.accountId,
-        folder: FOLDER,
+        folder: input.folder,
         uid: input.uid,
-        messageId: parsed?.messageId ?? envelope?.messageId ?? null,
+        messageId,
         inReplyTo: parsed?.inReplyTo ?? envelope?.inReplyTo ?? null,
         references: normalizeReferences(parsed?.references),
         subject: subject.slice(0, 2000),
@@ -160,9 +258,9 @@ async function persistParsedMessage(input: {
         receivedAt,
         isRead: input.flags?.has("\\Seen") ?? false,
         isStarred: input.flags?.has("\\Flagged") ?? false,
-        isOutbound: false,
+        isOutbound: input.isOutbound,
         sizeBytes: input.sizeBytes,
-        metadata: input.oversized ? asJson({ oversized: true }) : undefined,
+        metadata: Object.keys(metadata).length > 0 ? asJson(metadata) : undefined,
       },
       select: { id: true },
     });
@@ -179,8 +277,9 @@ async function persistParsedMessage(input: {
       if (!attachment.content || attachment.content.length === 0) continue;
       if (attachment.content.length > MAX_ATTACHMENT_BYTES) continue;
       const contentType = attachment.contentType || "application/octet-stream";
+      const scan = await scanEmailAttachment(attachment.content);
       try {
-        const stored = await storeEmailAttachment({
+        const stored = await storeEmailAttachmentWithRetry({
           accountId: input.accountId,
           messageKey: createdMessageId,
           filename: attachment.filename ?? "attachment",
@@ -195,6 +294,12 @@ async function persistParsedMessage(input: {
             sizeBytes: attachment.content.length,
             storageKey: stored.storageKey,
             contentId: attachment.cid ?? null,
+            isDangerous:
+              isDangerousEmailAttachment(attachment.filename, contentType) ||
+              scan.status === "INFECTED",
+            scanStatus: scan.status,
+            scanSignature: scan.signature ?? null,
+            scannedAt: scan.status === "SKIPPED" ? null : new Date(),
           },
         });
       } catch (error) {
@@ -204,6 +309,179 @@ async function persistParsedMessage(input: {
   }
 
   return { created: true, messageId: createdMessageId };
+}
+
+async function syncFolder(input: {
+  client: ImapFlow;
+  account: { id: string; address: string };
+  folder: EmailFolder;
+  path: string;
+  result: EmailSyncAccountResult;
+  maxMessages: number;
+  notifications: NotifiableEmail[];
+}): Promise<void> {
+  const { client, account, folder, path, result, notifications } = input;
+  const status = await client
+    .status(path, { messages: true, uidNext: true, uidValidity: true })
+    .catch((error) => {
+      apiConsole.warn(
+        `[EmailSync] ${account.address} ${folder} STATUS 失败，降级使用 SELECT 信息:`,
+        formatMailError(error)
+      );
+      return false;
+    });
+
+  const lock = await client.getMailboxLock(path);
+  try {
+    const mailbox = client.mailbox;
+    if (!mailbox) throw new Error(`无法打开文件夹 ${folder}`);
+
+    const uidValidity =
+      (status && typeof status === "object" ? status.uidValidity : undefined) ??
+      mailbox.uidValidity;
+    const uidNext =
+      (status && typeof status === "object" ? status.uidNext : undefined) ?? mailbox.uidNext;
+    let state = await prisma.emailSyncState.findUnique({
+      where: { accountId_folder: { accountId: account.id, folder } },
+    });
+    const validityChanged = Boolean(state && state.uidValidity !== uidValidity);
+
+    if (validityChanged) {
+      await prisma.emailMessage.updateMany({
+        where: { accountId: account.id, folder, uid: { not: null } },
+        data: { folder: `${folder}-ARCHIVE-${state?.uidValidity}-${Date.now()}` },
+      });
+    }
+
+    if (!state || validityChanged || state.imapPath !== path) {
+      const initialStart =
+        !state || validityChanged ? Math.max(1, uidNext - INITIAL_LIMIT) : undefined;
+      state = await prisma.emailSyncState.upsert({
+        where: { accountId_folder: { accountId: account.id, folder } },
+        create: {
+          accountId: account.id,
+          folder,
+          imapPath: path,
+          uidValidity,
+          lastUid: BigInt(Math.max(0, (initialStart ?? 1) - 1)),
+          lastSyncAt: new Date(),
+        },
+        update: {
+          imapPath: path,
+          uidValidity,
+          ...(initialStart !== undefined ? { lastUid: BigInt(Math.max(0, initialStart - 1)) } : {}),
+          lastError: null,
+          lastSyncAt: new Date(),
+        },
+      });
+    }
+
+    const lastUid = state.lastUid ?? BigInt(0);
+    const start = lastUid + BigInt(1);
+    const endExclusive = BigInt(uidNext);
+    let end = start + BigInt(input.maxMessages) - BigInt(1);
+    if (end >= endExclusive) end = endExclusive - BigInt(1);
+
+    if (end >= start) {
+      const range = `${start}:${end}`;
+      const metadata: FetchMessageObject[] = [];
+      for await (const message of client.fetch(
+        range,
+        { uid: true, flags: true, internalDate: true, envelope: true, size: true },
+        { uid: true }
+      )) {
+        metadata.push(message);
+      }
+
+      for (const message of metadata) {
+        result.fetched += 1;
+        const messageSize = message.size ?? 0;
+        let oversized = messageSize > MAX_MESSAGE_BYTES;
+        let source: Buffer | undefined;
+        if (!oversized) {
+          const full = await client.fetchOne(String(message.uid), { source: true }, { uid: true });
+          source = full ? full.source : undefined;
+        }
+        if (source && source.length > MAX_MESSAGE_BYTES) {
+          oversized = true;
+          source = undefined;
+        }
+        let parsed: ParsedMail | null = null;
+        if (source) {
+          try {
+            parsed = await simpleParser(source);
+          } catch (error) {
+            apiConsole.warn("[EmailSync] 邮件解析失败，降级为信封信息:", formatMailError(error));
+          }
+        }
+
+        try {
+          const persisted = await persistParsedMessage({
+            accountId: account.id,
+            folder,
+            isOutbound: folder === "SENT",
+            uid: BigInt(message.uid),
+            flags: message.flags,
+            internalDate:
+              message.internalDate instanceof Date
+                ? message.internalDate
+                : typeof message.internalDate === "string"
+                  ? new Date(message.internalDate)
+                  : null,
+            parsed,
+            envelope: message.envelope,
+            sizeBytes: source?.length ?? message.size ?? 0,
+            oversized,
+          });
+          if (persisted.created) {
+            result.created += 1;
+            if (folder === "INBOX" && persisted.messageId) {
+              notifications.push({
+                id: persisted.messageId,
+                subject: (parsed?.subject ?? message.envelope?.subject ?? "（无主题）").slice(
+                  0,
+                  200
+                ),
+                fromName:
+                  flattenParsedAddresses(parsed?.from)[0]?.name ??
+                  envelopeAddresses(message.envelope?.from)[0]?.name ??
+                  null,
+                fromAddress:
+                  flattenParsedAddresses(parsed?.from)[0]?.address ??
+                  envelopeAddresses(message.envelope?.from)[0]?.address ??
+                  "",
+                snippet: buildEmailSnippet(
+                  parsed?.text,
+                  typeof parsed?.html === "string" ? parsed.html : null
+                ),
+                receivedAt: safeEmailDate(parsed?.date) ?? new Date(),
+              });
+            }
+          } else {
+            result.skipped += 1;
+          }
+        } catch (error) {
+          if (isTransientDbError(error)) throw error;
+          result.skipped += 1;
+          apiConsole.error("[EmailSync] 邮件入库失败:", formatMailError(error));
+        }
+
+        await prisma.emailSyncState.update({
+          where: { accountId_folder: { accountId: account.id, folder } },
+          data: { lastUid: BigInt(message.uid), lastSyncAt: new Date(), lastError: null },
+        });
+      }
+    }
+
+    await prisma.emailSyncState
+      .update({
+        where: { accountId_folder: { accountId: account.id, folder } },
+        data: { lastSyncAt: new Date(), lastError: null, imapPath: path },
+      })
+      .catch(() => undefined);
+  } finally {
+    lock.release();
+  }
 }
 
 async function syncAccount(accountId: string): Promise<EmailSyncAccountResult> {
@@ -226,8 +504,9 @@ async function syncAccount(accountId: string): Promise<EmailSyncAccountResult> {
     created: 0,
     skipped: 0,
   };
-  const createdInbound: NotifiableEmail[] = [];
+  const notifications: NotifiableEmail[] = [];
   const client = createClient(account);
+  const startedAt = Date.now();
   apiConsole.info(`[EmailSync] 开始同步 ${account.address}`);
   const accountTimer = setTimeout(() => {
     apiConsole.warn(`[EmailSync] 账号 ${account.address} 同步超时，主动关闭 IMAP 连接`);
@@ -239,146 +518,97 @@ async function syncAccount(accountId: string): Promise<EmailSyncAccountResult> {
 
   try {
     await client.connect();
-    const lock = await client.getMailboxLock(FOLDER);
-    try {
-      const status = await client.status(FOLDER, {
-        messages: true,
-        uidNext: true,
-        uidValidity: true,
+    const folders = await discoverFolders(client);
+    const inbox = folders.find((entry) => entry.folder === "INBOX") ?? {
+      folder: "INBOX" as const,
+      path: "INBOX",
+    };
+    await syncFolder({
+      client,
+      account,
+      folder: "INBOX",
+      path: inbox.path,
+      result,
+      maxMessages: BATCH_SIZE,
+      notifications,
+    });
+
+    if (Date.now() - startedAt < ACCOUNT_SOFT_BUDGET_MS) {
+      const states = await prisma.emailSyncState.findMany({
+        where: { accountId, folder: { in: [...SECONDARY_EMAIL_FOLDERS] } },
+        select: { folder: true, lastSyncAt: true },
       });
-      if (!status) throw new Error("无法读取 INBOX 状态");
+      const lastSyncByFolder = new Map(
+        states.map((state) => [state.folder, state.lastSyncAt?.getTime() ?? 0])
+      );
+      const secondary = folders
+        .filter((entry) => entry.folder !== "INBOX")
+        .sort(
+          (a, b) => (lastSyncByFolder.get(a.folder) ?? 0) - (lastSyncByFolder.get(b.folder) ?? 0)
+        )[0];
 
-      const uidValidity = status.uidValidity ?? BigInt(0);
-      const uidNext = status.uidNext ?? 1;
-      let state = await prisma.emailSyncState.findUnique({
-        where: { accountId_folder: { accountId, folder: FOLDER } },
-      });
-
-      if (state?.uidValidity && state.uidValidity !== uidValidity) {
-        await prisma.emailMessage.updateMany({
-          where: { accountId, folder: FOLDER },
-          data: { folder: `INBOX-ARCHIVE-${state.uidValidity}-${Date.now()}` },
-        });
-      }
-
-      if (!state || state.uidValidity !== uidValidity) {
-        const initialStart = Math.max(1, uidNext - INITIAL_LIMIT);
-        state = await prisma.emailSyncState.upsert({
-          where: { accountId_folder: { accountId, folder: FOLDER } },
-          create: {
-            accountId,
-            folder: FOLDER,
-            uidValidity,
-            lastUid: BigInt(initialStart - 1),
-            lastSyncAt: new Date(),
-          },
-          update: {
-            uidValidity,
-            lastUid: BigInt(initialStart - 1),
-            lastError: null,
-            lastSyncAt: new Date(),
-          },
-        });
-      }
-
-      const lastUid = state.lastUid ?? BigInt(0);
-      const start = lastUid + BigInt(1);
-      const endExclusive = BigInt(uidNext);
-      let end = start + BigInt(BATCH_SIZE) - BigInt(1);
-      if (end >= endExclusive) end = endExclusive - BigInt(1);
-
-      if (end >= start) {
-        const range = `${start}:${end}`;
-        const messages = client.fetch(
-          range,
-          { uid: true, flags: true, internalDate: true, envelope: true, size: true },
-          { uid: true }
-        );
-
-        for await (const message of messages) {
-          result.fetched += 1;
-          const messageSize = message.size ?? 0;
-          const oversized = messageSize > MAX_MESSAGE_BYTES;
-          let source: Buffer | undefined;
-          if (!oversized) {
-            const full = await client.fetchOne(
-              String(message.uid),
-              { source: true },
-              { uid: true }
-            );
-            source = full ? full.source : undefined;
-          }
-          let parsed: ParsedMail | null = null;
-          if (source) {
-            try {
-              parsed = await simpleParser(source);
-            } catch (error) {
-              apiConsole.warn("[EmailSync] 邮件解析失败，降级为信封信息:", formatMailError(error));
-            }
-          }
-
-          try {
-            const persisted = await persistParsedMessage({
-              accountId,
-              uid: BigInt(message.uid),
-              flags: message.flags,
-              internalDate:
-                message.internalDate instanceof Date
-                  ? message.internalDate
-                  : typeof message.internalDate === "string"
-                    ? new Date(message.internalDate)
-                    : null,
-              parsed,
-              envelope: message.envelope,
-              sizeBytes: source?.length ?? message.size ?? 0,
-              oversized,
-            });
-            if (persisted.created) {
-              result.created += 1;
-              if (persisted.messageId) {
-                createdInbound.push({
-                  id: persisted.messageId,
-                  subject: (parsed?.subject ?? message.envelope?.subject ?? "（无主题）").slice(
-                    0,
-                    200
-                  ),
-                  fromName:
-                    flattenParsedAddresses(parsed?.from)[0]?.name ??
-                    envelopeAddresses(message.envelope?.from)[0]?.name ??
-                    null,
-                  fromAddress:
-                    flattenParsedAddresses(parsed?.from)[0]?.address ??
-                    envelopeAddresses(message.envelope?.from)[0]?.address ??
-                    "",
-                  snippet: buildEmailSnippet(
-                    parsed?.text,
-                    typeof parsed?.html === "string" ? parsed.html : null
-                  ),
-                  receivedAt: parsed?.date ?? new Date(),
-                });
-              }
-            } else {
-              result.skipped += 1;
-            }
-          } catch (error) {
-            result.skipped += 1;
-            apiConsole.error("[EmailSync] 邮件入库失败:", formatMailError(error));
-          }
-
-          await prisma.emailSyncState.update({
-            where: { accountId_folder: { accountId, folder: FOLDER } },
-            data: { lastUid: BigInt(message.uid), lastSyncAt: new Date(), lastError: null },
+      if (secondary) {
+        try {
+          await syncFolder({
+            client,
+            account,
+            folder: secondary.folder,
+            path: secondary.path,
+            result,
+            maxMessages: SECONDARY_BATCH_SIZE,
+            notifications,
           });
+        } catch (error) {
+          const message = formatMailError(error);
+          result.error = result.error
+            ? `${result.error}; ${secondary.folder}: ${message}`
+            : `${secondary.folder}: ${message}`;
+          apiConsole.warn(
+            `[EmailSync] ${account.address} ${secondary.folder} 同步失败: ${message}`
+          );
+          await prisma.emailSyncState
+            .upsert({
+              where: { accountId_folder: { accountId, folder: secondary.folder } },
+              create: {
+                accountId,
+                folder: secondary.folder,
+                imapPath: secondary.path,
+                lastError: message,
+                lastSyncAt: new Date(),
+              },
+              update: {
+                imapPath: secondary.path,
+                lastError: message,
+                lastSyncAt: new Date(),
+              },
+            })
+            .catch(() => undefined);
         }
       }
-
-      await prisma.emailAccount.update({
-        where: { id: accountId },
-        data: { lastSyncAt: new Date(), lastSyncError: null },
-      });
-    } finally {
-      lock.release();
+    } else {
+      apiConsole.warn(
+        `[EmailSync] ${account.address} 本轮 INBOX 已用 ${Date.now() - startedAt}ms，跳过 Sent/Junk/Trash`
+      );
     }
+
+    const folderErrors = await prisma.emailSyncState.findMany({
+      where: {
+        accountId,
+        folder: { in: folders.map((entry) => entry.folder) },
+        lastError: { not: null },
+      },
+      select: { folder: true, lastError: true },
+    });
+    const combinedError =
+      folderErrors
+        .map((entry) => `${entry.folder}: ${entry.lastError}`)
+        .join("; ")
+        .slice(0, 1000) || null;
+
+    await prisma.emailAccount.update({
+      where: { id: accountId },
+      data: { lastSyncAt: new Date(), lastSyncError: combinedError ?? result.error ?? null },
+    });
   } catch (error) {
     const message = formatMailError(error);
     result.error = message;
@@ -387,14 +617,16 @@ async function syncAccount(accountId: string): Promise<EmailSyncAccountResult> {
       .catch(() => undefined);
     await prisma.emailSyncState
       .upsert({
-        where: { accountId_folder: { accountId, folder: FOLDER } },
-        create: { accountId, folder: FOLDER, lastError: message },
-        update: { lastError: message },
+        where: { accountId_folder: { accountId, folder: "INBOX" } },
+        create: { accountId, folder: "INBOX", imapPath: "INBOX", lastError: message },
+        update: { lastError: message, imapPath: "INBOX" },
       })
       .catch(() => undefined);
   } finally {
     clearTimeout(accountTimer);
-    await client.logout().catch(() => undefined);
+    try {
+      client.close();
+    } catch {}
   }
 
   apiConsole.info(
@@ -403,15 +635,19 @@ async function syncAccount(accountId: string): Promise<EmailSyncAccountResult> {
     }`
   );
 
-  if (createdInbound.length > 0) {
+  if (notifications.length > 0) {
     try {
-      await notifyNewEmailMessages({ account, messages: createdInbound });
+      await notifyNewEmailMessages({ account, messages: notifications });
     } catch (error) {
       apiConsole.error("[EmailSync] 企微通知发送失败:", formatMailError(error));
     }
   }
 
   return result;
+}
+
+export function isEmailAccountSyncActive(accountId: string): boolean {
+  return activeSyncs.has(accountId);
 }
 
 export async function syncEmailAccountById(accountId: string): Promise<EmailSyncAccountResult> {
@@ -426,15 +662,59 @@ export async function syncEmailAccountById(accountId: string): Promise<EmailSync
     };
   }
   activeSyncs.add(accountId);
+  const lockName = `email-sync:${accountId}`;
+  let lockOwner: string | null = null;
+  let account: { address: string } | null = null;
   try {
-    return await syncAccount(accountId);
+    lockOwner = await acquireCronLock(lockName, ACCOUNT_TIMEOUT_MS + 60000);
+    if (!lockOwner) {
+      return {
+        accountId,
+        address: "",
+        fetched: 0,
+        created: 0,
+        skipped: 0,
+        error: "该邮箱正在同步中（其他实例）",
+      };
+    }
+    account = await prisma.emailAccount.findUnique({
+      where: { id: accountId },
+      select: { address: true },
+    });
+    return await runWithTimeout(() => syncAccount(accountId), ACCOUNT_TIMEOUT_MS + 30000);
+  } catch (error) {
+    if (error instanceof TaskTimeoutError) {
+      const message = `同步超时（>${ACCOUNT_TIMEOUT_MS + 30000}ms），已强制结束本轮`;
+      apiConsole.error(`[EmailSync] ${account?.address ?? accountId} ${message}`);
+      await prisma.emailAccount
+        .update({ where: { id: accountId }, data: { lastSyncError: message } })
+        .catch(() => undefined);
+      return {
+        accountId,
+        address: account?.address ?? "",
+        fetched: 0,
+        created: 0,
+        skipped: 0,
+        error: message,
+      };
+    }
+    throw error;
   } finally {
+    if (lockOwner) {
+      await releaseCronLock(lockName, lockOwner);
+    }
     activeSyncs.delete(accountId);
   }
 }
 
-export async function syncAllEmailAccounts(): Promise<EmailSyncAccountResult[]> {
-  const accounts = await getEnabledEmailAccounts();
+export async function syncAllEmailAccounts(adminRole?: string): Promise<EmailSyncAccountResult[]> {
+  const accounts =
+    adminRole && adminRole !== "owner"
+      ? await prisma.emailAccount.findMany({
+          where: { isEnabled: true, allowedRoles: { has: adminRole } },
+          orderBy: { createdAt: "asc" },
+        })
+      : await getEnabledEmailAccounts();
   const results: EmailSyncAccountResult[] = [];
   const startedAt = Date.now();
 
@@ -445,7 +725,23 @@ export async function syncAllEmailAccounts(): Promise<EmailSyncAccountResult[]> 
       );
       break;
     }
-    results.push(await syncEmailAccountById(account.id));
+    try {
+      results.push(await syncEmailAccountById(account.id));
+    } catch (error) {
+      const message = formatMailError(error, 400);
+      apiConsole.error(`[EmailSync] ${account.address} 同步异常: ${message}`);
+      await prisma.emailAccount
+        .update({ where: { id: account.id }, data: { lastSyncError: message } })
+        .catch(() => undefined);
+      results.push({
+        accountId: account.id,
+        address: account.address,
+        fetched: 0,
+        created: 0,
+        skipped: 0,
+        error: message,
+      });
+    }
   }
 
   return results;
@@ -460,10 +756,16 @@ export async function setEmailMessageSeen(input: {
   if (!input.uid) return false;
   const account = await prisma.emailAccount.findUnique({ where: { id: input.accountId } });
   if (!account || !account.isEnabled) return false;
+  const state = await prisma.emailSyncState.findUnique({
+    where: { accountId_folder: { accountId: input.accountId, folder: input.folder } },
+    select: { imapPath: true },
+  });
+  const path = state?.imapPath ?? (input.folder === "INBOX" ? "INBOX" : null);
+  if (!path) return false;
   const client = createClient(account);
   try {
     await client.connect();
-    const lock = await client.getMailboxLock(input.folder);
+    const lock = await client.getMailboxLock(path);
     try {
       if (input.seen) {
         await client.messageFlagsAdd(String(input.uid), ["\\Seen"], { uid: true });
@@ -478,6 +780,8 @@ export async function setEmailMessageSeen(input: {
     apiConsole.warn("[EmailSync] 回写已读状态失败:", formatMailError(error));
     return false;
   } finally {
-    await client.logout().catch(() => undefined);
+    try {
+      client.close();
+    } catch {}
   }
 }

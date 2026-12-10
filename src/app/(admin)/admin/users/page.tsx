@@ -3,7 +3,6 @@ import {
   TableCheckbox,
   AdminSearchInput,
   DataTable,
-  DetailSkeleton,
   IconButton,
   PageStack,
   PanelCard,
@@ -327,7 +326,14 @@ function OverviewFact({
 }
 
 function UserDetailSkeleton() {
-  return <DetailSkeleton tabs={DETAIL_TABS.length} fields={8} flush />;
+  return (
+    <div className="space-y-3" aria-busy="true" aria-live="polite">
+      <span className="sr-only">加载中</span>
+      <Skeleton className="h-8 w-1/2" />
+      <Skeleton className="h-24 w-full" />
+      <Skeleton className="h-40 w-full" />
+    </div>
+  );
 }
 
 interface DeletePreflight {
@@ -564,6 +570,7 @@ function AdminUsersContent() {
   const [detailLevelChanges, setDetailLevelChanges] = useState<LevelChangeItem[]>([]);
   const [activeDetailTab, setActiveDetailTab] = useState<DetailTab>("overview");
   const panelRef = useRef<HTMLDivElement>(null);
+  const detailScrollRef = useRef<HTMLDivElement>(null);
   const ledgerLoadedUserRef = useRef<string | null>(null);
   const [detailLoginAttempts, setDetailLoginAttempts] = useState<LoginAttemptItem[]>([]);
   // 登录历史：仅看失败（在最近返回的数据内前端筛选）
@@ -635,11 +642,11 @@ function AdminUsersContent() {
   };
 
   const goToTab = (tab: DetailTab) => {
+    // 切换前复位滚动：移动端滚动的是抽屉内容区，桌面端滚动的是分区面板本身
+    detailScrollRef.current?.scrollTo({ top: 0 });
+    panelRef.current?.scrollTo({ top: 0 });
     setActiveDetailTab(tab);
     updateDetailTabParam(tab);
-    requestAnimationFrame(() => {
-      panelRef.current?.scrollIntoView({ block: "start", inline: "nearest" });
-    });
   };
 
   const handleDetailTabKeyDown = (
@@ -972,6 +979,13 @@ function AdminUsersContent() {
     setStatusReason("");
   };
 
+  /** 关闭详情抽屉：状态、敏感信息与 URL（?user=id）一并清理 */
+  const closeDetailDrawer = () => {
+    setDetailOpen(false);
+    hidePhone();
+    closeUserUrl();
+  };
+
   const requestDeleteUser = (id: string, label: string) => {
     setDeleteTarget({ id, label });
     setDeleteReason("");
@@ -1004,7 +1018,7 @@ function AdminUsersContent() {
       toast.success("用户已删除");
       setDeleteTarget(null);
       if (detailUser?.id === id) {
-        setDetailOpen(false);
+        closeDetailDrawer();
         setDetailUser(null);
       }
       // 删除的是本页最后一条时回退一页，避免停留在空页
@@ -1019,7 +1033,7 @@ function AdminUsersContent() {
         toast.info("该用户已是注销状态");
         setDeleteTarget(null);
         if (detailUser?.id === id) {
-          setDetailOpen(false);
+          closeDetailDrawer();
           setDetailUser(null);
         }
         await fetchUsers();
@@ -1185,6 +1199,7 @@ function AdminUsersContent() {
     if (!preserveTab) {
       const tabFromUrl = searchParams.get("tab");
       setActiveDetailTab(isDetailTab(tabFromUrl) ? tabFromUrl : "overview");
+      setLoginFailedOnly(false);
     }
     setRevealedPhone("");
     hidePhone();
@@ -1200,9 +1215,9 @@ function AdminUsersContent() {
         }>(`/api/admin/users/${id}`)
       );
       if (!isLatest()) return;
-      // 取消二次验证：关闭详情弹窗，避免停留在加载骨架
+      // 取消二次验证：关闭详情弹窗并清理 URL，避免刷新后重新拉起
       if (data === null) {
-        setDetailOpen(false);
+        closeDetailDrawer();
         return;
       }
       setDetailUser(data.user);
@@ -1224,8 +1239,10 @@ function AdminUsersContent() {
 
   useEffect(() => {
     if (!userParam) {
+      // 浏览器前进/后退或外部清空 URL 时同步关闭抽屉
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setDetailOpen(false);
+      hidePhone();
       return;
     }
     if (detailOpen && detailUserId === userParam) return;
@@ -1524,10 +1541,10 @@ function AdminUsersContent() {
     detailUser!.status !== "ACTIVE" &&
     detailUser!.status !== "DELETED";
 
-  // 全局操作固定在抽屉底部，长分区滚动时仍可触达
+  // 全局操作卡片放在侧栏，与 Co-data Sheet 的侧栏操作卡一致
   const detailActions =
     detailUser && (canRestoreDetailUser || detailMoreItems.length > 0) ? (
-      <div className="flex flex-wrap items-center justify-end gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         {canRestoreDetailUser && (
           <Button
             size="sm"
@@ -1748,118 +1765,124 @@ function AdminUsersContent() {
         mobileCard={renderUserMobileCard}
       />
 
-      {/* 用户详情抽屉 */}
+      {/* 用户详情抽屉（对齐 Co-data Sheet：透明内容区 + 独立悬浮卡片） */}
       <Modal
         open={detailOpen}
-        onClose={() => {
-          setDetailOpen(false);
-          hidePhone();
-          closeUserUrl();
-        }}
-        title="用户详情"
-        size="full"
+        onClose={closeDetailDrawer}
+        ariaLabel="用户详情"
         variant="drawer"
-        drawerStyle="floating"
-        footer={detailActions}
-        mobileFullScreen
+        drawerStyle="sheet"
       >
         {detailLoading ? (
-          <UserDetailSkeleton />
+          <div className="m-3 mb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] mt-[calc(0.75rem+env(safe-area-inset-top,0px))] flex min-h-0 flex-1 flex-col overflow-hidden rounded-surface border border-line bg-surface shadow-popover">
+            <div className="shrink-0 border-b border-line px-4 py-4 pr-12">
+              <h2 className="text-base font-medium leading-snug text-ink">用户详情</h2>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+              <UserDetailSkeleton />
+            </div>
+          </div>
         ) : !detailUser ? (
-          <Empty
-            icon={<User className="h-8 w-8 text-ink-muted" />}
-            title="无法加载用户详情"
-            description={detailError || "用户不存在或已被删除"}
-            className="py-10"
-            action={
-              <div className="flex flex-wrap justify-center gap-2">
-                {detailUserId && (
-                  <Button variant="outline" size="sm" onClick={() => openDetail(detailUserId)}>
-                    重试
-                  </Button>
-                )}
-                <Button variant="ghost" size="sm" onClick={() => setDetailOpen(false)}>
-                  关闭
-                </Button>
-              </div>
-            }
-          />
+          <div className="m-3 mb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] mt-[calc(0.75rem+env(safe-area-inset-top,0px))] flex min-h-0 flex-1 flex-col overflow-hidden rounded-surface border border-line bg-surface shadow-popover">
+            <div className="shrink-0 border-b border-line px-4 py-4 pr-12">
+              <h2 className="text-base font-medium leading-snug text-ink">用户详情</h2>
+            </div>
+            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+              <Empty
+                icon={<User className="h-8 w-8 text-ink-muted" />}
+                title="无法加载用户详情"
+                description={detailError || "用户不存在或已被删除"}
+                className="py-10"
+                action={
+                  <div className="flex flex-wrap justify-center gap-2">
+                    {detailUserId && (
+                      <Button variant="outline" size="sm" onClick={() => openDetail(detailUserId)}>
+                        重试
+                      </Button>
+                    )}
+                    <Button variant="ghost" size="sm" onClick={closeDetailDrawer}>
+                      关闭
+                    </Button>
+                  </div>
+                }
+              />
+            </div>
+          </div>
         ) : (
-          <div className="flex min-h-full flex-col gap-4 lg:flex-row lg:items-start lg:gap-5">
-            <UserProfileCard
-              user={detailUser}
-              canRevealPhone={canRevealPhone}
-              revealedPhone={revealedPhone}
-              phoneRevealed={phoneRevealed}
-              revealingPhone={revealingPhone}
-              phoneRevealRemaining={phoneRevealRemaining}
-              onRevealPhone={() => void revealPhone()}
-              onHidePhone={hidePhone}
-              onCopyId={() => void copyText(detailUser.id, "用户 ID")}
-            />
-            <div className="flex min-w-0 flex-1 flex-col gap-4">
-              <div className="shrink-0 bg-surface pb-2 lg:sticky lg:top-0 lg:z-20">
-                <div className="lg:hidden">
-                  <Select
-                    aria-label="选择用户详情分区"
-                    value={activeDetailTab}
-                    onChange={(event) => {
-                      if (isDetailTab(event.target.value)) goToTab(event.target.value);
-                    }}
-                    className="max-sm:min-h-11"
-                    options={visibleDetailTabs.map((tab) => ({
-                      value: tab.key,
-                      label: tab.label,
-                    }))}
-                  />
+          <div
+            ref={detailScrollRef}
+            className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto overscroll-contain p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom,0px))] pt-[calc(0.75rem+env(safe-area-inset-top,0px))] lg:flex-row lg:overflow-hidden"
+          >
+            <section className="order-1 flex min-h-0 flex-col overflow-hidden rounded-surface border border-line bg-surface shadow-popover max-lg:shrink-0 lg:order-2 lg:min-w-0 lg:flex-1">
+              <header className="shrink-0 border-b border-line px-4 py-4 pr-12">
+                <h2 className="text-base font-medium leading-snug text-ink">用户详情</h2>
+                <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-sm text-ink-muted">
+                  <span className="min-w-0 truncate">{detailUser.nickname || "未设置昵称"}</span>
+                  <span className="min-w-0 truncate font-mono text-xs">{detailUser.id}</span>
+                </p>
+                <div className="mt-3">
+                  <div className="lg:hidden">
+                    <Select
+                      aria-label="选择用户详情分区"
+                      value={activeDetailTab}
+                      onChange={(event) => {
+                        if (isDetailTab(event.target.value)) goToTab(event.target.value);
+                      }}
+                      className="max-sm:min-h-11"
+                      options={visibleDetailTabs.map((tab) => ({
+                        value: tab.key,
+                        label: tab.label,
+                      }))}
+                    />
+                  </div>
+                  <div
+                    role="tablist"
+                    aria-label="用户详情分区"
+                    aria-orientation="horizontal"
+                    className="hidden flex-wrap gap-1 lg:flex"
+                  >
+                    {visibleDetailTabs.map((tab) => {
+                      const Icon = tab.icon;
+                      const active = activeDetailTab === tab.key;
+                      const count = detailTabCounts[tab.key] ?? 0;
+                      return (
+                        <button
+                          key={tab.key}
+                          type="button"
+                          role="tab"
+                          id={`detail-tab-${tab.key}`}
+                          aria-controls={active ? `detail-panel-${tab.key}` : undefined}
+                          aria-selected={active}
+                          tabIndex={active ? 0 : -1}
+                          onClick={() => goToTab(tab.key)}
+                          onKeyDown={(event) => handleDetailTabKeyDown(event, visibleDetailTabs)}
+                          className={cn(
+                            "flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-brand-primary/40",
+                            active
+                              ? "bg-surface-muted font-medium text-ink"
+                              : "text-ink-muted hover:bg-surface-subtle hover:text-ink"
+                          )}
+                        >
+                          <Icon className="h-4 w-4" />
+                          <span className="min-w-0 truncate">{tab.label}</span>
+                          {count > 0 && (
+                            <span className="ml-auto shrink-0 text-xs tabular-nums text-ink-faint">
+                              {count}
+                            </span>
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div
-                  role="tablist"
-                  aria-label="用户详情分区"
-                  aria-orientation="horizontal"
-                  className="scrollbar-hide hidden gap-1 overflow-x-auto lg:flex"
-                >
-                  {visibleDetailTabs.map((tab) => {
-                    const Icon = tab.icon;
-                    const active = activeDetailTab === tab.key;
-                    const count = detailTabCounts[tab.key] ?? 0;
-                    return (
-                      <button
-                        key={tab.key}
-                        type="button"
-                        role="tab"
-                        id={`detail-tab-${tab.key}`}
-                        aria-controls={active ? `detail-panel-${tab.key}` : undefined}
-                        aria-selected={active}
-                        tabIndex={active ? 0 : -1}
-                        onClick={() => goToTab(tab.key)}
-                        onKeyDown={(event) => handleDetailTabKeyDown(event, visibleDetailTabs)}
-                        className={cn(
-                          "flex h-8 shrink-0 items-center gap-2 whitespace-nowrap rounded-control px-2.5 text-sm transition-colors focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-brand-primary/40",
-                          active
-                            ? "bg-surface-muted font-medium text-ink"
-                            : "text-ink-muted hover:bg-surface-subtle hover:text-ink"
-                        )}
-                      >
-                        <Icon className="h-4 w-4" />
-                        <span className="min-w-0 truncate">{tab.label}</span>
-                        {count > 0 && (
-                          <span className="ml-auto shrink-0 text-xs tabular-nums text-ink-faint">
-                            {count}
-                          </span>
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              </header>
 
               <div
                 role="tabpanel"
                 ref={panelRef}
                 id={`detail-panel-${activeDetailTab}`}
                 aria-labelledby={`detail-tab-${activeDetailTab}`}
-                className="min-w-0 flex-1 scroll-mt-2 lg:rounded-card lg:bg-surface lg:p-5 lg:ring-1 lg:ring-line"
+                className="min-h-0 flex-1 overflow-visible overscroll-contain p-4 lg:overflow-y-auto"
               >
                 {/* 概览 */}
                 {activeDetailTab === "overview" && (
@@ -1882,7 +1905,7 @@ function AdminUsersContent() {
                         ) : undefined
                       }
                     >
-                      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                      <div className="grid gap-3 sm:grid-cols-2">
                         <OverviewMetricCard
                           label="累计消费"
                           value={`¥${(detailUser.totalSpent ?? 0).toLocaleString()}`}
@@ -1921,7 +1944,7 @@ function AdminUsersContent() {
                     </DetailSection>
 
                     <DetailSection title="活跃信息">
-                      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                      <div className="grid gap-3 sm:grid-cols-2">
                         <OverviewFact label="注册时间" icon={<CalendarDays />}>
                           <span className="tabular-nums">{formatDate(detailUser.createdAt)}</span>
                         </OverviewFact>
@@ -2694,7 +2717,27 @@ function AdminUsersContent() {
                   </DetailSection>
                 )}
               </div>
-            </div>
+            </section>
+
+            <aside className="order-2 flex min-h-0 flex-col gap-3 max-lg:shrink-0 lg:order-1 lg:w-[360px] lg:shrink-0 lg:overflow-y-auto lg:overscroll-contain">
+              <UserProfileCard
+                user={detailUser}
+                canRevealPhone={canRevealPhone}
+                revealedPhone={revealedPhone}
+                phoneRevealed={phoneRevealed}
+                revealingPhone={revealingPhone}
+                phoneRevealRemaining={phoneRevealRemaining}
+                onRevealPhone={() => void revealPhone()}
+                onHidePhone={hidePhone}
+                onCopyId={() => void copyText(detailUser.id, "用户 ID")}
+              />
+              {detailActions && (
+                <section className="rounded-surface border border-line bg-surface p-4 shadow-panel">
+                  <h3 className="text-sm font-semibold text-ink">操作</h3>
+                  <div className="mt-3">{detailActions}</div>
+                </section>
+              )}
+            </aside>
           </div>
         )}
       </Modal>

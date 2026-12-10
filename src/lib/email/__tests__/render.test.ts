@@ -44,4 +44,17 @@ describe("email html rendering", () => {
     expect(buildEmailSnippet("hello   world", "<p>fallback</p>")).toBe("hello   world");
     expect(buildEmailSnippet(null, "<p>html text</p>")).toBe("html text");
   });
+
+  it("只保留 http(s)/mailto/tel/站内链接", () => {
+    const doc = renderEmailHtmlDocument({
+      html: '<a href="javascript:alert(1)">a</a><a href="data:text/html,<script>alert(1)</script>">b</a><a href="//evil.example.com">c</a><a href="https://example.com/x">ok</a><a href="/admin">local</a>',
+      text: null,
+    });
+    expect(doc).not.toMatch(/href="javascript:/i);
+    expect(doc).not.toMatch(/href="data:/i);
+    expect(doc).not.toMatch(/href="\/\/evil\.example\.com"/i);
+    expect(doc).toContain('href="https://example.com/x"');
+    expect(doc).toContain('href="/admin"');
+    expect(doc).toContain('rel="noopener noreferrer"');
+  });
 });

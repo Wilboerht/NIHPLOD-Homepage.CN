@@ -59,13 +59,7 @@ describe("Modal", () => {
   it("floating drawer 在桌面端使用内嵌卡片外壳", () => {
     createAppRoot();
     render(
-      <Modal
-        open
-        onClose={vi.fn()}
-        title="悬浮抽屉"
-        variant="drawer"
-        drawerStyle="floating"
-      >
+      <Modal open onClose={vi.fn()} title="悬浮抽屉" variant="drawer" drawerStyle="floating">
         <p>内容</p>
       </Modal>
     );
@@ -73,6 +67,21 @@ describe("Modal", () => {
     const dialog = screen.getByRole("dialog", { name: "悬浮抽屉" });
     expect(dialog.className).toContain("sm:p-3");
     expect(dialog.className).toContain("bg-transparent");
+  });
+
+  it("sheet drawer 对齐 Co-data Sheet：透明内容区、980px 宽度且不渲染内置标题栏", () => {
+    createAppRoot();
+    render(
+      <Modal open onClose={vi.fn()} ariaLabel="用户详情" variant="drawer" drawerStyle="sheet">
+        <p>自绘卡片</p>
+      </Modal>
+    );
+
+    const dialog = screen.getByRole("dialog", { name: "用户详情" });
+    expect(dialog.className).toContain("sm:max-w-[980px]");
+    expect(dialog.className).toContain("bg-transparent");
+    expect(screen.queryByRole("heading", { name: "用户详情" })).not.toBeInTheDocument();
+    expect(screen.getByText("自绘卡片")).toBeInTheDocument();
   });
 
   it("closeGuard 为 false 时阻止关闭按钮和 Esc", () => {

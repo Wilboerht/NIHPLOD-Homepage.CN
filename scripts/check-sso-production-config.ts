@@ -690,6 +690,43 @@ if (internalKeysRaw) {
   });
 }
 
+// 主站→子站内部调用凭据：法律同意跨端撤回、账号注销数据清理等功能依赖它。
+// 未配置时撤回会 fail-closed（提示同步失败），因此生产必须可用。
+const advisorInternalCredential = (() => {
+  const legacySecret = process.env.ADVISOR_INTERNAL_SECRET;
+  if (typeof legacySecret === "string" && legacySecret.length >= 32) return "legacy";
+  const raw = process.env.INTERNAL_API_KEYS;
+  if (!raw) return "";
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (Array.isArray(parsed)) {
+      const hasAdvisor = parsed.some((item) => {
+        if (!item || typeof item !== "object") return false;
+        const record = item as Record<string, unknown>;
+        return (
+          record.project === "advisor" &&
+          typeof record.secret === "string" &&
+          record.secret.length >= 32
+        );
+      });
+      if (hasAdvisor) return "hmac";
+    }
+  } catch {
+    // 结构错误由 INTERNAL_API_KEYS 检查负责
+  }
+  return "";
+})();
+check({
+  status: advisorInternalCredential ? "PASS" : "FAIL",
+  name: "ADVISOR_INTERNAL_API",
+  message: advisorInternalCredential
+    ? `已配置（${advisorInternalCredential === "hmac" ? "INTERNAL_API_KEYS:advisor" : "ADVISOR_INTERNAL_SECRET"}）`
+    : "未配置主站→子站内部凭据：法律同意跨端撤回、账号注销数据清理将失败",
+  ...(advisorInternalCredential
+    ? {}
+    : { fix: "在 INTERNAL_API_KEYS 中配置 advisor 项目（推荐），或配置 ADVISOR_INTERNAL_SECRET" }),
+});
+
 // 微信分渠道凭证：配置了 AppID 就必须有对应 Secret（否则该渠道授权失败）；
 // 兼容旧版 WECHAT_APP_ID/WECHAT_APP_SECRET 回退（运行时按 分渠道 → 旧版 顺序取值）
 for (const [idName, secretName] of [

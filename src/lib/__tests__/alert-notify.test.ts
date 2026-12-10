@@ -11,26 +11,22 @@ const prismaMock = vi.hoisted(() => {
   const state = new Map<string, { lastSentAt: Date; lastCount: number }>();
   return {
     state,
+    $queryRaw: vi.fn(async (_strings: TemplateStringsArray, ...values: unknown[]) => {
+      const [ruleKey, lastSentAt, lastCount, , cutoff] = values as [
+        string,
+        Date,
+        number,
+        Date,
+        Date,
+      ];
+      const row = state.get(ruleKey);
+      if (row && row.lastSentAt.getTime() > cutoff.getTime()) {
+        return [];
+      }
+      state.set(ruleKey, { lastSentAt, lastCount });
+      return [{ lastSentAt }];
+    }),
     auditAlertState: {
-      findUnique: vi.fn(async ({ where }: { where: { ruleKey: string } }) => {
-        const row = state.get(where.ruleKey);
-        return row ? { ruleKey: where.ruleKey, ...row } : null;
-      }),
-      upsert: vi.fn(
-        async ({
-          where,
-          create,
-        }: {
-          where: { ruleKey: string };
-          create: { lastSentAt: Date; lastCount: number };
-        }) => {
-          state.set(where.ruleKey, {
-            lastSentAt: create.lastSentAt,
-            lastCount: create.lastCount,
-          });
-          return { ruleKey: where.ruleKey, ...create };
-        }
-      ),
       deleteMany: vi.fn(async ({ where }: { where: { ruleKey: string; lastSentAt: Date } }) => {
         const row = state.get(where.ruleKey);
         if (row && row.lastSentAt.getTime() === where.lastSentAt.getTime()) {

@@ -15,6 +15,24 @@ export interface ConcurrentIndexDefinition {
 export const concurrentIndexes: ConcurrentIndexDefinition[] = [
   // AuditLog trigram indexes are created offline by the partition migration.
   { name: "User_nickname_trgm", table: "User", columns: '"nickname" gin_trgm_ops', method: "gin" },
+  // 客服按手机号后 4-11 位模糊搜索（endsWith → LIKE '%...'，trgm 加速）
+  { name: "User_phone_trgm", table: "User", columns: '"phone" gin_trgm_ops', method: "gin" },
+  // 管理端客服会话列表/计数/待人工排序
+  {
+    name: "SupportConversation_channel_status_lastMessageAt_idx",
+    table: "SupportConversation",
+    columns: '"channel", "status", "lastMessageAt" DESC',
+  },
+  {
+    name: "SupportConversation_channel_adminUnreadCount_idx",
+    table: "SupportConversation",
+    columns: '"channel", "adminUnreadCount"',
+  },
+  {
+    name: "SupportConversation_channel_handoffRequestedAt_idx",
+    table: "SupportConversation",
+    columns: '"channel", "handoffRequestedAt" DESC',
+  },
   {
     name: "JobApplication_name_trgm",
     table: "JobApplication",
@@ -47,6 +65,30 @@ export const concurrentIndexes: ConcurrentIndexDefinition[] = [
     method: "gin",
   },
   { name: "Product_slug_trgm", table: "Product", columns: '"slug" gin_trgm_ops', method: "gin" },
+  {
+    name: "EmailMessage_subject_trgm",
+    table: "EmailMessage",
+    columns: '"subject" gin_trgm_ops',
+    method: "gin",
+  },
+  {
+    name: "EmailMessage_fromAddress_trgm",
+    table: "EmailMessage",
+    columns: '"fromAddress" gin_trgm_ops',
+    method: "gin",
+  },
+  {
+    name: "EmailMessage_fromName_trgm",
+    table: "EmailMessage",
+    columns: '"fromName" gin_trgm_ops',
+    method: "gin",
+  },
+  {
+    name: "EmailMessage_textBody_trgm",
+    table: "EmailMessage",
+    columns: '"textBody" gin_trgm_ops',
+    method: "gin",
+  },
 
   // 管理端列表/清理组合索引
   {

@@ -552,8 +552,13 @@ async function loadOwnerGovernanceData(): Promise<OwnerGovernanceData> {
     protectionRules: [
       "仅 owner 可创建、提升、降级或删除 owner 账号",
       "不能删除或降级最后一任 owner",
-      "非 owner 不能修改其他管理员的密码/邮箱",
+      "非 owner 不能修改其他管理员的密码/邮箱/角色/权限",
       "非 owner 不能授予超出自身权限的权限",
+      ...(approvals.activeOwners < 3
+        ? [
+            `当前可用 owner 为 ${approvals.activeOwners} 名；涉及 owner 目标的高风险审批（删除/禁用/恢复码）至少需要 3 名可用 owner`,
+          ]
+        : []),
     ],
     unenforcedActions: UNENFORCED_OWNER_ACTIONS,
   };

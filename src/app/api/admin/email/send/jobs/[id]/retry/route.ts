@@ -1,0 +1,112 @@
+import { NextRequest, NextResponse } from "next/server";
+import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
+import { hasAdminPermission } from "@/lib/admin-permissions";
+import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
+import { validateCUID, invalidIdResponse } from "@/lib/validation";
+import { createAuditLog } from "@/lib/audit";
+import { apiConsole } from "@/lib/logger";
+import { prisma } from "@/lib/prisma";
+import { processEmailSendJobs, retryEmailSendJob } from "@/lib/email/send-queue";
+import { canAccessEmailAccount } from "@/lib/email/access";
+
+export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
+
+const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" } as const;
+
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  try {
+    const admin = await verifyAuth(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: { code: "UNAUTHORIZED", message: "未授权" } },
+        { status: 401, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (!hasAdminPermission(admin, "email:write")) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "权限不足：邮件发送" } },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (!validateCSRFToken(request)) return csrfForbiddenResponse();
+    const limited = await checkAdminRateLimit(request, "email:send", admin.id);
+    if (limited) return limited;
+
+    const { id } = await params;
+    if (!validateCUID(id)) return invalidIdResponse();
+
+    const job = await prisma.emailSendJob.findUnique({
+      where: { id },
+      select: {
+        id: true,
+        subject: true,
+        status: true,
+        account: { select: { allowedRoles: true } },
+      },
+    });
+    if (!job) {
+      return NextResponse.json(
+        { success: false, error: { code: "NOT_FOUND", message: "发送任务不存在" } },
+        { status: 404, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (!canAccessEmailAccount(admin.role, job.account.allowedRoles)) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "无权操作该邮箱任务" } },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (job.status !== "FAILED") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "EMAIL_SEND_JOB_NOT_FAILED", message: "只有失败任务可以重试" },
+        },
+        { status: 409, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    const retried = await retryEmailSendJob(id);
+    if (!retried) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "EMAIL_SEND_JOB_BUSY", message: "任务状态已变化，请刷新" },
+        },
+        { status: 409, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    await createAuditLog({
+      action: "email_send",
+      targetType: "email_message",
+      targetId: id,
+      targetLabel: job.subject.slice(0, 200),
+      detail: { queued: true, retry: true, jobId: id },
+      actorType: "ADMIN",
+      actorEmail: admin.email,
+      actorName: admin.name,
+      actorRole: admin.role,
+      authMethod: "session",
+      sessionJti: admin.jti ?? null,
+      adminId: admin.id,
+      request,
+    });
+
+    void processEmailSendJobs(1).catch((error) => {
+      apiConsole.error("[AdminEmail] 重试队列任务立即处理失败:", error);
+    });
+
+    return NextResponse.json(
+      { success: true, data: { jobId: id, message: "已重新加入发送队列" } },
+      { status: 202, headers: NO_STORE_HEADERS }
+    );
+  } catch (error) {
+    apiConsole.error("[AdminEmail] 重试发送任务失败:", error);
+    return NextResponse.json(
+      { success: false, error: { code: "INTERNAL_ERROR", message: "服务器错误" } },
+      { status: 500, headers: NO_STORE_HEADERS }
+    );
+  }
+}

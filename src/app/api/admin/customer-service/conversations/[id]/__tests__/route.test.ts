@@ -3,13 +3,18 @@ import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
+  findAdmins: vi.fn(),
   verifyAuth: vi.fn(),
   hasPermission: vi.fn(),
   markRead: vi.fn(),
+  listMessagesPage: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { supportConversation: { findFirst: mocks.findFirst } },
+  prisma: {
+    supportConversation: { findFirst: mocks.findFirst },
+    admin: { findMany: mocks.findAdmins },
+  },
 }));
 vi.mock("@/lib/auth", () => ({
   verifyAuth: mocks.verifyAuth,
@@ -27,6 +32,7 @@ vi.mock("@/lib/advisor-support", () => ({
     HUMAN_ACTIVE: "HUMAN_ACTIVE",
     CLOSED: "CLOSED",
   },
+  listMessagesPage: mocks.listMessagesPage,
   serializeSupportMessage: (message: {
     id: string;
     senderType: string;
@@ -46,13 +52,14 @@ vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn(), log: vi.fn() },
 }));
 
-import { GET } from "../route";
+import { GET, PATCH } from "../route";
 
 const CONVERSATION_ID = "clx0000000000000000000001";
+const MESSAGE_ID = "clx0000000000000000000002";
 
-function request() {
+function request(query = "") {
   return new NextRequest(
-    `https://nihplod.cn/api/admin/customer-service/conversations/${CONVERSATION_ID}`
+    `https://nihplod.cn/api/admin/customer-service/conversations/${CONVERSATION_ID}${query}`
   );
 }
 
@@ -71,7 +78,8 @@ function conversation() {
     handoffRequestedAt: null,
     assignedAdminId: null,
     adminUnreadCount: 2,
-    userUnreadCount: 0,
+    userUnreadCount: 1,
+    aiGeneratingAt: null,
     user: {
       id: "user-1",
       nickname: "测试用户",
@@ -80,16 +88,19 @@ function conversation() {
       status: "ACTIVE",
       membershipLevel: "SILVER",
     },
-    messages: [
-      {
-        id: "message-1",
-        senderType: "USER",
-        adminId: null,
-        content: "你好",
-        metadata: null,
-        createdAt: new Date("2026-12-09T09:59:00.000Z"),
-      },
-    ],
+  };
+}
+
+function messageRow(overrides: Record<string, unknown> = {}) {
+  return {
+    id: MESSAGE_ID,
+    senderType: "USER",
+    adminId: null,
+    clientMessageId: null,
+    content: "你好",
+    metadata: null,
+    createdAt: new Date("2026-12-09T09:59:00.000Z"),
+    ...overrides,
   };
 }
 
@@ -105,26 +116,73 @@ describe("GET /api/admin/customer-service/conversations/[id]", () => {
     });
     mocks.hasPermission.mockReturnValue(true);
     mocks.findFirst.mockResolvedValue(conversation());
+    mocks.findAdmins.mockResolvedValue([]);
+    mocks.listMessagesPage.mockResolvedValue({
+      messages: [messageRow()],
+      hasMore: false,
+      nextCursor: null,
+    });
   });
 
-  it("returns detail, masks phone, and marks the conversation read", async () => {
+  it("默认不标记已读（轮询不产生写放大），返回 masked phone 与分页信息", async () => {
     const response = await GET(request(), context());
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(mocks.findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { id: CONVERSATION_ID, channel: "ADVISOR" },
-      })
-    );
-    expect(mocks.markRead).toHaveBeenCalledWith(CONVERSATION_ID);
+    expect(mocks.markRead).not.toHaveBeenCalled();
+    expect(mocks.listMessagesPage).toHaveBeenCalledWith(CONVERSATION_ID, {
+      beforeId: null,
+      limit: 50,
+    });
     expect(body.data.user.phone).not.toBe("13800138000");
-    expect(body.data.conversation.adminUnreadCount).toBe(0);
+    expect(body.data.conversation.adminUnreadCount).toBe(2);
+    expect(body.data.markedRead).toBe(false);
+    expect(body.data.history).toEqual({ hasMore: false, nextCursor: null });
     expect(body.data.actions).toEqual({
       canReply: true,
       canClose: true,
       canResumeAi: false,
     });
+  });
+
+  it("markRead=1 且存在未读时才标记已读", async () => {
+    const response = await GET(request("?markRead=1"), context());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mocks.markRead).toHaveBeenCalledWith(CONVERSATION_ID);
+    expect(body.data.markedRead).toBe(true);
+    expect(body.data.conversation.adminUnreadCount).toBe(0);
+  });
+
+  it("支持 before 游标分页并透传管理员姓名", async () => {
+    mocks.listMessagesPage.mockResolvedValue({
+      messages: [messageRow({ adminId: "admin-1", senderType: "ADMIN" })],
+      hasMore: true,
+      nextCursor: MESSAGE_ID,
+    });
+    mocks.findAdmins.mockResolvedValue([
+      { id: "admin-1", name: "Owner", email: "owner@test.com" },
+    ]);
+
+    const response = await GET(request(`?before=${MESSAGE_ID}&limit=10`), context());
+    const body = await response.json();
+
+    expect(mocks.listMessagesPage).toHaveBeenCalledWith(CONVERSATION_ID, {
+      beforeId: MESSAGE_ID,
+      limit: 10,
+    });
+    expect(mocks.findAdmins).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: { in: ["admin-1"] } } })
+    );
+    expect(body.data.messages[0].adminName).toBe("Owner");
+    expect(body.data.history).toEqual({ hasMore: true, nextCursor: MESSAGE_ID });
+  });
+
+  it("无效游标返回 400", async () => {
+    const response = await GET(request("?before=not-a-cuid"), context());
+    expect(response.status).toBe(400);
+    expect(mocks.findFirst).not.toHaveBeenCalled();
   });
 
   it("returns 404 when the conversation does not exist", async () => {
@@ -151,5 +209,66 @@ describe("GET /api/admin/customer-service/conversations/[id]", () => {
     const response = await GET(request(), context());
 
     expect(response.status).toBe(401);
+  });
+});
+
+describe("PATCH /api/admin/customer-service/conversations/[id]", () => {
+  function patchRequest(body: unknown) {
+    return new NextRequest(
+      `https://nihplod.cn/api/admin/customer-service/conversations/${CONVERSATION_ID}`,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }
+    );
+  }
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.verifyAuth.mockResolvedValue({
+      id: "admin-1",
+      email: "owner@test.com",
+      name: "Owner",
+      role: "owner",
+      jti: "jti-1",
+    });
+    mocks.hasPermission.mockReturnValue(true);
+  });
+
+  it("重复结束已关闭会话时幂等返回，不追加系统消息", async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: CONVERSATION_ID,
+      status: "CLOSED",
+      closedAt: new Date("2026-12-09T10:00:00.000Z"),
+    });
+
+    const response = await PATCH(patchRequest({ action: "close" }), context());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data).toEqual({
+      status: "CLOSED",
+      closedAt: "2026-12-09T10:00:00.000Z",
+      idempotent: true,
+    });
+  });
+
+  it("重复恢复已在线 AI 会话时幂等返回", async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: CONVERSATION_ID,
+      status: "AI_ACTIVE",
+      closedAt: null,
+    });
+
+    const response = await PATCH(patchRequest({ action: "resume_ai" }), context());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data).toEqual({
+      status: "AI_ACTIVE",
+      closedAt: null,
+      idempotent: true,
+    });
   });
 });

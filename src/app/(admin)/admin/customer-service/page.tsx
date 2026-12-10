@@ -31,9 +31,10 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
+import { useConfirmDialog } from "@/components/ui/ConfirmProvider";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
-import { apiGet, apiPatch, apiPost } from "@/lib/api-client";
+import { apiGet, ApiError, apiPatch, apiPost } from "@/lib/api-client";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +47,7 @@ interface ConversationItem {
   handoffRequestedAt: string | null;
   lastMessageAt: string;
   latestReportId: string | null;
+  assignedAdminId: string | null;
   user: {
     id: string;
     nickname: string | null;
@@ -65,6 +67,7 @@ interface ConversationMessage {
   id: string;
   senderType: string;
   adminId: string | null;
+  adminName?: string | null;
   content: string;
   metadata: Record<string, unknown> | null;
   createdAt: string;
@@ -80,11 +83,16 @@ interface ConversationDetail {
     lastAdminMessageAt: string | null;
     handoffRequestedAt: string | null;
     assignedAdminId: string | null;
+    assignedAdminName: string | null;
     adminUnreadCount: number;
     userUnreadCount: number;
+    aiGenerating: boolean;
+    aiGeneratingAt: string | null;
   };
   user: ConversationItem["user"];
   messages: ConversationMessage[];
+  history: { hasMore: boolean; nextCursor: string | null };
+  markedRead?: boolean;
   actions: { canReply: boolean; canClose: boolean; canResumeAi: boolean };
 }
 
@@ -159,11 +167,13 @@ export default function AdminCustomerServicePage() {
 function AdminCustomerServiceContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { can } = useAdminPermissions();
+  const { can, id: currentAdminId } = useAdminPermissions();
   const { success, error: showError } = useToast();
+  const confirmDialog = useConfirmDialog();
   const canWrite = can("support:conversations:write");
   const canReadProfile = can("advisor:profile:read");
   const canReadReport = can("advisor:report:read");
+  const canReadUsers = can("users:read");
 
   const pageParam = Number(searchParams.get("page"));
   const page = Number.isFinite(pageParam) && pageParam >= 1 ? Math.floor(pageParam) : 1;
@@ -190,16 +200,40 @@ function AdminCustomerServiceContent() {
     [searchParams, router]
   );
 
+  // 会话选中状态写入 URL（刷新/分享可恢复），不重置分页与筛选。
+  // 使用 window.location 读取当前查询串，保持回调身份稳定（避免轮询/选中互相触发重渲染）。
+  const setConversationParam = useCallback(
+    (id: string | null) => {
+      const params = new URLSearchParams(
+        typeof window !== "undefined" ? window.location.search : ""
+      );
+      if (id) params.set("conversation", id);
+      else params.delete("conversation");
+      const qs = params.toString();
+      router.replace(`/admin/customer-service${qs ? `?${qs}` : ""}`, { scroll: false });
+    },
+    [router]
+  );
+
   const [items, setItems] = useState<ConversationItem[]>([]);
   const [total, setTotal] = useState(0);
   const [counts, setCounts] = useState({ unread: 0, handoff: 0 });
   const [listLoading, setListLoading] = useState(true);
   const [listError, setListError] = useState(false);
+  const [listStale, setListStale] = useState(false);
 
-  const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [selectedId, setSelectedId] = useState<string | null>(
+    () => searchParams.get("conversation") || null
+  );
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(false);
+  const [detailStale, setDetailStale] = useState(false);
+  const [history, setHistory] = useState<{ hasMore: boolean; nextCursor: string | null }>({
+    hasMore: false,
+    nextCursor: null,
+  });
+  const [loadingEarlier, setLoadingEarlier] = useState(false);
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
@@ -209,17 +243,34 @@ function AdminCustomerServiceContent() {
   const [profileError, setProfileError] = useState("");
   const messagesRef = useRef<HTMLDivElement>(null);
 
+  const listSeqRef = useRef(0);
+  const detailSeqRef = useRef(0);
+  const profileSeqRef = useRef(0);
+  const selectedIdRef = useRef<string | null>(selectedId);
+  const prevSelectedIdRef = useRef<string | null>(selectedId);
+  const markReadOnNextFetchRef = useRef(false);
+  const readMarkedRef = useRef(false);
+  const loadedEarlierRef = useRef(false);
+  const messagesAtBottomRef = useRef(true);
+  const lastConversationIdRef = useRef<string | null>(null);
+  const preserveScrollRef = useRef<{ prevHeight: number; prevTop: number } | null>(null);
+  const suppressScrollReadRef = useRef(false);
+  const scrollReadTimerRef = useRef<number | null>(null);
+  const draftsRef = useRef<Record<string, string>>({});
+  const replyRef = useRef("");
+
   const refreshNavCounts = useCallback(() => {
     window.dispatchEvent(new CustomEvent("admin:nav-counts-refresh"));
   }, []);
 
   const fetchList = useCallback(
     async (options: { silent?: boolean } = {}) => {
+      const seq = ++listSeqRef.current;
       if (!options.silent) setListLoading(true);
       try {
         const data = await apiGet<{
           items: ConversationItem[];
-          pagination: { total: number };
+          pagination: { total: number; totalPages?: number };
           counts: { unread: number; handoff: number };
         }>("/api/admin/customer-service/conversations", {
           page,
@@ -228,51 +279,133 @@ function AdminCustomerServiceContent() {
           unread: unreadOnly ? "unread" : undefined,
           search: search.trim() || undefined,
         });
+        if (seq !== listSeqRef.current) return;
         setItems(data.items);
         setTotal(data.pagination.total);
         setCounts(data.counts ?? { unread: 0, handoff: 0 });
         setListError(false);
-        setSelectedId((current) => {
-          if (current && data.items.some((item) => item.id === current)) return current;
-          const isDesktop =
-            typeof window !== "undefined" &&
-            typeof window.matchMedia === "function" &&
-            window.matchMedia("(min-width: 1280px)").matches;
-          return isDesktop ? (data.items[0]?.id ?? null) : null;
-        });
+        setListStale(false);
+
+        // 页码越界时收敛到最后一页
+        const totalPages = data.pagination.totalPages ?? 0;
+        if (totalPages > 0 && page > totalPages) {
+          updateParams({ page: String(totalPages) });
+          return;
+        }
+
+        const current = selectedIdRef.current;
+        const keepsCurrent =
+          current && data.items.some((item) => item.id === current) ? current : null;
+        const isDesktop =
+          typeof window !== "undefined" &&
+          typeof window.matchMedia === "function" &&
+          window.matchMedia("(min-width: 1280px)").matches;
+        const next = keepsCurrent ?? (isDesktop ? (data.items[0]?.id ?? null) : null);
+        if (next !== current) {
+          selectedIdRef.current = next;
+          setSelectedId(next);
+          setConversationParam(next);
+        }
       } catch {
+        if (seq !== listSeqRef.current) return;
         if (!options.silent) {
           setListError(true);
           showError("获取客服会话失败");
+        } else {
+          setListStale(true);
         }
       } finally {
-        if (!options.silent) setListLoading(false);
+        if (!options.silent && seq === listSeqRef.current) setListLoading(false);
       }
     },
-    [page, status, unreadOnly, search, showError]
+    [page, status, unreadOnly, search, showError, updateParams, setConversationParam]
   );
 
   const fetchDetail = useCallback(
-    async (id: string, options: { silent?: boolean } = {}) => {
+    async (
+      id: string,
+      options: { silent?: boolean; markRead?: boolean; before?: string } = {}
+    ) => {
+      const seq = ++detailSeqRef.current;
       if (!options.silent) setDetailLoading(true);
       try {
+        const query = new URLSearchParams();
+        if (options.before) query.set("before", options.before);
+        if (options.markRead) query.set("markRead", "1");
+        if (options.before) query.set("limit", "50");
+        const suffix = query.toString() ? `?${query.toString()}` : "";
         const data = await apiGet<ConversationDetail>(
-          `/api/admin/customer-service/conversations/${id}`
+          `/api/admin/customer-service/conversations/${id}${suffix}`
         );
-        setDetail(data);
+        if (seq !== detailSeqRef.current || selectedIdRef.current !== id) return;
+        if (data.markedRead) {
+          readMarkedRef.current = true;
+          refreshNavCounts();
+        } else if (data.conversation.adminUnreadCount > 0) {
+          // 轮询期间又来了新消息：允许下一次用户交互重新标记已读
+          readMarkedRef.current = false;
+        }
+        setDetail((prev) => {
+          if (options.before && prev && prev.conversation.id === id) {
+            const existingIds = new Set(prev.messages.map((message) => message.id));
+            const prepend = data.messages.filter((message) => !existingIds.has(message.id));
+            return { ...data, messages: [...prepend, ...prev.messages] };
+          }
+          if (options.silent && prev && prev.conversation.id === id && loadedEarlierRef.current) {
+            const firstIncomingAt = data.messages[0]?.createdAt ?? "";
+            const incomingIds = new Set(data.messages.map((message) => message.id));
+            const older = prev.messages.filter(
+              (message) =>
+                message.createdAt &&
+                !incomingIds.has(message.id) &&
+                (!firstIncomingAt || message.createdAt < firstIncomingAt)
+            );
+            return { ...data, messages: [...older, ...data.messages] };
+          }
+          return data;
+        });
+        const nextHistory = data.history ?? { hasMore: false, nextCursor: null };
+        if (options.before) {
+          setHistory(nextHistory);
+          loadedEarlierRef.current = true;
+        } else if (!options.silent) {
+          setHistory(nextHistory);
+          loadedEarlierRef.current = false;
+        } else if (!loadedEarlierRef.current) {
+          setHistory(nextHistory);
+        }
         setDetailError(false);
-        refreshNavCounts();
-      } catch {
+        setDetailStale(false);
+      } catch (error) {
+        if (seq !== detailSeqRef.current || selectedIdRef.current !== id) return;
+        if (options.markRead) readMarkedRef.current = false;
+        if (options.before) preserveScrollRef.current = null;
+        if (error instanceof ApiError && error.status === 404) {
+          // 会话已被删除/权限变更：退出当前会话，避免 URL 停留在无效 id
+          selectedIdRef.current = null;
+          setSelectedId(null);
+          setConversationParam(null);
+          setDetail(null);
+          setDetailError(false);
+          setDetailStale(false);
+          return;
+        }
         if (!options.silent) {
           setDetailError(true);
           showError("获取会话详情失败");
+        } else {
+          setDetailStale(true);
         }
       } finally {
-        if (!options.silent) setDetailLoading(false);
+        if (!options.silent && seq === detailSeqRef.current) setDetailLoading(false);
       }
     },
-    [refreshNavCounts, showError]
+    [refreshNavCounts, showError, setConversationParam]
   );
+
+  useEffect(() => {
+    selectedIdRef.current = selectedId;
+  }, [selectedId]);
 
   useEffect(() => {
     deferInEffect(fetchList);
@@ -280,57 +413,167 @@ function AdminCustomerServiceContent() {
 
   useEffect(() => {
     deferInEffect(() => {
-      setReply("");
+      const previousId = prevSelectedIdRef.current;
+      if (previousId && previousId !== selectedId) {
+        draftsRef.current[previousId] = replyRef.current;
+      }
+      prevSelectedIdRef.current = selectedId;
+      const draft = selectedId ? draftsRef.current[selectedId] ?? "" : "";
+      replyRef.current = draft;
+      setReply(draft);
       setDetail(null);
       setDetailError(false);
+      setDetailStale(false);
+      setHistory({ hasMore: false, nextCursor: null });
+      setLoadingEarlier(false);
+      loadedEarlierRef.current = false;
+      readMarkedRef.current = false;
+      messagesAtBottomRef.current = true;
+      preserveScrollRef.current = null;
+      profileSeqRef.current += 1;
+      setProfileLoading(false);
+      const markRead = markReadOnNextFetchRef.current;
+      markReadOnNextFetchRef.current = false;
       if (!selectedId) {
         setProfile(null);
         return;
       }
       setProfile(null);
       setProfileError("");
-      void fetchDetail(selectedId);
+      void fetchDetail(selectedId, { markRead });
     });
   }, [selectedId, fetchDetail]);
+
+  // 列表低频轮询（15s）；详情高频轮询（8s）；仅页面可见时请求
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void fetchList({ silent: true });
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [fetchList]);
 
   useEffect(() => {
     if (!selectedId) return;
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") {
-        void fetchList({ silent: true });
         void fetchDetail(selectedId, { silent: true });
       }
     }, 8000);
     return () => window.clearInterval(timer);
-  }, [selectedId, fetchList, fetchDetail]);
+  }, [selectedId, fetchDetail]);
 
+  // 回到标签页立即补一次刷新，避免等待轮询间隔
   useEffect(() => {
-    if (!detail) return;
-    if (detail.conversation.adminUnreadCount === 0) return;
-    window.dispatchEvent(new CustomEvent("admin:nav-counts-refresh"));
-  }, [detail]);
+    const onVisibility = () => {
+      if (document.visibilityState !== "visible") return;
+      void fetchList({ silent: true });
+      const id = selectedIdRef.current;
+      if (id) void fetchDetail(id, { silent: true });
+    };
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, [fetchList, fetchDetail]);
 
+  const markCurrentReadOnce = useCallback(() => {
+    const id = selectedIdRef.current;
+    if (!id || readMarkedRef.current) return;
+    readMarkedRef.current = true;
+    void fetchDetail(id, { silent: true, markRead: true });
+  }, [fetchDetail]);
+
+  const handleMessagesScroll = useCallback(() => {
+    const node = messagesRef.current;
+    if (!node) return;
+    messagesAtBottomRef.current =
+      node.scrollHeight - node.scrollTop - node.clientHeight < 80;
+    // 程序化滚动（自动贴底/加载更早定位）不算用户“阅读”动作
+    if (!suppressScrollReadRef.current) markCurrentReadOnce();
+  }, [markCurrentReadOnce]);
+
+  // 新消息到达：仅在用户停留底部时跟随；加载更早消息时恢复原阅读位置
   useEffect(() => {
     const node = messagesRef.current;
     if (!node) return;
-    node.scrollTop = node.scrollHeight;
+    const preserve = preserveScrollRef.current;
+    // 程序化滚动后的 scroll 事件不触发“阅读即已读”
+    suppressScrollReadRef.current = true;
+    if (scrollReadTimerRef.current) window.clearTimeout(scrollReadTimerRef.current);
+    scrollReadTimerRef.current = window.setTimeout(() => {
+      suppressScrollReadRef.current = false;
+      scrollReadTimerRef.current = null;
+    }, 350);
+    if (preserve) {
+      const previousHeight = node.scrollHeight - preserve.prevHeight;
+      node.scrollTop = preserve.prevTop + previousHeight;
+      preserveScrollRef.current = null;
+      return;
+    }
+    const conversationId = detail?.conversation.id ?? null;
+    const changed = lastConversationIdRef.current !== conversationId;
+    lastConversationIdRef.current = conversationId;
+    if (changed || messagesAtBottomRef.current) {
+      node.scrollTop = node.scrollHeight;
+    }
   }, [detail?.conversation.id, detail?.messages.length]);
+
+  useEffect(() => {
+    return () => {
+      if (scrollReadTimerRef.current) window.clearTimeout(scrollReadTimerRef.current);
+    };
+  }, []);
+
+  const loadEarlier = useCallback(async () => {
+    const id = selectedIdRef.current;
+    if (!id || loadingEarlier || !history.hasMore || !history.nextCursor) return;
+    const node = messagesRef.current;
+    if (node) {
+      preserveScrollRef.current = { prevHeight: node.scrollHeight, prevTop: node.scrollTop };
+    }
+    setLoadingEarlier(true);
+    await fetchDetail(id, { silent: true, before: history.nextCursor });
+    setLoadingEarlier(false);
+  }, [loadingEarlier, history, fetchDetail]);
+
+  const handleSelectConversation = useCallback(
+    (id: string) => {
+      if (id === selectedIdRef.current) {
+        // 同会话再次点击：只补一次“已读”，不重置分页/滚动
+        markCurrentReadOnce();
+        return;
+      }
+      markReadOnNextFetchRef.current = true;
+      selectedIdRef.current = id;
+      setSelectedId(id);
+      setConversationParam(id);
+    },
+    [markCurrentReadOnce, setConversationParam]
+  );
+
+  const leaveConversation = useCallback(() => {
+    selectedIdRef.current = null;
+    setSelectedId(null);
+    setConversationParam(null);
+  }, [setConversationParam]);
 
   const hasFilters = Boolean(search) || status !== "all" || unreadOnly;
 
   const sendReply = async () => {
     if (!detail || !reply.trim() || sending) return;
+    const conversationId = detail.conversation.id;
+    const content = reply.trim();
     setSending(true);
     try {
       await apiPost(
-        `/api/admin/customer-service/conversations/${detail.conversation.id}/messages`,
-        {
-          content: reply.trim(),
-        }
+        `/api/admin/customer-service/conversations/${conversationId}/messages`,
+        { content }
       );
-      setReply("");
+      delete draftsRef.current[conversationId];
       success("已回复");
-      await fetchDetail(detail.conversation.id, { silent: true });
+      if (selectedIdRef.current === conversationId) {
+        replyRef.current = "";
+        setReply("");
+        await fetchDetail(conversationId, { silent: true });
+      }
       await fetchList({ silent: true });
       refreshNavCounts();
     } catch (error) {
@@ -342,14 +585,28 @@ function AdminCustomerServiceContent() {
 
   const runAction = async (action: "close" | "resume_ai") => {
     if (!detail || actionLoading) return;
+    if (action === "close") {
+      const confirmed = await confirmDialog({
+        title: "结束会话",
+        description: "结束后用户将收到会话结束提示；继续留言会重新开始 AI 会话。",
+        confirmText: "结束会话",
+        cancelText: "取消",
+        type: "warning",
+      });
+      if (!confirmed) return;
+    }
+    const conversationId = detail.conversation.id;
     setActionLoading(action);
     try {
-      await apiPatch(`/api/admin/customer-service/conversations/${detail.conversation.id}`, {
+      await apiPatch(`/api/admin/customer-service/conversations/${conversationId}`, {
         action,
       });
       success(action === "close" ? "会话已结束" : "已恢复 AI 顾问");
-      await fetchDetail(detail.conversation.id, { silent: true });
+      if (selectedIdRef.current === conversationId) {
+        await fetchDetail(conversationId, { silent: true });
+      }
       await fetchList({ silent: true });
+      refreshNavCounts();
     } catch (error) {
       showError(error instanceof Error ? error.message : "操作失败");
     } finally {
@@ -359,17 +616,21 @@ function AdminCustomerServiceContent() {
 
   const loadProfile = async () => {
     if (!detail || profileLoading) return;
+    const conversationId = detail.conversation.id;
+    const seq = ++profileSeqRef.current;
     setProfileLoading(true);
     setProfileError("");
     try {
       const data = await apiGet<AdvisorProfilePayload>(
-        `/api/admin/customer-service/conversations/${detail.conversation.id}/profile`
+        `/api/admin/customer-service/conversations/${conversationId}/profile`
       );
+      if (seq !== profileSeqRef.current || selectedIdRef.current !== conversationId) return;
       setProfile(data);
     } catch (error) {
+      if (seq !== profileSeqRef.current || selectedIdRef.current !== conversationId) return;
       setProfileError(error instanceof Error ? error.message : "获取顾问画像失败");
     } finally {
-      setProfileLoading(false);
+      if (seq === profileSeqRef.current) setProfileLoading(false);
     }
   };
 
@@ -429,8 +690,13 @@ function AdminCustomerServiceContent() {
               value={search}
               onCommit={(next) => updateParams({ search: next || null })}
               ariaLabel="搜索会话"
-              placeholder="搜索昵称 / 手机号 / 用户 ID"
+              placeholder="搜索昵称 / 手机号后 4-11 位 / 用户 ID"
             />
+            {listStale && (
+              <p className="mt-2 text-xs text-status-warning-strong">
+                数据更新失败，正在重试…
+              </p>
+            )}
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto max-xl:max-h-[60vh] max-xl:min-h-[320px]">
@@ -469,7 +735,7 @@ function AdminCustomerServiceContent() {
                   <button
                     key={item.id}
                     type="button"
-                    onClick={() => setSelectedId(item.id)}
+                    onClick={() => handleSelectConversation(item.id)}
                     aria-current={selectedId === item.id ? "true" : undefined}
                     className={cn(
                       "w-full px-4 py-3 text-left transition-colors",
@@ -485,6 +751,11 @@ function AdminCustomerServiceContent() {
                           {item.adminUnreadCount > 0 && (
                             <Badge variant="danger" size="sm">
                               {item.adminUnreadCount > 99 ? "99+" : item.adminUnreadCount}
+                            </Badge>
+                          )}
+                          {currentAdminId && item.assignedAdminId === currentAdminId && (
+                            <Badge variant="info" size="sm">
+                              我接待
                             </Badge>
                           )}
                         </div>
@@ -570,7 +841,7 @@ function AdminCustomerServiceContent() {
                 <div className="flex min-w-0 items-center gap-3">
                   <button
                     type="button"
-                    onClick={() => setSelectedId(null)}
+                    onClick={() => leaveConversation()}
                     className="rounded-full p-1.5 text-ink-muted hover:bg-surface-hover xl:hidden"
                     aria-label="返回会话列表"
                   >
@@ -588,9 +859,24 @@ function AdminCustomerServiceContent() {
                       {detail.conversation.status === "HUMAN_REQUESTED" &&
                         detail.conversation.handoffRequestedAt && (
                           <Badge variant="warning" size="sm">
-                            已请求转人工
+                            已请求转人工 · {formatRelativeTime(detail.conversation.handoffRequestedAt)}
                           </Badge>
                         )}
+                      {detail.conversation.aiGenerating && (
+                        <Badge variant="info" size="sm">
+                          AI 生成中
+                        </Badge>
+                      )}
+                      {detail.conversation.userUnreadCount > 0 && (
+                        <Badge variant="warning" size="sm">
+                          用户未读 {detail.conversation.userUnreadCount}
+                        </Badge>
+                      )}
+                      {detail.user.status !== "ACTIVE" && (
+                        <Badge variant="danger" size="sm">
+                          账号状态：{detail.user.status}
+                        </Badge>
+                      )}
                     </div>
                     <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
                       <span>
@@ -599,6 +885,26 @@ function AdminCustomerServiceContent() {
                       </span>
                       <span>·</span>
                       <span>{detail.user.phone}</span>
+                      {canReadUsers && (
+                        <>
+                          <span>·</span>
+                          <a
+                            href={`/admin/users?user=${encodeURIComponent(detail.user.id)}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 text-brand-primary hover:underline"
+                          >
+                            <UserRound className="h-3.5 w-3.5" />
+                            用户详情
+                          </a>
+                        </>
+                      )}
+                      {detail.conversation.assignedAdminName && (
+                        <>
+                          <span>·</span>
+                          <span>接待人：{detail.conversation.assignedAdminName}</span>
+                        </>
+                      )}
                       {detail.conversation.latestReportId && canReadReport && (
                         <>
                           <span>·</span>
@@ -656,6 +962,12 @@ function AdminCustomerServiceContent() {
                 </div>
               </div>
 
+              {detailStale && (
+                <div className="mx-4 mt-3 text-xs text-status-warning-strong">
+                  实时更新失败，正在重试…
+                </div>
+              )}
+
               {profileError && (
                 <div className="mx-4 mt-4">
                   <InlineError message={profileError} />
@@ -696,7 +1008,20 @@ function AdminCustomerServiceContent() {
                 </PanelCard>
               )}
 
-              <div ref={messagesRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4">
+              <div ref={messagesRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" onScroll={handleMessagesScroll} aria-live="polite">
+                {history.hasMore && (
+                  <div className="flex justify-center pb-1">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      loading={loadingEarlier}
+                      disabled={loadingEarlier}
+                      onClick={() => void loadEarlier()}
+                    >
+                      加载更早消息
+                    </Button>
+                  </div>
+                )}
                 {detail.messages.length === 0 ? (
                   <p className="py-8 text-center text-sm text-ink-muted">暂无消息</p>
                 ) : (
@@ -715,7 +1040,12 @@ function AdminCustomerServiceContent() {
                         )}
                       >
                         <div className="mb-1 flex items-center gap-2 text-xs opacity-70">
-                          <span>{SENDER_LABELS[message.senderType] || message.senderType}</span>
+                          <span>
+                            {SENDER_LABELS[message.senderType] || message.senderType}
+                            {message.senderType === "ADMIN" && message.adminName
+                              ? `（${message.adminName}）`
+                              : ""}
+                          </span>
                           <span>{formatDateTime(message.createdAt)}</span>
                         </div>
                         <p className="whitespace-pre-wrap break-words leading-relaxed">
@@ -735,7 +1065,17 @@ function AdminCustomerServiceContent() {
                     <Textarea
                       aria-label="回复内容"
                       value={reply}
-                      onChange={(event) => setReply(event.target.value)}
+                      onChange={(event) => {
+                        setReply(event.target.value);
+                        replyRef.current = event.target.value;
+                      }}
+                      onFocus={markCurrentReadOnce}
+                      onKeyDown={(event) => {
+                        if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                          event.preventDefault();
+                          void sendReply();
+                        }
+                      }}
                       placeholder="输入给用户的回复，支持换行，最多 2000 字"
                       maxLength={2000}
                       rows={3}

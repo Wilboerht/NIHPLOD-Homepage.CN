@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import React from "react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { ClipboardCheck, MessageSquare } from "lucide-react";
 import { CollapsiblePanel } from "@/components/admin/CollapsiblePanel";
@@ -16,8 +16,14 @@ import { SystemAlertsPanel } from "@/components/admin/SystemAlertsPanel";
 import { TrendPanel } from "@/components/admin/TrendPanel";
 import type { OwnerGovernanceData, SecurityMonitorData } from "@/lib/admin-dashboard-governance";
 
+const pathnameState = vi.hoisted(() => ({ current: "/admin" }));
+
+vi.mock("next/navigation", () => ({
+  usePathname: () => pathnameState.current,
+}));
+
 const EMPTY_OWNER_DATA: OwnerGovernanceData = {
-  approvals: { pending: 0, approvedAwaiting: 0, recent: [], latestPending: [] },
+  approvals: { pending: 0, approvedAwaiting: 0, activeOwners: 0, recent: [], latestPending: [] },
   holders: [],
   ownerOnly: { total: 0, nonOwner: 0, events: [] },
   protectionRules: [],
@@ -198,6 +204,39 @@ describe("管理端仪表盘组件", () => {
       "href",
       "/admin/webhook-failures"
     );
+  });
+
+  it("SystemAlertIndicator 仅图标模式不撑满整行，带标签模式才撑满", () => {
+    const alerts = [{ key: "cron", label: "定时任务失败", count: 2, href: "/admin/cron-tasks" }];
+    const { rerender } = render(<SystemAlertIndicator alerts={alerts} />);
+
+    const details = screen.getByLabelText("系统告警，共 2 项").closest("details");
+    expect(details).not.toHaveClass("w-full");
+
+    rerender(<SystemAlertIndicator alerts={alerts} showLabel />);
+    expect(screen.getByLabelText("系统告警，共 2 项").closest("details")).toHaveClass("w-full");
+  });
+
+  it("SystemAlertIndicator 路由切换后自动收起弹层", () => {
+    pathnameState.current = "/admin";
+    const { rerender } = render(
+      <SystemAlertIndicator
+        alerts={[{ key: "cron", label: "定时任务失败", count: 2, href: "/admin/cron-tasks" }]}
+      />
+    );
+
+    const trigger = screen.getByLabelText("系统告警，共 2 项");
+    const details = trigger.closest("details") as HTMLDetailsElement;
+    fireEvent.click(trigger);
+    expect(details.open).toBe(true);
+
+    pathnameState.current = "/admin/cron-tasks";
+    rerender(
+      <SystemAlertIndicator
+        alerts={[{ key: "cron", label: "定时任务失败", count: 2, href: "/admin/cron-tasks" }]}
+      />
+    );
+    expect(details.open).toBe(false);
   });
 
   it("PendingQueue 全部为零时不渲染，避免与完成态卡片重复", () => {

@@ -192,6 +192,15 @@ export const WECOM_EVENTS = [
     critical: true,
   },
   {
+    key: "approval.audit_failed",
+    label: "审批审计写入失败",
+    description: "审批决策/执行审计落库失败，需人工核查",
+    category: "approval",
+    type: "admin",
+    defaultTargets: ["main"],
+    critical: true,
+  },
+  {
     key: "cron.failure",
     label: "定时任务失败",
     description: "cron/external 触发失败或超时",

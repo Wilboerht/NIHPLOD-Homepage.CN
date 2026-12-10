@@ -9,9 +9,11 @@ import { apiConsole } from "@/lib/logger";
 import {
   EMAIL_PROVIDER,
   getEmailAdminCredential,
+  sanitizeEmailConsoleUrl,
   upsertEmailAdminCredential,
 } from "@/lib/email/accounts";
 import { isEmailCredentialKeyConfigured } from "@/lib/email/credentials";
+import { isValidEmailAddress } from "@/lib/email/address";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -19,9 +21,21 @@ export const runtime = "nodejs";
 const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" } as const;
 
 const UpdateSchema = z.object({
-  account: z.string().trim().min(3).max(254),
+  account: z
+    .string()
+    .trim()
+    .min(3)
+    .max(254)
+    .refine((value) => isValidEmailAddress(value), "邮箱地址格式不正确"),
   password: z.string().min(1).max(512).optional().nullable(),
-  consoleUrl: z.string().trim().url().max(500).optional().nullable(),
+  consoleUrl: z
+    .string()
+    .trim()
+    .url()
+    .max(500)
+    .refine((value) => /^https?:\/\//i.test(value), "仅支持 http/https 地址")
+    .optional()
+    .nullable(),
   totpCode: z.string().trim().min(6).max(20),
 });
 
@@ -58,7 +72,7 @@ export async function GET(request: NextRequest) {
         data: {
           provider: EMAIL_PROVIDER,
           account: credential?.account ?? "postmaster@nihplod.cn",
-          consoleUrl: credential?.consoleUrl ?? "https://qiye.aliyun.com/",
+          consoleUrl: sanitizeEmailConsoleUrl(credential?.consoleUrl),
           configured: Boolean(credential),
           updatedAt: credential?.updatedAt ? credential.updatedAt.toISOString() : null,
         },
@@ -121,7 +135,7 @@ export async function PUT(request: NextRequest) {
         success: true,
         data: {
           account: credential.account,
-          consoleUrl: credential.consoleUrl,
+          consoleUrl: sanitizeEmailConsoleUrl(credential.consoleUrl),
           configured: true,
           updatedAt: credential.updatedAt.toISOString(),
         },

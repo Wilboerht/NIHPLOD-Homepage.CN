@@ -31,6 +31,7 @@ import { buildAdvisorAdminLink } from "@/lib/advisor-admin-link";
 import { BA_URL, buildBaAdminLink } from "@/lib/ba-admin-link";
 import { ADVISOR_URL } from "@/lib/diary-utils";
 import { apiConsole } from "@/lib/logger";
+import { hasDangerAlert } from "@/lib/system-alerts";
 import { cn } from "@/lib/utils";
 import { useAdminSession } from "@/contexts/AdminSessionContext";
 import { useToast } from "@/components/ui/Toast";
@@ -186,6 +187,7 @@ export function AdminShell({
   const [loggingOut, setLoggingOut] = useState(false);
   const [navCounts, setNavCounts] = useState<NavCounts>(EMPTY_NAV_COUNTS);
   const [systemAlerts, setSystemAlerts] = useState<SystemAlert[]>([]);
+  const [alertsUpdatedAt, setAlertsUpdatedAt] = useState<string | undefined>(undefined);
   const [navCountsVersion, setNavCountsVersion] = useState(0);
   const drawerTrapRef = useFocusTrap(drawerOpen);
 
@@ -257,14 +259,19 @@ export function AdminShell({
     window.addEventListener("admin:nav-counts-refresh", refresh);
     // 新简历/新兑换没有实时推送，低频轮询 + 回到页面时刷新作为兜底
     const timer = window.setInterval(() => {
-      // 标签页隐藏时跳过轮询；focus 监听仍在用户回到页面时刷新
+      // 标签页隐藏时跳过轮询；focus/visibilitychange 监听仍会在用户回到页面时刷新
       if (document.visibilityState === "visible") refresh();
     }, 60_000);
+    const handleVisibility = () => {
+      if (document.visibilityState === "visible") refresh();
+    };
     window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", handleVisibility);
     return () => {
       window.removeEventListener("admin:nav-counts-refresh", refresh);
       window.clearInterval(timer);
       window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", handleVisibility);
     };
   }, []);
 
@@ -291,12 +298,15 @@ export function AdminShell({
     if (!canReadAny) return;
 
     let cancelled = false;
-    apiGet<NavCounts & { systemAlerts?: SystemAlert[] }>("/api/admin/nav-counts")
+    apiGet<NavCounts & { systemAlerts?: SystemAlert[]; generatedAt?: string }>(
+      "/api/admin/nav-counts"
+    )
       .then((data) => {
         if (cancelled) return;
-        const { systemAlerts: alerts, ...counts } = data;
+        const { systemAlerts: alerts, generatedAt, ...counts } = data;
         setNavCounts({ ...EMPTY_NAV_COUNTS, ...counts });
         setSystemAlerts(Array.isArray(alerts) ? alerts : []);
+        setAlertsUpdatedAt(typeof generatedAt === "string" ? generatedAt : undefined);
       })
       .catch((error) => {
         if (!cancelled) apiConsole.warn("侧边栏待处理数量加载失败:", error);
@@ -387,6 +397,7 @@ export function AdminShell({
           permissions={permissionList}
           navCounts={navCounts}
           systemAlerts={systemAlerts}
+          alertsUpdatedAt={alertsUpdatedAt}
           collapsed={collapsed}
           userName={name}
           userRole={role}
@@ -436,6 +447,7 @@ export function AdminShell({
             permissions={permissionList}
             navCounts={navCounts}
             systemAlerts={systemAlerts}
+            alertsUpdatedAt={alertsUpdatedAt}
             onNavigate={() => setDrawerOpen(false)}
             onClose={() => setDrawerOpen(false)}
             userName={name}
@@ -519,6 +531,7 @@ export function AdminShell({
                     alerts={systemAlerts}
                     align="end"
                     showHistoryLink={permissions?.has("audit:read") ?? false}
+                    updatedAt={alertsUpdatedAt}
                   />
                   <span aria-hidden="true" className="h-4 w-px bg-line" />
                 </>
@@ -567,6 +580,7 @@ interface SidebarContentProps {
   permissions?: string[];
   navCounts?: NavCounts;
   systemAlerts?: SystemAlert[];
+  alertsUpdatedAt?: string;
   /** 桌面端折叠为图标模式 */
   collapsed?: boolean;
   onNavigate?: () => void;
@@ -598,6 +612,7 @@ function SidebarContent({
   permissions,
   navCounts = EMPTY_NAV_COUNTS,
   systemAlerts = [],
+  alertsUpdatedAt,
   collapsed = false,
   onNavigate,
   onClose,
@@ -611,6 +626,7 @@ function SidebarContent({
   const displayName = userName || "管理员";
   const roleLabel = userRole ? getAdminRoleLabel(userRole, userCustomized) : "管理员";
   const alertCount = systemAlerts.reduce((sum, alert) => sum + alert.count, 0);
+  const alertDanger = hasDangerAlert(systemAlerts);
   const userLabel = `${displayName} · ${roleLabel}`;
   const initials = displayName.trim().slice(0, 1).toUpperCase() || "管";
 
@@ -835,6 +851,7 @@ function SidebarContent({
               alerts={systemAlerts}
               showLabel={!collapsed}
               showHistoryLink={permissions?.includes("audit:read") ?? false}
+              updatedAt={alertsUpdatedAt}
             />
           </div>
         )}
@@ -852,7 +869,11 @@ function SidebarContent({
               <span
                 className={cn(
                   "h-2 w-2 rounded-full",
-                  alertCount > 0 ? "bg-status-warning-fg" : "bg-status-success-fg"
+                  alertDanger
+                    ? "bg-status-danger-fg"
+                    : alertCount > 0
+                      ? "bg-status-warning-fg"
+                      : "bg-status-success-fg"
                 )}
               />
             </span>
@@ -865,7 +886,11 @@ function SidebarContent({
                 <span
                   className={cn(
                     "h-1.5 w-1.5 rounded-full",
-                    alertCount > 0 ? "bg-status-warning-fg" : "bg-status-success-fg"
+                    alertDanger
+                      ? "bg-status-danger-fg"
+                      : alertCount > 0
+                        ? "bg-status-warning-fg"
+                        : "bg-status-success-fg"
                   )}
                   aria-hidden="true"
                 />

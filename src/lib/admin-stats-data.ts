@@ -112,12 +112,14 @@ export interface AdminStatsData {
   pendingAfterSalesOldestAt?: string;
   /** BA 举报待处理数（ba:complaints:*，由 BA 服务返回） */
   pendingBaComplaints?: number;
-  /** 注销失败人工队列数（users:read，与注销队列页面权限一致） */
+  /** 注销失败人工队列数（users:read + users:security:write，与告警入口/页面权限一致） */
   failedAccountDeletions?: number;
   /** Webhook 失败队列条数（webhooks:read） */
   webhookFailures?: number;
   /** 近 24 小时定时任务失败次数（cron:read） */
   cronFailures24h?: number;
+  /** 已启用邮箱账号的同步异常数（email:read） */
+  emailSyncFailures?: number;
   /** 待审批/待执行数量（approvals:review 或 approvals:request） */
   pendingApprovals?: number;
 }
@@ -248,8 +250,9 @@ export function buildAdminStatsData(
     data.newUsersToday = counts.newUsersTodayCount;
     data.userTrend = trend(counts.userTrendValues);
   }
-  // 注销失败属于需要人工干预的安全告警，仅对有安全写入权限的角色展示。
-  if (can("users:security:write")) {
+  // 注销失败属于需要人工干预的安全告警；与告警入口/注销队列页面一致，
+  // 需要 read + security:write 才展示，避免出现点进去 403 的深链。
+  if (can("users:read") && can("users:security:write")) {
     data.failedAccountDeletions = counts.failedAccountDeletionsCount;
   }
   if (can("products:read")) {

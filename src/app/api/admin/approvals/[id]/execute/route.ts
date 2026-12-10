@@ -8,6 +8,8 @@ import { executeRequesterApproval } from "@/lib/admin-approval";
 import { approvalErrorResponse } from "@/lib/admin-approval-http";
 
 export const dynamic = "force-dynamic";
+// 与 approve/retry 保持一致：申请人执行同样可能触发批量导入
+export const maxDuration = 300;
 
 const NO_STORE_HEADERS = {
   "Cache-Control": "no-store, private",

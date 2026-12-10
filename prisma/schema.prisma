@@ -524,6 +524,10 @@ model SupportConversation {
   adminUnreadCount   Int       @default(0)
   userUnreadCount    Int       @default(0)
   closedAt           DateTime?
+  /**
+   * AI 生成锁：防止客户端超时重试/多端并发导致重复调用 AI（TTL 120s）
+   */
+  aiGeneratingAt     DateTime?
   metadata           Json?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @default(now()) @updatedAt
@@ -1094,7 +1098,9 @@ model NotificationOutbox {
   @@index([channel, status])
 }
 
-/** 企业微信事件路由覆盖：默认值在 wecom-events.ts，表中只存事件/目标覆盖。 */
+/**
+ * 企业微信事件路由覆盖：默认值在 wecom-events.ts，表中只存事件/目标覆盖。
+ */
 model WecomRouteOverride {
   id             String    @id @default(cuid())
   eventKey       String
@@ -1352,6 +1358,44 @@ model AuditAlertState {
   lastSentAt DateTime
   lastCount  Int
   updatedAt  DateTime @updatedAt
+}
+
+// ============================================
+// 系统告警生命周期（触发 / 恢复）
+// ============================================
+
+enum SystemAlertTransition {
+  ACTIVATED
+  RESOLVED
+}
+
+/**
+ * 当前系统告警状态（按告警 key 唯一）
+ */
+model SystemAlertState {
+  key         String    @id
+  active      Boolean   @default(false)
+  count       Int       @default(0)
+  firstSeenAt DateTime?
+  lastSeenAt  DateTime?
+  resolvedAt  DateTime?
+  updatedAt   DateTime  @updatedAt
+}
+
+/**
+ * 系统告警状态变更事件（只记录触发/恢复，不记录计数波动）
+ */
+model SystemAlertEvent {
+  id            String                @id @default(cuid())
+  alertKey      String
+  transition    SystemAlertTransition
+  count         Int
+  previousCount Int                   @default(0)
+  occurredAt    DateTime              @default(now())
+
+  @@index([alertKey, occurredAt(sort: Desc)])
+  @@index([transition, occurredAt(sort: Desc)])
+  @@index([occurredAt(sort: Desc)])
 }
 
 // ============================================
@@ -2151,30 +2195,33 @@ model ResumeDeletionTask {
 
 /// 共享邮箱账号：IMAP 收信 + SMTP 发信；密码 AES-256-GCM 加密存储
 model EmailAccount {
-  id               String   @id @default(cuid())
-  address          String   @unique
+  id               String    @id @default(cuid())
+  address          String    @unique
   displayName      String?
-  imapHost         String   @default("imap.qiye.aliyun.com")
-  imapPort         Int      @default(993)
-  imapSecure       Boolean  @default(true)
-  smtpHost         String   @default("smtp.qiye.aliyun.com")
-  smtpPort         Int      @default(465)
-  smtpSecure       Boolean  @default(true)
+  imapHost         String    @default("imap.qiye.aliyun.com")
+  imapPort         Int       @default(993)
+  imapSecure       Boolean   @default(true)
+  smtpHost         String    @default("smtp.qiye.aliyun.com")
+  smtpPort         Int       @default(465)
+  smtpSecure       Boolean   @default(true)
   username         String
-  passwordEnc      String   @db.Text
-  isEnabled        Boolean  @default(true)
-  isDefaultSender  Boolean  @default(false)
-  signatureText    String?  @db.Text
-  notifyEnabled    Boolean  @default(true)
-  notifyTargets    String[] @default(["main"])
+  passwordEnc      String    @db.Text
+  isEnabled        Boolean   @default(true)
+  isDefaultSender  Boolean   @default(false)
+  signatureText    String?   @db.Text
+  notifyEnabled    Boolean   @default(true)
+  notifyTargets    String[]  @default(["main"])
+  allowedRoles     String[]  @default(["admin", "ops", "support"])
   lastSyncAt       DateTime?
-  lastSyncError    String?  @db.Text
+  lastSyncError    String?   @db.Text
   createdByAdminId String?
-  createdAt        DateTime @default(now())
-  updatedAt        DateTime @updatedAt
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
 
   messages   EmailMessage[]
   syncStates EmailSyncState[]
+  sendJobs   EmailSendJob[]
+  drafts     EmailDraft[]
 
   @@index([isEnabled])
 }
@@ -2183,10 +2230,11 @@ model EmailAccount {
 model EmailSyncState {
   accountId   String
   folder      String
+  imapPath    String?
   uidValidity BigInt?
   lastUid     BigInt?
   lastSyncAt  DateTime?
-  lastError   String?  @db.Text
+  lastError   String?   @db.Text
 
   account EmailAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
@@ -2233,18 +2281,110 @@ model EmailMessage {
 
 /// 邮件附件：私有存储，禁止公开访问
 model EmailAttachment {
-  id          String   @id @default(cuid())
-  messageId   String
-  filename    String
-  contentType String
-  sizeBytes   Int
-  storageKey  String   @db.Text
-  contentId   String?
-  createdAt   DateTime @default(now())
+  id            String    @id @default(cuid())
+  messageId     String
+  filename      String
+  contentType   String
+  sizeBytes     Int
+  storageKey    String    @db.Text
+  contentId     String?
+  isDangerous   Boolean   @default(false)
+  scanStatus    String    @default("SKIPPED") // SKIPPED | CLEAN | INFECTED | ERROR
+  scanSignature String?   @db.Text
+  scannedAt     DateTime?
+  createdAt     DateTime  @default(now())
 
   message EmailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
 
   @@index([messageId])
+}
+
+/// 异步发信队列：附件邮件先落库，由 cron 后台发送，避免请求超时
+model EmailSendJob {
+  id                String    @id @default(cuid())
+  accountId         String
+  adminId           String?
+  adminEmail        String?
+  adminName         String?
+  status            String    @default("PENDING") // PENDING | PROCESSING | SENT | FAILED
+  toAddresses       Json
+  ccAddresses       Json?
+  bccAddresses      Json?
+  subject           String    @db.Text
+  textBody          String?   @db.Text
+  htmlBody          String?   @db.Text
+  addSignature      Boolean   @default(true)
+  inReplyToId       String?
+  attempts          Int       @default(0)
+  maxAttempts       Int       @default(3)
+  lastError         String?   @db.Text
+  nextAttemptAt     DateTime  @default(now())
+  messageId         String?
+  internetMessageId String?
+  startedAt         DateTime?
+  finishedAt        DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  account     EmailAccount             @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  attachments EmailSendJobAttachment[]
+
+  @@index([status, nextAttemptAt])
+  @@index([createdAt])
+}
+
+/// 队列附件：私有存储，发送完成或最终失败后删除
+model EmailSendJobAttachment {
+  id          String   @id @default(cuid())
+  jobId       String
+  filename    String
+  contentType String
+  sizeBytes   Int
+  storageKey  String   @db.Text
+  isDangerous Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  job EmailSendJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+
+  @@index([jobId])
+}
+
+/// 发信草稿：按管理员/邮箱保存，发送成功后删除
+model EmailDraft {
+  id           String   @id @default(cuid())
+  accountId    String
+  adminId      String?
+  toAddresses  Json
+  ccAddresses  Json?
+  bccAddresses Json?
+  subject      String   @db.Text
+  textBody     String?  @db.Text
+  htmlBody     String?  @db.Text
+  addSignature Boolean  @default(true)
+  inReplyToId  String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  account     EmailAccount           @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  attachments EmailDraftAttachment[]
+
+  @@index([accountId, updatedAt(sort: Desc)])
+}
+
+/// 草稿附件：私有存储，草稿删除/替换时清理
+model EmailDraftAttachment {
+  id          String   @id @default(cuid())
+  draftId     String
+  filename    String
+  contentType String
+  sizeBytes   Int
+  storageKey  String   @db.Text
+  isDangerous Boolean  @default(false)
+  createdAt   DateTime @default(now())
+
+  draft EmailDraft @relation(fields: [draftId], references: [id], onDelete: Cascade)
+
+  @@index([draftId])
 }
 
 /// 邮件服务全局设置单例（id 固定为 default）

@@ -14,11 +14,10 @@ import { PrismaClient } from "../src/generated/prisma/client.js";
 import { PrismaPg } from "@prisma/adapter-pg";
 import pg from "pg";
 import { encryptEmailSecret } from "../src/lib/email/credentials";
+import { isValidEmailAddress } from "../src/lib/email/address";
 
 config({ path: ".env.local" });
-if (!process.env.DATABASE_URL) {
-  config({ path: ".env" });
-}
+config({ path: ".env" });
 
 const provider = "aliyun-enterprise-mail";
 
@@ -38,6 +37,9 @@ async function main() {
   }
 
   const account = (process.env.EMAIL_ADMIN_ACCOUNT || "postmaster@nihplod.cn").trim();
+  if (!isValidEmailAddress(account)) {
+    throw new Error("管理员账号格式不正确");
+  }
   let password = process.env.EMAIL_ADMIN_PASSWORD?.trim() ?? "";
   if (!password) {
     password = await readPassword();

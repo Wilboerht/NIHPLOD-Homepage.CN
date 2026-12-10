@@ -14,6 +14,7 @@ export interface EmailAccountSummary {
   signatureText: string | null;
   notifyEnabled: boolean;
   notifyTargets: string[];
+  allowedRoles: string[];
   lastSyncAt: string | null;
   lastSyncError: string | null;
   createdAt: string;
@@ -32,6 +33,8 @@ export interface EmailListItem {
   isRead: boolean;
   isStarred: boolean;
   isOutbound: boolean;
+  isBounce: boolean;
+  threadId?: string | null;
   attachmentCount: number;
 }
 
@@ -46,6 +49,10 @@ export interface EmailAttachmentSummary {
   contentType: string;
   sizeBytes: number;
   isInline?: boolean;
+  isDangerous?: boolean;
+  scanStatus?: "SKIPPED" | "CLEAN" | "INFECTED" | "ERROR";
+  scanSignature?: string | null;
+  blocked?: boolean;
 }
 
 export interface EmailDetail {
@@ -65,6 +72,7 @@ export interface EmailDetail {
     isRead: boolean;
     isStarred: boolean;
     isOutbound: boolean;
+    isBounce: boolean;
     inReplyTo: string | null;
     renderedHtml: string;
     textBody: string | null;
@@ -72,9 +80,64 @@ export interface EmailDetail {
   attachments: EmailAttachmentSummary[];
 }
 
+export interface EmailThreadItem {
+  id: string;
+  folder: string;
+  subject: string;
+  fromName: string | null;
+  fromAddress: string;
+  snippet: string | null;
+  receivedAt: string;
+  isRead: boolean;
+  isOutbound: boolean;
+  attachmentCount: number;
+  isCurrent: boolean;
+}
+
+export interface EmailDraftItem {
+  id: string;
+  accountId: string;
+  accountAddress: string;
+  accountName: string | null;
+  to: string[];
+  cc: string[];
+  bcc: string[];
+  subject: string;
+  text: string;
+  html: string;
+  addSignature: boolean;
+  inReplyToId: string | null;
+  attachments: {
+    id: string;
+    filename: string;
+    contentType: string;
+    sizeBytes: number;
+    isDangerous: boolean;
+  }[];
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface EmailSettings {
   signatureText: string | null;
   updatedAt: string | null;
+}
+
+export interface EmailSendJobItem {
+  id: string;
+  status: "PENDING" | "PROCESSING" | "SENT" | "FAILED";
+  subject: string;
+  attempts: number;
+  maxAttempts: number;
+  lastError: string | null;
+  createdAt: string;
+  startedAt: string | null;
+  finishedAt: string | null;
+  messageId: string | null;
+  internetMessageId: string | null;
+  account: { address: string; displayName: string | null };
+  attachmentCount: number;
+  hasDangerousAttachment: boolean;
 }
 
 export interface EmailAdminCredentialInfo {

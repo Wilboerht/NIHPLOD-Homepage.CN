@@ -4,13 +4,13 @@
 
 - 统一使用 `src/components/ui/Modal.tsx`，禁止页面自建 Portal。
 - 所有弹窗必须有 `title`（无标题时提供 `ariaLabel`）。
-- 操作按钮放在 `footer`，移动端固定在滚动区外并包含安全区。
+- 表单类弹窗的操作按钮放在 `footer`，移动端固定在滚动区外并包含安全区（sheet 详情抽屉见下方「详情抽屉与 URL」）。
 - 长表单/批量导入使用 `mobileFullScreen`，手机端全屏显示。
 - 需要确认关闭的表单传 `closeGuard`，保存中禁止关闭。
 - 一次性密钥/密码：禁止遮罩、Esc、X 关闭，必须显式确认已保存。
 - 嵌套弹窗由 Modal 统一处理：下层 `inert + aria-hidden`，仅顶层 `aria-modal`。
 - 管理端视觉（`.admin-theme`）对齐 shadcn：`ring-1` 描边、无边框头部、full-bleed 底部操作区（`bg-surface-subtle`）、右上角 ghost 关闭按钮；C 端保持原样。
-- 长内容详情抽屉（如用户详情）使用 `drawerStyle="floating"`：桌面端 12px 内嵌悬浮卡片，移动端仍全屏；卡片内部 section 使用分隔线/扁平结构，避免卡片套卡片。
+- 长内容详情抽屉（如用户详情）使用 `drawerStyle="sheet"`：对齐 Co-data Sheet，右侧 980px 上限、透明内容区 + 12px 间距的独立悬浮卡片；桌面端主内容与 360px 侧栏卡片分栏独立滚动，移动端整页滚动；操作入口放在侧栏操作卡，不使用 footer。
 
 ## 字号与控件高度
 
@@ -131,8 +131,9 @@
 
 - 仪表盘按「概览 / 洞察 / 治理」三个视图组织（`/admin?tab=insights|governance`，默认概览）：概览只保留系统告警、业务待办、KPI 与近 7 日趋势，保证 1080p 一屏可见；分布与年度日历放在「洞察」，Owner 治理、安全监控与最近留言/SSO 放在「治理」。
 - 顺序固定为「系统告警 → 业务待办 → KPI 指标 → 近 7 日趋势 → Owner 治理/安全监控 → 最近留言/SSO」，行动优先于展示；次要模块首屏展示摘要，完整内容点击弹窗查看。
-- 系统异常同时使用页头 `SystemAlertIndicator` 与首屏 `SystemAlertsPanel`：前者用于全站常驻入口，后者在仪表盘展示逐项明细；不要混进业务待办。
-- 系统告警按处理权限显示：注销失败需 `users:security:write`，Webhook 需 `webhooks:read`，定时任务需 `cron:read`。
+- 系统异常同时使用页头 `SystemAlertIndicator` 与首屏 `SystemAlertsPanel`：前者用于全站常驻入口，后者在仪表盘展示逐项明细；不要混进业务待办。两者必须通过 `@/lib/system-alerts` 的 `buildSystemAlerts` 共用同一告警模型，禁止各页自行拼装。
+- 系统告警按处理权限显示：注销失败需 `users:read` + `users:security:write`（与注销队列页面一致），Webhook 需 `webhooks:read`，定时任务需 `cron:read`（计数为近 24 小时失败运行次数），邮件同步需 `email:read`，审批临期需 `approvals:review`。
+- 「告警历史」(`/admin/alerts`) 默认展示「告警事件」（系统告警触发/恢复时间线，来自 `SystemAlertEvent`），第二标签「通知流水」展示企业微信通知发送审计（`GET /api/admin/alerts`，支持类型/投递状态/日期范围筛选）。两者概念不同，空态与文案必须区分；通知 `lines` 仅对具备 `audit:sensitive:read` 的管理员展示，无权限时显示隐藏提示。
 - 业务待办与系统告警各使用一张 `PanelCard`，内部用 `gap-px` 网格分隔线平铺，不再套小卡片；移动端单列，桌面端按队列数量自适应列数。按权限裁剪，只显示有积压的队列，并展示「最老 X 天」；积压 ≥24h 转琥珀色、≥72h 转红色；全部为 0 时不渲染待办队列，完成态由页头文案承担，不再额外放汇总卡。
 - 消费补录是用户站外消费申报/同步，仅代表会员运营数据，不是站内营收；金额文案使用「申报 ¥N」。
 - 站内没有订单/支付，产品为站外购买链接：禁止在仪表盘增加营收、GMV、成交、经营数据等模块。
@@ -155,7 +156,7 @@
 - 顶部栏「查看站点」使用同一套站点选择：官网首页、测肤首页、BA 首页 + 按权限展示的测肤工作台 / BA 工作台，子站工作台走现有 SSO 深链并在新窗口打开。
 - 账号菜单触发器显示头像、姓名和角色；折叠态只显示头像，并保留 `aria-label`，菜单项移动端 44px、桌面 32px。
 - 导航待办数量通过 `NavItem.countKeys` 绑定 `/api/admin/nav-counts`（支持多来源求和），禁止在壳层按 href 硬编码判断。
-- 系统告警（注销失败、Webhook、定时任务、审批即将过期）在桌面端内容顶部栏展示，移动端仍在侧边栏抽屉底部展示，与仪表盘共用同一告警模型。
+- 系统告警（注销失败、Webhook、定时任务失败次数、审批即将过期、邮件同步异常）在桌面端内容顶部栏展示，移动端仍在侧边栏抽屉底部展示，与仪表盘共用同一告警模型；danger 级（注销失败、通知投递失败）使用红色强调并优先展示。
 - 折叠开关使用 `PanelLeftClose / PanelLeftOpen` 图标按钮，放在桌面内容区顶部栏左侧；折叠模式下保留分组分隔线，避免纯图标导航丢失分组语义。
 - 折叠状态写入 `admin_sidebar_collapsed` cookie，由 `(admin)/layout.tsx` 服务端读取并传入初始值；支持 Ctrl/Cmd+B，输入框内不拦截快捷键。
 - 新增 `/admin` 页面必须同步在 `src/lib/admin-page-permissions.ts` 注册路径权限；服务端 layout 会对未注册路径 fail-closed（直接访问/刷新/首屏），客户端路由跳转仍由 `RequirePermission` 兜底。API 权限校验是最终防线，任何一层都不能替代 API 校验。

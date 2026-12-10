@@ -43,7 +43,10 @@ import { formatDateTime } from "@/lib/format";
 import { PasswordRulesChecklist } from "@/components/ui/PasswordRulesChecklist";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { BreakGlassButton } from "@/components/admin/BreakGlassButton";
-import { ApprovalRequestDialog } from "@/components/admin/ApprovalRequestDialog";
+import {
+  ApprovalRequestDialog,
+  type ApprovalInitialValues,
+} from "@/components/admin/ApprovalRequestDialog";
 import type { ApprovalPolicyKey } from "@/lib/admin-approval-policy";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
@@ -157,6 +160,7 @@ function AdminRowActions({
 }: AdminRowActionsProps) {
   const [approvalRequest, setApprovalRequest] = useState<{
     policyKey: ApprovalPolicyKey;
+    initialValues?: ApprovalInitialValues;
   } | null>(null);
 
   if (!canManage) {
@@ -214,6 +218,20 @@ function AdminRowActions({
         onClick: () => setApprovalRequest({ policyKey: "totp.recovery.issue" }),
       });
     }
+    if (!isSelf && canRequestApproval) {
+      menuItems.push({
+        label: admin.status === "DISABLED" ? "申请启用账号" : "申请禁用账号",
+        icon: <Power className="h-4 w-4" />,
+        danger: admin.status !== "DISABLED",
+        onClick: () =>
+          setApprovalRequest({
+            policyKey: "admin.status",
+            initialValues: {
+              adminStatus: admin.status === "DISABLED" ? "ACTIVE" : "DISABLED",
+            },
+          }),
+      });
+    }
     if (needsRequesterDelete) {
       menuItems.push({
         label: "申请删除",
@@ -255,7 +273,7 @@ function AdminRowActions({
           open
           onClose={() => setApprovalRequest(null)}
           initialPolicyKey={approvalRequest.policyKey}
-          initialValues={{ adminId: admin.id }}
+          initialValues={{ adminId: admin.id, ...approvalRequest.initialValues }}
           lockPolicy
         />
       )}
@@ -1145,7 +1163,7 @@ function AdminAdminsContent() {
                     return roles.map((role) => ({ value: role, label: ROLE_LABELS[role] }));
                   })()}
                   value={form.role}
-                  disabled={isEditingSelf}
+                  disabled={isEditingSelf || (!!editing && !isOwnerActor)}
                   onChange={(e) => handleRoleChange(e.target.value as AdminRoleValue)}
                 />
                 <div>
@@ -1178,7 +1196,7 @@ function AdminAdminsContent() {
               )}
               {!isEditingSelf && !!editing && !isOwnerActor && (
                 <Alert tone="warning" density="sm">
-                  仅超级管理员可修改其他管理员的邮箱或密码。
+                  仅超级管理员可修改其他管理员的邮箱、密码、角色或权限。
                 </Alert>
               )}
               {!!editing &&
@@ -1190,8 +1208,9 @@ function AdminAdminsContent() {
                 )}
             </section>
 
-            {/* 权限覆盖编辑器：勾选相对角色模板调整，保存为个人权限覆盖 */}
-            {form.role !== "owner" && (
+            {/* 权限覆盖编辑器：勾选相对角色模板调整，保存为个人权限覆盖。
+                非 owner 编辑既有账号时仅 owner 可改角色/权限，这里直接隐藏。 */}
+            {form.role !== "owner" && (isOwnerActor || !editing) && (
               <PanelCard padding="sm">
                 <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                   <div>

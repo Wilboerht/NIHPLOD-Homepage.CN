@@ -288,10 +288,15 @@ function ApprovalsContent() {
           error?: string;
           secret?: string | null;
         } | null;
-      }>(`/api/admin/approvals/${selected.id}/${kind}`, {
-        totpCode: code,
-        note: note.trim() || undefined,
-      });
+      }>(
+        `/api/admin/approvals/${selected.id}/${kind}`,
+        {
+          totpCode: code,
+          note: note.trim() || undefined,
+        },
+        // 审批通过可能同步执行 Excel 导入（最多数百行），需与服务端 maxDuration 对齐
+        { timeoutMs: 150000 }
+      );
       window.dispatchEvent(new Event("admin:nav-counts-refresh"));
       if (data.execution && !data.execution.ok) {
         toast.error(data.execution.error || "审批已通过，但执行失败");
@@ -312,7 +317,17 @@ function ApprovalsContent() {
         closeApproval();
       }
     } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : "审批操作失败");
+      if (
+        error instanceof ApiError &&
+        (error.code === "TIMEOUT" || error.code === "NETWORK_ERROR")
+      ) {
+        // 服务端可能仍在执行：刷新而不是提示用户重复提交
+        toast.error("请求超时，审批可能已成功，正在刷新状态");
+        await fetchItems();
+        if (selected.id) await refreshSelected(selected.id);
+      } else {
+        toast.error(error instanceof ApiError ? error.message : "审批操作失败");
+      }
     } finally {
       setActionLoading(null);
     }
@@ -344,7 +359,7 @@ function ApprovalsContent() {
       const data = await apiPost<{
         secret: string | null;
         execution: { ok: boolean; status: string; error?: string };
-      }>(`/api/admin/approvals/${selected.id}/execute`, { totpCode: code });
+      }>(`/api/admin/approvals/${selected.id}/execute`, { totpCode: code }, { timeoutMs: 150000 });
       window.dispatchEvent(new Event("admin:nav-counts-refresh"));
       if (data.secret) {
         setSecret(data.secret);
@@ -358,7 +373,16 @@ function ApprovalsContent() {
       await fetchItems();
       await refreshSelected(selected.id);
     } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : "执行失败");
+      if (
+        error instanceof ApiError &&
+        (error.code === "TIMEOUT" || error.code === "NETWORK_ERROR")
+      ) {
+        toast.error("请求超时，操作可能已成功，正在刷新状态");
+        await fetchItems();
+        if (selected.id) await refreshSelected(selected.id);
+      } else {
+        toast.error(error instanceof ApiError ? error.message : "执行失败");
+      }
     } finally {
       setActionLoading(null);
     }
@@ -374,7 +398,7 @@ function ApprovalsContent() {
       const data = await apiPost<{
         secret: string | null;
         execution: { ok: boolean; status: string; error?: string };
-      }>(`/api/admin/approvals/${selected.id}/retry`, { totpCode: code });
+      }>(`/api/admin/approvals/${selected.id}/retry`, { totpCode: code }, { timeoutMs: 150000 });
       window.dispatchEvent(new Event("admin:nav-counts-refresh"));
       if (data.secret) {
         setSecret(data.secret);
@@ -388,7 +412,16 @@ function ApprovalsContent() {
       await fetchItems();
       await refreshSelected(selected.id);
     } catch (error) {
-      toast.error(error instanceof ApiError ? error.message : "重试失败");
+      if (
+        error instanceof ApiError &&
+        (error.code === "TIMEOUT" || error.code === "NETWORK_ERROR")
+      ) {
+        toast.error("请求超时，重试可能已成功，正在刷新状态");
+        await fetchItems();
+        if (selected.id) await refreshSelected(selected.id);
+      } else {
+        toast.error(error instanceof ApiError ? error.message : "重试失败");
+      }
     } finally {
       setActionLoading(null);
     }
@@ -483,7 +516,7 @@ function ApprovalsContent() {
               )
             }
           >
-            24 小时内过期{expiringSoonCount > 0 ? ` (${expiringSoonCount})` : ""}
+            2 小时内过期{expiringSoonCount > 0 ? ` (${expiringSoonCount})` : ""}
           </Button>
         </div>
       </PanelCard>
@@ -587,12 +620,13 @@ function ApprovalsContent() {
                   {selected.requesterRole}
                 </span>
               </DescriptionItem>
-              <DescriptionItem label="审批人">
+              <DescriptionItem label={selected.status === "REJECTED" ? "处理人" : "审批人"}>
                 {selected.approverId
                   ? actorName(selected.approverName, selected.approverEmail, selected.approverId)
                   : "待审批"}
                 {selected.approvedAt && (
                   <span className="mt-0.5 block text-xs text-ink-muted">
+                    {selected.status === "REJECTED" ? "处理 " : ""}
                     {formatDateTimeSeconds(selected.approvedAt)}
                   </span>
                 )}

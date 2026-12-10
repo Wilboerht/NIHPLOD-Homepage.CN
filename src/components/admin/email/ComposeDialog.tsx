@@ -6,16 +6,27 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Switch } from "@/components/ui/Switch";
-import { Textarea } from "@/components/ui/Textarea";
+import dynamic from "next/dynamic";
 import { useToast } from "@/components/ui/Toast";
 import { deferInEffect } from "@/hooks/deferInEffect";
-import { apiPost } from "@/lib/api-client";
+import { apiDelete, apiPatch, apiPost } from "@/lib/api-client";
 import type { EmailAccountSummary } from "./types";
 
 export interface ComposeInitial {
+  draftId?: string;
   accountId?: string;
   to?: string;
+  cc?: string;
+  bcc?: string;
   subject?: string;
+  bodyHtml?: string;
+  addSignature?: boolean;
+  draftAttachments?: {
+    id: string;
+    filename: string;
+    contentType: string;
+    sizeBytes: number;
+  }[];
   inReplyToId?: string;
 }
 
@@ -28,6 +39,11 @@ interface ComposeDialogProps {
   onSent: () => void;
 }
 
+const RichTextEditor = dynamic(
+  () => import("@/components/ui/RichTextEditor").then((module) => module.RichTextEditor),
+  { ssr: false }
+);
+
 const MAX_ATTACHMENTS = 10;
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const MAX_TOTAL_BYTES = 25 * 1024 * 1024;
@@ -36,6 +52,23 @@ function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+function htmlToPlainText(html: string): string {
+  return html
+    .replace(/<br\s*\/?>/gi, "\n")
+    .replace(/<\/(p|div|li|h[1-6])>/gi, "\n")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/g, " ")
+    .replace(/[ \t]+/g, " ")
+    .trim();
+}
+
+function splitAddressList(value: string): string[] {
+  return value
+    .split(/[,;，；\s]+/)
+    .map((item) => item.trim())
+    .filter(Boolean);
 }
 
 export function ComposeDialog({
@@ -53,36 +86,147 @@ export function ComposeDialog({
   const [cc, setCc] = useState("");
   const [bcc, setBcc] = useState("");
   const [subject, setSubject] = useState("");
-  const [text, setText] = useState("");
+  const [bodyHtml, setBodyHtml] = useState("<p></p>");
   const [addSignature, setAddSignature] = useState(true);
   const [attachments, setAttachments] = useState<File[]>([]);
   const [sending, setSending] = useState(false);
+  const [savingDraft, setSavingDraft] = useState(false);
+  const [draftId, setDraftId] = useState<string | null>(null);
+  const [loadingDraftAttachments, setLoadingDraftAttachments] = useState(false);
+  const [draftAttachmentError, setDraftAttachmentError] = useState(false);
+  const [autoSaveState, setAutoSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
+  const [attachmentsDirty, setAttachmentsDirty] = useState(false);
+  const lastSavedRef = useRef<string | null>(null);
   const [showCc, setShowCc] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
+  const propsRef = useRef({ accounts, initial, defaultAccountId });
+
+  useEffect(() => {
+    propsRef.current = { accounts, initial, defaultAccountId };
+  }, [accounts, initial, defaultAccountId]);
 
   useEffect(() => {
     if (!open) return;
     deferInEffect(() => {
-      const usable = accounts.filter((account) => account.isEnabled);
+      const {
+        accounts: accountList,
+        initial: seed,
+        defaultAccountId: preferredId,
+      } = propsRef.current;
+      const usable = accountList.filter((account) => account.isEnabled);
       const fallback =
-        initial?.accountId ||
-        defaultAccountId ||
+        seed?.accountId ||
+        preferredId ||
         usable.find((account) => account.isDefaultSender)?.id ||
         usable[0]?.id ||
         "";
       setAccountId(fallback);
-      setTo(initial?.to ?? "");
-      setSubject(initial?.subject ?? "");
-      setText("");
-      setCc("");
-      setBcc("");
+      setTo(seed?.to ?? "");
+      setSubject(seed?.subject ?? "");
+      setBodyHtml(seed?.bodyHtml ?? "<p></p>");
+      setCc(seed?.cc ?? "");
+      setBcc(seed?.bcc ?? "");
+      setAddSignature(seed?.addSignature ?? true);
+      setShowCc(Boolean(seed?.cc || seed?.bcc));
+      setDraftId(seed?.draftId ?? null);
+      const draftAttachments = seed?.draftAttachments ?? [];
       setAttachments([]);
-      setAddSignature(true);
-      setShowCc(false);
+      setDraftAttachmentError(false);
+      setAutoSaveState("idle");
+      setAttachmentsDirty(false);
+      lastSavedRef.current = null;
+      setLoadingDraftAttachments(draftAttachments.length > 0);
+      if (seed?.draftId && draftAttachments.length > 0) {
+        void Promise.all(
+          draftAttachments.map(async (attachment) => {
+            const response = await fetch(
+              `/api/admin/email/drafts/${seed.draftId}/attachments/${attachment.id}`,
+              { credentials: "include" }
+            );
+            if (!response.ok) throw new Error("附件加载失败");
+            const blob = await response.blob();
+            return new File([blob], attachment.filename, { type: attachment.contentType });
+          })
+        )
+          .then((files) => setAttachments(files))
+          .catch(() => {
+            setDraftAttachmentError(true);
+            toast.error("部分草稿附件加载失败");
+          })
+          .finally(() => setLoadingDraftAttachments(false));
+      }
     });
-  }, [open, initial, defaultAccountId, accounts]);
+  }, [open, toast]);
 
   const selectedAccount = enabledAccounts.find((account) => account.id === accountId);
+
+  useEffect(() => {
+    if (
+      !open ||
+      !selectedAccount ||
+      sending ||
+      savingDraft ||
+      loadingDraftAttachments ||
+      draftAttachmentError
+    ) {
+      return;
+    }
+    const payload = {
+      accountId: selectedAccount.id,
+      to: splitAddressList(to),
+      cc: splitAddressList(cc),
+      bcc: splitAddressList(bcc),
+      subject,
+      text: htmlToPlainText(bodyHtml),
+      html: bodyHtml,
+      addSignature,
+      inReplyToId: initial?.inReplyToId ?? null,
+    };
+    if (!draftId && attachments.length > 0) return;
+    const hasContent =
+      payload.text.trim().length > 0 ||
+      Boolean(draftId && (payload.to.length > 0 || payload.subject.trim().length > 0));
+    if (!hasContent) return;
+    const serialized = JSON.stringify(payload);
+    if (serialized === lastSavedRef.current) return;
+
+    const timer = window.setTimeout(async () => {
+      setAutoSaveState("saving");
+      try {
+        if (draftId) {
+          await apiPatch(`/api/admin/email/drafts/${draftId}`, payload);
+        } else {
+          const result = await apiPost<{ draft: { id: string } }>(
+            "/api/admin/email/drafts",
+            payload
+          );
+          setDraftId(result.draft.id);
+        }
+        lastSavedRef.current = serialized;
+        setAutoSaveState("saved");
+      } catch {
+        setAutoSaveState("error");
+      }
+    }, 2500);
+
+    return () => window.clearTimeout(timer);
+  }, [
+    open,
+    selectedAccount,
+    to,
+    cc,
+    bcc,
+    subject,
+    bodyHtml,
+    addSignature,
+    sending,
+    savingDraft,
+    loadingDraftAttachments,
+    draftAttachmentError,
+    draftId,
+    attachments.length,
+    initial?.inReplyToId,
+  ]);
 
   const addFiles = (files: FileList | null) => {
     if (!files) return;
@@ -104,11 +248,65 @@ export function ComposeDialog({
       next.push(file);
     }
     setAttachments(next);
+    if (next.length !== attachments.length) setAttachmentsDirty(true);
     if (fileRef.current) fileRef.current.value = "";
   };
 
+  const saveDraft = async () => {
+    if (savingDraft || sending || loadingDraftAttachments || draftAttachmentError) return;
+    if (!selectedAccount) {
+      toast.error("请选择发件邮箱");
+      return;
+    }
+    const plainText = htmlToPlainText(bodyHtml);
+    const payload = {
+      accountId: selectedAccount.id,
+      to: splitAddressList(to),
+      cc: splitAddressList(cc),
+      bcc: splitAddressList(bcc),
+      subject,
+      text: plainText,
+      html: bodyHtml,
+      addSignature,
+      inReplyToId: initial?.inReplyToId ?? null,
+    };
+
+    setSavingDraft(true);
+    try {
+      let nextDraftId = draftId;
+      if (draftId) {
+        const result = await apiPatch<{ draft: { id: string } }>(
+          `/api/admin/email/drafts/${draftId}`,
+          payload
+        );
+        nextDraftId = result.draft.id;
+        setDraftId(result.draft.id);
+      } else {
+        const result = await apiPost<{ draft: { id: string } }>("/api/admin/email/drafts", payload);
+        nextDraftId = result.draft.id;
+        setDraftId(result.draft.id);
+      }
+
+      if (nextDraftId && (draftId || attachments.length > 0)) {
+        const form = new FormData();
+        for (const file of attachments) form.append("attachments", file);
+        await apiPost(`/api/admin/email/drafts/${nextDraftId}/attachments`, form, {
+          timeoutMs: 120000,
+        });
+      }
+      lastSavedRef.current = JSON.stringify(payload);
+      setAutoSaveState("saved");
+      setAttachmentsDirty(false);
+      toast.success("草稿已保存");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "草稿保存失败");
+    } finally {
+      setSavingDraft(false);
+    }
+  };
+
   const submit = async () => {
-    if (sending) return;
+    if (sending || savingDraft || loadingDraftAttachments || draftAttachmentError) return;
     if (!selectedAccount) {
       toast.error("请选择发件邮箱");
       return;
@@ -121,7 +319,9 @@ export function ComposeDialog({
       toast.error("请填写邮件主题");
       return;
     }
-    if (!text.trim()) {
+    const plainText = htmlToPlainText(bodyHtml);
+
+    if (!plainText) {
       toast.error("请填写邮件内容");
       return;
     }
@@ -132,15 +332,27 @@ export function ComposeDialog({
     form.set("cc", cc);
     form.set("bcc", bcc);
     form.set("subject", subject);
-    form.set("text", text);
+    form.set("text", plainText);
+    form.set("html", bodyHtml);
     form.set("addSignature", addSignature ? "1" : "0");
     if (initial?.inReplyToId) form.set("inReplyToId", initial.inReplyToId);
     for (const file of attachments) form.append("attachments", file);
 
     setSending(true);
     try {
-      await apiPost("/api/admin/email/send", form, { timeoutMs: 120000 });
-      toast.success("邮件已发送");
+      const result = await apiPost<{ queued?: boolean; jobId?: string }>(
+        "/api/admin/email/send",
+        form,
+        { timeoutMs: 120000 }
+      );
+      if (result?.queued) {
+        toast.success("邮件已加入发送队列，完成后会出现在已发送");
+      } else {
+        toast.success("邮件已发送");
+      }
+      if (draftId) {
+        void apiDelete(`/api/admin/email/drafts/${draftId}`).catch(() => undefined);
+      }
       onSent();
       onClose();
     } catch (error) {
@@ -173,9 +385,34 @@ export function ComposeDialog({
             >
               添加附件
             </Button>
-            <span className="text-xs text-ink-muted">{attachments.length}/10</span>
+            <span className="text-xs text-ink-muted">
+              {draftAttachmentError
+                ? "附件加载失败"
+                : loadingDraftAttachments
+                  ? "附件加载中..."
+                  : `${attachments.length}/10`}
+            </span>
+            {attachmentsDirty && <span className="text-xs text-ink-muted">附件待保存</span>}
+            {autoSaveState !== "idle" && (
+              <span className="text-xs text-ink-muted">
+                {autoSaveState === "saving"
+                  ? "自动保存中..."
+                  : autoSaveState === "saved"
+                    ? "正文已自动保存"
+                    : "自动保存失败"}
+              </span>
+            )}
           </div>
           <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              loading={savingDraft}
+              disabled={sending || loadingDraftAttachments}
+              onClick={() => void saveDraft()}
+            >
+              存草稿
+            </Button>
             <Button variant="outline" size="sm" onClick={onClose} disabled={sending}>
               取消
             </Button>
@@ -183,6 +420,7 @@ export function ComposeDialog({
               size="sm"
               leftIcon={<Send className="h-4 w-4" />}
               loading={sending}
+              disabled={loadingDraftAttachments}
               onClick={() => void submit()}
             >
               发送
@@ -238,13 +476,13 @@ export function ComposeDialog({
           onChange={(event) => setSubject(event.target.value)}
           maxLength={500}
         />
-        <Textarea
+        <RichTextEditor
           label="正文"
-          value={text}
-          onChange={(event) => setText(event.target.value)}
-          rows={10}
-          className="resize-y"
+          value={bodyHtml}
+          onChange={setBodyHtml}
           placeholder="输入邮件正文"
+          minHeight="240px"
+          enableImages={false}
         />
 
         <Switch
@@ -277,7 +515,10 @@ export function ComposeDialog({
                   type="button"
                   aria-label={`移除附件 ${file.name}`}
                   className="rounded p-1 text-ink-muted hover:bg-surface-muted"
-                  onClick={() => setAttachments((items) => items.filter((_, i) => i !== index))}
+                  onClick={() => {
+                    setAttachments((items) => items.filter((_, i) => i !== index));
+                    setAttachmentsDirty(true);
+                  }}
                 >
                   <X className="h-4 w-4" />
                 </button>

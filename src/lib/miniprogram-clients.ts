@@ -148,3 +148,14 @@ export function resolveMiniprogramOAuthScopes(clientId: string): string[] {
   const { entries } = parseMiniprogramClientsEnv(process.env.MINIPROGRAM_CLIENTS);
   return entries.find((entry) => entry.clientId === clientId)?.oauthScopes ?? [];
 }
+
+/**
+ * 已知小程序 clientId 列表（配置项 + 缺省客户端）。
+ * 供主站小程序专用接口限制 Bearer 通道来源，避免任意 OAuth client 复用用户 token。
+ */
+export function resolveMiniprogramClientIds(): string[] {
+  const { entries } = parseMiniprogramClientsEnv(process.env.MINIPROGRAM_CLIENTS);
+  const ids = entries.map((entry) => entry.clientId);
+  if (!ids.includes(DEFAULT_MINIPROGRAM_CLIENT_ID)) ids.push(DEFAULT_MINIPROGRAM_CLIENT_ID);
+  return ids;
+}

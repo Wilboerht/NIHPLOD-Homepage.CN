@@ -3,6 +3,8 @@ import { z } from "zod";
 import { withUserAuth } from "@/lib/auth";
 import { getClientIP } from "@/lib/client-ip";
 import { getConsentStatus, recordConsent, revokeConsent } from "@/lib/privacy-consent";
+import { revokeSubsiteConsent } from "@/lib/subsite-consent";
+import { createAuditLog } from "@/lib/audit";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { apiConsole } from "@/lib/logger";
 
@@ -79,7 +81,7 @@ export const POST = withUserAuth(async (request: NextRequest, payload) => {
         idempotencyKey: idempotencyKey ? `${idempotencyKey}:marketing` : undefined,
       });
     } else if (parsed.data.marketing === false) {
-      await revokeConsent(payload.id, "MARKETING", "web");
+      await revokeConsent(payload.id, "MARKETING", null);
     }
 
     const status = await getConsentStatus(payload.id);
@@ -97,15 +99,47 @@ export const DELETE = withUserAuth(async (request: NextRequest, payload) => {
   if (!validateCSRFToken(request)) return csrfForbiddenResponse();
 
   try {
-    const document = new URL(request.url).searchParams.get("document");
-    if (document !== "PRIVACY" && document !== "TERMS" && document !== "MARKETING") {
+    const documentParam = new URL(request.url).searchParams.get("document");
+    const documents =
+      documentParam === "ALL"
+        ? (["PRIVACY", "TERMS"] as const)
+        : documentParam === "PRIVACY" || documentParam === "TERMS" || documentParam === "MARKETING"
+          ? ([documentParam] as const)
+          : null;
+    if (!documents) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_PARAMS", message: "未知的同意类型" } },
         { status: 400 }
       );
     }
 
-    await revokeConsent(payload.id, document, "web");
+    // 撤回全局生效：同时撤销 web 与各 OAuth 渠道（小程序）的同意
+    for (const document of documents) {
+      await revokeConsent(payload.id, document, null);
+    }
+    // 跨端同步：撤回主站法务同意后同步撤销子站隐私/条款授权
+    const subsiteSynced = await revokeSubsiteConsent(payload.id, documents);
+    void createAuditLog({
+      action: "oauth_consent_revoke",
+      targetType: "user",
+      targetId: payload.id,
+      detail: { documents, channel: "web", subsiteSynced },
+      actorType: "USER",
+      userId: payload.id,
+      request,
+    });
+    if (!subsiteSynced) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "SUBSITE_SYNC_FAILED",
+            message: "撤回已登记，但数据服务同步失败，请重试",
+          },
+        },
+        { status: 502 }
+      );
+    }
     const status = await getConsentStatus(payload.id);
     return NextResponse.json({ success: true, data: status });
   } catch (error) {
