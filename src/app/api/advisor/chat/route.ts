@@ -7,6 +7,7 @@ import {
   advisorAuthOptions,
   getOrCreateAdvisorConversation,
   hasAdvisorAccess,
+  hasAdvisorHumanAccess,
   listMessagesPage,
   markConversationReadForUser,
   readProfileData,
@@ -88,6 +89,7 @@ export const GET = withUserOrOAuthAuth(async (_request: NextRequest, payload) =>
       access: {
         allowed: true,
         membershipLevel: user.membershipLevel,
+        humanAdvisor: hasAdvisorHumanAccess(user.membershipLevel),
       },
       user: {
         id: user.id,

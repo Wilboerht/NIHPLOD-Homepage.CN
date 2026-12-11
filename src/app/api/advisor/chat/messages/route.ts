@@ -12,6 +12,7 @@ import {
   buildAdvisorHistoryUpTo,
   getOrCreateAdvisorConversation,
   hasAdvisorAccess,
+  hasAdvisorHumanAccess,
   isAdvisorHandoffRequest,
   isSupportReportId,
   listMessagesPage,
@@ -172,6 +173,8 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
     );
   }
 
+  const humanAdvisorAccess = hasAdvisorHumanAccess(user.membershipLevel);
+
   const limit = await rateLimit(`advisor-chat:${user.id}`, "chat-user");
   if (!limit.success) {
     return NextResponse.json(
@@ -219,6 +222,19 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
   }
 
   const wantsHandoff = isAdvisorHandoffRequest(content);
+  if (wantsHandoff && !humanAdvisorAccess) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: {
+          code: "ADVISOR_HUMAN_MEMBER_REQUIRED",
+          message: "人工专属护肤顾问为钻石卡权益；当前等级仅可使用 AI 顾问",
+        },
+        data: { membershipLevel: user.membershipLevel, clientMessageId },
+      },
+      { status: 403 }
+    );
+  }
   const conversation = await getOrCreateAdvisorConversation(user.id);
   const isHumanMode =
     conversation.status === SUPPORT_STATUS.HUMAN_REQUESTED ||
@@ -244,6 +260,20 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
   const quota = await getSupportChatImageQuota(user.id);
   const aiImageQuotaExhausted =
     isImageMessage && !isHumanMode && !wantsHandoff && quota.remaining <= 0;
+
+  if (aiImageQuotaExhausted && !humanAdvisorAccess) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: {
+          code: "ADVISOR_AI_IMAGE_QUOTA",
+          message: "今日 AI 看图额度已用完；人工专属护肤顾问为钻石卡权益",
+        },
+        data: { membershipLevel: user.membershipLevel, clientMessageId },
+      },
+      { status: 429 }
+    );
+  }
 
   // 人工接待 / 转人工 / 图片额度耗尽转人工：都不进入 AI，不需要 AI 同意。
   if (!isHumanMode && !wantsHandoff && !aiImageQuotaExhausted) {
@@ -510,6 +540,8 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
   let aiStateVersion = current.stateVersion;
 
   const handoffForAiFailure = async () => {
+    // 人工专属顾问仅钻石卡；银卡/金卡 AI 失败只返回可重试错误，不进入人工队列。
+    if (!humanAdvisorAccess) return null;
     if (!autoHandoffOnAiFailure()) return null;
     const now = new Date();
     try {

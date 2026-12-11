@@ -95,13 +95,7 @@ function OverviewSection({
 
   return (
     <>
-      <PanelCard
-        padding="sm"
-        title="运行概览"
-        description={`产品库 ${overview.totalProducts.toLocaleString("zh-CN")} · 每分钟自动刷新`}
-        headerClassName="mb-3"
-        action={autoRefreshControl}
-      >
+      <PanelCard padding="sm" title="运行概览" headerClassName="mb-3" action={autoRefreshControl}>
         <StatStrip
           items={[
             {
@@ -124,11 +118,17 @@ function OverviewSection({
               value: `${overview.completionRate}%`,
               description: "累计完成占比",
             },
+            {
+              label: "产品库",
+              value: overview.totalProducts.toLocaleString("zh-CN"),
+              description: "已同步产品",
+            },
           ]}
         />
-        <div className="mt-3 border-t border-line pt-3">
-          <AdvisorHealthStrip health={health} />
-        </div>
+      </PanelCard>
+
+      <PanelCard padding="sm">
+        <AdvisorHealthStrip health={health} />
       </PanelCard>
 
       <SummaryModalCard

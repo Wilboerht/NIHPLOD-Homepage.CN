@@ -242,7 +242,7 @@ export function JournalShell({ topics, children }: JournalShellProps) {
                 aria-current={item.active ? "page" : undefined}
                 className={cn(
                   "relative flex h-full shrink-0 items-center text-[12px] font-light tracking-[0.06em] transition-colors",
-                  item.active ? "text-brand-charcoal" : "text-brand-charcoal/55"
+                  item.active ? "text-brand-charcoal" : "text-brand-charcoal/65"
                 )}
               >
                 {item.title}
@@ -285,7 +285,7 @@ export function JournalShell({ topics, children }: JournalShellProps) {
                       aria-current={item.active ? "page" : undefined}
                       className={cn(
                         "group relative py-1 text-[13px] font-light tracking-[0.08em] transition-all hover:opacity-80 xl:text-[15px] xl:tracking-[0.15em]",
-                        item.active ? "text-brand-charcoal" : "text-brand-charcoal/60"
+                        item.active ? "text-brand-charcoal" : "text-brand-charcoal/65"
                       )}
                     >
                       {item.title}
@@ -329,7 +329,7 @@ export function JournalShell({ topics, children }: JournalShellProps) {
           }}
           className="scrollbar-hide min-h-0 flex-1 overflow-y-auto overscroll-contain"
         >
-          <div className="mx-auto flex min-h-full w-full max-w-[1920px] flex-col px-6 pb-8 pt-6 lg:pl-[51px] lg:pr-10 lg:pt-10 xl:pl-[calc(8%_+_11px)] xl:pr-[8%]">
+          <div className="mx-auto flex min-h-full w-full max-w-[1920px] flex-col px-6 pb-8 pt-6 lg:px-10 lg:pt-10 xl:px-[8%]">
             {children}
           </div>
         </div>

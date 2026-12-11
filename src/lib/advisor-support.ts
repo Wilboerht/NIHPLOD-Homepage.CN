@@ -5,8 +5,10 @@ import { serializeSupportChatAttachments } from "@/lib/support-chat-attachments"
 import type { UserOrOAuthAuthOptions } from "@/lib/auth";
 
 export const ADVISOR_CHANNEL = "ADVISOR";
-// ADVANCED 为历史等级值（等价 GOLD），保留访问权限避免历史账号被拒
+// ADVANCED 为历史等级值（等价 GOLD），保留 AI 访问权限避免历史账号被拒
 export const ADVISOR_MEMBER_LEVELS = new Set(["SILVER", "GOLD", "DIAMOND", "ADVANCED"]);
+// 人工专属护肤顾问仅钻石卡；银卡/金卡只开放 AI 顾问
+export const ADVISOR_HUMAN_MEMBER_LEVELS = new Set(["DIAMOND"]);
 
 /**
  * 顾问接口统一鉴权选项：
@@ -55,6 +57,10 @@ const MAX_PROFILE_PATCH_ENTRIES = 32;
 
 export function hasAdvisorAccess(membershipLevel?: string | null): boolean {
   return ADVISOR_MEMBER_LEVELS.has(membershipLevel ?? "");
+}
+
+export function hasAdvisorHumanAccess(membershipLevel?: string | null): boolean {
+  return ADVISOR_HUMAN_MEMBER_LEVELS.has(membershipLevel ?? "");
 }
 
 export function isActiveSupportStatus(status: string): boolean {

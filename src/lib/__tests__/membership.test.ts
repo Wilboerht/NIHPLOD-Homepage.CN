@@ -71,6 +71,15 @@ describe("LEVEL_DEFAULT_BENEFITS 等级权益", () => {
     }
   });
 
+  it("人工专属护肤顾问仅钻石卡拥有，银卡/金卡仅 AI", () => {
+    const silverTitles = LEVEL_DEFAULT_BENEFITS.SILVER.benefits.map((b) => b.title);
+    const goldTitles = LEVEL_DEFAULT_BENEFITS.GOLD.benefits.map((b) => b.title);
+    const diamondTitles = LEVEL_DEFAULT_BENEFITS.DIAMOND.benefits.map((b) => b.title);
+    expect(silverTitles).not.toContain("人工专属护肤顾问");
+    expect(goldTitles).not.toContain("人工专属护肤顾问");
+    expect(diamondTitles).toContain("人工专属护肤顾问");
+  });
+
   it("金卡/钻石卡包含不限次测肤权益", () => {
     for (const level of ["GOLD", "DIAMOND"] as const) {
       const titles = LEVEL_DEFAULT_BENEFITS[level].benefits.map((b) => b.title);

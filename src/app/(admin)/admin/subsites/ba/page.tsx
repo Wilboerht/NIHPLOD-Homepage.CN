@@ -32,9 +32,10 @@ import {
   PageStack,
   PanelCard,
   SectionHeading,
-  StatsCard,
+  StatStrip,
   StatusBadge,
   SummaryModalCard,
+  type StatStripItem,
 } from "@/components/admin";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -297,18 +298,17 @@ function BaDashboardSkeleton({
   return (
     <div className="flex flex-col gap-4" role="status" aria-busy="true">
       <span className="sr-only">正在加载 BA 概览</span>
-      <div className="flex flex-col gap-3">
-        <Skeleton className="h-4 w-20" />
-        <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+      <PanelCard padding="sm">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-4 md:grid-cols-3 xl:auto-cols-fr xl:grid-flow-col xl:gap-x-0 xl:gap-y-0 xl:divide-x xl:divide-line">
           {Array.from({ length: withComplaints ? 6 : 5 }).map((_, index) => (
-            <div key={index} className="rounded-card bg-surface p-4 ring-1 ring-line">
-              <Skeleton className="h-4 w-16" />
-              <Skeleton className="mt-3 h-8 w-12" />
-              <Skeleton className="mt-2 h-3 w-24" />
+            <div key={index} className="min-w-0 xl:px-4 xl:first:pl-0 xl:last:pr-0">
+              <Skeleton className="h-3 w-14" />
+              <Skeleton className="mt-2 h-6 w-12" />
+              <Skeleton className="mt-1.5 h-3 w-24" />
             </div>
           ))}
         </div>
-      </div>
+      </PanelCard>
       <div className="flex flex-col gap-3">
         <Skeleton className="h-4 w-20" />
         <div
@@ -487,6 +487,61 @@ function BaDashboardContent() {
 
   const detailCardCount = 1 + (canReadComplaints ? 1 : 0) + (emergencyAccount ? 1 : 0);
 
+  const overviewItems: StatStripItem[] = dashboard
+    ? [
+        {
+          label: "待审证书",
+          value: formatCount(dashboard.certificates.pending),
+          description: dashboard.certificates.pending > 0 ? "等待核发或驳回" : undefined,
+          tone: dashboard.certificates.pending > 0 ? "warning" : "default",
+          icon: <FileClock className="h-3.5 w-3.5" />,
+          href: canReadCertificates ? "/admin/subsites/ba/certificates?status=PENDING" : undefined,
+        },
+        {
+          label: "30 天内到期",
+          value: formatCount(dashboard.certificates.expiring30d),
+          description: dashboard.certificates.expiring30d > 0 ? "临近有效期，请关注" : undefined,
+          tone: dashboard.certificates.expiring30d > 0 ? "warning" : "default",
+          icon: <CalendarClock className="h-3.5 w-3.5" />,
+          href: canReadCertificates ? "/admin/subsites/ba/certificates?status=UPCOMING" : undefined,
+        },
+        ...(canReadComplaints
+          ? [
+              {
+                label: "待处理举报",
+                value: formatCount(dashboard.complaints.pending),
+                description:
+                  dashboard.complaints.investigating > 0
+                    ? `调查中 ${formatCount(dashboard.complaints.investigating)} · 本月解决 ${formatCount(dashboard.complaints.resolvedThisMonth)}`
+                    : `本月已解决 ${formatCount(dashboard.complaints.resolvedThisMonth)}`,
+                tone:
+                  dashboard.complaints.pending > 0 ? ("warning" as const) : ("default" as const),
+                icon: <ShieldAlert className="h-3.5 w-3.5" />,
+                href: "/admin/messages?source=ba",
+              },
+            ]
+          : []),
+        {
+          label: "有效证书",
+          value: formatCount(dashboard.certificates.valid),
+          description: `累计 ${formatCount(dashboard.certificates.total)} 张`,
+          icon: <ShieldCheck className="h-3.5 w-3.5" />,
+        },
+        {
+          label: "经销商",
+          value: formatCount(dashboard.dealers.total),
+          icon: <Store className="h-3.5 w-3.5" />,
+        },
+        {
+          label: "管理员",
+          value: formatCount(dashboard.admins.total),
+          description: `SSO ${formatCount(dashboard.admins.sso)} · 本地 ${formatCount(dashboard.admins.local)}`,
+          icon: <Users className="h-3.5 w-3.5" />,
+          href: canManageAdmins ? "/admin/admins" : undefined,
+        },
+      ]
+    : [];
+
   return (
     <PageStack className="gap-4">
       <PageHeader
@@ -583,73 +638,9 @@ function BaDashboardContent() {
         />
       ) : dashboard ? (
         <>
-          <section className="flex flex-col gap-3">
-            <SectionHeading title="运行概览" size="md" />
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-              <StatsCard
-                title="待审证书"
-                value={formatCount(dashboard.certificates.pending)}
-                description={
-                  dashboard.certificates.pending > 0 ? "等待核发或驳回" : undefined
-                }
-                valueTone={dashboard.certificates.pending > 0 ? "warning" : "default"}
-                icon={<FileClock className="h-5 w-5" />}
-                href={
-                  canReadCertificates
-                    ? "/admin/subsites/ba/certificates?status=PENDING"
-                    : undefined
-                }
-              />
-              <StatsCard
-                title="30 天内到期"
-                value={formatCount(dashboard.certificates.expiring30d)}
-                description={
-                  dashboard.certificates.expiring30d > 0
-                    ? "临近有效期，请关注"
-                    : undefined
-                }
-                valueTone={dashboard.certificates.expiring30d > 0 ? "warning" : "default"}
-                icon={<CalendarClock className="h-5 w-5" />}
-                href={
-                  canReadCertificates
-                    ? "/admin/subsites/ba/certificates?status=UPCOMING"
-                    : undefined
-                }
-              />
-              {canReadComplaints && (
-                <StatsCard
-                  title="待处理举报"
-                  value={formatCount(dashboard.complaints.pending)}
-                  description={
-                    dashboard.complaints.investigating > 0
-                      ? `调查中 ${formatCount(dashboard.complaints.investigating)} · 本月解决 ${formatCount(dashboard.complaints.resolvedThisMonth)}`
-                      : `本月已解决 ${formatCount(dashboard.complaints.resolvedThisMonth)}`
-                  }
-                  valueTone={dashboard.complaints.pending > 0 ? "warning" : "default"}
-                  icon={<ShieldAlert className="h-5 w-5" />}
-                  href="/admin/messages?source=ba"
-                />
-              )}
-              <StatsCard
-                title="有效证书"
-                value={formatCount(dashboard.certificates.valid)}
-                description={`累计 ${formatCount(dashboard.certificates.total)} 张`}
-                icon={<ShieldCheck className="h-5 w-5" />}
-              />
-              <StatsCard
-                title="经销商"
-                value={formatCount(dashboard.dealers.total)}
-                icon={<Store className="h-5 w-5" />}
-              />
-              <StatsCard
-                title="管理员"
-                value={formatCount(dashboard.admins.total)}
-                description={`SSO ${formatCount(dashboard.admins.sso)} · 本地 ${formatCount(dashboard.admins.local)}`}
-                icon={<Users className="h-5 w-5" />}
-                href={canManageAdmins ? "/admin/admins" : undefined}
-              />
-            </div>
-          </section>
+          <PanelCard padding="sm" title="运行概览">
+            <StatStrip items={overviewItems} layout="responsive" />
+          </PanelCard>
 
           <div className="flex flex-col gap-3">
             <SectionHeading title="运营明细" size="md" />

@@ -7,6 +7,7 @@ import {
   advisorAuthOptions,
   getOrCreateAdvisorConversation,
   hasAdvisorAccess,
+  hasAdvisorHumanAccess,
   isSupportReportId,
   loadAdvisorMember,
   SUPPORT_SENDER,
@@ -39,6 +40,19 @@ export const POST = withUserOrOAuthAuth(
           error: {
             code: "ADVISOR_MEMBERSHIP_REQUIRED",
             message: "银卡及以上会员可使用专属护肤顾问",
+          },
+          data: { membershipLevel: user.membershipLevel },
+        },
+        { status: 403 }
+      );
+    }
+    if (!hasAdvisorHumanAccess(user.membershipLevel)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "ADVISOR_HUMAN_MEMBER_REQUIRED",
+            message: "人工专属护肤顾问为钻石卡权益；当前等级仅可使用 AI 顾问",
           },
           data: { membershipLevel: user.membershipLevel },
         },

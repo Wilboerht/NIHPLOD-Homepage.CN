@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   ADVISOR_HANDOFF_MESSAGE,
   hasAdvisorAccess,
+  hasAdvisorHumanAccess,
   isAdvisorHandoffRequest,
 } from "@/lib/advisor-support";
 
@@ -17,6 +18,14 @@ describe("advisor support helpers", () => {
     expect(hasAdvisorAccess("SILVER")).toBe(true);
     expect(hasAdvisorAccess("GOLD")).toBe(true);
     expect(hasAdvisorAccess("DIAMOND")).toBe(true);
+  });
+
+  it("人工专属顾问仅钻石卡", () => {
+    expect(hasAdvisorHumanAccess("REGULAR")).toBe(false);
+    expect(hasAdvisorHumanAccess("SILVER")).toBe(false);
+    expect(hasAdvisorHumanAccess("GOLD")).toBe(false);
+    expect(hasAdvisorHumanAccess("ADVANCED")).toBe(false);
+    expect(hasAdvisorHumanAccess("DIAMOND")).toBe(true);
   });
 
   it("识别明确的转人工命令", () => {

@@ -2,7 +2,6 @@ import Image from "next/image";
 import { Link } from "next-view-transitions";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import type { JournalArticleCard, JournalTopicSummary } from "@/lib/articles";
-import { formatDate } from "@/lib/format";
 
 interface JournalListContentProps {
   mode: "index" | "topic";
@@ -22,6 +21,55 @@ interface JournalListContentProps {
 
 function FooterCopyright() {
   return <>&copy; {new Date().getFullYear()} NIHPLOD. All Rights Reserved.</>;
+}
+
+const YEAR_FORMATTER = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  year: "numeric",
+});
+
+const MONTH_DAY_FORMATTER = new Intl.DateTimeFormat("zh-CN", {
+  timeZone: "Asia/Shanghai",
+  month: "long",
+  day: "numeric",
+});
+
+function parsePublishedAt(value: string): Date | null {
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+}
+
+function articleYear(value: string): string {
+  const date = parsePublishedAt(value);
+  if (!date) return "—";
+  const year = YEAR_FORMATTER.formatToParts(date).find((part) => part.type === "year")?.value;
+  return year ?? "—";
+}
+
+function formatMonthDay(value: string): string {
+  const date = parsePublishedAt(value);
+  return date ? MONTH_DAY_FORMATTER.format(date) : "-";
+}
+
+interface ArticleYearGroup {
+  year: string;
+  articles: JournalArticleCard[];
+}
+
+function groupArticlesByYear(articles: JournalArticleCard[]): ArticleYearGroup[] {
+  const groups: ArticleYearGroup[] = [];
+  const indexByYear = new Map<string, number>();
+  for (const article of articles) {
+    const year = articleYear(article.publishedAt);
+    const index = indexByYear.get(year);
+    if (index === undefined) {
+      indexByYear.set(year, groups.length);
+      groups.push({ year, articles: [article] });
+    } else {
+      groups[index].articles.push(article);
+    }
+  }
+  return groups;
 }
 
 function TopicCard({ topic, priority }: { topic: JournalTopicSummary; priority?: boolean }) {
@@ -69,24 +117,17 @@ function ArticleRow({ article }: { article: JournalArticleCard }) {
   return (
     <Link
       href={`/journal/${article.slug}`}
-      className="group grid gap-x-8 gap-y-1.5 py-5 sm:grid-cols-[112px_minmax(0,1fr)] sm:py-6"
+      className="group flex items-baseline justify-between gap-6 py-3"
     >
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] font-light tracking-[0.04em] text-brand-charcoal/45 sm:flex-col sm:items-start sm:gap-1 sm:pt-1">
-        <time dateTime={publishedAtIso}>{formatDate(article.publishedAt)}</time>
-        {article.collections[0] && (
-          <span className="text-brand-primary/70">{article.collections[0].title}</span>
-        )}
-      </div>
-      <div className="min-w-0">
-        <h2 className="text-[15px] font-light leading-[1.8] tracking-[0.04em] text-brand-charcoal transition-colors duration-300 group-hover:text-brand-primary sm:text-[16px]">
-          {article.title}
-        </h2>
-        {article.excerpt && (
-          <p className="mt-1 line-clamp-2 text-[13px] font-light leading-[1.75] tracking-[0.02em] text-brand-charcoal/55">
-            {article.excerpt}
-          </p>
-        )}
-      </div>
+      <h2 className="min-w-0 flex-1 text-[15px] font-light leading-[1.7] tracking-[0.03em] text-brand-charcoal transition-colors duration-300 group-hover:text-brand-primary sm:truncate sm:text-[16px]">
+        {article.title}
+      </h2>
+      <time
+        dateTime={publishedAtIso}
+        className="shrink-0 text-[12px] font-light tracking-[0.04em] text-brand-charcoal/65 sm:text-[13px]"
+      >
+        {formatMonthDay(article.publishedAt)}
+      </time>
     </Link>
   );
 }
@@ -104,9 +145,9 @@ export function JournalListContent({
     page <= 1 ? paginationBasePath : `${paginationBasePath}?page=${page}`;
 
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col">
+    <div className="flex w-full flex-1 flex-col">
       {isTopicMode ? (
-        <div className="mb-8">
+        <div className="mb-10">
           {topic?.coverImage && (
             <div className="relative mb-6 aspect-[16/9] overflow-hidden rounded-2xl bg-brand-beige/30 lg:aspect-[21/9]">
               <Image
@@ -138,7 +179,7 @@ export function JournalListContent({
           )}
         </div>
       ) : (
-        <div className="mb-8">
+        <div className="mb-10">
           <h1
             data-journal-heading
             tabIndex={-1}
@@ -146,7 +187,7 @@ export function JournalListContent({
           >
             品牌动态
           </h1>
-          <p className="mt-3 max-w-2xl text-[14px] font-light leading-[1.8] tracking-[0.02em] text-brand-charcoal/70">
+          <p className="mt-3 max-w-2xl text-[14px] font-light leading-[1.8] tracking-[0.02em] text-brand-charcoal/75">
             了解 NIHPLOD 旎柏的品牌新闻、活动资讯与护肤灵感。
           </p>
         </div>
@@ -154,7 +195,7 @@ export function JournalListContent({
 
       {!isTopicMode && featuredTopics.length > 0 && (
         <section className="mb-10" aria-label="精选专题">
-          <h2 className="text-[12px] font-light tracking-[0.12em] text-brand-charcoal/55">
+          <h2 className="text-[12px] font-normal tracking-[0.12em] text-brand-charcoal/70">
             精选专题
           </h2>
           <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -180,21 +221,20 @@ export function JournalListContent({
           )}
         </div>
       ) : (
-        <section aria-label="文章列表">
-          <div className="flex items-baseline justify-between border-b border-brand-charcoal/[0.08] pb-3">
-            <h2 className="text-[12px] font-light tracking-[0.12em] text-brand-charcoal/55">
-              {isTopicMode ? "文章" : "最新动态"}
-            </h2>
-            <span className="text-[11px] font-light tracking-[0.08em] text-brand-charcoal/40">
-              共 {pagination.total} 篇
-            </span>
-          </div>
-          <div className="divide-y divide-brand-charcoal/[0.06]">
-            {articles.map((article) => (
-              <ArticleRow key={article.id} article={article} />
-            ))}
-          </div>
-        </section>
+        <div className="space-y-12">
+          {groupArticlesByYear(articles).map((group) => (
+            <section key={group.year} aria-label={`${group.year} 年`}>
+              <h2 className="text-[18px] font-normal tracking-[0.06em] text-brand-charcoal">
+                {group.year}
+              </h2>
+              <div className="mt-3 grid grid-cols-1 gap-x-20 min-[1800px]:grid-cols-2">
+                {group.articles.map((article) => (
+                  <ArticleRow key={article.id} article={article} />
+                ))}
+              </div>
+            </section>
+          ))}
+        </div>
       )}
 
       {pagination.totalPages > 1 && (

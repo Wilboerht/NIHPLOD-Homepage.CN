@@ -50,6 +50,7 @@
     "products:sync-advisor": "tsx scripts/push-advisor-products.ts",
     "advisor-ai:backfill": "tsx scripts/backfill-advisor-ai-enabled.ts",
     "support:reconcile-unread": "tsx scripts/reconcile-support-unread.ts",
+    "support:downgrade-non-diamond-human": "tsx scripts/downgrade-non-diamond-human-queue.ts",
     "spent:check-conflicts": "tsx scripts/check-spent-order-conflicts.ts",
     "spent:purge-orphan-proofs": "tsx scripts/purge-orphan-spent-proofs.ts",
     "points:check-invariants": "tsx scripts/check-point-invariants.ts",

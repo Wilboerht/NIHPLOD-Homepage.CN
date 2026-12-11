@@ -580,7 +580,9 @@ export function AdminShell({
               role === "owner" ? () => void dismissAllSystemAlertsGlobally() : undefined
             }
             onRestoreAllAlerts={() => void restoreAllSystemAlerts()}
-            onRestoreAllGlobalAlerts={role === "owner" ? () => void restoreGlobalAlerts() : undefined}
+            onRestoreAllGlobalAlerts={
+              role === "owner" ? () => void restoreGlobalAlerts() : undefined
+            }
             dismissedAlertsCount={dismissedAlertsCount}
             dismissedSelfCount={dismissedSelfCount}
             dismissedGlobalCount={dismissedGlobalCount}
@@ -606,8 +608,8 @@ export function AdminShell({
         aria-hidden={drawerOpen || undefined}
         className={cn(
           "outline-none",
-          "flex min-h-0 flex-1 flex-col px-4 pb-[calc(1.5rem_+_env(safe-area-inset-bottom,0px))] pt-6 transition-[margin] duration-slow sm:px-6",
-          "lg:min-h-[calc(100dvh_-_1rem)] lg:rounded-card lg:bg-surface lg:px-0 lg:pb-0 lg:pt-0 lg:shadow-panel",
+          "flex min-h-0 flex-col px-4 pb-[calc(1.5rem_+_env(safe-area-inset-bottom,0px))] pt-6 transition-[margin] duration-slow sm:px-6",
+          "lg:rounded-card lg:bg-surface lg:px-0 lg:pb-0 lg:pt-0 lg:shadow-panel",
           collapsed ? "lg:ml-16" : "lg:ml-64"
         )}
       >

@@ -80,6 +80,7 @@ vi.mock("@/lib/advisor-support", () => ({
   buildAdvisorHistoryUpTo: vi.fn().mockResolvedValue([]),
   getOrCreateAdvisorConversation: (...args: unknown[]) => mockGetConversation(...args),
   hasAdvisorAccess: (level: string) => level !== "REGULAR",
+  hasAdvisorHumanAccess: (level: string) => level === "DIAMOND",
   isAdvisorHandoffRequest: (text: string) => /转人工|人工客服/.test(text),
   isSupportReportId: (value: unknown) =>
     typeof value === "string" && /^[0-9A-Za-z-]{8,128}$/.test(value),
@@ -240,6 +241,23 @@ describe("advisor messages POST", () => {
     expect(mockRequestAdvisorChat).not.toHaveBeenCalled();
   });
 
+  it("非钻石卡请求人工被拒绝且不落用户消息", async () => {
+    mockGetConversation.mockResolvedValue({
+      id: "c1",
+      status: "AI_ACTIVE",
+      userUnreadCount: 0,
+    });
+
+    const res = await POST(request({ content: "转人工", clientMessageId: "c_1234567890" }));
+
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.error.code).toBe("ADVISOR_HUMAN_MEMBER_REQUIRED");
+    expect(prismaMock.supportMessage.create).not.toHaveBeenCalled();
+    expect(mockNotifyHandoff).not.toHaveBeenCalled();
+    expect(mockRequestAdvisorChat).not.toHaveBeenCalled();
+  });
+
   it("AI 生成锁被占用时返回 429 且不重复调用 AI", async () => {
     mockGetConversation.mockResolvedValue({
       id: "c1",
@@ -332,6 +350,12 @@ describe("advisor messages POST", () => {
   });
 
   it("AI 失败时默认自动转人工并返回成功状态", async () => {
+    mockLoadMember.mockResolvedValue({
+      id: "user-1",
+      status: "ACTIVE",
+      membershipLevel: "DIAMOND",
+      nickname: "n",
+    });
     mockGetConversation.mockResolvedValue({
       id: "c1",
       status: "AI_ACTIVE",
@@ -368,6 +392,12 @@ describe("advisor messages POST", () => {
 
   it("AI 看图额度用尽时图片转人工且不调用 AI", async () => {
     const attachmentId = "clx1234567890abcdefghijk";
+    mockLoadMember.mockResolvedValue({
+      id: "user-1",
+      status: "ACTIVE",
+      membershipLevel: "DIAMOND",
+      nickname: "n",
+    });
     mockGetConversation.mockResolvedValue({
       id: "c1",
       status: "AI_ACTIVE",

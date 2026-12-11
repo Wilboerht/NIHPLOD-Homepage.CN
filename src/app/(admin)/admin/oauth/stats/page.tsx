@@ -35,8 +35,8 @@ import {
   PageStack,
   PanelCard,
   RequirePermission,
-  SectionHeading,
-  StatsCard,
+  StatStrip,
+  type StatStripItem,
 } from "@/components/admin";
 
 interface OAuthStats {
@@ -124,6 +124,62 @@ function OAuthStatsContent() {
     stats.activeRefreshTokens === 0 &&
     stats.events.thisMonth === 0;
 
+  const valueSkeleton = <Skeleton className="h-6 w-12" />;
+  const overviewItems: StatStripItem[] = [
+    {
+      label: "活跃 Client",
+      value: loading ? valueSkeleton : formatCount(stats?.activeClients ?? 0),
+      icon: <Boxes className="h-3.5 w-3.5" />,
+      href: canReadClients ? "/admin/oauth-clients" : undefined,
+    },
+    {
+      label: "活跃会话",
+      value: loading ? valueSkeleton : formatCount(stats?.activeSessions ?? 0),
+      icon: <Activity className="h-3.5 w-3.5" />,
+      href: "/admin/oauth/sessions",
+    },
+    {
+      label: "活跃刷新令牌",
+      value: loading ? valueSkeleton : formatCount(stats?.activeRefreshTokens ?? 0),
+      icon: <KeyRound className="h-3.5 w-3.5" />,
+      href: "/admin/oauth/sessions",
+    },
+    {
+      label: "本月授权成功率",
+      value: loading
+        ? valueSkeleton
+        : stats
+          ? stats.successRate === null
+            ? "—"
+            : `${stats.successRate}%`
+          : "—",
+      description: stats
+        ? stats.successRate === null
+          ? "本月暂无授权事件"
+          : "本月 authorize 成功占比"
+        : undefined,
+      icon: <ShieldCheck className="h-3.5 w-3.5" />,
+      href: "/admin/oauth/audit",
+    },
+  ];
+  const trendItems: StatStripItem[] = [
+    {
+      label: "今日事件",
+      value: loading ? valueSkeleton : formatCount(stats?.events.today ?? 0),
+      icon: <Zap className="h-3.5 w-3.5" />,
+    },
+    {
+      label: "本周事件",
+      value: loading ? valueSkeleton : formatCount(stats?.events.thisWeek ?? 0),
+      icon: <CalendarDays className="h-3.5 w-3.5" />,
+    },
+    {
+      label: "本月事件",
+      value: loading ? valueSkeleton : formatCount(stats?.events.thisMonth ?? 0),
+      icon: <CalendarRange className="h-3.5 w-3.5" />,
+    },
+  ];
+
   return (
     <PageStack className="gap-4">
       <PageHeader
@@ -156,76 +212,13 @@ function OAuthStatsContent() {
         />
       ) : (
         <>
-          <section className="flex flex-col gap-3">
-            <SectionHeading title="运行概览" size="md" />
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <StatsCard
-                title="活跃 Client"
-                value={formatCount(stats?.activeClients ?? 0)}
-                icon={<Boxes className="h-5 w-5" />}
-                loading={loading}
-                href={canReadClients ? "/admin/oauth-clients" : undefined}
-              />
-              <StatsCard
-                title="活跃会话"
-                value={formatCount(stats?.activeSessions ?? 0)}
-                icon={<Activity className="h-5 w-5" />}
-                loading={loading}
-                href="/admin/oauth/sessions"
-              />
-              <StatsCard
-                title="活跃刷新令牌"
-                value={formatCount(stats?.activeRefreshTokens ?? 0)}
-                icon={<KeyRound className="h-5 w-5" />}
-                loading={loading}
-                href="/admin/oauth/sessions"
-              />
-              <StatsCard
-                title="本月授权成功率"
-                value={
-                  stats
-                    ? stats.successRate === null
-                      ? "—"
-                      : `${stats.successRate}%`
-                    : "—"
-                }
-                description={
-                  stats
-                    ? stats.successRate === null
-                      ? "本月暂无授权事件"
-                      : "本月 authorize 成功占比"
-                    : undefined
-                }
-                icon={<ShieldCheck className="h-5 w-5" />}
-                loading={loading}
-                href="/admin/oauth/audit"
-              />
-            </div>
-          </section>
+          <PanelCard padding="sm" title="运行概览">
+            <StatStrip items={overviewItems} />
+          </PanelCard>
 
-          <section className="flex flex-col gap-3">
-            <SectionHeading title="事件趋势" size="md" />
-            <div className="grid gap-3 sm:grid-cols-3">
-              <StatsCard
-                title="今日事件"
-                value={formatCount(stats?.events.today ?? 0)}
-                icon={<Zap className="h-5 w-5" />}
-                loading={loading}
-              />
-              <StatsCard
-                title="本周事件"
-                value={formatCount(stats?.events.thisWeek ?? 0)}
-                icon={<CalendarDays className="h-5 w-5" />}
-                loading={loading}
-              />
-              <StatsCard
-                title="本月事件"
-                value={formatCount(stats?.events.thisMonth ?? 0)}
-                icon={<CalendarRange className="h-5 w-5" />}
-                loading={loading}
-              />
-            </div>
-          </section>
+          <PanelCard padding="sm" title="事件趋势">
+            <StatStrip items={trendItems} />
+          </PanelCard>
 
           {loading ? (
             <PanelCard title="本月事件类型分布">
