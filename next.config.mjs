@@ -88,6 +88,8 @@ const nextConfig = {
   // 优化: 减小包体积
   experimental: {
     agentUpgrade: "security",
+    webpackBuildWorker: true,
+    webpackMemoryOptimizations: true,
     optimizePackageImports: [
       "lucide-react",
       "framer-motion",
