@@ -8,6 +8,7 @@ import { createAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { mapBaError } from "@/lib/ba-complaints";
 import { baCertificateRequest } from "@/lib/ba-certificate-proxy";
+import { notifyBaCertificatePendingReview } from "@/lib/ba-certificate-notify";
 import type { BaCertificateDetail } from "@/lib/ba-certificates";
 
 export const dynamic = "force-dynamic";
@@ -105,5 +106,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     detail: { idempotencyKey },
     request,
   }).catch((error) => apiConsole.error("[BaCertificateUpdate] 审计写入失败", error));
+  if (!result.data?.displayStatus || result.data.displayStatus === "PENDING") {
+    notifyBaCertificatePendingReview(result.data, idempotencyKey, admin.name);
+  }
   return NextResponse.json({ success: true, data: result.data }, { headers: NO_STORE });
 }

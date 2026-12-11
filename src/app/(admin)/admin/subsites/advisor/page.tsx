@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertTriangle, ExternalLink, Lock, RefreshCw } from "lucide-react";
+import { ExternalLink, Lock, RefreshCw } from "lucide-react";
 import { apiGet, ApiError } from "@/lib/api-client";
 import { formatMonthDayTime } from "@/lib/format";
 import { buildAdvisorAdminLink } from "@/lib/advisor-admin-link";
@@ -27,7 +27,7 @@ import {
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
 import type { AdvisorDashboardPayload, AdvisorSubsiteDashboard } from "@/types/advisor-dashboard";
-import { PageStack, SummaryModalCard } from "@/components/admin";
+import { Alert, ErrorState, PageStack, SummaryModalCard } from "@/components/admin";
 
 function requestDashboard(): Promise<AdvisorDashboardPayload> {
   return apiGet<AdvisorDashboardPayload>("/api/admin/subsites/advisor/overview");
@@ -185,33 +185,6 @@ function OverviewSection({
         </div>
       </SummaryModalCard>
     </>
-  );
-}
-
-function NoticePanel({
-  icon,
-  title,
-  description,
-  action,
-}: {
-  icon: ReactNode;
-  title: string;
-  description: string;
-  action?: ReactNode;
-}) {
-  return (
-    <PanelCard padding="sm">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex items-start gap-2.5">
-          <span className="mt-0.5 shrink-0">{icon}</span>
-          <div>
-            <p className="text-sm font-medium text-ink">{title}</p>
-            <p className="mt-0.5 text-xs text-ink-muted">{description}</p>
-          </div>
-        </div>
-        {action && <div className="shrink-0">{action}</div>}
-      </div>
-    </PanelCard>
   );
 }
 
@@ -413,11 +386,13 @@ export default function AdvisorSubsitePage() {
   if (!canReadStats) {
     return (
       <PageFrame canReadStats={false} canOpenAdvisor={canOpenAdvisor} refreshing={false}>
-        <NoticePanel
-          icon={<Lock className="h-4 w-4 text-ink-faint" />}
+        <Alert
+          tone="neutral"
           title="无权查看测肤子站概览"
-          description="需要测肤子站概览权限（advisor:stats:read），请联系超级管理员授权。"
-        />
+          icon={<Lock className="h-4 w-4" aria-hidden="true" />}
+        >
+          需要测肤子站概览权限（advisor:stats:read），请联系超级管理员授权。
+        </Alert>
         <AdvisorEntrances canOpenAdvisor={canOpenAdvisor} />
       </PageFrame>
     );
@@ -441,8 +416,7 @@ export default function AdvisorSubsitePage() {
         refreshing={refreshing}
         onRefresh={reload}
       >
-        <NoticePanel
-          icon={<AlertTriangle className="h-4 w-4 text-status-warning-fg" />}
+        <ErrorState
           title="加载测肤子站概览失败"
           description={error}
           action={
@@ -465,10 +439,9 @@ export default function AdvisorSubsitePage() {
         refreshing={refreshing}
         onRefresh={reload}
       >
-        <NoticePanel
-          icon={<AlertTriangle className="h-4 w-4 text-status-warning-fg" />}
+        <Alert
+          tone="warning"
           title="测肤子站暂不可用"
-          description={payload?.reason ? ADVISOR_DEGRADED_MESSAGES[payload.reason] : "请稍后重试"}
           action={
             <Button
               size="sm"
@@ -480,7 +453,9 @@ export default function AdvisorSubsitePage() {
               重新加载
             </Button>
           }
-        />
+        >
+          {payload?.reason ? ADVISOR_DEGRADED_MESSAGES[payload.reason] : "请稍后重试"}
+        </Alert>
         {analytics}
         <AdvisorEntrances canOpenAdvisor={canOpenAdvisor} />
       </PageFrame>
@@ -495,18 +470,17 @@ export default function AdvisorSubsitePage() {
       onRefresh={reload}
     >
       {staleError && (
-        <NoticePanel
-          icon={<AlertTriangle className="h-4 w-4 text-status-warning-fg" />}
+        <Alert
+          tone="warning"
           title="概览刷新失败，展示上次数据"
-          description={`${staleError}（数据更新于 ${formatMonthDayTime(
-            payload.dashboard.generatedAt
-          )}）`}
           action={
             <Button size="sm" variant="outline" loading={refreshing} onClick={reload}>
               重试
             </Button>
           }
-        />
+        >
+          {staleError}（数据更新于 {formatMonthDayTime(payload.dashboard.generatedAt)}）
+        </Alert>
       )}
       <OverviewSection
         dashboard={payload.dashboard}

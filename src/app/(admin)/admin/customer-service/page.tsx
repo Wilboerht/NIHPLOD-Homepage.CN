@@ -24,17 +24,16 @@ import {
   InlineError,
   PageStack,
   RequirePermission,
-  SegmentedControl,
 } from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { PanelCard } from "@/components/admin/PanelCard";
-import { UserProfileCard } from "@/components/admin/users/UserProfileCard";
+import { UserDetailDrawer } from "@/components/admin/users/UserDetailDrawer";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { Empty } from "@/components/ui/Empty";
-import { Modal } from "@/components/ui/Modal";
 import { Pagination } from "@/components/ui/Pagination";
+import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { Textarea } from "@/components/ui/Textarea";
@@ -42,7 +41,6 @@ import { useToast } from "@/components/ui/Toast";
 import { useConfirmDialog } from "@/components/ui/ConfirmProvider";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
-import { useSensitiveReveal } from "@/hooks/useSensitiveReveal";
 import { apiGet, ApiError, apiPatch, apiPost } from "@/lib/api-client";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -119,24 +117,6 @@ interface AdvisorProfilePayload {
   stageStartedAt: string | null;
   followUpAt: string | null;
   updatedAt: string | null;
-}
-
-interface UserQuickView {
-  user: {
-    id: string;
-    phone: string | null;
-    phoneVerified: boolean;
-    nickname: string | null;
-    avatar: string | null;
-    status: string;
-    membershipLevel: string | null;
-    totalSpent: number | null;
-    birthday: string | null;
-    createdAt: string;
-    updatedAt: string;
-    accountDeletion: { status: string; requestedAt: string; scheduledAt: string } | null;
-  };
-  points: { available: number };
 }
 
 interface PendingChatAttachment {
@@ -252,7 +232,6 @@ function AdminCustomerServiceContent() {
   const canReadProfile = can("advisor:profile:read");
   const canReadReport = can("advisor:report:read");
   const canReadUsers = can("users:read");
-  const canReadSensitive = can("users:sensitive:read");
 
   const pageParam = Number(searchParams.get("page"));
   const page = Number.isFinite(pageParam) && pageParam >= 1 ? Math.floor(pageParam) : 1;
@@ -323,22 +302,7 @@ function AdminCustomerServiceContent() {
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState("");
 
-  const [userCardOpen, setUserCardOpen] = useState(false);
-  const [userCardUserId, setUserCardUserId] = useState<string | null>(null);
-  const [userCardData, setUserCardData] = useState<UserQuickView | null>(null);
-  const [userCardLoading, setUserCardLoading] = useState(false);
-  const [userCardError, setUserCardError] = useState(false);
-  const [revealedPhone, setRevealedPhone] = useState("");
-  const [revealingPhone, setRevealingPhone] = useState(false);
-  const userCardSeqRef = useRef(0);
-  const {
-    revealed: phoneRevealed,
-    remainingSeconds: phoneRevealRemaining,
-    reveal: markPhoneRevealed,
-    hide: hidePhone,
-  } = useSensitiveReveal({
-    onHide: () => setRevealedPhone(""),
-  });
+  const [userDetailUserId, setUserDetailUserId] = useState<string | null>(null);
 
   const messagesRef = useRef<HTMLDivElement>(null);
 
@@ -775,11 +739,13 @@ function AdminCustomerServiceContent() {
 
   const statusOptions = useMemo(
     () =>
-      STATUS_FILTERS.map((filter) =>
-        filter.value === "HUMAN_REQUESTED" && counts.handoff > 0
-          ? { ...filter, count: counts.handoff }
-          : filter
-      ),
+      STATUS_FILTERS.map((filter) => ({
+        value: filter.value,
+        label:
+          filter.value === "HUMAN_REQUESTED" && counts.handoff > 0
+            ? `${filter.label}（${counts.handoff}）`
+            : filter.label,
+      })),
     [counts.handoff]
   );
 
@@ -872,60 +838,6 @@ function AdminCustomerServiceContent() {
     }
   };
 
-  const openUserCard = useCallback(
-    async (userId: string) => {
-      hidePhone();
-      setUserCardOpen(true);
-      setUserCardUserId(userId);
-      setUserCardData(null);
-      setUserCardError(false);
-      setUserCardLoading(true);
-      const seq = ++userCardSeqRef.current;
-      try {
-        const data = await apiGet<UserQuickView>(`/api/admin/users/${userId}`);
-        if (seq !== userCardSeqRef.current) return;
-        setUserCardData(data);
-      } catch {
-        if (seq !== userCardSeqRef.current) return;
-        setUserCardError(true);
-      } finally {
-        if (seq === userCardSeqRef.current) setUserCardLoading(false);
-      }
-    },
-    [hidePhone]
-  );
-
-  const closeUserCard = useCallback(() => {
-    userCardSeqRef.current += 1;
-    setUserCardOpen(false);
-    hidePhone();
-  }, [hidePhone]);
-
-  const revealUserPhone = async () => {
-    const userId = userCardUserId;
-    if (!userId || phoneRevealed || revealingPhone) return;
-    setRevealingPhone(true);
-    try {
-      const data = await apiPost<{ phone: string }>(`/api/admin/users/${userId}`);
-      setRevealedPhone(data.phone);
-      markPhoneRevealed();
-    } catch (error) {
-      showError(error instanceof Error ? error.message : "获取手机号失败");
-    } finally {
-      setRevealingPhone(false);
-    }
-  };
-
-  const copyUserCardId = async () => {
-    if (!userCardUserId) return;
-    try {
-      await navigator.clipboard.writeText(userCardUserId);
-      success("用户 ID 已复制");
-    } catch {
-      showError("复制失败，请手动复制");
-    }
-  };
-
   const profileEntries = useMemo(
     () => Object.entries(profile?.profile ?? {}).sort(([a], [b]) => a.localeCompare(b, "zh-CN")),
     [profile]
@@ -943,7 +855,7 @@ function AdminCustomerServiceContent() {
         }
       />
 
-      <div className="grid gap-4 xl:h-[calc(100dvh-20rem)] xl:min-h-[560px] xl:grid-cols-[360px_minmax(0,1fr)]">
+      <div className="grid gap-4 xl:h-[calc(100dvh-14rem)] xl:min-h-[480px] xl:grid-cols-[360px_minmax(0,1fr)]">
         <PanelCard
           padding="none"
           className={cn("flex min-h-0 flex-col overflow-hidden", selectedId && "max-xl:hidden")}
@@ -955,19 +867,24 @@ function AdminCustomerServiceContent() {
               ariaLabel="搜索会话"
               placeholder="搜索昵称 / 手机号后 4-11 位 / 用户 ID"
             />
-            <SegmentedControl
-              ariaLabel="按会话状态筛选"
-              value={status}
-              onChange={(next) => updateParams({ status: next })}
-              options={statusOptions}
-              size="sm"
-            />
-            <Switch
-              label={counts.unread > 0 ? `仅未读（${counts.unread}）` : "仅未读"}
-              checked={unreadOnly}
-              onChange={(checked) => updateParams({ unread: checked ? "1" : null })}
-              className="items-center"
-            />
+            <div className="flex items-center gap-2">
+              <div className="min-w-0 flex-1">
+                <Select
+                  aria-label="按会话状态筛选"
+                  size="sm"
+                  value={status}
+                  onChange={(event) => updateParams({ status: event.target.value })}
+                  options={statusOptions}
+                  className="h-8"
+                />
+              </div>
+              <Switch
+                label={counts.unread > 0 ? `仅未读（${counts.unread}）` : "仅未读"}
+                checked={unreadOnly}
+                onChange={(checked) => updateParams({ unread: checked ? "1" : null })}
+                className="shrink-0 items-center"
+              />
+            </div>
             {listStale && (
               <p className="text-xs text-status-warning-strong">数据更新失败，正在重试…</p>
             )}
@@ -1180,7 +1097,7 @@ function AdminCustomerServiceContent() {
                       variant="outline"
                       size="sm"
                       leftIcon={<UserRound className="h-4 w-4" />}
-                      onClick={() => void openUserCard(detail.user.id)}
+                      onClick={() => setUserDetailUserId(detail.user.id)}
                     >
                       用户资料
                     </Button>
@@ -1595,85 +1512,20 @@ function AdminCustomerServiceContent() {
         </PanelCard>
       </div>
 
-      <Modal
-        open={userCardOpen}
-        onClose={closeUserCard}
-        title="用户资料"
-        description="快速查看基础资料；完整详情可另开页面。"
-        variant="drawer"
-        footer={
-          userCardData ? (
-            <div className="flex items-center justify-between gap-3">
-              <span className="text-xs text-ink-muted">只读快速查看</span>
-              <Button asChild variant="outline" size="sm">
-                <a
-                  href={`/admin/users?user=${encodeURIComponent(userCardData.user.id)}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  打开完整详情
-                </a>
-              </Button>
-            </div>
-          ) : undefined
-        }
-      >
-        {userCardLoading ? (
-          <div className="space-y-3">
-            <Skeleton className="h-44 w-full rounded-card" />
-            <div className="grid grid-cols-2 gap-2">
-              <Skeleton className="h-20 rounded-control" />
-              <Skeleton className="h-20 rounded-control" />
-            </div>
-          </div>
-        ) : userCardError || !userCardData ? (
-          <Empty
-            title="用户资料加载失败"
-            description="请检查网络后重试。"
-            action={
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => userCardUserId && void openUserCard(userCardUserId)}
-              >
-                重试
-              </Button>
-            }
-          />
-        ) : (
-          <div className="space-y-4">
-            <UserProfileCard
-              user={userCardData.user}
-              canRevealPhone={canReadSensitive}
-              revealedPhone={revealedPhone}
-              phoneRevealed={phoneRevealed}
-              revealingPhone={revealingPhone}
-              phoneRevealRemaining={phoneRevealRemaining}
-              onRevealPhone={() => void revealUserPhone()}
-              onHidePhone={hidePhone}
-              onCopyId={() => void copyUserCardId()}
-            />
-            <div className="grid grid-cols-2 gap-2">
-              <div className="rounded-control bg-surface-subtle p-3 ring-1 ring-line-subtle">
-                <p className="text-xs text-ink-muted">积分余额</p>
-                <p className="mt-1 text-lg font-semibold tabular-nums text-ink">
-                  {userCardData.points.available.toLocaleString()}
-                </p>
-              </div>
-              <div className="rounded-control bg-surface-subtle p-3 ring-1 ring-line-subtle">
-                <p className="text-xs text-ink-muted">生日</p>
-                <p className="mt-1 text-lg font-semibold text-ink">
-                  {userCardData.user.birthday
-                    ? new Date(userCardData.user.birthday).toLocaleDateString("zh-CN", {
-                        timeZone: "UTC",
-                      })
-                    : "未设置"}
-                </p>
-              </div>
-            </div>
-          </div>
-        )}
-      </Modal>
+      <UserDetailDrawer
+        open={!!userDetailUserId}
+        userId={userDetailUserId}
+        onClose={() => setUserDetailUserId(null)}
+        onChanged={() => {
+          if (selectedIdRef.current) void fetchDetail(selectedIdRef.current, { silent: true });
+          void fetchList({ silent: true });
+        }}
+        onDeleted={() => {
+          setUserDetailUserId(null);
+          if (selectedIdRef.current) void fetchDetail(selectedIdRef.current, { silent: true });
+          void fetchList({ silent: true });
+        }}
+      />
     </PageStack>
   );
 }

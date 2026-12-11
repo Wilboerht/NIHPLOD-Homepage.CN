@@ -10,19 +10,13 @@ import { Skeleton } from "@/components/ui/Skeleton";
  */
 import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
-import {
-  Activity,
-  KeyRound,
-  MonitorStop,
-  Plus,
-  RefreshCw,
-  ShieldAlert,
-  ShieldCheck,
-} from "lucide-react";
+import { Plus, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Empty } from "@/components/ui/Empty";
 import { apiGet } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
+import type { AdminDistribution } from "@/lib/admin-stats-data";
+import { DistributionCard } from "@/components/admin/charts/DistributionCard";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import {
   AdminHubTabs,
@@ -31,6 +25,7 @@ import {
   PageStack,
   PanelCard,
   RequirePermission,
+  SectionHeading,
   StatStrip,
   type StatStripItem,
 } from "@/components/admin";
@@ -111,25 +106,21 @@ function OAuthStatsContent() {
         {
           label: "活跃 Client",
           value: formatCount(stats.activeClients),
-          icon: <KeyRound className="h-3.5 w-3.5" />,
           description: "启用状态的 OAuth 子项目",
         },
         {
           label: "活跃会话",
           value: formatCount(stats.activeSessions),
-          icon: <MonitorStop className="h-3.5 w-3.5" />,
           description: "未撤销的 OAuth 会话",
         },
         {
           label: "活跃刷新令牌",
           value: formatCount(stats.activeRefreshTokens),
-          icon: <RefreshCw className="h-3.5 w-3.5" />,
           description: "未撤销的 refresh token",
         },
         {
           label: "本月授权成功率",
           value: stats.successRate === null ? "—" : `${stats.successRate}%`,
-          icon: <ShieldCheck className="h-3.5 w-3.5" />,
           description: stats.successRate === null ? "本月暂无授权事件" : "本月 authorize 成功占比",
           muted: stats.successRate === null,
         },
@@ -141,28 +132,41 @@ function OAuthStatsContent() {
         {
           label: "今日事件",
           value: formatCount(stats.events.today),
-          icon: <Activity className="h-3.5 w-3.5" />,
           description: "今日 0 点至今",
         },
         {
           label: "本周事件",
           value: formatCount(stats.events.thisWeek),
-          icon: <Activity className="h-3.5 w-3.5" />,
           description: "本周累计",
         },
         {
           label: "本月事件",
           value: formatCount(stats.events.thisMonth),
-          icon: <Activity className="h-3.5 w-3.5" />,
           description: "本月累计",
         },
       ]
     : [];
 
-  const maxEventCount = stats ? Math.max(1, ...Object.values(stats.eventsByType)) : 1;
   const eventTotal = stats
     ? Object.values(stats.eventsByType).reduce((sum, count) => sum + count, 0)
     : 0;
+  const eventDistribution: AdminDistribution | null =
+    stats && eventTotal > 0
+      ? {
+          key: "oauth-events",
+          title: "本月事件类型分布",
+          description: "按事件类型统计的 SSO 调用分布",
+          total: eventTotal,
+          items: Object.entries(stats.eventsByType)
+            .filter(([, count]) => count > 0)
+            .sort((a, b) => b[1] - a[1])
+            .map(([type, count]) => ({
+              key: type,
+              label: EVENT_LABELS[type] || type,
+              count,
+            })),
+        }
+      : null;
   const isEmpty =
     !!stats &&
     stats.activeClients === 0 &&
@@ -171,7 +175,7 @@ function OAuthStatsContent() {
     stats.events.thisMonth === 0;
 
   return (
-    <PageStack>
+    <PageStack className="gap-4">
       <PageHeader
         title="SSO 统计概览"
         description="子项目接入与授权情况总览"
@@ -194,7 +198,6 @@ function OAuthStatsContent() {
         <ErrorState
           title="统计加载失败"
           description={error}
-          icon={<ShieldAlert className="h-6 w-6" aria-hidden="true" />}
           action={
             <Button variant="outline" size="sm" onClick={fetchStats}>
               重试
@@ -203,19 +206,15 @@ function OAuthStatsContent() {
         />
       ) : (
         <>
-          {/* 核心指标 + 事件趋势 */}
-          <PanelCard className="space-y-4">
+          <PanelCard title="运行概览" description="活跃客户端、会话与本月授权成功率。" padding="sm">
             {loading ? (
               <StatSkeleton count={4} className="grid-cols-2 sm:grid-cols-4" />
             ) : (
               <StatStrip items={overviewItems} />
             )}
 
-            <div className="border-t border-line pt-4">
-              <p className="flex items-center gap-1.5 text-sm font-medium text-ink">
-                <Activity className="h-4 w-4 text-ink-muted" aria-hidden="true" />
-                事件趋势
-              </p>
+            <div className="mt-3 border-t border-line pt-3">
+              <SectionHeading title="事件趋势" description="今日 / 本周 / 本月事件量" />
               {loading ? (
                 <StatSkeleton count={3} className="mt-3 grid-cols-2 sm:grid-cols-3" />
               ) : (
@@ -224,8 +223,15 @@ function OAuthStatsContent() {
             </div>
           </PanelCard>
 
-          {/* 空数据引导 */}
-          {!loading && isEmpty && (
+          {loading ? (
+            <PanelCard title="本月事件类型分布">
+              <div className="space-y-3">
+                {[0, 1, 2, 3].map((index) => (
+                  <Skeleton key={index} className="h-6 rounded bg-surface-muted" />
+                ))}
+              </div>
+            </PanelCard>
+          ) : isEmpty && !eventDistribution ? (
             <PanelCard>
               <Empty
                 title="还没有任何 SSO 数据"
@@ -238,51 +244,13 @@ function OAuthStatsContent() {
                 className="py-8"
               />
             </PanelCard>
-          )}
-
-          {/* 事件类型分布 */}
-          <PanelCard
-            title="本月事件类型分布"
-            action={
-              !loading && eventTotal > 0 ? (
-                <span className="text-xs tabular-nums text-ink-muted">
-                  共 {formatCount(eventTotal)} 次
-                </span>
-              ) : undefined
-            }
-          >
-            {loading ? (
-              <div className="space-y-3">
-                {[0, 1, 2, 3].map((index) => (
-                  <Skeleton key={index} className="h-6 rounded bg-surface-muted" />
-                ))}
-              </div>
-            ) : !stats || Object.keys(stats.eventsByType).length === 0 ? (
+          ) : eventDistribution ? (
+            <DistributionCard distribution={eventDistribution} />
+          ) : (
+            <PanelCard title="本月事件类型分布">
               <Empty title="本月暂无 SSO 事件" className="py-8" />
-            ) : (
-              <div className="space-y-3">
-                {Object.entries(stats.eventsByType)
-                  .sort((a, b) => b[1] - a[1])
-                  .map(([type, count]) => (
-                    <div key={type} className="flex items-center gap-3">
-                      <div className="flex w-28 shrink-0 items-center gap-1.5 text-xs text-ink-secondary sm:w-32">
-                        <Activity className="h-3.5 w-3.5 shrink-0 text-ink-muted" />
-                        <span className="truncate">{EVENT_LABELS[type] || type}</span>
-                      </div>
-                      <div className="h-2.5 flex-1 overflow-hidden rounded-full bg-surface-hover">
-                        <div
-                          className="h-full rounded-full bg-brand-primary/70 transition-all"
-                          style={{ width: `${(count / maxEventCount) * 100}%` }}
-                        />
-                      </div>
-                      <span className="w-12 shrink-0 text-right text-xs tabular-nums text-ink-secondary">
-                        {formatCount(count)}
-                      </span>
-                    </div>
-                  ))}
-              </div>
-            )}
-          </PanelCard>
+            </PanelCard>
+          )}
         </>
       )}
     </PageStack>

@@ -2,7 +2,7 @@
  * 企业微信机器人通知工具
  *
  * 分发规则（事件路由见 wecom-events.ts）：
- * - WECOM_BOT_WEBHOOK（综合管理群）：留言、BA 打假举报、审批关键节点、运营日报
+ * - WECOM_BOT_WEBHOOK（综合管理群）：留言、BA 打假举报、BA 证书待审核、审批关键节点、运营日报
  * - WECOM_OPS_WEBHOOK（运营群，可选）：积分申请、兑换申请、客服转人工、运营提醒、BA 证书、共享邮箱
  * - WECOM_JOBS_WEBHOOK（招聘群，可选）：求职申请
  * - WECOM_ALERTS_WEBHOOK（技术告警群，可选）：系统告警、安全审计、技术失败

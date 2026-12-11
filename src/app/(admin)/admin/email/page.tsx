@@ -11,6 +11,7 @@ import {
   Mail,
   MessagesSquare,
   MailOpen,
+  MoreHorizontal,
   Paperclip,
   PenLine,
   RefreshCw,
@@ -46,6 +47,7 @@ import { EMAIL_FOLDER_LABELS, EMAIL_FOLDERS, type EmailFolder } from "@/lib/emai
 import { DEFAULT_EMAIL_SIGNATURE } from "@/lib/email/signature";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { Empty } from "@/components/ui/Empty";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Textarea } from "@/components/ui/Textarea";
@@ -618,37 +620,51 @@ function AdminEmailContent() {
             <Button
               variant="outline"
               size="sm"
-              leftIcon={<Wrench className="h-4 w-4" />}
-              loading={repairingAttachments}
-              disabled={!canManageAccounts}
-              onClick={() => void repairAttachments()}
-            >
-              附件维护
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
               leftIcon={<Settings2 className="h-4 w-4" />}
               onClick={() => setAccountManagerOpen(true)}
             >
               邮箱管理
             </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              leftIcon={<ListChecks className="h-4 w-4" />}
-              onClick={() => setSendQueueOpen(true)}
-            >
-              发送队列
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              leftIcon={<FileText className="h-4 w-4" />}
-              onClick={() => setDraftsOpen(true)}
-            >
-              草稿
-            </Button>
+            <Dropdown
+              align="end"
+              triggerAriaLabel="更多邮件操作"
+              menuAriaLabel="更多邮件操作"
+              triggerClassName="h-[var(--btn-h-sm,2.25rem)] max-sm:min-h-11 items-center justify-center gap-[var(--btn-gap,0.5rem)] whitespace-nowrap border border-line-strong bg-surface px-[var(--btn-px-sm,0.75rem)] text-sm font-medium tracking-[var(--btn-tracking,0.025em)] text-ink/80 transition-all hover:bg-surface-muted active:scale-[var(--btn-active-scale,0.98)]"
+              trigger={
+                <>
+                  <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                  更多
+                </>
+              }
+              items={[
+                {
+                  label: repairingAttachments ? "附件维护中..." : "附件维护",
+                  icon: <Wrench className="h-4 w-4" aria-hidden="true" />,
+                  disabled: repairingAttachments || !canManageAccounts,
+                  onClick: () => void repairAttachments(),
+                },
+                {
+                  label: "发送队列",
+                  icon: <ListChecks className="h-4 w-4" aria-hidden="true" />,
+                  onClick: () => setSendQueueOpen(true),
+                },
+                {
+                  label: "草稿",
+                  icon: <FileText className="h-4 w-4" aria-hidden="true" />,
+                  onClick: () => setDraftsOpen(true),
+                },
+                {
+                  label: "邮箱服务管理",
+                  icon: <ExternalLink className="h-4 w-4" aria-hidden="true" />,
+                  onClick: () =>
+                    window.open(
+                      credential?.consoleUrl ?? "https://qiye.aliyun.com/",
+                      "_blank",
+                      "noopener,noreferrer"
+                    ),
+                },
+              ]}
+            />
             <Button
               size="sm"
               leftIcon={<PenLine className="h-4 w-4" />}
@@ -659,52 +675,37 @@ function AdminEmailContent() {
             >
               写邮件
             </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              leftIcon={<ExternalLink className="h-4 w-4" />}
-              onClick={() =>
-                window.open(
-                  credential?.consoleUrl ?? "https://qiye.aliyun.com/",
-                  "_blank",
-                  "noopener,noreferrer"
-                )
-              }
-            >
-              邮箱服务管理
-            </Button>
           </div>
         }
       />
 
-      {failedAccounts.length > 0 && (
-        <Alert
-          tone="warning"
-          density="sm"
-          title="邮箱同步异常"
-          action={
-            <Button size="sm" variant="outline" onClick={() => setAccountManagerOpen(true)}>
-              查看邮箱管理
-            </Button>
-          }
-        >
-          <span className="line-clamp-2">
-            {failedAccounts
-              .slice(0, 3)
-              .map((account) => account.address)
-              .join("、")}
-            {failedAccounts.length > 3 ? ` 等 ${failedAccounts.length} 个邮箱` : ""}：
-            {failedAccounts[0].lastSyncError}
-          </span>
-        </Alert>
-      )}
-
-      <div className="grid gap-4 xl:min-h-0 xl:flex-1 xl:grid-cols-[420px_minmax(0,1fr)] xl:grid-rows-1">
+      <div className="grid gap-4 xl:h-[calc(100dvh-14rem)] xl:min-h-[480px] xl:grid-cols-[420px_minmax(0,1fr)]">
         <PanelCard
           padding="none"
           className={cn("flex min-h-0 flex-col overflow-hidden", selectedId && "max-xl:hidden")}
         >
           <div className="shrink-0 space-y-2.5 border-b border-line p-3">
+            {failedAccounts.length > 0 && (
+              <Alert
+                tone="warning"
+                density="sm"
+                title="邮箱同步异常"
+                action={
+                  <Button size="sm" variant="outline" onClick={() => setAccountManagerOpen(true)}>
+                    查看邮箱管理
+                  </Button>
+                }
+              >
+                <span className="line-clamp-2">
+                  {failedAccounts
+                    .slice(0, 3)
+                    .map((account) => account.address)
+                    .join("、")}
+                  {failedAccounts.length > 3 ? ` 等 ${failedAccounts.length} 个邮箱` : ""}：
+                  {failedAccounts[0].lastSyncError}
+                </span>
+              </Alert>
+            )}
             <AdminSearchInput
               value={search}
               onCommit={(next) => {

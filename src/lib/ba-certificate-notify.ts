@@ -165,6 +165,38 @@ export function notifyBaCertificateIssued(
   });
 }
 
+/** 证书新提报或修改后重新提交：进入待审核，默认投递综合管理群 */
+export function notifyBaCertificatePendingReview(
+  data: Partial<BaCertificateListItem> | null | undefined,
+  idempotencyKey: string,
+  submitter?: string | null
+): void {
+  if (!enabled()) return;
+  const certNumber = data?.certNumber?.trim();
+  if (!certNumber) return;
+
+  const statusLabel = data?.displayStatus
+    ? getStatusLabel("baCertificate", data.displayStatus)
+    : "待审核";
+  const lines = [
+    `- 证书编号：${safe(certNumber)}`,
+    `- 企业/店铺：${safe(data?.companyName)} / ${safe(data?.shopName)}`,
+    `- 有效期：${safe(data?.startDate)} ~ ${safe(data?.endDate)}`,
+    ...(submitter ? [`- 提交人：${safe(submitter)}`] : []),
+    `- 当前状态：${safe(statusLabel)}`,
+    `- 管理端：${adminLink(data as BaCertificateListItem)}`,
+  ];
+
+  notifyOperationalEvent({
+    eventKey: "ba.certificate.pending_review",
+    idempotencyKey: `ba-certificate-pending-review:${certNumber}:${idempotencyKey}`,
+    type: "ops",
+    title: "BA 证书待审核",
+    lines,
+    ruleKey: `ba-certificate-pending-review:${certNumber}`,
+  });
+}
+
 async function fetchAllCertificates(): Promise<
   | { ok: true; items: BaCertificateListItem[] }
   | { ok: false; code: string; status: number; message: string }

@@ -22,7 +22,11 @@ vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn(), log: vi.fn() },
 }));
 
-import { notifyBaCertificateIssued, scanBaCertificateAlerts } from "@/lib/ba-certificate-notify";
+import {
+  notifyBaCertificateIssued,
+  notifyBaCertificatePendingReview,
+  scanBaCertificateAlerts,
+} from "@/lib/ba-certificate-notify";
 import type { BaCertificateListItem } from "@/lib/ba-certificates";
 
 const NOW = new Date("2026-12-08T02:00:00Z"); // UTC+8 10:00
@@ -91,6 +95,47 @@ describe("notifyBaCertificateIssued", () => {
 
   it("缺少证书编号时不发送", () => {
     notifyBaCertificateIssued({ companyName: "测试公司" }, "key-1");
+    expect(mockNotifyEvent).not.toHaveBeenCalled();
+  });
+});
+
+describe("notifyBaCertificatePendingReview", () => {
+  beforeEach(() => vi.clearAllMocks());
+
+  it("提报成功后发送含提交人与管理端链接的待审核通知", () => {
+    notifyBaCertificatePendingReview(
+      {
+        certNumber: "BAVP-1",
+        companyName: "测试公司",
+        shopName: "测试店铺",
+        startDate: "2026-12-08",
+        endDate: "2026-12-31",
+        displayStatus: "PENDING",
+      },
+      "key-1",
+      "张三"
+    );
+
+    expect(mockNotifyEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventKey: "ba.certificate.pending_review",
+        idempotencyKey: "ba-certificate-pending-review:BAVP-1:key-1",
+        type: "ops",
+        title: "BA 证书待审核",
+        lines: expect.arrayContaining([
+          "- 证书编号：BAVP-1",
+          "- 企业/店铺：测试公司 / 测试店铺",
+          "- 有效期：2026-12-08 ~ 2026-12-31",
+          "- 提交人：张三",
+          "- 当前状态：待审核",
+          "- 管理端：https://nihplod.cn/admin/subsites/ba/certificates?q=BAVP-1",
+        ]),
+      })
+    );
+  });
+
+  it("缺少证书编号时不发送", () => {
+    notifyBaCertificatePendingReview({ companyName: "测试公司" }, "key-1");
     expect(mockNotifyEvent).not.toHaveBeenCalled();
   });
 });

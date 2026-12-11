@@ -696,6 +696,7 @@ function CertificatesContent() {
             )}
             {canIssue && (
               <Button
+                variant="outline"
                 size="sm"
                 onClick={() => openCreate("issue")}
                 leftIcon={<FileCheck2 className="h-4 w-4" />}

@@ -3,7 +3,7 @@
 import { useEffect, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Plus, RefreshCw } from "lucide-react";
+import { Plus, RefreshCw, RotateCw } from "lucide-react";
 import {
   AdminSearchInput,
   ErrorState,
@@ -179,7 +179,8 @@ function AdminProductsContent() {
       params.delete("page");
     }
 
-    router.push(`/admin/products?${params.toString()}`);
+    const query = params.toString();
+    router.push(`/admin/products${query ? `?${query}` : ""}`);
   };
 
   // URL 中 page 越界时收敛到最后一页
@@ -189,6 +190,10 @@ function AdminProductsContent() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, pagination.totalPages]);
+
+  const hasFilters = Boolean(search) || Boolean(categoryId) || status !== "all" || ai !== "all";
+  const clearFilters = () =>
+    updateParams({ search: null, categoryId: null, status: null, ai: null });
 
   // 状态筛选选项
   const statusOptions: SelectOption[] = [
@@ -262,24 +267,35 @@ function AdminProductsContent() {
           title="产品管理"
           description={`管理所有产品，共 ${pagination.total} 个`}
           actions={
-            canEditProducts ? (
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  leftIcon={<RefreshCw className="h-4 w-4" />}
-                  onClick={() => setSyncOpen(true)}
-                  disabled={syncing}
-                >
-                  同步到测肤子站
-                </Button>
-                <Button asChild variant="outline" size="sm" leftIcon={<Plus className="h-4 w-4" />}>
-                  <Link href={`/admin/products/new?returnTo=${encodeURIComponent(returnTo)}`}>
-                    新增产品
-                  </Link>
-                </Button>
-              </div>
-            ) : undefined
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                leftIcon={<RotateCw className="h-4 w-4" />}
+                onClick={fetchProducts}
+                loading={loading}
+              >
+                刷新
+              </Button>
+              {canEditProducts && (
+                <>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<RefreshCw className="h-4 w-4" />}
+                    onClick={() => setSyncOpen(true)}
+                    disabled={syncing}
+                  >
+                    同步到测肤子站
+                  </Button>
+                  <Button asChild variant="outline" size="sm" leftIcon={<Plus className="h-4 w-4" />}>
+                    <Link href={`/admin/products/new?returnTo=${encodeURIComponent(returnTo)}`}>
+                      新增产品
+                    </Link>
+                  </Button>
+                </>
+              )}
+            </div>
           }
         />
 
@@ -326,6 +342,12 @@ function AdminProductsContent() {
                 onChange={(e) => updateParams({ ai: e.target.value })}
               />
             </div>
+
+            {hasFilters && (
+              <Button variant="ghost" size="sm" onClick={clearFilters}>
+                重置筛选
+              </Button>
+            )}
           </div>
         </PanelCard>
 
@@ -354,6 +376,8 @@ function AdminProductsContent() {
             canBatchDelete={canBatchDelete}
             canWrite={canWriteProducts}
             canEdit={canEditProducts}
+            isFiltered={hasFilters}
+            onClearFilters={clearFilters}
           />
         )}
 

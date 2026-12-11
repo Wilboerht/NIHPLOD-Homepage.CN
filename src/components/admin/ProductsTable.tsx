@@ -3,7 +3,7 @@ import { TableCheckbox } from "./TableCheckbox";
 
 import { useState, useMemo, useCallback } from "react";
 import Image from "next/image";
-import { useSearchParams } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { Pencil, Trash2, Eye, EyeOff, Sparkles } from "lucide-react";
 import { DataTable, Column, IconButton } from "@/components/admin";
 import { Badge, DotBadge } from "@/components/ui/Badge";
@@ -68,6 +68,9 @@ interface ProductsTableProps {
   canWrite?: boolean;
   /** 是否可进入编辑页（需 products:write + categories:read） */
   canEdit?: boolean;
+  /** 当前是否处于筛选状态（用于空态提示与清除筛选） */
+  isFiltered?: boolean;
+  onClearFilters?: () => void;
 }
 
 export function ProductsTable({
@@ -84,7 +87,10 @@ export function ProductsTable({
   canBatchDelete = false,
   canWrite = false,
   canEdit = canWrite,
+  isFiltered = false,
+  onClearFilters,
 }: ProductsTableProps) {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const listQuery = searchParams.toString();
   const returnTo = `/admin/products${listQuery ? `?${listQuery}` : ""}`;
@@ -553,6 +559,21 @@ export function ProductsTable({
         tableLayout="fixed"
         minWidth="1080px"
         emptyText="暂无产品数据"
+        emptyAction={
+          canEdit
+            ? {
+                label: "新增产品",
+                onClick: () =>
+                  router.push(
+                    `/admin/products/new?returnTo=${encodeURIComponent(returnTo)}`
+                  ),
+              }
+            : undefined
+        }
+        isFiltered={isFiltered}
+        onClearFilters={onClearFilters}
+        onRowClick={canEdit ? (record) => router.push(editHref(record.id)) : undefined}
+        ariaLabel="产品列表"
         mobileCard={(record) => (
           <div className="space-y-3">
             <div className="flex items-start gap-3">

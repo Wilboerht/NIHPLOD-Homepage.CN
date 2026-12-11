@@ -692,10 +692,10 @@ export function AdminShell({
                 menuAriaLabel="选择要查看的站点"
                 triggerAriaLabel="查看站点"
                 trigger={
-                  <span className="flex h-8 items-center gap-1.5 rounded-md px-2 text-xs font-medium text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink">
-                    <Globe className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span className="flex h-9 items-center gap-2 rounded-md px-2.5 text-sm font-medium text-ink-muted transition-colors hover:bg-surface-subtle hover:text-ink">
+                    <Globe className="h-4 w-4" aria-hidden="true" />
                     <span className="hidden xl:inline">查看站点</span>
-                    <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
+                    <ChevronDown className="h-4 w-4" aria-hidden="true" />
                   </span>
                 }
                 items={buildSiteMenuItems(permissionList)}

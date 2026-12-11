@@ -86,6 +86,15 @@ export const WECOM_EVENTS = [
     defaultTargets: ["main", "ops"],
   },
   {
+    key: "ba.certificate.pending_review",
+    label: "BA 证书待审核",
+    description: "新提报或修改后重新提交，等待核发/驳回",
+    category: "ba",
+    type: "ops",
+    defaultTargets: ["main"],
+    allowedTargets: ["main", "ops"],
+  },
+  {
     key: "ba.certificate.issued",
     label: "BA 证书核发",
     description: "BA 证书签发成功",

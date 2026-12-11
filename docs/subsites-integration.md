@@ -140,6 +140,7 @@ ACTOR|timestamp|nonce|actorHeader
 
 ## 7.1 证书通知（企业微信）
 
+- 待审核：新提报或修改后重新提交待审时立即通知，默认投递综合管理群，包含证书编号、企业/店铺、有效期、提交人与管理端链接；可在 `/admin/notification-routing` 额外开启运营群。
 - 核发成功：主站即时发送到运营群，包含证书编号、企业/店铺、有效期、当前状态和逐证书管理端链接；发送失败自动进入通知 Outbox 重试。
 - 每日 `09:40` 扫描 BA 证书：当日生效、30/7/1 天内到期、已过期；到期汇总按证书集合指纹去重，同一批证书 7 天内只提醒一次，到期状态变化会立即重新提醒。
 - 扫描使用 `BA_CERTIFICATE_ALERT_ACTOR_EMAIL` 指定的管理员作为签名 actor 调用 BA `/api/internal/admin/certificates`；该管理员必须是 BA 已同步的影账号且具备 `ba:access`/`ba:admin` + `ba:certificates:read`。留空时回退最早的 ACTIVE owner；未找到可用 actor 时向技术告警群发送"BA 证书扫描失败"告警。不要使用未同步的系统账号，否则 BA 会返回 `FORBIDDEN/403`（操作人缺少所需证书权限）。

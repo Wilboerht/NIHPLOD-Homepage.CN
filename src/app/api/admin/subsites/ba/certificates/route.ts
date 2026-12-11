@@ -9,7 +9,10 @@ import { createAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { mapBaError } from "@/lib/ba-complaints";
 import { baCertificateRequest } from "@/lib/ba-certificate-proxy";
-import { notifyBaCertificateIssued } from "@/lib/ba-certificate-notify";
+import {
+  notifyBaCertificateIssued,
+  notifyBaCertificatePendingReview,
+} from "@/lib/ba-certificate-notify";
 import type { BaCertificateListData, BaCertificateListItem } from "@/lib/ba-certificates";
 
 export const dynamic = "force-dynamic";
@@ -128,6 +131,12 @@ export async function POST(request: NextRequest) {
 
   if (mode === "issue" && result.data && typeof result.data === "object") {
     notifyBaCertificateIssued(result.data as Partial<BaCertificateListItem>, idempotencyKey);
+  }
+  if (mode === "submit" && result.data && typeof result.data === "object") {
+    const certificate = result.data as Partial<BaCertificateListItem>;
+    if (!certificate.displayStatus || certificate.displayStatus === "PENDING") {
+      notifyBaCertificatePendingReview(certificate, idempotencyKey, admin.name);
+    }
   }
 
   return NextResponse.json({ success: true, data: result.data }, { headers: NO_STORE });

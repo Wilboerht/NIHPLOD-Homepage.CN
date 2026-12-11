@@ -18,7 +18,7 @@ describe("wecom events registry", () => {
     expect(getWecomEventDefinition("unknown.event")).toBeNull();
   });
 
-  it("默认目标按业务分组，综合群只看留言/举报/审批/两类日报", () => {
+  it("默认目标按业务分组，综合群只看留言/举报/证书待审核/审批/两类日报", () => {
     for (const event of WECOM_EVENTS) {
       const allowed = getWecomEventAllowedTargets(event);
       expect(allowed.length).toBeGreaterThan(0);
@@ -36,6 +36,10 @@ describe("wecom events registry", () => {
 
     expect(WECOM_EVENT_BY_KEY["contact.message"].defaultTargets).toEqual(["main", "ops"]);
     expect(WECOM_EVENT_BY_KEY["ba.complaint"].defaultTargets).toEqual(["main", "ops"]);
+    expect(WECOM_EVENT_BY_KEY["ba.certificate.pending_review"].defaultTargets).toEqual(["main"]);
+    expect(
+      getWecomEventAllowedTargets(WECOM_EVENT_BY_KEY["ba.certificate.pending_review"])
+    ).toEqual(["main", "ops"]);
     expect(WECOM_EVENT_BY_KEY["spent.application"].defaultTargets).toEqual(["ops"]);
     expect(WECOM_EVENT_BY_KEY["redemption.created"].defaultTargets).toEqual(["ops"]);
     expect(WECOM_EVENT_BY_KEY["support.handoff"].defaultTargets).toEqual(["ops"]);

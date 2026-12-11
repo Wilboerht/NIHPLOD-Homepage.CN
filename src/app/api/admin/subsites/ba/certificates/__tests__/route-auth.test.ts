@@ -18,6 +18,7 @@ const {
   mockBaCertificateRequest,
   mockCreateAuditLog,
   mockNotifyBaCertificateIssued,
+  mockNotifyBaCertificatePendingReview,
 } = vi.hoisted(() => ({
   mockVerifyAuth: vi.fn(),
   mockCheckAdminRateLimit: vi.fn(),
@@ -26,6 +27,7 @@ const {
   mockBaCertificateRequest: vi.fn(),
   mockCreateAuditLog: vi.fn(),
   mockNotifyBaCertificateIssued: vi.fn(),
+  mockNotifyBaCertificatePendingReview: vi.fn(),
 }));
 
 vi.mock("@/lib/auth", () => ({
@@ -52,6 +54,8 @@ vi.mock("@/lib/audit", () => ({
 }));
 vi.mock("@/lib/ba-certificate-notify", () => ({
   notifyBaCertificateIssued: (...args: unknown[]) => mockNotifyBaCertificateIssued(...args),
+  notifyBaCertificatePendingReview: (...args: unknown[]) =>
+    mockNotifyBaCertificatePendingReview(...args),
 }));
 
 vi.mock("@/lib/logger", () => ({
@@ -186,6 +190,18 @@ describe("POST /api/admin/subsites/ba/certificates 鉴权", () => {
     expect(mockNotifyBaCertificateIssued).toHaveBeenCalledWith(
       expect.objectContaining({ certNumber: "BAVP-1" }),
       expect.any(String)
+    );
+    expect(mockNotifyBaCertificatePendingReview).not.toHaveBeenCalled();
+  });
+
+  it("提报成功后发送待审核通知", async () => {
+    const res = await POST(createRequest({ mode: "submit", draft }));
+
+    expect(res.status).toBe(200);
+    expect(mockNotifyBaCertificatePendingReview).toHaveBeenCalledWith(
+      expect.objectContaining({ certNumber: "BAVP-1" }),
+      expect.any(String),
+      SUBMIT_ONLY.name
     );
   });
 
