@@ -2,6 +2,7 @@
 
 ## 能力
 
+- 会员权益：REGULAR 无顾问；SILVER / GOLD 仅 AI 顾问；DIAMOND 额外拥有“人工专属护肤顾问”转人工权益。
 - 用户 / 客服均可发送图片：JPG / PNG / WebP，单条 1 张，≤5MB，服务端压缩为 WebP（最长边 1600px）。
 - AI 看图：用户图片在 `AI_ACTIVE` / `CLOSED` 且额度未用尽时，主站把图片 data URL 传给 AI 服务
   `POST /api/internal/advisor/chat`；AI 成功回复后消耗 1 次额度。

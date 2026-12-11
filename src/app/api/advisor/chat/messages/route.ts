@@ -230,7 +230,7 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           code: "ADVISOR_HUMAN_MEMBER_REQUIRED",
           message: "人工专属护肤顾问为钻石卡权益；当前等级仅可使用 AI 顾问",
         },
-        data: { membershipLevel: user.membershipLevel, clientMessageId },
+        data: { membershipLevel: user.membershipLevel },
       },
       { status: 403 }
     );
@@ -269,7 +269,7 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           code: "ADVISOR_AI_IMAGE_QUOTA",
           message: "今日 AI 看图额度已用完；人工专属护肤顾问为钻石卡权益",
         },
-        data: { membershipLevel: user.membershipLevel, clientMessageId },
+        data: { membershipLevel: user.membershipLevel },
       },
       { status: 429 }
     );
@@ -303,7 +303,6 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
         {
           success: false,
           error: { code: "ADVISOR_AI_BUSY", message: "护肤顾问正在回复，请稍候再试" },
-          data: { clientMessageId },
         },
         { status: 429 }
       );
@@ -428,7 +427,6 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           {
             success: false,
             error: { code: error.code, message: error.message },
-            data: { clientMessageId },
           },
           { status: 429 }
         );
