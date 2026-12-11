@@ -69,17 +69,24 @@ function ArticleRow({ article }: { article: JournalArticleCard }) {
   return (
     <Link
       href={`/journal/${article.slug}`}
-      className="group flex items-baseline justify-between gap-4 py-4 sm:py-5"
+      className="group grid gap-x-8 gap-y-1.5 py-5 sm:grid-cols-[112px_minmax(0,1fr)] sm:py-6"
     >
-      <h2 className="min-w-0 flex-1 truncate text-[15px] font-light tracking-[0.04em] text-brand-charcoal transition-colors duration-300 group-hover:text-brand-primary sm:text-[16px]">
-        {article.title}
-      </h2>
-      <time
-        dateTime={publishedAtIso}
-        className="shrink-0 text-[12px] font-light tracking-[0.04em] text-brand-charcoal/70"
-      >
-        {formatDate(article.publishedAt)}
-      </time>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] font-light tracking-[0.04em] text-brand-charcoal/45 sm:flex-col sm:items-start sm:gap-1 sm:pt-1">
+        <time dateTime={publishedAtIso}>{formatDate(article.publishedAt)}</time>
+        {article.collections[0] && (
+          <span className="text-brand-primary/70">{article.collections[0].title}</span>
+        )}
+      </div>
+      <div className="min-w-0">
+        <h2 className="text-[15px] font-light leading-[1.8] tracking-[0.04em] text-brand-charcoal transition-colors duration-300 group-hover:text-brand-primary sm:text-[16px]">
+          {article.title}
+        </h2>
+        {article.excerpt && (
+          <p className="mt-1 line-clamp-2 text-[13px] font-light leading-[1.75] tracking-[0.02em] text-brand-charcoal/55">
+            {article.excerpt}
+          </p>
+        )}
+      </div>
     </Link>
   );
 }
@@ -97,7 +104,7 @@ export function JournalListContent({
     page <= 1 ? paginationBasePath : `${paginationBasePath}?page=${page}`;
 
   return (
-    <div className="flex w-full flex-1 flex-col">
+    <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col">
       {isTopicMode ? (
         <div className="mb-8">
           {topic?.coverImage && (
@@ -147,7 +154,7 @@ export function JournalListContent({
 
       {!isTopicMode && featuredTopics.length > 0 && (
         <section className="mb-10" aria-label="精选专题">
-          <h2 className="text-[12px] font-light tracking-[0.08em] text-brand-charcoal/70">
+          <h2 className="text-[12px] font-light tracking-[0.12em] text-brand-charcoal/55">
             精选专题
           </h2>
           <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -173,13 +180,20 @@ export function JournalListContent({
           )}
         </div>
       ) : (
-        <section
-          aria-label="文章列表"
-          className="divide-y divide-brand-charcoal/[0.08] border-t border-brand-charcoal/[0.08]"
-        >
-          {articles.map((article) => (
-            <ArticleRow key={article.id} article={article} />
-          ))}
+        <section aria-label="文章列表">
+          <div className="flex items-baseline justify-between border-b border-brand-charcoal/[0.08] pb-3">
+            <h2 className="text-[12px] font-light tracking-[0.12em] text-brand-charcoal/55">
+              {isTopicMode ? "文章" : "最新动态"}
+            </h2>
+            <span className="text-[11px] font-light tracking-[0.08em] text-brand-charcoal/40">
+              共 {pagination.total} 篇
+            </span>
+          </div>
+          <div className="divide-y divide-brand-charcoal/[0.06]">
+            {articles.map((article) => (
+              <ArticleRow key={article.id} article={article} />
+            ))}
+          </div>
         </section>
       )}
 

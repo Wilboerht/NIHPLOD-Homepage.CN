@@ -19,6 +19,11 @@ export interface RateLimitOptions {
    * - fail_closed：直接拒绝（安全敏感端点，防止多实例限流被绕过）
    */
   storageFailureMode?: "memory" | "fail_closed";
+  /**
+   * 显式选择存储：读轮询端点可用 memory 降低 RateLimitRecord 写放大；
+   * 写操作仍应使用 database（默认）。
+   */
+  storage?: "database" | "memory";
 }
 
 /** 安全敏感端点：DB 限流故障时 fail-closed，不能静默退化为单实例内存。 */
@@ -246,7 +251,7 @@ export async function rateLimit(
   const normalizedIdentifier = normalizeRateLimitIdentifier(identifier);
 
   // 数据库模式：支持多实例部署
-  if (process.env.RATE_LIMIT_STORAGE === "database") {
+  if (opts.storage !== "memory" && process.env.RATE_LIMIT_STORAGE === "database") {
     return rateLimitDB(`${type}:${normalizedIdentifier}`, {
       ...opts,
       storageFailureMode:

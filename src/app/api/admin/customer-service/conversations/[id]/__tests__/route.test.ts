@@ -115,6 +115,7 @@ describe("GET /api/admin/customer-service/conversations/[id]", () => {
       jti: "jti-1",
     });
     mocks.hasPermission.mockReturnValue(true);
+    mocks.markRead.mockResolvedValue(0);
     mocks.findFirst.mockResolvedValue(conversation());
     mocks.findAdmins.mockResolvedValue([]);
     mocks.listMessagesPage.mockResolvedValue({

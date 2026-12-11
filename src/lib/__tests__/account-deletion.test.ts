@@ -195,6 +195,11 @@ function mockTxSuccess() {
       consentEvent: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
       privacyConsent: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
       supportConversation: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      supportChatAttachment: {
+        findMany: vi.fn().mockResolvedValue([]),
+        deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      },
+      mediaDeletionTask: { createMany: vi.fn().mockResolvedValue({ count: 0 }) },
       advisorProfile: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
       advisorAiConsent: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
       pointRedemption: {

@@ -27,7 +27,7 @@ export interface AdminDistributionItem {
 export interface AdminDistribution {
   key: string;
   title: string;
-  description: string;
+  description?: string;
   total: number;
   items: AdminDistributionItem[];
 }

@@ -12,13 +12,16 @@ import { apiConsole } from "@/lib/logger";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import { isBodyTooLargeError, payloadTooLargeResponse, readFormDataBody } from "@/lib/request-body";
 import { advisorAuthOptions, hasAdvisorAccess, loadAdvisorMember } from "@/lib/advisor-support";
-import { prisma } from "@/lib/prisma";
 import {
+  assertSupportChatImageUploadAllowedTx,
   countSupportChatImagesUploadedToday,
   getSupportChatImageQuota,
+  SupportChatLimitError,
   supportChatImageAbuseDailyLimit,
+  withSupportChatUserLock,
 } from "@/lib/support-chat-quota";
 import { deleteSupportChatImageObject, uploadSupportChatImage } from "@/lib/support-chat-media";
+import { enqueueSupportMediaDeletionStandalone } from "@/lib/support-chat-cleanup";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -101,20 +104,33 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
 
     let attachment;
     try {
-      attachment = await prisma.supportChatAttachment.create({
-        data: {
-          userId: user.id,
-          objectKey: result.objectKey,
-          contentType: result.contentType,
-          sizeBytes: result.sizeBytes,
-          width: result.width,
-          height: result.height,
-          status: "PENDING",
-        },
-        select: { id: true, width: true, height: true },
+      attachment = await withSupportChatUserLock(user.id, async (tx) => {
+        // 在用户级 advisory lock 内重新检查，避免并发上传突破日/总容量上限。
+        await assertSupportChatImageUploadAllowedTx(tx, { userId: user.id });
+        return tx.supportChatAttachment.create({
+          data: {
+            userId: user.id,
+            objectKey: result.objectKey,
+            contentType: result.contentType,
+            sizeBytes: result.sizeBytes,
+            width: result.width,
+            height: result.height,
+            status: "PENDING",
+          },
+          select: { id: true, width: true, height: true },
+        });
       });
     } catch (error) {
-      await deleteSupportChatImageObject(result.objectKey);
+      const deleted = await deleteSupportChatImageObject(result.objectKey);
+      if (!deleted) {
+        await enqueueSupportMediaDeletionStandalone([result.objectKey]);
+      }
+      if (error instanceof SupportChatLimitError) {
+        return NextResponse.json(
+          { success: false, error: { code: error.code, message: error.message } },
+          { status: 429 }
+        );
+      }
       throw error;
     }
 

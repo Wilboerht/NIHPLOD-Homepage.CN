@@ -146,7 +146,6 @@ describe("BA 子站概览页", () => {
     expect(screen.getByText("有效证书")).toBeInTheDocument();
     expect(screen.getByText("运行概览")).toBeInTheDocument();
     expect(screen.getByText("运营明细")).toBeInTheDocument();
-    expect(screen.getByRole("navigation", { name: "子站快捷入口" })).toBeInTheDocument();
     expect(screen.getByText("应急账号")).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "查看 最近举报 详情" }));
     expect(await screen.findByText("发现假冒授权证书")).toBeInTheDocument();

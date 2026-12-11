@@ -590,6 +590,10 @@ model SupportConversation {
    * AI 生成锁：防止客户端超时重试/多端并发导致重复调用 AI（TTL 120s）
    */
   aiGeneratingAt     DateTime?
+  /** 状态机版本号：所有状态/接待人变更必须 CAS 递增，用于丢弃迟到 AI 回复 */
+  stateVersion       Int       @default(0)
+  /** 人工接待抢占时间；null 表示未接待 */
+  assignedAdminAt    DateTime?
   metadata           Json?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @default(now()) @updatedAt
@@ -601,6 +605,8 @@ model SupportConversation {
   @@index([status, lastMessageAt(sort: Desc)])
   @@index([adminUnreadCount, lastMessageAt(sort: Desc)])
   @@index([assignedAdminId, status])
+  @@index([channel, lastMessageAt(sort: Desc)])
+  @@index([channel, status, handoffRequestedAt(sort: Desc), adminUnreadCount(sort: Desc), lastMessageAt(sort: Desc)])
 }
 
 /**
@@ -654,6 +660,7 @@ model SupportChatAttachment {
   @@index([userId, createdAt(sort: Desc)])
   @@index([status, createdAt])
   @@index([userId, aiProcessed, aiProcessedAt])
+  @@index([userId, uploadedByAdminId, createdAt])
 }
 
 /**
@@ -694,6 +701,7 @@ model AdvisorAiConsent {
 
   @@index([version])
   @@index([grantedAt(sort: Desc)])
+  @@index([updatedAt(sort: Desc)])
 }
 
 /**

@@ -40,7 +40,7 @@ import { UserDetailDrawer } from "@/components/admin/users/UserDetailDrawer";
 import {
   MEMBERSHIP_LEVELS,
   USER_STATUSES,
-  isDetailTab,
+  resolveDetailTab,
   userStatusDescriptions,
   type DetailTab,
   type UserStatus,
@@ -589,7 +589,7 @@ function AdminUsersContent() {
       <UserDetailDrawer
         open={detailOpen && !!detailUserId}
         userId={detailUserId}
-        initialTab={isDetailTab(tabParam) ? tabParam : "overview"}
+        initialTab={resolveDetailTab(tabParam)}
         onTabChange={updateDetailTabParam}
         onClose={closeDetailDrawer}
         onChanged={() => void fetchUsers()}

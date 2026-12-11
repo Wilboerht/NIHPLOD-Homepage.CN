@@ -5,10 +5,11 @@ import { withUserOrOAuthAuth } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
 import { requestAdvisorChat } from "@/lib/advisor-internal";
 import {
+  ADVISOR_AI_FAILURE_HANDOFF_MESSAGE,
   ADVISOR_HANDOFF_MESSAGE,
   ADVISOR_IMAGE_QUOTA_HANDOFF_MESSAGE,
   advisorAuthOptions,
-  buildAdvisorHistory,
+  buildAdvisorHistoryUpTo,
   getOrCreateAdvisorConversation,
   hasAdvisorAccess,
   isAdvisorHandoffRequest,
@@ -26,6 +27,10 @@ import {
   SUPPORT_STATUS,
 } from "@/lib/advisor-support";
 import {
+  isSupportStateConflict,
+  transitionSupportConversation,
+} from "@/lib/support-conversation-state";
+import {
   ADVISOR_AI_CONSENT_NOTICE,
   ADVISOR_AI_CONSENT_NOTICE_HASH,
   ADVISOR_AI_CONSENT_VERSION,
@@ -38,13 +43,35 @@ import {
   readSupportChatAttachmentRefs,
   type SupportChatAttachmentRef,
 } from "@/lib/support-chat-attachments";
-import { getSupportChatImageQuota } from "@/lib/support-chat-quota";
+import {
+  assertSupportChatMessageAllowedTx,
+  getSupportChatImageQuota,
+  SupportChatLimitError,
+  withSupportChatUserLock,
+} from "@/lib/support-chat-quota";
 import { readSupportChatImageObject } from "@/lib/support-chat-media";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 120;
 
 const CLIENT_MESSAGE_ID_RE = /^[0-9A-Za-z_-]{8,128}$/;
+const AI_LOCK_TTL_MS = 120_000;
+
+async function acquireAdvisorAiLock(conversationId: string): Promise<Date | null> {
+  const lockAt = new Date();
+  const acquired = await prisma.supportConversation.updateMany({
+    where: {
+      id: conversationId,
+      OR: [{ aiGeneratingAt: null }, { aiGeneratingAt: { lt: new Date(Date.now() - AI_LOCK_TTL_MS) } }],
+    },
+    data: { aiGeneratingAt: lockAt },
+  });
+  return acquired.count > 0 ? lockAt : null;
+}
+
+function autoHandoffOnAiFailure(): boolean {
+  return process.env.ADVISOR_CHAT_AUTO_HANDOFF_ON_AI_FAILURE !== "false";
+}
 
 class AttachmentBindingError extends Error {
   constructor() {
@@ -81,6 +108,7 @@ export const GET = withUserOrOAuthAuth(async (request: NextRequest, payload) => 
   const readLimit = await rateLimit(`advisor-chat-messages-read:${user.id}`, "default", {
     maxRequests: 120,
     windowMs: 60 * 1000,
+    storage: "memory",
   });
   if (!readLimit.success) {
     return NextResponse.json(
@@ -236,6 +264,23 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
     }
   }
 
+  const shouldUseAi = !isHumanMode && !wantsHandoff && !aiImageQuotaExhausted;
+  let aiLockAt: Date | null = null;
+  if (shouldUseAi) {
+    aiLockAt = await acquireAdvisorAiLock(conversation.id);
+    if (!aiLockAt) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "ADVISOR_AI_BUSY", message: "护肤顾问正在回复，请稍候再试" },
+          data: { clientMessageId },
+        },
+        { status: 429 }
+      );
+    }
+  }
+
+  try {
   let pendingAttachment: { id: string; width: number; height: number } | null = null;
   if (isImageMessage && !duplicateMessage) {
     const attachment = await prisma.supportChatAttachment.findUnique({
@@ -282,7 +327,13 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
   let userMessage = duplicateMessage;
   if (!userMessage) {
     try {
-      userMessage = await prisma.$transaction(async (tx) => {
+      userMessage = await withSupportChatUserLock(user.id, async (tx) => {
+        // 容量上限只限制进入 AI 的消息；转人工/人工接待必须始终可送达。
+        if (shouldUseAi) {
+          await assertSupportChatMessageAllowedTx(tx, {
+            conversationId: conversation.id,
+          });
+        }
         const created = await tx.supportMessage.create({
           data: {
             conversationId: conversation.id,
@@ -315,13 +366,14 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           adminUnreadCount: { increment: 1 },
           ...(reportSessionId ? { latestReportId: reportSessionId } : {}),
         };
-        // 条件更新：仅 AI_ACTIVE/CLOSED 时回到 AI_ACTIVE，避免覆盖并发进入的人工接待状态
+        // 仅 CLOSED 重开需要改变状态/版本；AI_ACTIVE 或人工状态只更新消息元数据。
         const reopened = await tx.supportConversation.updateMany({
-          where: {
-            id: conversation.id,
-            status: { in: [SUPPORT_STATUS.AI_ACTIVE, SUPPORT_STATUS.CLOSED] },
+          where: { id: conversation.id, status: SUPPORT_STATUS.CLOSED },
+          data: {
+            ...baseData,
+            status: SUPPORT_STATUS.AI_ACTIVE,
+            stateVersion: { increment: 1 },
           },
-          data: { ...baseData, status: SUPPORT_STATUS.AI_ACTIVE },
         });
         if (reopened.count === 0) {
           await tx.supportConversation.update({
@@ -339,6 +391,16 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
             error: { code: "ATTACHMENT_CONFLICT", message: "图片已被使用，请重新上传" },
           },
           { status: 409 }
+        );
+      }
+      if (error instanceof SupportChatLimitError) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: error.code, message: error.message },
+            data: { clientMessageId },
+          },
+          { status: 429 }
         );
       }
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -397,6 +459,7 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           handoffRequestedAt: now,
           closedAt: null,
           lastMessageAt: now,
+          stateVersion: { increment: 1 },
           ...(reportSessionId ? { latestReportId: reportSessionId } : {}),
         },
       });
@@ -444,6 +507,49 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
   const current = await prisma.supportConversation.findUniqueOrThrow({
     where: { id: conversation.id },
   });
+  let aiStateVersion = current.stateVersion;
+
+  const handoffForAiFailure = async () => {
+    if (!autoHandoffOnAiFailure()) return null;
+    const now = new Date();
+    try {
+      const updated = await prisma.$transaction(async (tx) => {
+        const next = await transitionSupportConversation(tx, {
+          conversationId: conversation.id,
+          toStatus: SUPPORT_STATUS.HUMAN_REQUESTED,
+          fromStatuses: [SUPPORT_STATUS.AI_ACTIVE],
+          expectedStateVersion: aiStateVersion,
+          data: {
+            handoffRequestedAt: now,
+            closedAt: null,
+            lastMessageAt: now,
+            ...(reportSessionId ? { latestReportId: reportSessionId } : {}),
+          },
+        });
+        await tx.supportMessage.create({
+          data: {
+            conversationId: conversation.id,
+            senderType: SUPPORT_SENDER.SYSTEM,
+            content: ADVISOR_AI_FAILURE_HANDOFF_MESSAGE,
+          },
+        });
+        return next;
+      });
+      notifySupportHandoff({
+        conversationId: updated.id,
+        userId: user.id,
+        userLabel: user.nickname || user.id,
+        membershipLevel: user.membershipLevel,
+        handoffAt: now,
+      });
+      await markConversationReadForUser(conversation.id);
+      return updated;
+    } catch (error) {
+      if (!isSupportStateConflict(error)) throw error;
+      return null;
+    }
+  };
+
   const aiAlreadyReplied = await prisma.supportMessage.findFirst({
     where: {
       conversationId: conversation.id,
@@ -471,41 +577,52 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
 
   if (isAdvisorHandoffRequest(content)) {
     const now = new Date();
-    const updated = await prisma.$transaction(async (tx) => {
-      const next = await tx.supportConversation.update({
-        where: { id: conversation.id },
-        data: {
-          status: SUPPORT_STATUS.HUMAN_REQUESTED,
-          handoffRequestedAt: now,
-          closedAt: null,
-          lastMessageAt: now,
-          ...(reportSessionId ? { latestReportId: reportSessionId } : {}),
-        },
-      });
-      await tx.supportMessage.create({
-        data: {
+    try {
+      const updated = await prisma.$transaction(async (tx) => {
+        const next = await transitionSupportConversation(tx, {
           conversationId: conversation.id,
-          senderType: SUPPORT_SENDER.SYSTEM,
-          content: ADVISOR_HANDOFF_MESSAGE,
-        },
+          toStatus: SUPPORT_STATUS.HUMAN_REQUESTED,
+          fromStatuses: [SUPPORT_STATUS.AI_ACTIVE, SUPPORT_STATUS.CLOSED],
+          data: {
+            handoffRequestedAt: now,
+            closedAt: null,
+            lastMessageAt: now,
+            ...(reportSessionId ? { latestReportId: reportSessionId } : {}),
+          },
+        });
+        await tx.supportMessage.create({
+          data: {
+            conversationId: conversation.id,
+            senderType: SUPPORT_SENDER.SYSTEM,
+            content: ADVISOR_HANDOFF_MESSAGE,
+          },
+        });
+        return next;
       });
-      return next;
-    });
-    notifySupportHandoff({
-      conversationId: updated.id,
-      userId: user.id,
-      userLabel: user.nickname || user.id,
-      membershipLevel: user.membershipLevel,
-      handoffAt: updated.handoffRequestedAt ?? now,
-    });
-    await markConversationReadForUser(conversation.id);
-    return NextResponse.json({
-      success: true,
-      data: await buildResponseData({
-        conversation: updated,
-        handoffRequested: true,
-      }),
-    });
+      notifySupportHandoff({
+        conversationId: updated.id,
+        userId: user.id,
+        userLabel: user.nickname || user.id,
+        membershipLevel: user.membershipLevel,
+        handoffAt: now,
+      });
+      await markConversationReadForUser(conversation.id);
+      return NextResponse.json({
+        success: true,
+        data: await buildResponseData({
+          conversation: updated,
+          handoffRequested: true,
+        }),
+      });
+    } catch (error) {
+      if (!isSupportStateConflict(error)) throw error;
+      // 另一个请求已经转人工/管理员已接管：本次不重复写 SYSTEM/通知。
+      await markConversationReadForUser(conversation.id);
+      return NextResponse.json({
+        success: true,
+        data: await buildResponseData({ handoffRequested: true }),
+      });
+    }
   }
 
   // AI 看图额度耗尽：图片照常发给人工，不再调用 AI。
@@ -530,23 +647,22 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
   }
 
   if (current.status === SUPPORT_STATUS.CLOSED) {
-    // 仅当仍处于 CLOSED 时重开，避免覆盖并发进入的人工接待状态
-    await prisma.supportConversation.updateMany({
+    // 仅当仍处于 CLOSED 时重开，避免覆盖并发进入的人工接待状态。
+    const reopened = await prisma.supportConversation.updateMany({
       where: { id: conversation.id, status: SUPPORT_STATUS.CLOSED },
-      data: { status: SUPPORT_STATUS.AI_ACTIVE, closedAt: null },
+      data: {
+        status: SUPPORT_STATUS.AI_ACTIVE,
+        closedAt: null,
+        stateVersion: { increment: 1 },
+      },
     });
+    if (reopened.count > 0) {
+      current.stateVersion += 1;
+      aiStateVersion += 1;
+    }
   }
 
-  // 会话级 AI 生成锁：客户端超时重试或多端并发时避免重复调用 AI（TTL 120s 防死锁）
-  const aiLockAt = new Date();
-  const aiLock = await prisma.supportConversation.updateMany({
-    where: {
-      id: conversation.id,
-      OR: [{ aiGeneratingAt: null }, { aiGeneratingAt: { lt: new Date(Date.now() - 120000) } }],
-    },
-    data: { aiGeneratingAt: aiLockAt },
-  });
-  if (aiLock.count === 0) {
+  if (!aiLockAt) {
     return NextResponse.json(
       {
         success: false,
@@ -604,7 +720,11 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       {
         userId: user.id,
         requestId: userMessage.clientMessageId ?? userMessage.id,
-        messages: await buildAdvisorHistory(conversation.id),
+        messages: await buildAdvisorHistoryUpTo(conversation.id, {
+          id: userMessage.id,
+          content: userMessage.content,
+          createdAt: userMessage.createdAt,
+        }),
         profile: profileData,
         reportSessionId: reportId,
         imageDataUrl,
@@ -613,6 +733,18 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
     );
 
     if (!aiResult.ok) {
+      const failureHandoff = await handoffForAiFailure();
+      if (failureHandoff) {
+        return NextResponse.json({
+          success: true,
+          data: await buildResponseData({
+            conversation: failureHandoff,
+            aiSkipped: true,
+            aiFailed: true,
+            aiSkipReason: "AI_FAILURE",
+          }),
+        });
+      }
       const status = aiResult.status === 429 ? 429 : aiResult.status === 503 ? 503 : 502;
       return NextResponse.json(
         {
@@ -643,6 +775,18 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
 
     const reply = aiResult.data.reply?.trim();
     if (!reply) {
+      const failureHandoff = await handoffForAiFailure();
+      if (failureHandoff) {
+        return NextResponse.json({
+          success: true,
+          data: await buildResponseData({
+            conversation: failureHandoff,
+            aiSkipped: true,
+            aiFailed: true,
+            aiSkipReason: "AI_FAILURE",
+          }),
+        });
+      }
       return NextResponse.json(
         {
           success: false,
@@ -651,19 +795,6 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
         },
         { status: 502 }
       );
-    }
-
-    // AI 生成期间用户可能已转人工/管理员已结束会话；此时丢弃迟到的 AI 回复，避免覆盖人工接待。
-    const latestConversation = await prisma.supportConversation.findUnique({
-      where: { id: conversation.id },
-      select: { status: true },
-    });
-    if (!latestConversation || latestConversation.status !== SUPPORT_STATUS.AI_ACTIVE) {
-      await markConversationReadForUser(conversation.id);
-      return NextResponse.json({
-        success: true,
-        data: await buildResponseData({ aiSkipped: true }),
-      });
     }
 
     const patch = sanitizeProfilePatch(aiResult.data.profilePatch);
@@ -708,8 +839,13 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
             data: { aiProcessed: true, aiProcessedAt: new Date() },
           });
         }
-        await tx.supportConversation.update({
-          where: { id: conversation.id },
+        // 迟到 AI 防护：AI 生成期间用户转人工/管理员关闭/接待/重开后，
+        // stateVersion 已变化，整个事务回滚，不写 AI 消息/画像/额度。
+        await transitionSupportConversation(tx, {
+          conversationId: conversation.id,
+          toStatus: SUPPORT_STATUS.AI_ACTIVE,
+          fromStatuses: [SUPPORT_STATUS.AI_ACTIVE],
+          expectedStateVersion: aiStateVersion,
           data: {
             lastMessageAt: created.createdAt,
             latestReportId: nextReportId,
@@ -764,6 +900,13 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           });
         }
       }
+      if (isSupportStateConflict(error)) {
+        await markConversationReadForUser(conversation.id);
+        return NextResponse.json({
+          success: true,
+          data: await buildResponseData({ aiSkipped: true }),
+        });
+      }
       throw error;
     }
     if (!aiMessage) {
@@ -776,12 +919,17 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       data: await buildResponseData({ reply: serializeSupportMessage(aiMessage) }),
     });
   } finally {
+    // AI 错误处理在内部 try 完成；生成锁统一由外层 finally 释放。
+  }
+  } finally {
     // 仅释放本次持有的生成锁（若已被 TTL 回收并被其他请求接管则不误释放）
-    await prisma.supportConversation
-      .updateMany({
-        where: { id: conversation.id, aiGeneratingAt: aiLockAt },
-        data: { aiGeneratingAt: null },
-      })
-      .catch(() => {});
+    if (aiLockAt) {
+      await prisma.supportConversation
+        .updateMany({
+          where: { id: conversation.id, aiGeneratingAt: aiLockAt },
+          data: { aiGeneratingAt: null },
+        })
+        .catch(() => {});
+    }
   }
 }, advisorAuthOptions());

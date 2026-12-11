@@ -61,6 +61,7 @@ export const GET = withUserOrOAuthAuth(async (_request: NextRequest, payload) =>
   const readLimit = await rateLimit(`advisor-chat-read:${user.id}`, "default", {
     maxRequests: 120,
     windowMs: 60 * 1000,
+    storage: "memory",
   });
   if (!readLimit.success) {
     return NextResponse.json(

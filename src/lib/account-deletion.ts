@@ -31,7 +31,7 @@ import { hashIdentifier } from "@/lib/auth-security";
 import { consentRetentionUntil } from "@/lib/privacy-consent";
 import { purgeAvatarAssets } from "@/lib/avatar-assets";
 import { deleteSpentProofFile } from "@/lib/spent-adjustment-files";
-import { deleteSupportChatAttachmentsForUser } from "@/lib/support-chat-media";
+import { enqueueSupportChatAttachmentsForUser } from "@/lib/support-chat-cleanup";
 import { apiConsole } from "@/lib/logger";
 import { DELETION_STATUS } from "@/lib/account-deletion-requests";
 import { lockPointBalance, voidPointsForDeletedUser } from "@/lib/points-ledger";
@@ -254,21 +254,6 @@ export async function executeAccountDeletion(
       }
     }
 
-    // 顾问会话图片：先删除私有文件，再随会话/用户删除 DB 记录。
-    let chatMediaPurgeFailed = false;
-    try {
-      const chatPurge = await deleteSupportChatAttachmentsForUser(userId);
-      if (chatPurge.failed > 0) {
-        chatMediaPurgeFailed = true;
-        apiConsole.warn(
-          `[AccountDeletion] 顾问会话图片删除失败 ${chatPurge.failed} 个（不阻断注销）`
-        );
-      }
-    } catch (error) {
-      chatMediaPurgeFailed = true;
-      apiConsole.warn("[AccountDeletion] 顾问会话图片清理失败（不阻断注销）:", error);
-    }
-
     // 5. 事务：解绑第三方身份 + 匿名化 User + 清理 PII 衍生数据
     // 注意：User 行只 update 不 delete（财务表 Restrict 外键 + 法定留存）
     let closedPendingSpentAdjustments = 0;
@@ -344,6 +329,8 @@ export async function executeAccountDeletion(
       });
       // 当前状态表随账号注销删除；历史证据已转入 ConsentEvent
       await tx.privacyConsent.deleteMany({ where: { userId } });
+      // 顾问会话图片：在最终事务内删 DB 行并生成 media deletion task，文件异步删除。
+      await enqueueSupportChatAttachmentsForUser(tx, userId);
       // 顾问会话（SupportMessage 级联）与画像属于用户个人数据，注销时物理删除
       await tx.supportConversation.deleteMany({ where: { userId } });
       await tx.advisorProfile.deleteMany({ where: { userId } });
@@ -568,7 +555,6 @@ export async function executeAccountDeletion(
       // OSS 清理失败需人工补删，纳入审计留痕（不含明文手机号/URL 之外的 PII）
       ...(avatarPurgeFailed ? { avatarPurgeFailed: true } : {}),
       ...(proofPurgeFailed ? { proofPurgeFailed: true } : {}),
-      ...(chatMediaPurgeFailed ? { chatMediaPurgeFailed: true } : {}),
       // 注销时自动关闭的待审核补录申请数（逐条 reviewNote 保留在申请记录中）
       pendingSpentAdjustmentsClosed: closedPendingSpentAdjustments,
     });

@@ -622,6 +622,37 @@ export async function mergeUserAccounts(input: {
             });
             continue;
           }
+          // 目标会话可能已有相同 clientMessageId；移动前清空冲突消息的幂等键，
+          // 避免唯一约束 [conversationId, clientMessageId] 让整个合并事务失败。
+          const sourceMessages = await tx.supportMessage.findMany({
+            where: { conversationId: sourceConversation.id, clientMessageId: { not: null } },
+            select: { id: true, clientMessageId: true },
+          });
+          if (sourceMessages.length > 0) {
+            const targetClientIds = new Set(
+              (
+                await tx.supportMessage.findMany({
+                  where: {
+                    conversationId: targetConversation.id,
+                    clientMessageId: {
+                      in: sourceMessages
+                        .map((message) => message.clientMessageId)
+                        .filter((value): value is string => Boolean(value)),
+                    },
+                  },
+                  select: { clientMessageId: true },
+                })
+              ).map((message) => message.clientMessageId)
+            );
+            for (const message of sourceMessages) {
+              if (message.clientMessageId && targetClientIds.has(message.clientMessageId)) {
+                await tx.supportMessage.update({
+                  where: { id: message.id },
+                  data: { clientMessageId: null },
+                });
+              }
+            }
+          }
           await tx.supportMessage.updateMany({
             where: { conversationId: sourceConversation.id },
             data: { conversationId: targetConversation.id },

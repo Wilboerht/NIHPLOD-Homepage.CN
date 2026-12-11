@@ -12,8 +12,13 @@ import {
   SUPPORT_STATUS,
   listMessagesPage,
   markConversationReadForAdmin,
+  markConversationReadForAdminTx,
   serializeSupportMessage,
 } from "@/lib/advisor-support";
+import {
+  isSupportStateConflict,
+  transitionSupportConversation,
+} from "@/lib/support-conversation-state";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -126,9 +131,9 @@ export async function GET(
 
     // 仅在显式 markRead=1 且确实有未读时写库，轮询不再产生写放大
     const markedRead = parsed.data.markRead === "1" && conversation.adminUnreadCount > 0;
-    if (markedRead) {
-      await markConversationReadForAdmin(conversation.id);
-    }
+    const adminUnreadCount = markedRead
+      ? await markConversationReadForAdmin(conversation.id)
+      : conversation.adminUnreadCount;
 
     const now = Date.now();
     const aiGenerating =
@@ -149,7 +154,7 @@ export async function GET(
           handoffRequestedAt: conversation.handoffRequestedAt?.toISOString() ?? null,
           assignedAdminId: conversation.assignedAdminId,
           assignedAdminName,
-          adminUnreadCount: markedRead ? 0 : conversation.adminUnreadCount,
+          adminUnreadCount,
           userUnreadCount: conversation.userUnreadCount,
           aiGenerating,
           aiGeneratingAt: conversation.aiGeneratingAt?.toISOString() ?? null,
@@ -223,7 +228,7 @@ export async function PATCH(
 
     const conversation = await prisma.supportConversation.findFirst({
       where: { id, channel: ADVISOR_CHANNEL },
-      select: { id: true, status: true, closedAt: true },
+      select: { id: true, status: true, closedAt: true, stateVersion: true },
     });
     if (!conversation) {
       return NextResponse.json(
@@ -257,35 +262,42 @@ export async function PATCH(
       ? "人工顾问已结束本次会话。您可以继续留言，或再次点击转人工。"
       : "已恢复 AI 顾问，继续为您服务。";
 
-    const updated = await prisma.$transaction(async (tx) => {
-      const systemMessage = await tx.supportMessage.create({
-        data: {
+    let updated;
+    try {
+      updated = await prisma.$transaction(async (tx) => {
+        const systemMessage = await tx.supportMessage.create({
+          data: {
+            conversationId: conversation.id,
+            senderType: SUPPORT_SENDER.SYSTEM,
+            content: systemContent,
+          },
+        });
+        await transitionSupportConversation(tx, {
           conversationId: conversation.id,
-          senderType: SUPPORT_SENDER.SYSTEM,
-          content: systemContent,
-        },
+          toStatus: nextStatus,
+          fromStatuses: closing
+            ? [SUPPORT_STATUS.AI_ACTIVE, SUPPORT_STATUS.HUMAN_REQUESTED, SUPPORT_STATUS.HUMAN_ACTIVE]
+            : [SUPPORT_STATUS.HUMAN_REQUESTED, SUPPORT_STATUS.HUMAN_ACTIVE, SUPPORT_STATUS.CLOSED],
+          expectedStateVersion: conversation.stateVersion,
+          data: {
+            closedAt: closing ? now : null,
+            handoffRequestedAt: null,
+            lastMessageAt: systemMessage.createdAt,
+            userUnreadCount: { increment: 1 },
+          },
+        });
+        await markConversationReadForAdminTx(tx, conversation.id, now);
+        return tx.supportConversation.findUniqueOrThrow({ where: { id: conversation.id } });
       });
-      const next = await tx.supportConversation.update({
-        where: { id: conversation.id },
-        data: {
-          status: nextStatus,
-          closedAt: closing ? now : null,
-          handoffRequestedAt: null,
-          lastMessageAt: systemMessage.createdAt,
-          userUnreadCount: { increment: 1 },
-          adminUnreadCount: 0,
-        },
-      });
-      await tx.supportMessage.updateMany({
-        where: {
-          conversationId: conversation.id,
-          senderType: SUPPORT_SENDER.USER,
-          readByAdminAt: null,
-        },
-        data: { readByAdminAt: now },
-      });
-      return next;
-    });
+    } catch (error) {
+      if (isSupportStateConflict(error)) {
+        return NextResponse.json(
+          { success: false, error: { code: "SUPPORT_STATE_CONFLICT", message: error.message } },
+          { status: 409 }
+        );
+      }
+      throw error;
+    }
 
     void createAuditLog({
       action: closing ? "advisor_conversation_close" : "advisor_conversation_resume_ai",

@@ -35,6 +35,7 @@ vi.mock("@/lib/admin-permissions", () => ({
 }));
 vi.mock("@/lib/advisor-support", () => ({
   ADVISOR_CHANNEL: "ADVISOR",
+  markConversationReadForAdminTx: vi.fn().mockResolvedValue(0),
   SUPPORT_SENDER: { ADMIN: "ADMIN", USER: "USER", SYSTEM: "SYSTEM" },
   SUPPORT_STATUS: {
     AI_ACTIVE: "AI_ACTIVE",
@@ -42,6 +43,16 @@ vi.mock("@/lib/advisor-support", () => ({
     HUMAN_ACTIVE: "HUMAN_ACTIVE",
     CLOSED: "CLOSED",
   },
+}));
+vi.mock("@/lib/support-conversation-state", () => ({
+  claimSupportConversation: vi.fn().mockResolvedValue({
+    id: "conversation-1",
+    status: "HUMAN_ACTIVE",
+    stateVersion: 2,
+    assignedAdminId: "admin-1",
+    assignedAdminAt: new Date(),
+  }),
+  isSupportStateConflict: vi.fn().mockReturnValue(false),
 }));
 vi.mock("@/lib/audit", () => ({ createAuditLog: mocks.audit }));
 vi.mock("@/lib/logger", () => ({
@@ -98,10 +109,9 @@ describe("POST /api/admin/customer-service/conversations/[id]/messages", () => {
     expect(mocks.updateConversation).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          status: "HUMAN_ACTIVE",
-          handoffRequestedAt: null,
-          adminUnreadCount: 0,
-          assignedAdminId: "admin-1",
+          lastMessageAt: expect.any(Date),
+          lastAdminMessageAt: expect.any(Date),
+          userUnreadCount: { increment: 1 },
         }),
       })
     );

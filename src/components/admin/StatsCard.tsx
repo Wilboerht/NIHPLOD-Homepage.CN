@@ -12,6 +12,8 @@ interface StatsCardProps {
   description?: ReactNode;
   /** 描述色调：有新增时用 positive，其余保持 muted */
   descriptionTone?: "muted" | "positive";
+  /** 数值色调：需要关注的风险指标用 warning */
+  valueTone?: "default" | "warning";
   trend?: {
     value: number;
     isPositive: boolean;
@@ -34,6 +36,7 @@ export function StatsCard({
   icon,
   description,
   descriptionTone = "muted",
+  valueTone = "default",
   trend,
   href,
   className,
@@ -53,7 +56,12 @@ export function StatsCard({
           {loading ? (
             <Skeleton className="mt-2 h-8 w-20" />
           ) : (
-            <p className="mt-1 text-3xl font-semibold tabular-nums tracking-tight text-ink">
+            <p
+              className={cn(
+                "mt-1 text-3xl font-semibold tabular-nums tracking-tight",
+                valueTone === "warning" ? "text-status-warning-strong" : "text-ink"
+              )}
+            >
               {value}
             </p>
           )}

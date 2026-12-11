@@ -7,7 +7,6 @@ import { Badge } from "@/components/ui/Badge";
 import { Spinner } from "@/components/ui/Spinner";
 import { UserAvatar } from "@/components/admin/UserAvatar";
 import { formatDateTime } from "@/lib/format";
-import { cn } from "@/lib/utils";
 
 interface UserProfileCardUser {
   id: string;
@@ -17,9 +16,6 @@ interface UserProfileCardUser {
   avatar: string | null;
   status: string;
   membershipLevel: string | null;
-  totalSpent: number | null;
-  createdAt: string;
-  updatedAt: string;
   accountDeletion?: {
     status: string;
     requestedAt: string;
@@ -37,15 +33,8 @@ interface UserProfileCardProps {
   onRevealPhone: () => void;
   onHidePhone: () => void;
   onCopyId: () => void;
-}
-
-function FactRow({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <div className="flex items-start justify-between gap-3 py-2 text-xs">
-      <dt className="shrink-0 text-ink-muted">{label}</dt>
-      <dd className="min-w-0 text-right text-ink">{children}</dd>
-    </div>
-  );
+  /** 快捷操作区（调整积分、重置密码等），随身份卡常驻侧栏 */
+  actions?: ReactNode;
 }
 
 export function UserProfileCard({
@@ -58,6 +47,7 @@ export function UserProfileCard({
   onRevealPhone,
   onHidePhone,
   onCopyId,
+  actions,
 }: UserProfileCardProps) {
   const deletionActive =
     user.accountDeletion && !["CANCELLED", "COMPLETED"].includes(user.accountDeletion.status);
@@ -139,15 +129,9 @@ export function UserProfileCard({
         </div>
       </div>
 
-      <dl className={cn("mt-3 divide-y divide-line-subtle border-t border-line-subtle pt-1")}>
-        <FactRow label="注册时间">{formatDateTime(user.createdAt)}</FactRow>
-        <FactRow label="最近更新">{formatDateTime(user.updatedAt)}</FactRow>
-        {user.totalSpent != null && (
-          <FactRow label="累计消费">
-            <span className="tabular-nums">¥{user.totalSpent.toLocaleString()}</span>
-          </FactRow>
-        )}
-      </dl>
+      {actions && (
+        <div className="mt-3 border-t border-line-subtle pt-3">{actions}</div>
+      )}
     </section>
   );
 }

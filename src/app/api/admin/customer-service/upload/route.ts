@@ -16,6 +16,12 @@ import { ADVISOR_CHANNEL } from "@/lib/advisor-support";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import { isBodyTooLargeError, payloadTooLargeResponse, readFormDataBody } from "@/lib/request-body";
 import { deleteSupportChatImageObject, uploadSupportChatImage } from "@/lib/support-chat-media";
+import { enqueueSupportMediaDeletionStandalone } from "@/lib/support-chat-cleanup";
+import {
+  assertSupportChatImageUploadAllowedTx,
+  SupportChatLimitError,
+  withSupportChatUserLock,
+} from "@/lib/support-chat-quota";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -96,21 +102,33 @@ export async function POST(request: NextRequest) {
 
     let attachment;
     try {
-      attachment = await prisma.supportChatAttachment.create({
-        data: {
-          userId: conversation.userId,
-          uploadedByAdminId: admin.id,
-          objectKey: result.objectKey,
-          contentType: result.contentType,
-          sizeBytes: result.sizeBytes,
-          width: result.width,
-          height: result.height,
-          status: "PENDING",
-        },
-        select: { id: true, width: true, height: true },
+      attachment = await withSupportChatUserLock(conversation.userId, async (tx) => {
+        await assertSupportChatImageUploadAllowedTx(tx, { userId: conversation.userId });
+        return tx.supportChatAttachment.create({
+          data: {
+            userId: conversation.userId,
+            uploadedByAdminId: admin.id,
+            objectKey: result.objectKey,
+            contentType: result.contentType,
+            sizeBytes: result.sizeBytes,
+            width: result.width,
+            height: result.height,
+            status: "PENDING",
+          },
+          select: { id: true, width: true, height: true },
+        });
       });
     } catch (error) {
-      await deleteSupportChatImageObject(result.objectKey);
+      const deleted = await deleteSupportChatImageObject(result.objectKey);
+      if (!deleted) {
+        await enqueueSupportMediaDeletionStandalone([result.objectKey]);
+      }
+      if (error instanceof SupportChatLimitError) {
+        return NextResponse.json(
+          { success: false, error: { code: error.code, message: error.message } },
+          { status: 429 }
+        );
+      }
       throw error;
     }
 

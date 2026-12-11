@@ -86,7 +86,7 @@ import {
 import { getSystemAlertDefinition } from "./system-alerts";
 import { notifyWithCooldown } from "./alert-notify";
 import { cleanupExpiredAdvisorData } from "./advisor-retention";
-import { purgePendingSupportChatAttachments } from "./support-chat-media";
+import { purgePendingSupportChatAttachments } from "./support-chat-cleanup";
 import { scanBaCertificateAlerts } from "./ba-certificate-notify";
 import { syncAllEmailAccounts } from "./email/imap-sync";
 import { cleanupEmailData } from "./email/retention";
@@ -1134,14 +1134,14 @@ const tasks: ScheduledTask[] = [
   },
   {
     name: "Purge Pending Chat Media",
-    cronExpression: "50 4 * * *",
+    cronExpression: "20 * * * *",
     isCleanup: true,
     handler: async () => {
       try {
         const result = await purgePendingSupportChatAttachments();
         if (result.scanned > 0) {
           apiConsole.info(
-            `[Cron] 客服会话图片清理完成: 删除 ${result.purged} / 扫描 ${result.scanned}，失败 ${result.failed}`
+            `[Cron] 客服会话图片清理完成: 删除 ${result.deleted} / 扫描 ${result.scanned}，媒体任务 ${result.queued}，失败 ${result.failed}`
           );
         }
         if (result.failed > 0) throw new Error(`客服会话图片清理失败 ${result.failed} 个`);

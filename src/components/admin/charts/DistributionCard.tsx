@@ -16,7 +16,7 @@ export function DistributionCard({ distribution }: { distribution: AdminDistribu
         </Badge>
       }
       className="h-full"
-      descriptionClassName="min-h-10"
+      descriptionClassName={distribution.description ? "min-h-10" : undefined}
       headerClassName="flex-nowrap"
     >
       {distribution.items.length === 0 ? (

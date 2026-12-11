@@ -8,7 +8,13 @@ import { ChevronLeft } from "lucide-react";
 import { DrawerPageContainer } from "@/components/ui/DrawerPageContainer";
 import { cn } from "@/lib/utils";
 
+export interface JournalNavTopic {
+  title: string;
+  slug: string;
+}
+
 interface JournalShellProps {
+  topics: JournalNavTopic[];
   children: ReactNode;
 }
 
@@ -39,7 +45,7 @@ function persistListScroll(key: string, value: number): void {
   }
 }
 
-export function JournalShell({ children }: JournalShellProps) {
+export function JournalShell({ topics, children }: JournalShellProps) {
   const pathname = usePathname();
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -54,6 +60,14 @@ export function JournalShell({ children }: JournalShellProps) {
   const [backHref, setBackHref] = useState("/journal");
   const isDetail = pathname !== "/journal";
   const backLabel = backHref.startsWith("/journal/topics/") ? "返回专题" : "返回品牌动态";
+  const navItems = [
+    { title: "全部", href: "/journal", active: pathname === "/journal" },
+    ...topics.map((topic) => ({
+      title: topic.title,
+      href: `/journal/topics/${topic.slug}`,
+      active: pathname === `/journal/topics/${topic.slug}`,
+    })),
+  ];
 
   const restoreListScroll = useCallback((top: number): number => {
     let frame = 0;
@@ -216,6 +230,33 @@ export function JournalShell({ children }: JournalShellProps) {
           </Link>
         </div>
 
+        {navItems.length > 1 && (
+          <nav
+            aria-label="品牌动态分类"
+            className="scrollbar-hide relative flex h-11 shrink-0 items-center gap-6 overflow-x-auto border-b border-brand-charcoal/[0.05] px-6 lg:hidden"
+          >
+            {navItems.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                aria-current={item.active ? "page" : undefined}
+                className={cn(
+                  "relative flex h-full shrink-0 items-center text-[12px] font-light tracking-[0.06em] transition-colors",
+                  item.active ? "text-brand-charcoal" : "text-brand-charcoal/55"
+                )}
+              >
+                {item.title}
+                <span
+                  className={cn(
+                    "absolute bottom-0 left-0 h-px bg-brand-primary transition-all duration-500",
+                    item.active ? "w-full" : "w-0"
+                  )}
+                />
+              </Link>
+            ))}
+          </nav>
+        )}
+
         <nav
           aria-label="品牌动态导航"
           className="relative hidden h-[88px] shrink-0 grid-cols-[150px_1fr_150px] items-center border-b border-brand-charcoal/[0.05] px-10 lg:grid xl:px-[8%]"
@@ -234,19 +275,35 @@ export function JournalShell({ children }: JournalShellProps) {
           </Link>
 
           <div className="flex min-w-0 items-center justify-center">
-            <Link
-              href="/journal"
-              aria-current={pathname === "/journal" ? "page" : undefined}
-              className="group relative py-1 text-[13px] font-light tracking-[0.08em] text-brand-charcoal transition-opacity hover:opacity-80 xl:text-[15px] xl:tracking-[0.15em]"
-            >
-              品牌动态
-              <span
-                className={cn(
-                  "absolute bottom-0 left-0 h-px bg-brand-primary transition-all duration-500",
-                  pathname === "/journal" ? "w-full" : "w-0 group-hover:w-full"
-                )}
-              />
-            </Link>
+            {navItems.length > 1 ? (
+              <div className="scrollbar-hide min-w-0 overflow-x-auto">
+                <div className="flex w-max min-w-full items-center justify-center gap-4 whitespace-nowrap xl:gap-7">
+                  {navItems.map((item) => (
+                    <Link
+                      key={item.href}
+                      href={item.href}
+                      aria-current={item.active ? "page" : undefined}
+                      className={cn(
+                        "group relative py-1 text-[13px] font-light tracking-[0.08em] transition-all hover:opacity-80 xl:text-[15px] xl:tracking-[0.15em]",
+                        item.active ? "text-brand-charcoal" : "text-brand-charcoal/60"
+                      )}
+                    >
+                      {item.title}
+                      <span
+                        className={cn(
+                          "absolute bottom-0 left-0 h-px bg-brand-primary transition-all duration-500",
+                          item.active ? "w-full" : "w-0 group-hover:w-full"
+                        )}
+                      />
+                    </Link>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              <span className="py-1 text-[13px] font-light tracking-[0.08em] text-brand-charcoal xl:text-[15px] xl:tracking-[0.15em]">
+                品牌动态
+              </span>
+            )}
           </div>
 
           <div className="flex justify-end">
@@ -272,7 +329,7 @@ export function JournalShell({ children }: JournalShellProps) {
           }}
           className="scrollbar-hide min-h-0 flex-1 overflow-y-auto overscroll-contain"
         >
-          <div className="mx-auto flex min-h-full w-full max-w-[1920px] flex-col px-6 pb-8 pt-6 lg:pl-[51px] lg:pr-10 xl:pl-[calc(8%_+_11px)] xl:pr-[8%]">
+          <div className="mx-auto flex min-h-full w-full max-w-[1920px] flex-col px-6 pb-8 pt-6 lg:pl-[51px] lg:pr-10 lg:pt-10 xl:pl-[calc(8%_+_11px)] xl:pr-[8%]">
             {children}
           </div>
         </div>

@@ -18,16 +18,14 @@ import type { LegalAdminDocumentSummary, LegalDocumentSlug } from "@/types/legal
 
 const DOCUMENT_META: Record<
   LegalDocumentSlug,
-  { description: string; icon: typeof FileText; href: string; accent: string }
+  { icon: typeof FileText; href: string; accent: string }
 > = {
   terms: {
-    description: "规范网站与产品服务使用、购买、售后与争议解决等条款。",
     icon: ShieldCheck,
     href: "/terms",
     accent: "bg-brand-primary/10 text-brand-primary",
   },
   privacy: {
-    description: "说明个人信息的收集、使用、共享、存储与用户权利。",
     icon: FileText,
     href: "/privacy",
     accent: "bg-status-info-soft text-status-info-fg",
@@ -99,12 +97,25 @@ function LegalDocumentsContent() {
           {documents.map((document) => {
             const meta = DOCUMENT_META[document.slug];
             const Icon = meta.icon;
+            const updatedAt = document.hasDraft
+              ? document.draftUpdatedAt
+              : document.publishedAt;
+            const statusText =
+              document.hasDraft && document.draftUpdatedAt
+                ? `草稿更新 ${formatRelativeTime(document.draftUpdatedAt)}${
+                    document.draftUpdatedBy ? ` · ${document.draftUpdatedBy}` : ""
+                  }`
+                : document.publishedAt
+                  ? `发布于 ${formatRelativeTime(document.publishedAt)}${
+                      document.publishedBy ? ` · ${document.publishedBy}` : ""
+                    }`
+                  : document.contentSource === "default"
+                    ? "系统默认内容"
+                    : "尚未发布";
             return (
               <PanelCard
                 key={document.slug}
                 padding="sm"
-                className="flex flex-col"
-                bodyClassName="flex-1"
                 title={
                   <span className="flex items-center gap-2">
                     <span
@@ -120,96 +131,63 @@ function LegalDocumentsContent() {
                     </Link>
                   </span>
                 }
-                description={meta.description}
-                descriptionClassName="line-clamp-2 leading-5"
+                headerClassName="mb-0"
                 action={
-                  <Badge
-                    variant={document.publishedVersion > 0 ? "success" : "secondary"}
-                    size="sm"
-                    className="shrink-0"
-                  >
-                    {document.publishedVersion > 0
-                      ? `线上 v${document.publishedVersion}`
-                      : "尚未发布"}
-                  </Badge>
+                  <span className="flex flex-wrap items-center gap-1.5">
+                    <Badge
+                      variant={document.publishedVersion > 0 ? "success" : "secondary"}
+                      size="sm"
+                    >
+                      {document.publishedVersion > 0
+                        ? `线上 v${document.publishedVersion}`
+                        : "尚未发布"}
+                    </Badge>
+                    {document.hasDraft && (
+                      <Badge variant="warning" size="sm">
+                        有草稿
+                      </Badge>
+                    )}
+                    {document.contentSource === "default" && (
+                      <Badge variant="outline" size="sm">
+                        默认内容
+                      </Badge>
+                    )}
+                  </span>
                 }
                 footer={
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <a
-                      href={meta.href}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="group/link inline-flex items-center gap-1 text-xs text-ink-muted transition-colors hover:text-brand-primary"
+                    <span
+                      className="min-w-0 truncate text-xs text-ink-muted"
+                      title={updatedAt ? formatDateTime(updatedAt) : undefined}
                     >
-                      查看线上
-                      <ExternalLink
-                        className="h-3.5 w-3.5 transition-transform group-hover/link:-translate-y-0.5 group-hover/link:translate-x-0.5"
-                        aria-hidden="true"
-                      />
-                    </a>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => router.push(`/admin/legal/${document.slug}`)}
-                      leftIcon={<Pencil className="h-4 w-4" />}
-                    >
-                      {canWrite ? "编辑" : "查看"}
-                    </Button>
+                      {statusText}
+                    </span>
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      <a
+                        href={meta.href}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="group/link inline-flex items-center gap-1 rounded-control px-1.5 py-1 text-xs text-ink-muted transition-colors hover:bg-surface-hover hover:text-brand-primary"
+                      >
+                        查看线上
+                        <ExternalLink
+                          className="h-3.5 w-3.5 transition-transform group-hover/link:-translate-y-0.5 group-hover/link:translate-x-0.5"
+                          aria-hidden="true"
+                        />
+                      </a>
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => router.push(`/admin/legal/${document.slug}`)}
+                        leftIcon={<Pencil className="h-4 w-4" />}
+                      >
+                        {canWrite ? "编辑" : "查看"}
+                      </Button>
+                    </div>
                   </div>
                 }
               >
-                <div className="space-y-2">
-                  {(document.hasDraft || document.contentSource === "default") && (
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      {document.hasDraft ? (
-                        <Badge variant="warning" size="sm">
-                          草稿待发布
-                        </Badge>
-                      ) : null}
-                      {document.contentSource === "default" ? (
-                        <Badge variant="outline" size="sm">
-                          系统默认内容
-                        </Badge>
-                      ) : null}
-                    </div>
-                  )}
-                  {(document.publishedAt || document.draftUpdatedAt) && (
-                    <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-ink-muted">
-                      {document.publishedAt && (
-                        <span>
-                          最近发布：{" "}
-                          <span className="font-medium text-ink/80">
-                            <time
-                              dateTime={document.publishedAt}
-                              title={formatDateTime(document.publishedAt)}
-                            >
-                              {formatRelativeTime(document.publishedAt)}
-                            </time>
-                          </span>
-                          {document.publishedBy ? (
-                            <span className="text-ink-faint"> · {document.publishedBy}</span>
-                          ) : null}
-                        </span>
-                      )}
-                      {document.draftUpdatedAt && (
-                        <span>
-                          草稿最后编辑：{" "}
-                          <span className="font-medium text-ink/80">
-                            <time
-                              dateTime={document.draftUpdatedAt}
-                              title={formatDateTime(document.draftUpdatedAt)}
-                            >
-                              {formatRelativeTime(document.draftUpdatedAt)}
-                            </time>
-                          </span>
-                          {document.draftUpdatedBy ? (
-                            <span className="text-ink-faint"> · {document.draftUpdatedBy}</span>
-                          ) : null}
-                        </span>
-                      )}
-                    </div>
-                  )}
-                </div>
+                {null}
               </PanelCard>
             );
           })}

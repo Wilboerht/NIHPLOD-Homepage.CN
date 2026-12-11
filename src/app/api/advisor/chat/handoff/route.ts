@@ -13,6 +13,10 @@ import {
   SUPPORT_STATUS,
 } from "@/lib/advisor-support";
 import { notifySupportHandoff } from "@/lib/support-notify";
+import {
+  isSupportStateConflict,
+  transitionSupportConversation,
+} from "@/lib/support-conversation-state";
 
 export const dynamic = "force-dynamic";
 
@@ -75,41 +79,57 @@ export const POST = withUserOrOAuthAuth(
     }
 
     const now = new Date();
-    const updated = await prisma.$transaction(async (tx) => {
-      const next = await tx.supportConversation.update({
-        where: { id: conversation.id },
-        data: {
-          status: SUPPORT_STATUS.HUMAN_REQUESTED,
-          handoffRequestedAt: now,
-          closedAt: null,
-          lastMessageAt: now,
-          adminUnreadCount: { increment: 1 },
-          ...(reportSessionId ? { latestReportId: reportSessionId } : {}),
-        },
-      });
-      await tx.supportMessage.create({
-        data: {
+    let updated: Awaited<ReturnType<typeof transitionSupportConversation>>;
+    try {
+      updated = await prisma.$transaction(async (tx) => {
+        const next = await transitionSupportConversation(tx, {
           conversationId: conversation.id,
-          senderType: SUPPORT_SENDER.SYSTEM,
-          content: ADVISOR_HANDOFF_MESSAGE,
+          toStatus: SUPPORT_STATUS.HUMAN_REQUESTED,
+          fromStatuses: [SUPPORT_STATUS.AI_ACTIVE, SUPPORT_STATUS.CLOSED],
+          data: {
+            handoffRequestedAt: now,
+            closedAt: null,
+            lastMessageAt: now,
+            adminUnreadCount: { increment: 1 },
+            ...(reportSessionId ? { latestReportId: reportSessionId } : {}),
+          },
+        });
+        await tx.supportMessage.create({
+          data: {
+            conversationId: conversation.id,
+            senderType: SUPPORT_SENDER.SYSTEM,
+            content: ADVISOR_HANDOFF_MESSAGE,
+          },
+        });
+        return next;
+      });
+    } catch (error) {
+      if (!isSupportStateConflict(error)) throw error;
+      const current = await prisma.supportConversation.findUniqueOrThrow({
+        where: { id: conversation.id },
+      });
+      return NextResponse.json({
+        success: true,
+        data: {
+          status: current.status,
+          handoffRequestedAt: current.handoffRequestedAt?.toISOString() ?? null,
         },
       });
-      return next;
-    });
+    }
 
     notifySupportHandoff({
       conversationId: updated.id,
       userId: user.id,
       userLabel: user.nickname || user.id,
       membershipLevel: user.membershipLevel,
-      handoffAt: updated.handoffRequestedAt ?? now,
+      handoffAt: now,
     });
 
     return NextResponse.json({
       success: true,
       data: {
         status: updated.status,
-        handoffRequestedAt: updated.handoffRequestedAt?.toISOString() ?? null,
+        handoffRequestedAt: now.toISOString(),
       },
     });
   },

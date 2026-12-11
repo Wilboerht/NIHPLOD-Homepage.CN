@@ -46,6 +46,9 @@ export const ADVISOR_HANDOFF_MESSAGE = "已为您转接人工顾问，请稍候�
 export const ADVISOR_IMAGE_QUOTA_HANDOFF_MESSAGE =
   "今日 AI 看图额度已用完，已为您转接人工顾问，请稍候。";
 
+export const ADVISOR_AI_FAILURE_HANDOFF_MESSAGE =
+  "AI 顾问暂时无法回复，已为您转接人工顾问，请稍候。";
+
 const PROFILE_KEY_RE = /^[\w\u4e00-\u9fff（）()·-]{1,20}$/u;
 const STAGE_DATE_KEYS = new Set(["阶段开始", "随访时间"]);
 const MAX_PROFILE_PATCH_ENTRIES = 32;
@@ -101,11 +104,40 @@ export function readProfileData(
   return result;
 }
 
+const MAX_PROFILE_KEYS = 128;
+const MAX_PROFILE_CHARS = 16_000;
+const PROTECTED_PROFILE_KEYS = new Set([
+  "当前阶段",
+  "阶段目标",
+  "阶段开始",
+  "晋级条件",
+  "随访时间",
+  "上次方案",
+]);
+
+/**
+ * 合并画像并限制总量。
+ * 新键追加在末尾；超限时优先删除最旧的非阶段字段，保留阶段/随访等关键字段。
+ */
 export function mergeProfileData(
   current: Prisma.JsonValue | null | undefined,
   patch: Record<string, string>
 ): Record<string, string> {
-  return { ...readProfileData(current), ...patch };
+  const merged: Record<string, string> = { ...readProfileData(current), ...patch };
+
+  const totalChars = () =>
+    Object.entries(merged).reduce((sum, [key, value]) => sum + key.length + value.length, 0);
+
+  while (
+    (Object.keys(merged).length > MAX_PROFILE_KEYS || totalChars() > MAX_PROFILE_CHARS) &&
+    Object.keys(merged).length > 0
+  ) {
+    const removable = Object.keys(merged).find((key) => !PROTECTED_PROFILE_KEYS.has(key));
+    if (!removable) break;
+    delete merged[removable];
+  }
+
+  return merged;
 }
 
 export function profileJson(data: Record<string, string>): Prisma.InputJsonValue {
@@ -286,28 +318,101 @@ export async function buildAdvisorHistory(conversationId: string) {
   }));
 }
 
+/**
+ * 历史快照：只包含当前用户消息之前的上下文，并强制把当前消息放在最后。
+ *
+ * 这样并发到达的第二条用户消息或管理员回复不会让 AI 答错对象，也不会让
+ * Skin 因最后一条是 assistant 而返回 400。
+ */
+export async function buildAdvisorHistoryUpTo(
+  conversationId: string,
+  current: { id: string; content: string; createdAt: Date }
+) {
+  const rows = await prisma.supportMessage.findMany({
+    where: {
+      conversationId,
+      senderType: { in: [SUPPORT_SENDER.USER, SUPPORT_SENDER.AI, SUPPORT_SENDER.ADMIN] },
+      OR: [
+        { createdAt: { lt: current.createdAt } },
+        { createdAt: current.createdAt, id: { lt: current.id } },
+      ],
+    },
+    orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    take: 19,
+    select: { senderType: true, content: true },
+  });
+
+  const history = rows.reverse().map((row) => ({
+    role: row.senderType === SUPPORT_SENDER.USER ? ("user" as const) : ("assistant" as const),
+    content: row.senderType === SUPPORT_SENDER.ADMIN ? `【人工顾问】${row.content}` : row.content,
+  }));
+
+  history.push({ role: "user" as const, content: current.content });
+  return history;
+}
+
+async function lockConversationRow(tx: Prisma.TransactionClient, conversationId: string) {
+  await tx.$queryRaw`SELECT id FROM "SupportConversation" WHERE id = ${conversationId} FOR UPDATE`;
+}
+
+/**
+ * 用户读取：标记截止 cutoff 前已存在的 ADMIN 消息为已读，并按剩余未读重算计数。
+ * 不能直接 adminUnreadCount=0：并发新消息会在之后递增，直接置 0 会吞掉未读。
+ */
+export async function markConversationReadForUserTx(
+  tx: Prisma.TransactionClient,
+  conversationId: string,
+  cutoff = new Date()
+): Promise<number> {
+  await lockConversationRow(tx, conversationId);
+  await tx.supportMessage.updateMany({
+    where: {
+      conversationId,
+      senderType: SUPPORT_SENDER.ADMIN,
+      readByUserAt: null,
+      createdAt: { lte: cutoff },
+    },
+    data: { readByUserAt: cutoff },
+  });
+  const unread = await tx.supportMessage.count({
+    where: { conversationId, senderType: SUPPORT_SENDER.ADMIN, readByUserAt: null },
+  });
+  await tx.supportConversation.update({
+    where: { id: conversationId },
+    data: { userUnreadCount: unread },
+  });
+  return unread;
+}
+
+export async function markConversationReadForAdminTx(
+  tx: Prisma.TransactionClient,
+  conversationId: string,
+  cutoff = new Date()
+): Promise<number> {
+  await lockConversationRow(tx, conversationId);
+  await tx.supportMessage.updateMany({
+    where: {
+      conversationId,
+      senderType: SUPPORT_SENDER.USER,
+      readByAdminAt: null,
+      createdAt: { lte: cutoff },
+    },
+    data: { readByAdminAt: cutoff },
+  });
+  const unread = await tx.supportMessage.count({
+    where: { conversationId, senderType: SUPPORT_SENDER.USER, readByAdminAt: null },
+  });
+  await tx.supportConversation.update({
+    where: { id: conversationId },
+    data: { adminUnreadCount: unread },
+  });
+  return unread;
+}
+
 export async function markConversationReadForUser(conversationId: string) {
-  await prisma.$transaction([
-    prisma.supportConversation.updateMany({
-      where: { id: conversationId, userUnreadCount: { gt: 0 } },
-      data: { userUnreadCount: 0 },
-    }),
-    prisma.supportMessage.updateMany({
-      where: { conversationId, senderType: SUPPORT_SENDER.ADMIN, readByUserAt: null },
-      data: { readByUserAt: new Date() },
-    }),
-  ]);
+  return prisma.$transaction((tx) => markConversationReadForUserTx(tx, conversationId));
 }
 
 export async function markConversationReadForAdmin(conversationId: string) {
-  await prisma.$transaction([
-    prisma.supportConversation.updateMany({
-      where: { id: conversationId, adminUnreadCount: { gt: 0 } },
-      data: { adminUnreadCount: 0 },
-    }),
-    prisma.supportMessage.updateMany({
-      where: { conversationId, senderType: SUPPORT_SENDER.USER, readByAdminAt: null },
-      data: { readByAdminAt: new Date() },
-    }),
-  ]);
+  return prisma.$transaction((tx) => markConversationReadForAdminTx(tx, conversationId));
 }

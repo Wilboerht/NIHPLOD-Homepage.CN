@@ -145,6 +145,7 @@ describe("客服工作台页面", () => {
         "/api/admin/customer-service/conversations/c1/messages",
         {
           content: "您好，稍等我看一下",
+          clientMessageId: expect.any(String),
         }
       )
     );

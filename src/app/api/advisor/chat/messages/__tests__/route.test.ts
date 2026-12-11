@@ -33,6 +33,7 @@ const prismaMock = vi.hoisted(() => ({
     findUnique: vi.fn(),
     upsert: vi.fn(),
   },
+  $queryRaw: vi.fn().mockResolvedValue([]),
   $transaction: vi.fn(),
 }));
 
@@ -70,11 +71,13 @@ vi.mock("@/lib/advisor-consent", () => ({
   hasAdvisorAiConsent: (...args: unknown[]) => mockHasAiConsent(...args),
 }));
 vi.mock("@/lib/advisor-support", () => ({
+  ADVISOR_AI_FAILURE_HANDOFF_MESSAGE: "AI 暂时无法回复，已转人工",
   ADVISOR_CHANNEL: "ADVISOR",
   ADVISOR_HANDOFF_MESSAGE: "已转人工",
   ADVISOR_IMAGE_QUOTA_HANDOFF_MESSAGE: "AI 看图额度已用完",
   advisorAuthOptions: () => ({}),
   buildAdvisorHistory: vi.fn(),
+  buildAdvisorHistoryUpTo: vi.fn().mockResolvedValue([]),
   getOrCreateAdvisorConversation: (...args: unknown[]) => mockGetConversation(...args),
   hasAdvisorAccess: (level: string) => level !== "REGULAR",
   isAdvisorHandoffRequest: (text: string) => /转人工|人工客服/.test(text),
@@ -118,6 +121,16 @@ vi.mock("@/lib/support-chat-media", () => ({
 }));
 vi.mock("@/lib/support-chat-quota", () => ({
   getSupportChatImageQuota: (...args: unknown[]) => mockGetImageQuota(...args),
+  SupportChatLimitError: class SupportChatLimitError extends Error {
+    code: string;
+    constructor(code = "CHAT_LIMIT") {
+      super(code);
+      this.code = code;
+    }
+  },
+  withSupportChatUserLock: (_userId: string, fn: (tx: typeof prismaMock) => unknown) =>
+    fn(prismaMock),
+  assertSupportChatMessageAllowedTx: vi.fn().mockResolvedValue(undefined),
 }));
 
 import { POST } from "@/app/api/advisor/chat/messages/route";
@@ -234,23 +247,15 @@ describe("advisor messages POST", () => {
       userUnreadCount: 0,
     });
     mockHasAiConsent.mockResolvedValue(true);
-    prismaMock.supportConversation.updateMany
-      // 第一次：消息落库时的状态条件更新
-      .mockResolvedValueOnce({ count: 1 })
-      // 第二次：抢占 AI 生成锁失败（其他请求正在生成）
-      .mockResolvedValueOnce({ count: 0 });
-    prismaMock.supportConversation.findUniqueOrThrow.mockResolvedValue({
-      id: "c1",
-      status: "AI_ACTIVE",
-      latestReportId: null,
-      lastMessageAt: message.createdAt,
-    });
+    // 消息落库前先抢 AI 锁；锁被占用时返回 429，且不落用户消息。
+    prismaMock.supportConversation.updateMany.mockResolvedValueOnce({ count: 0 });
 
     const res = await POST(request({ content: "你好", clientMessageId: "c_1234567890" }));
 
     expect(res.status).toBe(429);
     const body = await res.json();
     expect(body.error.code).toBe("ADVISOR_AI_BUSY");
+    expect(prismaMock.supportMessage.create).not.toHaveBeenCalled();
     expect(mockRequestAdvisorChat).not.toHaveBeenCalled();
   });
 
@@ -324,6 +329,41 @@ describe("advisor messages POST", () => {
         data: expect.objectContaining({ aiProcessed: true, aiProcessedAt: expect.any(Date) }),
       })
     );
+  });
+
+  it("AI 失败时默认自动转人工并返回成功状态", async () => {
+    mockGetConversation.mockResolvedValue({
+      id: "c1",
+      status: "AI_ACTIVE",
+      userUnreadCount: 0,
+    });
+    mockHasAiConsent.mockResolvedValue(true);
+    prismaMock.supportConversation.findUniqueOrThrow.mockResolvedValue({
+      id: "c1",
+      status: "AI_ACTIVE",
+      stateVersion: 0,
+      latestReportId: null,
+      lastMessageAt: message.createdAt,
+      assignedAdminId: null,
+      assignedAdminAt: null,
+    });
+    prismaMock.supportConversation.updateMany.mockResolvedValue({ count: 1 });
+    prismaMock.supportConversation.findUnique.mockResolvedValue({ status: "AI_ACTIVE" });
+    mockRequestAdvisorChat.mockResolvedValue({
+      ok: false,
+      status: 502,
+      code: "AI_FAILED",
+      message: "AI 失败",
+    });
+
+    const res = await POST(request({ content: "你好", clientMessageId: "c_1234567890" }));
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.data.aiSkipped).toBe(true);
+    expect(body.data.aiFailed).toBe(true);
+    expect(body.data.aiSkipReason).toBe("AI_FAILURE");
+    expect(mockNotifyHandoff).toHaveBeenCalled();
   });
 
   it("AI 看图额度用尽时图片转人工且不调用 AI", async () => {

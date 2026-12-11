@@ -43,7 +43,7 @@ export function SummaryModalCard({
       <PanelCard
         title={title}
         description={summary}
-        descriptionClassName="truncate text-xs"
+        descriptionClassName="line-clamp-1 text-xs"
         action={
           <Button
             variant="ghost"

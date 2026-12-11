@@ -9,6 +9,11 @@
 - 额度用尽：图片照常落库，会话自动转 `HUMAN_REQUESTED` 并通知客服，不调用 AI。
 - 人工接待中的图片直接进工作台，不占 AI 额度。
 - 防滥用：上传限流 + `ADVISOR_CHAT_IMAGE_ABUSE_DAILY_LIMIT`（默认 100，非产品额度）。
+- 容量保护：`ADVISOR_CHAT_IMAGE_TOTAL_COUNT`（默认 500 张/用户）与
+  `ADVISOR_CHAT_IMAGE_TOTAL_BYTES`（默认 500MB/用户），在用户级 advisory lock 内校验。
+- 文本容量：`ADVISOR_CHAT_TEXT_DAILY_LIMIT`（默认 300 条/天）、
+  `ADVISOR_CHAT_MAX_MESSAGES`（默认 5000 条/会话）；只限制进入 AI 的消息，转人工不受限。
+- AI 失败/超时/文本日限额：`ADVISOR_CHAT_AUTO_HANDOFF_ON_AI_FAILURE`（默认 true）自动转人工并通知。
 
 ## 存储
 
@@ -25,8 +30,10 @@
 | POST | `/api/advisor/chat/upload` | 用户上传（multipart `file`），返回 `attachment { id,width,height }` |
 | POST | `/api/admin/customer-service/upload` | 客服上传（multipart `file` + `conversationId`） |
 | POST | `/api/advisor/chat/messages` | `content` 与 `attachmentId` 至少一个；图片消息 AI 看图或额度用尽转人工 |
-| POST | `/api/admin/customer-service/conversations/[id]/messages` | 客服回复，可带 `attachmentId` |
+| POST | `/api/admin/customer-service/conversations/[id]/messages` | 客服回复，可带 `attachmentId` + `clientMessageId` |
 | GET | `/api/advisor/chat/media/[attachmentId]` | 短时签名图片访问 |
+| POST | `/api/advisor/chat/media/[attachmentId]/renew` | 用户重新签发自己的附件 URL |
+| GET | `/api/admin/customer-service/attachments/[attachmentId]/renew` | 管理员重新签发附件 URL |
 
 消息序列化新增：
 
@@ -39,7 +46,31 @@
 ## 生命周期
 
 - 上传后为 `PENDING`；消息发送时在同一事务内绑定为 `ATTACHED`，防重复/越权。
-- 未发送的 `PENDING` 附件由 cron「Purge Pending Chat Media」在 24h 后清理。
-- 90 天会话保留（`ADVISOR_CHAT_RETENTION_DAYS`）：删除会话前先删除图片文件。
-- 账号注销：删除该用户全部图片文件与记录后再删会话。
+- 未发送的 `PENDING` 附件由 cron「Purge Pending Chat Media」按小时、每批 500 清理。
+- 清理顺序统一为：事务内删 DB 行并写 `MediaDeletionTask`，提交后再删文件；
+  避免“会话还在但图片没了”和清理/发送并发导致断图。
+- 90 天会话保留（`ADVISOR_CHAT_RETENTION_DAYS`）：按批 `FOR UPDATE SKIP LOCKED` 锁定后删除。
+- 顾问画像与 AI 同意记录 365 天保留（`ADVISOR_PROFILE_RETENTION_DAYS`）。
+- 账号注销：附件 DB 行和 media task 进入最终事务，文件异步删除。
+- 会话状态由 `stateVersion` CAS 管理；迟到 AI 回复会整体回滚。
+- 管理端消息支持 `clientMessageId` 幂等；同一会话由 `assignedAdminId` 接待 lease 保护。
+- 图片签名 URL 过期时，客户端可调用 renew 接口重新签发；不再只依赖最近消息刷新。
 - AI 处理说明：`ADVISOR_AI_CONSENT_VERSION` 已升级，明确图片会发送给第三方 AI；存量用户需重新确认。
+
+## 部署
+
+1. 主站执行迁移：
+   ```bash
+   npm run db:deploy
+   npm run support:reconcile-unread   # 可选：重算历史未读数
+   ```
+2. 建议在 `.env` 确认/设置：
+   ```bash
+   ADVISOR_CHAT_AUTO_HANDOFF_ON_AI_FAILURE=true
+   ADVISOR_CHAT_TEXT_DAILY_LIMIT=300
+   ADVISOR_CHAT_MAX_MESSAGES=5000
+   ADVISOR_CHAT_IMAGE_TOTAL_COUNT=500
+   ADVISOR_CHAT_IMAGE_TOTAL_BYTES=524288000
+   ```
+3. 主站、Skin 分别构建发布；小程序发布新版本以启用旧图片 renew。
+4. 迁移只新增列/索引，不回滚旧数据；`stateVersion` 默认 0，无需回填。

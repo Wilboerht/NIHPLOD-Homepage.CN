@@ -1,11 +1,7 @@
 import {
   Award,
-  History,
   LayoutDashboard,
   Lock,
-  MapPin,
-  ReceiptText,
-  ShieldCheck,
   Sparkles,
   User,
   Wallet,
@@ -26,33 +22,35 @@ export const MEMBERSHIP_LEVELS = new Set(["REGULAR", "SILVER", "GOLD", "DIAMOND"
 
 export type DetailTab =
   | "overview"
-  | "basic"
-  | "advisor"
-  | "advisor-profile"
-  | "consent"
-  | "points"
-  | "address"
-  | "spent"
+  | "account"
+  | "assets"
   | "growth"
-  | "login";
+  | "advisor"
+  | "advisor-profile";
 
 export const DETAIL_TABS: { key: DetailTab; label: string; icon: LucideIcon }[] = [
   { key: "overview", label: "概览", icon: LayoutDashboard },
-  { key: "basic", label: "账号资料", icon: User },
+  { key: "account", label: "账户", icon: User },
+  { key: "assets", label: "积分与资产", icon: Wallet },
+  { key: "growth", label: "消费与成长", icon: Award },
   { key: "advisor", label: "测肤档案", icon: Sparkles },
   { key: "advisor-profile", label: "顾问画像", icon: Lock },
-  { key: "consent", label: "授权状态", icon: ShieldCheck },
-  { key: "points", label: "积分与兑换", icon: Wallet },
-  { key: "address", label: "收货地址", icon: MapPin },
-  { key: "spent", label: "消费记录", icon: ReceiptText },
-  { key: "growth", label: "等级成长", icon: Award },
-  { key: "login", label: "登录历史", icon: History },
 ];
 
-const DETAIL_TAB_KEYS = new Set<DetailTab>(DETAIL_TABS.map((tab) => tab.key));
+/** 合并分区前的旧 key：分享/收藏的 ?tab= 深链仍能落到对应分区。 */
+const LEGACY_DETAIL_TAB_MAP: Record<string, DetailTab> = {
+  basic: "account",
+  consent: "account",
+  login: "account",
+  points: "assets",
+  address: "assets",
+  spent: "growth",
+};
 
-export function isDetailTab(value: string | null): value is DetailTab {
-  return Boolean(value && DETAIL_TAB_KEYS.has(value as DetailTab));
+export function resolveDetailTab(value: string | null): DetailTab {
+  if (!value) return "overview";
+  if (DETAIL_TABS.some((tab) => tab.key === value)) return value as DetailTab;
+  return LEGACY_DETAIL_TAB_MAP[value] ?? "overview";
 }
 
 export interface DeletePreflight {

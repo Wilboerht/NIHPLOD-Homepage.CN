@@ -325,6 +325,13 @@ function AdminCustomerServiceContent() {
   const pendingAttachmentUrlRef = useRef<string | null>(null);
   const pendingAttachmentFileRef = useRef<File | null>(null);
   const attachmentUploadSeqRef = useRef(0);
+  const failedSendRef = useRef<{
+    conversationId: string;
+    content: string;
+    attachmentId: string | null;
+    clientMessageId: string;
+  } | null>(null);
+  const renewingAttachmentsRef = useRef<Set<string>>(new Set());
 
   const clearPendingAttachment = useCallback(() => {
     attachmentUploadSeqRef.current += 1;
@@ -349,6 +356,42 @@ function AdminCustomerServiceContent() {
   const refreshNavCounts = useCallback(() => {
     window.dispatchEvent(new CustomEvent("admin:nav-counts-refresh"));
   }, []);
+
+  const renewAttachment = useCallback(
+    async (attachmentId: string) => {
+      if (renewingAttachmentsRef.current.has(attachmentId)) return;
+      renewingAttachmentsRef.current.add(attachmentId);
+      try {
+        const data = await apiGet<{ url: string }>(
+          `/api/admin/customer-service/attachments/${encodeURIComponent(attachmentId)}/renew`
+        );
+        if (!data?.url) return;
+        setDetail((prev) => {
+          if (!prev) return prev;
+          return {
+            ...prev,
+            messages: prev.messages.map((message) =>
+              message.attachments?.some((attachment) => attachment.id === attachmentId)
+                ? {
+                    ...message,
+                    attachments: message.attachments.map((attachment) =>
+                      attachment.id === attachmentId
+                        ? { ...attachment, url: data.url }
+                        : attachment
+                    ),
+                  }
+                : message
+            ),
+          };
+        });
+      } catch (error) {
+        showError(error instanceof Error ? error.message : "图片刷新失败");
+      } finally {
+        renewingAttachmentsRef.current.delete(attachmentId);
+      }
+    },
+    [showError]
+  );
 
   const uploadAttachmentFile = useCallback(
     async (file: File) => {
@@ -467,7 +510,10 @@ function AdminCustomerServiceContent() {
           typeof window !== "undefined" &&
           typeof window.matchMedia === "function" &&
           window.matchMedia("(min-width: 1280px)").matches;
-        const next = keepsCurrent ?? (isDesktop ? (data.items[0]?.id ?? null) : null);
+        // 草稿/发送中不因筛选或分页变化自动切走当前会话，避免打断客服输入。
+        const keepForDraft = Boolean(current && replyRef.current.trim());
+        const next =
+          keepsCurrent ?? (keepForDraft ? current : isDesktop ? (data.items[0]?.id ?? null) : null);
         if (next !== current) {
           selectedIdRef.current = next;
           setSelectedId(next);
@@ -759,28 +805,58 @@ function AdminCustomerServiceContent() {
     const content = reply.trim();
     if (!content && !attachmentId) return;
     const conversationId = detail.conversation.id;
+
+    const failed = failedSendRef.current;
+    const reuseClientId =
+      failed &&
+      failed.conversationId === conversationId &&
+      failed.content === content &&
+      failed.attachmentId === attachmentId;
+    const clientMessageId = reuseClientId
+      ? failed.clientMessageId
+      : `c_admin_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+
     setSending(true);
     try {
-      const payload: { content?: string; attachmentId?: string } = {};
+      const payload: { content?: string; attachmentId?: string; clientMessageId: string } = {
+        clientMessageId,
+      };
       if (content) payload.content = content;
       if (attachmentId) payload.attachmentId = attachmentId;
       await apiPost(
         `/api/admin/customer-service/conversations/${conversationId}/messages`,
         payload
       );
+      failedSendRef.current = null;
       delete draftsRef.current[conversationId];
       success(attachmentId ? "已发送" : "已回复");
       if (selectedIdRef.current === conversationId) {
         replyRef.current = "";
         setReply("");
         clearPendingAttachment();
-        await fetchDetail(conversationId, { silent: true });
-        // 发送后回到底部，避免用户此前上翻时新消息提示指向自己刚发出的消息
-        scrollToBottom();
+        try {
+          await fetchDetail(conversationId, { silent: true });
+          // 发送后回到底部，避免用户此前上翻时新消息提示指向自己刚发出的消息
+          scrollToBottom();
+        } catch {
+          setDetailStale(true);
+          showError("消息已发送，但刷新失败，请稍后手动刷新");
+        }
       }
-      await fetchList({ silent: true });
+      try {
+        await fetchList({ silent: true });
+      } catch {
+        setListStale(true);
+      }
       refreshNavCounts();
     } catch (error) {
+      // POST 真正失败才保留草稿并复用 clientMessageId，避免网络超时后重复回复。
+      failedSendRef.current = {
+        conversationId,
+        content,
+        attachmentId,
+        clientMessageId,
+      };
       showError(error instanceof Error ? error.message : "回复失败");
     } finally {
       setSending(false);
@@ -1316,6 +1392,7 @@ function AdminCustomerServiceContent() {
                                           }
                                           loading="lazy"
                                           decoding="async"
+                                          onError={() => void renewAttachment(attachment.id)}
                                           className="max-h-64 w-auto max-w-full object-contain"
                                         />
                                       </a>

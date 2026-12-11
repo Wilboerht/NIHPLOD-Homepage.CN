@@ -11,7 +11,6 @@ import { randomUUID } from "crypto";
 import { promises as fs } from "fs";
 import { dirname, resolve, sep } from "path";
 import sharp from "sharp";
-import { prisma } from "@/lib/prisma";
 import { validateFileBuffer } from "@/lib/upload";
 import {
   deletePrivateOSSObject,
@@ -252,84 +251,4 @@ export {
   type SupportChatImageQuota,
 } from "@/lib/support-chat-quota";
 
-/** 清理超时未发送的 PENDING 附件。 */
-export async function purgePendingSupportChatAttachments(
-  options: {
-    now?: Date;
-    limit?: number;
-  } = {}
-): Promise<{ scanned: number; purged: number; failed: number }> {
-  const olderThan = new Date(
-    (options.now ?? new Date()).getTime() - SUPPORT_CHAT_ATTACHMENT_PENDING_TTL_MS
-  );
-  const rows = await prisma.supportChatAttachment.findMany({
-    where: { status: "PENDING", createdAt: { lt: olderThan } },
-    orderBy: { createdAt: "asc" },
-    take: options.limit ?? 50,
-    select: { id: true, objectKey: true },
-  });
-  let purged = 0;
-  let failed = 0;
-  for (const row of rows) {
-    const deleted = await deleteSupportChatImageObject(row.objectKey);
-    if (!deleted) {
-      failed += 1;
-      continue;
-    }
-    await prisma.supportChatAttachment.delete({ where: { id: row.id } }).catch(() => {});
-    purged += 1;
-  }
-  return { scanned: rows.length, purged, failed };
-}
 
-/** 账号注销：删除用户全部附件文件与记录；删除失败的文件进入媒体删除队列重试。 */
-export async function deleteSupportChatAttachmentsForUser(
-  userId: string
-): Promise<{ scanned: number; deleted: number; failed: number }> {
-  const rows = await prisma.supportChatAttachment.findMany({
-    where: { userId },
-    select: { id: true, objectKey: true },
-  });
-  let deleted = 0;
-  const failedKeys: string[] = [];
-  for (const row of rows) {
-    const ok = await deleteSupportChatImageObject(row.objectKey);
-    if (ok) deleted += 1;
-    else failedKeys.push(row.objectKey);
-  }
-  await prisma.supportChatAttachment.deleteMany({ where: { userId } }).catch(() => {});
-  if (failedKeys.length > 0) {
-    await prisma.mediaDeletionTask
-      .createMany({
-        data: failedKeys.map((objectKey) => ({ objectKey, nextRetryAt: new Date() })),
-      })
-      .catch(() => {});
-  }
-  return { scanned: rows.length, deleted, failed: failedKeys.length };
-}
-
-/** 90 天会话清理：在删除会话前删除其消息对应的图片文件；失败文件进入重试队列。 */
-export async function deleteSupportChatAttachmentsForConversations(
-  conversationIds: string[]
-): Promise<{ scanned: number; deleted: number; failed: number }> {
-  if (conversationIds.length === 0) return { scanned: 0, deleted: 0, failed: 0 };
-  const rows = await prisma.supportChatAttachment.findMany({
-    where: { message: { is: { conversationId: { in: conversationIds } } } },
-    select: { objectKey: true },
-  });
-  let deleted = 0;
-  const failedKeys: string[] = [];
-  for (const row of rows) {
-    const ok = await deleteSupportChatImageObject(row.objectKey);
-    if (ok) deleted += 1;
-    else failedKeys.push(row.objectKey);
-  }
-  if (failedKeys.length > 0) {
-    await prisma.mediaDeletionTask
-      .createMany({
-        data: failedKeys.map((objectKey) => ({ objectKey, nextRetryAt: new Date() })),
-      })
-      .catch(() => {});
-  }
-  return { scanned: rows.length, deleted, failed: failedKeys.length };
-}

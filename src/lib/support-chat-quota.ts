@@ -2,6 +2,7 @@
  * 客服会话图片额度：轻量模块，仅依赖 prisma，不加载 sharp / OSS。
  * 供高频顾问轮询接口与上传预检使用。
  */
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 
 function envPositiveInt(name: string, fallback: number): number {
@@ -74,4 +75,138 @@ export async function countSupportChatImagesUploadedToday(
       createdAt: { gte: start, lt: end },
     },
   });
+}
+
+export function supportChatTextDailyLimit(): number {
+  return envPositiveInt("ADVISOR_CHAT_TEXT_DAILY_LIMIT", 300);
+}
+
+export function supportChatMaxMessagesPerConversation(): number {
+  return envPositiveInt("ADVISOR_CHAT_MAX_MESSAGES", 5000);
+}
+
+export function supportChatImageTotalCountLimit(): number {
+  return envPositiveInt("ADVISOR_CHAT_IMAGE_TOTAL_COUNT", 500);
+}
+
+export function supportChatImageTotalBytesLimit(): number {
+  return envPositiveInt("ADVISOR_CHAT_IMAGE_TOTAL_BYTES", 500 * 1024 * 1024);
+}
+
+export class SupportChatLimitError extends Error {
+  readonly code: string;
+
+  constructor(code: string, message: string) {
+    super(message);
+    this.name = "SupportChatLimitError";
+    this.code = code;
+  }
+}
+
+/**
+ * 同一用户的容量检查串行化，避免并发上传/发送同时通过“count → create”。
+ * 锁随事务结束自动释放。
+ */
+export async function withSupportChatUserLock<T>(
+  userId: string,
+  fn: (tx: Prisma.TransactionClient) => Promise<T>
+): Promise<T> {
+  return prisma.$transaction(async (tx) => {
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`support-chat:${userId}`}, 0))`;
+    // 只读状态校验，不在此处对 User 加行锁：避免与账号注销事务、AI 会话锁
+    // 形成 User ↔ SupportConversation 的反向锁序死锁。
+    const users = await tx.$queryRaw<Array<{ status: string }>>`
+      SELECT status FROM "User" WHERE id = ${userId}
+    `;
+    if (!users[0] || users[0].status !== "ACTIVE") {
+      throw new SupportChatLimitError("ACCOUNT_UNAVAILABLE", "当前账号不可用，请联系客服");
+    }
+    return fn(tx);
+  });
+}
+
+export async function assertSupportChatMessageAllowedTx(
+  tx: Prisma.TransactionClient,
+  input: {
+    conversationId: string;
+    now?: Date;
+  }
+): Promise<void> {
+  const now = input.now ?? new Date();
+  const maxMessages = supportChatMaxMessagesPerConversation();
+  if (maxMessages > 0) {
+    const total = await tx.supportMessage.count({
+      where: { conversationId: input.conversationId },
+    });
+    if (total >= maxMessages) {
+      throw new SupportChatLimitError(
+        "CHAT_CONVERSATION_LIMIT",
+        "本次咨询消息数量已达上限，请联系人工顾问继续处理"
+      );
+    }
+  }
+
+  const dailyLimit = supportChatTextDailyLimit();
+  if (dailyLimit > 0) {
+    const { start, end } = chinaDayBounds(now);
+    const today = await tx.supportMessage.count({
+      where: {
+        conversationId: input.conversationId,
+        senderType: "USER",
+        createdAt: { gte: start, lt: end },
+      },
+    });
+    if (today >= dailyLimit) {
+      throw new SupportChatLimitError(
+        "CHAT_DAILY_LIMIT",
+        "今日咨询消息次数已达上限，请联系人工顾问继续处理"
+      );
+    }
+  }
+}
+
+export async function assertSupportChatImageUploadAllowedTx(
+  tx: Prisma.TransactionClient,
+  input: {
+    userId: string;
+    now?: Date;
+  }
+): Promise<void> {
+  const now = input.now ?? new Date();
+  const { start, end } = chinaDayBounds(now);
+
+  const uploadedToday = await tx.supportChatAttachment.count({
+    where: {
+      userId: input.userId,
+      uploadedByAdminId: null,
+      createdAt: { gte: start, lt: end },
+    },
+  });
+  if (uploadedToday >= supportChatImageAbuseDailyLimit()) {
+    throw new SupportChatLimitError(
+      "CHAT_IMAGE_DAILY_LIMIT",
+      "今日图片发送次数过多，请明天再试"
+    );
+  }
+
+  const totalCount = await tx.supportChatAttachment.count({
+    where: { userId: input.userId },
+  });
+  if (totalCount >= supportChatImageTotalCountLimit()) {
+    throw new SupportChatLimitError(
+      "CHAT_IMAGE_TOTAL_COUNT_LIMIT",
+      "图片存储数量已达上限，请等待旧图片按保留期清理"
+    );
+  }
+
+  const totalBytes = await tx.supportChatAttachment.aggregate({
+    where: { userId: input.userId },
+    _sum: { sizeBytes: true },
+  });
+  if ((totalBytes._sum.sizeBytes ?? 0) >= supportChatImageTotalBytesLimit()) {
+    throw new SupportChatLimitError(
+      "CHAT_IMAGE_TOTAL_BYTES_LIMIT",
+      "图片存储空间已达上限，请等待旧图片按保留期清理"
+    );
+  }
 }
