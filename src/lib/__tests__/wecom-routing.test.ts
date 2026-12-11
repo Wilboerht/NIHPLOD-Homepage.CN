@@ -17,11 +17,13 @@ import {
 
 const BOSS = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=boss";
 const OPS = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=ops";
+const ALERTS = "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=alerts";
 
-function stubTargets(boss = BOSS, ops = OPS) {
+function stubTargets(boss = BOSS, ops = OPS, alerts = ALERTS) {
   vi.stubEnv("WECOM_BOT_WEBHOOK", boss);
   vi.stubEnv("WECOM_OPS_WEBHOOK", ops);
   vi.stubEnv("WECOM_JOBS_WEBHOOK", "");
+  vi.stubEnv("WECOM_ALERTS_WEBHOOK", alerts);
 }
 
 describe("wecom routing", () => {
@@ -59,7 +61,7 @@ describe("wecom routing", () => {
   });
 
   it("critical main 的永久关闭被忽略", () => {
-    const event = WECOM_EVENT_BY_KEY["cron.failure"];
+    const event = WECOM_EVENT_BY_KEY["approval.requested"];
     const state = resolveEventTargetState(event, "main", {
       eventKey: event.key,
       target: "main",
@@ -70,7 +72,7 @@ describe("wecom routing", () => {
   });
 
   it("critical main 支持未到期临时静音，过期后恢复默认", () => {
-    const event = WECOM_EVENT_BY_KEY["cron.failure"];
+    const event = WECOM_EVENT_BY_KEY["approval.requested"];
     const now = new Date("2026-12-09T10:00:00Z");
     const muted = resolveEventTargetState(
       event,
@@ -97,6 +99,27 @@ describe("wecom routing", () => {
       now
     );
     expect(expired).toMatchObject({ enabled: true, source: "default" });
+  });
+
+  it("系统告警只投递技术告警群", async () => {
+    const resolution = await resolveWecomEventTargets("cron.failure", "admin");
+    expect(resolution.targets.map((target) => target.id)).toEqual(["alerts"]);
+    expect(resolution.suppressed).toBe(false);
+    expect(resolution.unconfiguredTargets).toEqual([]);
+  });
+
+  it("技术告警群未配置时标记 unconfiguredTargets 而不是回到综合管理群", async () => {
+    stubTargets(BOSS, OPS, "");
+    const resolution = await resolveWecomEventTargets("cron.failure", "admin");
+    expect(resolution.targets).toEqual([]);
+    expect(resolution.suppressed).toBe(false);
+    expect(resolution.unconfiguredTargets).toEqual(["alerts"]);
+  });
+
+  it("审计日报默认投递综合管理群", async () => {
+    const resolution = await resolveWecomEventTargets("audit.daily_digest", "admin");
+    expect(resolution.targets.map((target) => target.id)).toEqual(["main"]);
+    expect(resolution.suppressed).toBe(false);
   });
 
   it("矩阵和解析结果保持一致", async () => {
@@ -133,14 +156,14 @@ describe("wecom routing", () => {
   it("critical main 临时静音到未来时 suppressed", async () => {
     prismaMock.wecomRouteOverride.findMany.mockResolvedValue([
       {
-        eventKey: "cron.failure",
+        eventKey: "approval.requested",
         target: "main",
         enabled: false,
         mutedUntil: new Date(Date.now() + 60 * 60 * 1000),
       },
     ]);
 
-    const resolution = await resolveWecomEventTargets("cron.failure", "admin");
+    const resolution = await resolveWecomEventTargets("approval.requested", "admin");
     expect(resolution.suppressed).toBe(true);
     expect(resolution.targets).toEqual([]);
   });

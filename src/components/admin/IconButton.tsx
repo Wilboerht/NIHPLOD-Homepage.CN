@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/utils";
 
 type IconButtonVariant = "ghost" | "danger";
@@ -28,6 +29,8 @@ interface IconButtonProps {
   title?: string;
   className?: string;
   disabled?: boolean;
+  /** 处理中：禁用交互并以加载指示器替换图标 */
+  loading?: boolean;
   children: ReactNode;
 }
 
@@ -42,13 +45,15 @@ export function IconButton({
   title,
   className,
   disabled = false,
+  loading = false,
   children,
 }: IconButtonProps) {
+  const inactive = disabled || loading;
   const cls = cn(
     "inline-flex items-center justify-center rounded-control transition-colors",
     variantCls[variant],
     sizeCls[size],
-    disabled && "cursor-not-allowed opacity-40",
+    inactive && "cursor-not-allowed opacity-40",
     className
   );
   if (href) {
@@ -58,11 +63,12 @@ export function IconButton({
         target={target}
         rel={target === "_blank" ? "noopener noreferrer" : undefined}
         aria-label={label}
-        aria-disabled={disabled || undefined}
-        tabIndex={disabled ? -1 : undefined}
+        aria-disabled={inactive || undefined}
+        aria-busy={loading || undefined}
+        tabIndex={inactive ? -1 : undefined}
         title={title}
         onClick={(event) => {
-          if (disabled) {
+          if (inactive) {
             event.preventDefault();
             return;
           }
@@ -70,7 +76,7 @@ export function IconButton({
         }}
         className={cls}
       >
-        {children}
+        {loading ? <Spinner size="sm" /> : children}
       </Link>
     );
   }
@@ -78,12 +84,13 @@ export function IconButton({
     <button
       type="button"
       onClick={onClick}
-      disabled={disabled}
+      disabled={inactive}
       aria-label={label}
+      aria-busy={loading || undefined}
       title={title}
       className={cls}
     >
-      {children}
+      {loading ? <Spinner size="sm" /> : children}
     </button>
   );
 }

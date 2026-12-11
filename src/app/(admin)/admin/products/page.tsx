@@ -34,6 +34,9 @@ interface ProductItem {
   category: { id: string; name: string; slug: string };
   image: { id: string; url: string; alt: string | null } | null;
   published: boolean;
+  effectivePublished?: boolean;
+  advisorAiEnabled: boolean;
+  advisorAiEffective?: boolean;
   order: number;
   createdAt: string;
   updatedAt: string;
@@ -83,6 +86,7 @@ function AdminProductsContent() {
       : 10;
   const categoryId = searchParams.get("categoryId") || "";
   const status = searchParams.get("status") || "all";
+  const ai = searchParams.get("ai") || "all";
   const search = searchParams.get("search") || "";
   const sortBy = searchParams.get("sortBy") || "";
   // 默认交给 API 的 order asc；只有显式排序时才携带 sortOrder，
@@ -121,6 +125,7 @@ function AdminProductsContent() {
           pageSize,
           categoryId,
           status: status === "all" ? undefined : status,
+          ai: ai === "all" ? undefined : ai,
           search,
           sortBy: sortBy || undefined,
           sortOrder: effectiveSortOrder,
@@ -145,6 +150,7 @@ function AdminProductsContent() {
     pageSize,
     categoryId,
     status,
+    ai,
     search,
     sortBy,
     effectiveSortOrder,
@@ -189,6 +195,13 @@ function AdminProductsContent() {
     { value: "all", label: "全部状态" },
     { value: "published", label: "已发布" },
     { value: "draft", label: "草稿" },
+  ];
+
+  // AI 顾问筛选选项
+  const aiOptions: SelectOption[] = [
+    { value: "all", label: "AI 全部" },
+    { value: "enabled", label: "AI 已开放" },
+    { value: "disabled", label: "AI 未开放" },
   ];
 
   // 分类筛选选项
@@ -303,6 +316,16 @@ function AdminProductsContent() {
                 onChange={(e) => updateParams({ status: e.target.value })}
               />
             </div>
+
+            {/* AI 顾问筛选 */}
+            <div className="w-36">
+              <Select
+                aria-label="按 AI 顾问开放状态筛选"
+                options={aiOptions}
+                value={ai}
+                onChange={(e) => updateParams({ ai: e.target.value })}
+              />
+            </div>
           </div>
         </PanelCard>
 
@@ -341,7 +364,7 @@ function AdminProductsContent() {
           }}
           onConfirm={handleSyncAdvisor}
           title="同步产品到测肤子站"
-          description="将把主站全部产品的基础信息（名称、分类、价格、容量、图片、描述、用法、购买链接）同步到测肤子站。子站的推荐属性（是否参与推荐、适合肤质、禁忌人群、精选、核心成分、主要功效、推荐理由）不会被覆盖；主站已下架/删除的产品会在子站停用。"
+          description="将把主站全部产品的基础信息（名称、分类、价格、容量、图片、描述、用法、购买链接、护肤顾问 AI 开关）同步到测肤子站。子站的推荐属性（是否参与推荐、适合肤质、禁忌人群、精选、核心成分、主要功效、推荐理由、AI FAQ）不会被覆盖；主站已下架/删除的产品会在子站停用。"
           confirmText="开始同步"
           type="info"
           loading={syncing}

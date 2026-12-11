@@ -2,7 +2,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { canAccessEmailAccount } from "@/lib/email/access";
 import {
-  deleteEmailAttachmentObject,
+  deleteEmailAttachmentObjectWithRetry,
   isDangerousEmailAttachment,
   sanitizeEmailAttachmentFilename,
   storeEmailAttachmentWithRetry,
@@ -150,7 +150,7 @@ export async function deleteEmailDraft(id: string, admin: EmailDraftActor) {
   if (!canAccessEmailAccount(admin.role, existing.account.allowedRoles)) return false;
   await prisma.emailDraft.delete({ where: { id } });
   for (const attachment of existing.attachments) {
-    await deleteEmailAttachmentObject(attachment.storageKey).catch(() => undefined);
+    await deleteEmailAttachmentObjectWithRetry(attachment.storageKey).catch(() => undefined);
   }
   return true;
 }
@@ -212,14 +212,14 @@ export async function replaceEmailDraftAttachments(
     });
 
     for (const attachment of existing.attachments) {
-      await deleteEmailAttachmentObject(attachment.storageKey).catch(() => undefined);
+      await deleteEmailAttachmentObjectWithRetry(attachment.storageKey).catch(() => undefined);
     }
 
     const draft = await getEmailDraft(draftId, admin);
     return draft ? { draft } : { error: "NOT_FOUND" as const };
   } catch (error) {
     for (const attachment of stored) {
-      await deleteEmailAttachmentObject(attachment.storageKey).catch(() => undefined);
+      await deleteEmailAttachmentObjectWithRetry(attachment.storageKey).catch(() => undefined);
     }
     throw error;
   }
@@ -235,15 +235,24 @@ export async function cleanupEmailDrafts(days = 180): Promise<number> {
   });
   if (drafts.length === 0) return 0;
 
-  const deleted = await prisma.emailDraft.deleteMany({
-    where: { id: { in: drafts.map((draft) => draft.id) } },
-  });
+  // 附件对象删除成功后才删草稿；失败保留到下一轮重试，减少孤儿私有文件
+  let deleted = 0;
   for (const draft of drafts) {
+    let storageCleaned = true;
     for (const attachment of draft.attachments) {
-      await deleteEmailAttachmentObject(attachment.storageKey).catch(() => undefined);
+      if (!(await deleteEmailAttachmentObjectWithRetry(attachment.storageKey))) {
+        storageCleaned = false;
+      }
+    }
+    if (!storageCleaned) continue;
+    try {
+      await prisma.emailDraft.delete({ where: { id: draft.id } });
+      deleted += 1;
+    } catch {
+      // 并发删除时忽略
     }
   }
-  return deleted.count;
+  return deleted;
 }
 
 export async function consumeEmailDraft(id: string, admin: EmailDraftActor) {

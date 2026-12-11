@@ -211,6 +211,8 @@ export interface AdvisorChatPayload {
   messages: AdvisorChatMessage[];
   profile: Record<string, string>;
   reportSessionId?: string | null;
+  /** 当前用户消息附带的一张图片（data:image/webp|jpeg|png;base64,...） */
+  imageDataUrl?: string | null;
 }
 
 export interface AdvisorChatResult {
@@ -218,6 +220,12 @@ export interface AdvisorChatResult {
   profilePatch?: Record<string, string>;
   reportUsed?: boolean;
   reportSessionId?: string | null;
+  promptVersion?: string;
+  productContext?: {
+    productIds: string[];
+    catalogVersion: string;
+    count: number;
+  } | null;
   usage?: {
     provider?: string;
     model?: string;
@@ -239,6 +247,7 @@ export async function requestAdvisorChat(
       messages: payload.messages,
       profile: payload.profile,
       reportSessionId: payload.reportSessionId ?? null,
+      ...(payload.imageDataUrl ? { image: payload.imageDataUrl } : {}),
     },
     signQuery: true,
     timeoutMs: options.timeoutMs ?? 60000,

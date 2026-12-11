@@ -24,7 +24,13 @@ const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" } as const;
 
 const AccountSchema = z.object({
   address: z.string().trim().min(3).max(254),
-  displayName: z.string().trim().max(100).optional().nullable(),
+  displayName: z
+    .string()
+    .trim()
+    .max(100)
+    .refine((value) => !/[\r\n]/.test(value), "显示名称不能包含换行")
+    .optional()
+    .nullable(),
   imapHost: z.string().trim().max(255).optional(),
   imapPort: z.number().int().min(1).max(65535).optional(),
   imapSecure: z.boolean().optional(),

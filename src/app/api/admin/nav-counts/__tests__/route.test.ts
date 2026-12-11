@@ -15,6 +15,7 @@ const { prismaMock, hasPermissionMock } = vi.hoisted(() => ({
     cronTaskRun: { count: vi.fn() },
     emailMessage: { count: vi.fn() },
     emailAccount: { count: vi.fn() },
+    systemAlertDismissal: { findMany: vi.fn() },
   },
   hasPermissionMock: vi.fn(),
 }));
@@ -58,6 +59,7 @@ describe("GET /api/admin/nav-counts", () => {
     prismaMock.cronTaskRun.count.mockResolvedValue(0);
     prismaMock.emailMessage.count.mockResolvedValue(0);
     prismaMock.emailAccount.count.mockResolvedValue(0);
+    prismaMock.systemAlertDismissal.findMany.mockResolvedValue([]);
     hasPermissionMock.mockReturnValue(true);
   });
 
@@ -94,6 +96,9 @@ describe("GET /api/admin/nav-counts", () => {
           severity: "warning",
         },
       ],
+      systemAlertsDismissed: 0,
+      systemAlertsDismissedSelf: 0,
+      systemAlertsDismissedGlobal: 0,
     });
     expect(prismaMock.supportConversation.count).toHaveBeenCalledWith({
       where: { channel: "ADVISOR", status: "HUMAN_REQUESTED" },
@@ -117,7 +122,7 @@ describe("GET /api/admin/nav-counts", () => {
     });
   });
 
-  it("无对应权限的模块返回 0 且不查询数据库", async () => {
+  it("无对应权限的模块返回 0 且不查询数据", async () => {
     hasPermissionMock.mockImplementation((_admin: unknown, permission: string) => {
       return permission === "messages:read";
     });
@@ -138,6 +143,9 @@ describe("GET /api/admin/nav-counts", () => {
       emailUnread: 0,
       generatedAt: expect.any(String),
       systemAlerts: [],
+      systemAlertsDismissed: 0,
+      systemAlertsDismissedSelf: 0,
+      systemAlertsDismissedGlobal: 0,
     });
     expect(prismaMock.accountDeletionRequest.count).not.toHaveBeenCalled();
     expect(prismaMock.supportConversation.count).not.toHaveBeenCalled();
@@ -167,6 +175,45 @@ describe("GET /api/admin/nav-counts", () => {
       },
     ]);
     expect(prismaMock.accountDeletionRequest.count).not.toHaveBeenCalled();
+  });
+
+  it("已忽略且计数未增长的告警不再返回，计数增长时恢复提醒", async () => {
+    hasPermissionMock.mockImplementation((_admin: unknown, permission: string) => {
+      return permission === "email:read";
+    });
+    prismaMock.emailAccount.count.mockResolvedValue(2);
+    prismaMock.systemAlertDismissal.findMany.mockResolvedValue([
+      { alertKey: "email-sync", count: 2 },
+    ]);
+
+    const first = await GET(new NextRequest("http://localhost/api/admin/nav-counts"));
+    expect((await first.json()).data.systemAlerts).toEqual([]);
+
+    prismaMock.systemAlertDismissal.findMany.mockResolvedValue([
+      { alertKey: "email-sync", count: 1 },
+    ]);
+    const second = await GET(new NextRequest("http://localhost/api/admin/nav-counts"));
+    expect((await second.json()).data.systemAlerts).toEqual([
+      expect.objectContaining({ key: "email-sync", count: 2 }),
+    ]);
+  });
+
+  it("全员忽略的告警对所有管理员隐藏，并分别统计个人/全员忽略数", async () => {
+    hasPermissionMock.mockImplementation((_admin: unknown, permission: string) => {
+      return permission === "email:read";
+    });
+    prismaMock.emailAccount.count.mockResolvedValue(2);
+    prismaMock.systemAlertDismissal.findMany.mockResolvedValue([
+      { adminId: "__global__", alertKey: "email-sync", count: 2, scope: "global" },
+    ]);
+
+    const res = await GET(new NextRequest("http://localhost/api/admin/nav-counts"));
+    const body = await res.json();
+
+    expect(body.data.systemAlerts).toEqual([]);
+    expect(body.data.systemAlertsDismissed).toBe(1);
+    expect(body.data.systemAlertsDismissedGlobal).toBe(1);
+    expect(body.data.systemAlertsDismissedSelf).toBe(0);
   });
 
   it("注销告警需要 users:read 才能进入目标页，避免 403 深链", async () => {

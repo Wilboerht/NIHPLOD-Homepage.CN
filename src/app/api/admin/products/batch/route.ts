@@ -19,7 +19,7 @@ import { cuidSchema } from "@/lib/validation";
 // 批量操作 Schema
 const BatchActionSchema = z.object({
   ids: z.array(cuidSchema).min(1, "请选择至少一个产品").max(100, "一次最多操作 100 个产品"),
-  action: z.enum(["publish", "unpublish", "delete"]),
+  action: z.enum(["publish", "unpublish", "delete", "enable-advisor-ai", "disable-advisor-ai"]),
 });
 
 // POST /api/admin/products/batch - 批量操作产品
@@ -101,6 +101,20 @@ export async function POST(request: NextRequest) {
         });
         break;
 
+      case "enable-advisor-ai":
+        result = await prisma.product.updateMany({
+          where: { id: { in: ids } },
+          data: { advisorAiEnabled: true },
+        });
+        break;
+
+      case "disable-advisor-ai":
+        result = await prisma.product.updateMany({
+          where: { id: { in: ids } },
+          data: { advisorAiEnabled: false },
+        });
+        break;
+
       case "delete": {
         // 与单条删除保持同一策略：图片 URL + derivedUrls 入删除队列后，
         // 在同一事务内删除产品。文件删除由 cron 异步消费，避免“数据库已删、
@@ -132,6 +146,8 @@ export async function POST(request: NextRequest) {
       publish: "发布",
       unpublish: "取消发布",
       delete: "删除",
+      "enable-advisor-ai": "开放给护肤顾问 AI",
+      "disable-advisor-ai": "关闭护肤顾问 AI",
     };
 
     // 刷新前台缓存；批量发布时主动推送搜索引擎

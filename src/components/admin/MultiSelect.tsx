@@ -24,6 +24,8 @@ interface MultiSelectProps {
   emptyText?: string;
   className?: string;
   disabled?: boolean;
+  /** 最多可选数量；达到上限后未选项禁用 */
+  maxSelected?: number;
 }
 
 /**
@@ -40,6 +42,7 @@ export function MultiSelect({
   emptyText = "暂无选项",
   className,
   disabled = false,
+  maxSelected,
 }: MultiSelectProps) {
   const id = useId();
   const listId = `${id}-listbox`;
@@ -58,12 +61,14 @@ export function MultiSelect({
   const selectedLabels = options
     .filter((item) => selected.has(item.value) || item.locked)
     .map((item) => item.label);
+  const selectedCount = value.length;
+  const atLimit = typeof maxSelected === "number" && selectedCount >= maxSelected;
   const summary =
-    selectedLabels.length === 0
+    selectedCount === 0
       ? placeholder
-      : selectedLabels.length <= 2
+      : selectedLabels.length === selectedCount && selectedCount <= 2
         ? selectedLabels.join("、")
-        : `已选 ${selectedLabels.length} 项`;
+        : `已选 ${selectedCount} 项${maxSelected ? ` / ${maxSelected}` : ""}`;
 
   useEffect(() => {
     if (!open || active < 0) return;
@@ -76,8 +81,12 @@ export function MultiSelect({
   const toggle = (option: MultiSelectOption) => {
     if (option.disabled || option.locked) return;
     const next = new Set(value);
-    if (selected.has(option.value)) next.delete(option.value);
-    else next.add(option.value);
+    if (selected.has(option.value)) {
+      next.delete(option.value);
+    } else {
+      if (atLimit) return;
+      next.add(option.value);
+    }
     onChange([...next]);
   };
 
@@ -168,16 +177,15 @@ export function MultiSelect({
           <div className="flex items-center justify-between">
             <button
               type="button"
-              onClick={() =>
-                onChange(
-                  Array.from(
-                    new Set([
-                      ...value,
-                      ...filtered.filter((item) => !item.disabled).map((item) => item.value),
-                    ])
-                  )
-                )
-              }
+              onClick={() => {
+                const next = new Set(value);
+                for (const item of filtered) {
+                  if (item.disabled) continue;
+                  if (typeof maxSelected === "number" && next.size >= maxSelected) break;
+                  next.add(item.value);
+                }
+                onChange([...next]);
+              }}
               className="rounded-control px-2 py-1 text-xs font-medium text-ink-muted hover:bg-surface-subtle hover:text-ink"
             >
               全选
@@ -189,6 +197,11 @@ export function MultiSelect({
             >
               清除
             </button>
+            {typeof maxSelected === "number" && (
+              <span className="ml-auto text-xs tabular-nums text-ink-muted">
+                {selectedCount} / {maxSelected}
+              </span>
+            )}
           </div>
         </div>
         <div
@@ -204,6 +217,7 @@ export function MultiSelect({
           ) : (
             filtered.map((item, index) => {
               const checked = selected.has(item.value) || item.locked;
+              const optionDisabled = item.disabled || (atLimit && !checked);
               return (
                 <button
                   key={item.value}
@@ -211,7 +225,7 @@ export function MultiSelect({
                   type="button"
                   role="option"
                   aria-selected={checked}
-                  aria-disabled={item.disabled || item.locked || undefined}
+                  aria-disabled={optionDisabled || item.locked || undefined}
                   data-index={index}
                   data-active={index === active}
                   onClick={() => toggle(item)}
@@ -220,7 +234,7 @@ export function MultiSelect({
                     "flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-sm outline-none transition-colors max-sm:min-h-11",
                     "hover:bg-surface-subtle focus-visible:bg-surface-subtle",
                     index === active && "bg-surface-subtle",
-                    item.disabled && "cursor-not-allowed opacity-50",
+                    optionDisabled && "cursor-not-allowed opacity-50",
                     item.locked && "cursor-default"
                   )}
                 >

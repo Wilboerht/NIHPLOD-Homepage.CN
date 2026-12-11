@@ -8,11 +8,14 @@ function toDate(value: string | Date | null | undefined): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
+// 站点面向中国用户，固定时区避免服务端（UTC）与浏览器时区不一致导致 hydration 差异
+const SITE_TIME_ZONE = "Asia/Shanghai";
+
 /** 2026-09-26 */
 export function formatDate(value: string | Date | null | undefined): string {
   const date = toDate(value);
   if (!date) return "-";
-  return date.toLocaleDateString("zh-CN");
+  return date.toLocaleDateString("zh-CN", { timeZone: SITE_TIME_ZONE });
 }
 
 /** 2026/09/26 14:30 */
@@ -20,6 +23,7 @@ export function formatDateTime(value: string | Date | null | undefined): string 
   const date = toDate(value);
   if (!date) return "-";
   return date.toLocaleDateString("zh-CN", {
+    timeZone: SITE_TIME_ZONE,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -33,6 +37,7 @@ export function formatDateTimeSeconds(value: string | Date | null | undefined): 
   const date = toDate(value);
   if (!date) return "-";
   return date.toLocaleDateString("zh-CN", {
+    timeZone: SITE_TIME_ZONE,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
@@ -86,5 +91,5 @@ export function formatRelativeTime(value: string | Date | null | undefined): str
   if (diffMinutes < 60) return `${diffMinutes}分钟前`;
   if (diffHours < 24) return `${diffHours}小时前`;
   if (diffDays < 7) return `${diffDays}天前`;
-  return date.toLocaleDateString("zh-CN");
+  return date.toLocaleDateString("zh-CN", { timeZone: SITE_TIME_ZONE });
 }

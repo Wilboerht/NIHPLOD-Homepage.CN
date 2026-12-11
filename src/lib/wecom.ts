@@ -1,10 +1,11 @@
 /**
  * 企业微信机器人通知工具
  *
- * 分发规则：
- * - WECOM_BOT_WEBHOOK（综合管理群）：接收全部通知
- * - WECOM_OPS_WEBHOOK（运营群，可选）：留言 / 积分申请 / 积分兑换申请
+ * 分发规则（事件路由见 wecom-events.ts）：
+ * - WECOM_BOT_WEBHOOK（综合管理群）：留言、BA 打假举报、审批关键节点、运营日报
+ * - WECOM_OPS_WEBHOOK（运营群，可选）：积分申请、兑换申请、客服转人工、运营提醒、BA 证书、共享邮箱
  * - WECOM_JOBS_WEBHOOK（招聘群，可选）：求职申请
+ * - WECOM_ALERTS_WEBHOOK（技术告警群，可选）：系统告警、安全审计、技术失败
  * 同一 webhook 配置多次时自动去重，避免重复推送。
  */
 import { apiConsole } from "@/lib/logger";
@@ -60,13 +61,32 @@ const OPS_TYPES: ReadonlySet<WecomNotificationType> = new Set([
   "ops",
 ]);
 
-/** webhook 目标角色：main=综合管理群，ops=运营群，jobs=招聘群 */
-export type WecomTargetId = "main" | "ops" | "jobs";
+/** webhook 目标角色：main=综合管理群，ops=运营群，jobs=招聘群，alerts=技术告警群 */
+export type WecomTargetId = "main" | "ops" | "jobs" | "alerts";
+
+export const WECOM_TARGET_IDS = [
+  "main",
+  "ops",
+  "jobs",
+  "alerts",
+] as const satisfies readonly WecomTargetId[];
 
 export const WECOM_TARGET_LABELS: Record<WecomTargetId, string> = {
   main: "综合管理群",
   ops: "运营群",
   jobs: "招聘群",
+  alerts: "技术告警群",
+};
+
+export function isWecomTargetId(value: string): value is WecomTargetId {
+  return (WECOM_TARGET_IDS as readonly string[]).includes(value);
+}
+
+const WECOM_TARGET_ENV_NAMES: Record<WecomTargetId, string> = {
+  main: "WECOM_BOT_WEBHOOK",
+  ops: "WECOM_OPS_WEBHOOK",
+  jobs: "WECOM_JOBS_WEBHOOK",
+  alerts: "WECOM_ALERTS_WEBHOOK",
 };
 
 export interface WecomTarget {
@@ -74,11 +94,15 @@ export interface WecomTarget {
   url: string;
 }
 
-/** 目标角色对应的环境变量，只在服务端解析；控制页只返回是否配置，不返回 URL。 */
+/** 目标角色对应的环境变量，只在服务端解析；控制页只返回是否配置，不返回 URL。alerts 与 main 同 URL 时视为未配置。 */
 export function getWecomTargetUrl(id: WecomTargetId): string | undefined {
-  const envName =
-    id === "main" ? "WECOM_BOT_WEBHOOK" : id === "ops" ? "WECOM_OPS_WEBHOOK" : "WECOM_JOBS_WEBHOOK";
-  return process.env[envName]?.trim() || undefined;
+  const url = process.env[WECOM_TARGET_ENV_NAMES[id]]?.trim() || undefined;
+  if (!url) return undefined;
+  if (id === "alerts") {
+    const mainUrl = process.env.WECOM_BOT_WEBHOOK?.trim();
+    if (mainUrl && mainUrl === url) return undefined;
+  }
+  return url;
 }
 
 export function isWecomTargetConfigured(id: WecomTargetId): boolean {
@@ -97,7 +121,7 @@ export function resolveWecomTargetsForIds(ids: readonly WecomTargetId[]): WecomT
   return targets;
 }
 
-/** 解析某类通知应投递的全部目标（综合管理群始终包含，其余按类型追加；同 URL 去重并保留首个角色） */
+/** 解析某类通知应投递的全部目标（仅用于无 eventKey 的历史 Outbox：综合管理群兜底，其余按类型追加） */
 export function resolveWecomTargets(type: WecomNotificationType): WecomTarget[] {
   const ids: WecomTargetId[] = ["main"];
   if (type === "job") ids.push("jobs");
@@ -105,7 +129,7 @@ export function resolveWecomTargets(type: WecomNotificationType): WecomTarget[] 
   return resolveWecomTargetsForIds(ids);
 }
 
-/** 解析某类通知应投递的全部 webhook（综合管理群始终包含，其余按类型追加并去重） */
+/** 解析某类通知应投递的全部 webhook（仅用于无 eventKey 的历史 Outbox，按旧 type 规则兜底） */
 export function resolveWecomWebhookUrls(type: WecomNotificationType): string[] {
   return resolveWecomTargets(type).map((t) => t.url);
 }

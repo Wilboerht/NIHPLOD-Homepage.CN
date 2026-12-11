@@ -10,6 +10,15 @@ export const JOURNAL_TOPICS_PATH = "/journal/topics";
 /** 前台列表每页文章数（3 列网格） */
 export const JOURNAL_PAGE_SIZE = 9;
 
+/** 分页上限：限制 ?page= 进入 unstable_cache 的键数量，防止任意深分页 */
+export const JOURNAL_MAX_PAGE = 1000;
+
+/** 回收站保留天数；超期由定时任务彻底删除 */
+export const ARTICLE_RECYCLE_RETENTION_DAYS = 30;
+
+/** 定时发布时间最多允许提前的天数（防止误填极端未来时间） */
+export const ARTICLE_SCHEDULE_MAX_DAYS = 365;
+
 /** RSS 输出条数上限 */
 export const JOURNAL_FEED_SIZE = 50;
 
@@ -46,6 +55,7 @@ export const ARTICLE_SEO_TITLE_MAX_LENGTH = 80;
 export const ARTICLE_SEO_DESCRIPTION_MAX_LENGTH = 200;
 export const ARTICLE_TAGS_MAX_COUNT = 10;
 export const ARTICLE_TAG_MAX_LENGTH = 30;
+export const ARTICLE_COLLECTIONS_MAX_COUNT = 10;
 export const ARTICLE_RELATED_PRODUCTS_MAX_COUNT = 12;
 
 export function journalArticlePath(slug: string): string {

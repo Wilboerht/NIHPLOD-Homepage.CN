@@ -47,6 +47,9 @@ const db = vi.hoisted(() => {
   };
   const prisma = {
     $transaction: vi.fn(async (fn: (client: typeof tx) => Promise<unknown>) => fn(tx)),
+    systemAlertDismissal: {
+      deleteMany: vi.fn(async () => ({ count: 0 })),
+    },
   };
   return { states, events, tx, prisma };
 });
@@ -123,6 +126,10 @@ describe("syncSystemAlertStates", () => {
       count: 0,
       previousCount: 2,
       occurredAt: later,
+    });
+    // 告警恢复后清空所有管理员的忽略记录，便于下次重新提醒
+    expect(db.prisma.systemAlertDismissal.deleteMany).toHaveBeenCalledWith({
+      where: { alertKey: { in: ["cron"] } },
     });
   });
 

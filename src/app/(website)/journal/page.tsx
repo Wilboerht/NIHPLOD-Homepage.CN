@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { BlogJsonLd } from "@/components/seo/JsonLd";
 import { JournalListContent } from "@/components/website/journal/JournalListContent";
 import { getJournalTopics, getPublishedArticles } from "@/lib/articles";
-import { JOURNAL_PAGE_SIZE } from "@/config/journal";
+import { JOURNAL_MAX_PAGE, JOURNAL_PAGE_SIZE } from "@/config/journal";
+import { INDEXABLE_ROBOTS, NOINDEX_FOLLOW_ROBOTS } from "@/lib/seo-robots";
 
 export const revalidate = 60;
 
@@ -14,7 +15,8 @@ type PageProps = {
 function parsePage(value: string | string[] | undefined): number {
   const raw = Array.isArray(value) ? value[0] : value;
   const page = Number(raw);
-  return Number.isFinite(page) && page >= 1 ? Math.floor(page) : 1;
+  if (!Number.isFinite(page) || page < 1) return 1;
+  return Math.min(Math.floor(page), JOURNAL_MAX_PAGE);
 }
 
 export async function generateMetadata({ searchParams }: PageProps): Promise<Metadata> {
@@ -23,6 +25,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
   const data = await getPublishedArticles(page, JOURNAL_PAGE_SIZE);
   const pagePath = page > 1 ? `/journal?page=${page}` : "/journal";
   const hasArticles = data.total > 0;
+  const isOutOfRange = page > data.totalPages;
 
   return {
     title: "品牌动态",
@@ -71,7 +74,7 @@ export async function generateMetadata({ searchParams }: PageProps): Promise<Met
       description: "NIHPLOD 旎柏官方品牌动态：品牌新闻、活动资讯与护肤灵感。",
       images: ["/images/og-image.png"],
     },
-    robots: hasArticles ? { index: true, follow: true } : { index: false, follow: true },
+    robots: hasArticles && !isOutOfRange ? INDEXABLE_ROBOTS : NOINDEX_FOLLOW_ROBOTS,
   };
 }
 
@@ -84,7 +87,8 @@ export default async function JournalPage({ searchParams }: PageProps) {
     getJournalTopics(),
   ]);
 
-  if (data.total > 0 && page > data.totalPages) {
+  // 超出范围的分页在无 loading 边界时返回真实 404，避免 soft 404
+  if (page > data.totalPages) {
     notFound();
   }
 
@@ -98,7 +102,6 @@ export default async function JournalPage({ searchParams }: PageProps) {
       <JournalListContent
         mode="index"
         articles={data.items}
-        topics={topics}
         featuredTopics={featuredTopics}
         pagination={{ page, totalPages: data.totalPages, total: data.total }}
       />

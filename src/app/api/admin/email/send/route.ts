@@ -182,7 +182,6 @@ export async function POST(request: NextRequest) {
         smtpHost: account.smtpHost,
         smtpPort: account.smtpPort,
         smtpSecure: account.smtpSecure,
-        signatureText: account.signatureText,
       },
       to,
       cc,

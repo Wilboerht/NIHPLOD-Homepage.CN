@@ -116,6 +116,26 @@ if (!isProduction && !force) {
     );
   }
 
+  const privateBucketReady = Boolean(
+    process.env.ALI_OSS_PRIVATE_BUCKET &&
+    process.env.ALI_OSS_REGION &&
+    process.env.ALI_OSS_ACCESS_KEY_ID &&
+    process.env.ALI_OSS_ACCESS_KEY_SECRET
+  );
+  if (privateBucketReady || process.env.ALLOW_LOCAL_CHAT_MEDIA_STORAGE === "true") {
+    pass(
+      "SUPPORT_CHAT_IMAGE_STORAGE",
+      privateBucketReady
+        ? "客服会话图片使用私有 OSS"
+        : "客服会话图片使用本地 private/chat-images（需单实例、持久卷和备份）"
+    );
+  } else {
+    warn(
+      "SUPPORT_CHAT_IMAGE_STORAGE",
+      "未配置可用的私有 OSS 且未启用 ALLOW_LOCAL_CHAT_MEDIA_STORAGE：客服会话图片上传会 503"
+    );
+  }
+
   const emailKey = process.env.EMAIL_CREDENTIALS_ENCRYPTION_KEY?.trim();
   if (emailKey) {
     if (emailKey.length < 16) {
@@ -145,11 +165,18 @@ if (!isProduction && !force) {
 
   const wecomUrlPattern = /^https:\/\/qyapi\.weixin\.qq\.com\/cgi-bin\/webhook\/send\?key=\S+$/;
   const placeholderPattern = /your-key|example|placeholder/i;
-  const checkWecomUrl = (name: string, value: string | undefined, required: boolean) => {
+  const checkWecomUrl = (
+    name: string,
+    value: string | undefined,
+    required: boolean,
+    missingMessage?: string
+  ) => {
     const trimmed = value?.trim();
     if (!trimmed) {
       if (required) {
-        warn(name, "未配置：综合管理群将收不到任何企业微信通知；请在部署环境配置群机器人 Webhook");
+        warn(name, "未配置：综合管理群将收不到业务通知；请在部署环境配置群机器人 Webhook");
+      } else if (missingMessage) {
+        warn(name, missingMessage);
       } else {
         skip(name, "未配置（可选群）");
       }
@@ -165,8 +192,33 @@ if (!isProduction && !force) {
     pass(name, "已配置企业微信群机器人 Webhook");
   };
   checkWecomUrl("WECOM_BOT_WEBHOOK", process.env.WECOM_BOT_WEBHOOK, true);
-  checkWecomUrl("WECOM_OPS_WEBHOOK", process.env.WECOM_OPS_WEBHOOK, false);
-  checkWecomUrl("WECOM_JOBS_WEBHOOK", process.env.WECOM_JOBS_WEBHOOK, false);
+  checkWecomUrl(
+    "WECOM_OPS_WEBHOOK",
+    process.env.WECOM_OPS_WEBHOOK,
+    false,
+    "未配置：运营提醒、BA 证书、共享邮箱通知不会发企业微信"
+  );
+  checkWecomUrl(
+    "WECOM_JOBS_WEBHOOK",
+    process.env.WECOM_JOBS_WEBHOOK,
+    false,
+    "未配置：求职申请不会发企业微信"
+  );
+  const mainWebhook = process.env.WECOM_BOT_WEBHOOK?.trim();
+  const alertsWebhook = process.env.WECOM_ALERTS_WEBHOOK?.trim();
+  if (alertsWebhook && mainWebhook && alertsWebhook === mainWebhook) {
+    warn(
+      "WECOM_ALERTS_WEBHOOK",
+      "与综合管理群 Webhook 相同：系统/审计告警会被视为未配置，不会进入综合管理群"
+    );
+  } else {
+    checkWecomUrl(
+      "WECOM_ALERTS_WEBHOOK",
+      process.env.WECOM_ALERTS_WEBHOOK,
+      false,
+      "未配置：系统告警/安全审计仅保留站内告警，不会发企业微信技术告警群"
+    );
+  }
 
   if (process.env.WECOM_REDACT_PII === "false") {
     warn("WECOM_REDACT_PII", "已关闭手机号脱敏：请确认企业微信各群成员范围与数据权限");

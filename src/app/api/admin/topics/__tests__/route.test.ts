@@ -8,6 +8,7 @@ const prisma = vi.hoisted(() => ({
     count: vi.fn(),
     create: vi.fn(),
     delete: vi.fn(),
+    deleteMany: vi.fn(),
     update: vi.fn(),
     aggregate: vi.fn(),
   },
@@ -156,6 +157,7 @@ describe("DELETE /api/admin/topics/[id]", () => {
       slug: "barrier-repair",
       _count: { items: 2 },
     });
+    prisma.articleCollection.deleteMany.mockResolvedValue({ count: 0 });
 
     const res = await DELETE(
       jsonRequest(`http://localhost/api/admin/topics/${TOPIC_ID}`, "DELETE"),
@@ -163,6 +165,9 @@ describe("DELETE /api/admin/topics/[id]", () => {
     );
 
     expect(res.status).toBe(409);
+    expect(prisma.articleCollection.deleteMany).toHaveBeenCalledWith({
+      where: { id: TOPIC_ID, items: { none: {} } },
+    });
     expect(prisma.articleCollection.delete).not.toHaveBeenCalled();
   });
 });

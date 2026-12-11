@@ -13,8 +13,40 @@ export const runtime = "nodejs";
 const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" } as const;
 
 const SettingsSchema = z.object({
-  signatureText: z.string().max(4000).optional().nullable(),
+  signatureEnabled: z.boolean(),
+  brandName: z.string().trim().max(120),
+  tagline: z.string().trim().max(200),
+  website: z.string().trim().max(500),
+  contactEmail: z.string().trim().max(200),
+  contactPhone: z.string().trim().max(100),
+  contactWechat: z.string().trim().max(100),
+  address: z.string().trim().max(500),
+  footerText: z.string().trim().max(1000),
+  accentColor: z
+    .string()
+    .trim()
+    .regex(/^#[0-9a-fA-F]{6}$/, "强调色需为 #RRGGBB 格式"),
 });
+
+type EmailSettingsRecord = Awaited<ReturnType<typeof getEmailSettings>>;
+
+function serializeSettings(settings: EmailSettingsRecord) {
+  return {
+    // 旧版纯文本签名：仅为兼容旧客户端保留，实际发信不再使用
+    signatureText: settings.signatureText,
+    signatureEnabled: settings.signatureEnabled,
+    brandName: settings.brandName,
+    tagline: settings.tagline,
+    website: settings.website,
+    contactEmail: settings.contactEmail,
+    contactPhone: settings.contactPhone,
+    contactWechat: settings.contactWechat,
+    address: settings.address,
+    footerText: settings.footerText,
+    accentColor: settings.accentColor,
+    updatedAt: settings.updatedAt ? new Date(settings.updatedAt).toISOString() : null,
+  };
+}
 
 export async function GET(request: NextRequest) {
   try {
@@ -36,13 +68,7 @@ export async function GET(request: NextRequest) {
 
     const settings = await getEmailSettings();
     return NextResponse.json(
-      {
-        success: true,
-        data: {
-          signatureText: settings.signatureText,
-          updatedAt: settings.updatedAt ? new Date(settings.updatedAt).toISOString() : null,
-        },
-      },
+      { success: true, data: serializeSettings(settings) },
       { headers: NO_STORE_HEADERS }
     );
   } catch (error) {
@@ -73,21 +99,26 @@ export async function PUT(request: NextRequest) {
     const limited = await checkAdminRateLimit(request, "email:settings", admin.id);
     if (limited) return limited;
 
-    const parsed = SettingsSchema.safeParse(await request.json());
+    const parsed = SettingsSchema.safeParse(await request.json().catch(() => null));
     if (!parsed.success) {
+      const message = parsed.error.issues[0]?.message || "参数格式错误";
       return NextResponse.json(
-        { success: false, error: { code: "INVALID_PARAMS", message: "参数格式错误" } },
+        { success: false, error: { code: "INVALID_PARAMS", message } },
         { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    const settings = await updateEmailSettings(parsed.data.signatureText ?? null, admin.id);
+    const settings = await updateEmailSettings(parsed.data, admin.id);
 
     await createAuditLogStrict({
       action: "email_settings_update",
       targetType: "system",
       targetId: "email-settings",
-      detail: { signatureLength: (settings.signatureText ?? "").length },
+      detail: {
+        signatureEnabled: settings.signatureEnabled,
+        brandName: settings.brandName,
+        accentColor: settings.accentColor,
+      },
       actorType: "ADMIN",
       actorEmail: admin.email,
       actorName: admin.name,
@@ -99,13 +130,7 @@ export async function PUT(request: NextRequest) {
     });
 
     return NextResponse.json(
-      {
-        success: true,
-        data: {
-          signatureText: settings.signatureText,
-          updatedAt: settings.updatedAt ? new Date(settings.updatedAt).toISOString() : null,
-        },
-      },
+      { success: true, data: serializeSettings(settings) },
       { headers: NO_STORE_HEADERS }
     );
   } catch (error) {

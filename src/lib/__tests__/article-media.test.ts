@@ -4,6 +4,7 @@ import {
   findInvalidArticleImageUrl,
   isManagedArticleImageUrl,
 } from "@/lib/article-media";
+import { sanitizeArticleHtml } from "@/lib/html-sanitize";
 
 describe("isManagedArticleImageUrl", () => {
   it("允许站内文章/图片目录与站点静态图片", () => {
@@ -44,6 +45,14 @@ describe("collectArticleContentImageUrls", () => {
   it("没有图片时返回空数组", () => {
     expect(collectArticleContentImageUrls("<p>纯文本</p>")).toEqual([]);
     expect(collectArticleContentImageUrls(null)).toEqual([]);
+  });
+
+  it("属性值中的 <img> 文本不会被当成真实图片", () => {
+    const sanitized = sanitizeArticleHtml(
+      '<img alt="x > <img src=https://evil.example.com/a.jpg onerror=alert(1)>" src="/uploads/articles/a.webp">'
+    );
+    expect(collectArticleContentImageUrls(sanitized)).toEqual(["/uploads/articles/a.webp"]);
+    expect(findInvalidArticleImageUrl({ content: sanitized })).toBeNull();
   });
 });
 

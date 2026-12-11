@@ -26,6 +26,13 @@ import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
+import {
+  JOURNAL_TOPIC_MIN_INDEXABLE_ARTICLES,
+  JOURNAL_TOPIC_MIN_INDEXABLE_DESCRIPTION,
+} from "@/config/journal";
+
+type TopicIndexState =
+  "INDEXABLE" | "DISABLED" | "DESCRIPTION_TOO_SHORT" | "NOT_ENOUGH_PUBLISHED" | "UNKNOWN";
 
 interface TopicRow {
   id: string;
@@ -38,7 +45,23 @@ interface TopicRow {
   publishedCount: number;
   itemCount: number;
   canIndex: boolean;
+  indexState: TopicIndexState;
   updatedAt: string;
+}
+
+function indexStateLabel(state: TopicIndexState): string {
+  switch (state) {
+    case "INDEXABLE":
+      return "可索引";
+    case "DISABLED":
+      return "未开启";
+    case "DESCRIPTION_TOO_SHORT":
+      return `导语需≥${JOURNAL_TOPIC_MIN_INDEXABLE_DESCRIPTION}字`;
+    case "NOT_ENOUGH_PUBLISHED":
+      return `已发布需≥${JOURNAL_TOPIC_MIN_INDEXABLE_ARTICLES}篇`;
+    default:
+      return "待达标";
+  }
 }
 
 export default function AdminTopicsPage() {
@@ -71,6 +94,9 @@ function AdminTopicsContent() {
       ? Math.min(100, Math.floor(pageSizeParam))
       : 10;
   const searchParam = searchParams.get("search") || "";
+  const sortByParam = searchParams.get("sortBy") || "order";
+  const sortOrderParam =
+    searchParams.get("sortOrder") === "desc" || sortByParam !== "order" ? "desc" : "asc";
 
   const updateParams = useCallback(
     (updates: Record<string, string | null>) => {
@@ -97,7 +123,7 @@ function AdminTopicsContent() {
     try {
       const data = await apiGet<{ items: TopicRow[]; pagination: { total: number } }>(
         "/api/admin/topics",
-        { page, pageSize, search: searchParam }
+        { page, pageSize, search: searchParam, sortBy: sortByParam, sortOrder: sortOrderParam }
       );
       if (!isLatest()) return;
       setTopics(data.items);
@@ -114,7 +140,7 @@ function AdminTopicsContent() {
     } finally {
       if (isLatest()) setLoading(false);
     }
-  }, [page, pageSize, searchParam, router, showError, takeLatest]);
+  }, [page, pageSize, searchParam, sortByParam, sortOrderParam, router, showError, takeLatest]);
 
   useEffect(() => {
     deferInEffect(fetchTopics);
@@ -154,15 +180,28 @@ function AdminTopicsContent() {
       key: "title",
       title: "专题",
       width: "320px",
+      sortable: true,
       render: (_, topic) => (
         <div className="min-w-0">
-          <Link
-            href={editHref(topic.id)}
-            className="block truncate font-medium text-ink transition-colors hover:text-brand-primary"
-            title={topic.title}
-          >
-            {topic.title}
-          </Link>
+          {canWrite ? (
+            <Link
+              href={editHref(topic.id)}
+              className="block truncate font-medium text-ink transition-colors hover:text-brand-primary"
+              title={topic.title}
+            >
+              {topic.title}
+            </Link>
+          ) : (
+            <Link
+              href={`/journal/topics/${topic.slug}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="block truncate font-medium text-ink transition-colors hover:text-brand-primary"
+              title={topic.title}
+            >
+              {topic.title}
+            </Link>
+          )}
           <p className="truncate text-xs text-ink-muted">
             /journal/topics/{topic.slug}
             {topic.subtitle ? ` · ${topic.subtitle}` : ""}
@@ -188,8 +227,11 @@ function AdminTopicsContent() {
       width: "150px",
       align: "center",
       render: (_, topic) => (
-        <Badge variant={topic.canIndex ? "success" : topic.indexable ? "warning" : "default"}>
-          {topic.canIndex ? "可索引" : topic.indexable ? "待达标（<3 篇）" : "未开启"}
+        <Badge
+          variant={topic.canIndex ? "success" : topic.indexable ? "warning" : "default"}
+          title={`已发布 ${topic.publishedCount} 篇；导语需 ${JOURNAL_TOPIC_MIN_INDEXABLE_DESCRIPTION} 字、已发布需 ${JOURNAL_TOPIC_MIN_INDEXABLE_ARTICLES} 篇`}
+        >
+          {indexStateLabel(topic.indexState)}
         </Badge>
       ),
     },
@@ -207,12 +249,14 @@ function AdminTopicsContent() {
       title: "排序",
       width: "80px",
       align: "center",
+      sortable: true,
       render: (_, topic) => <span className="text-sm text-ink-muted">{topic.order}</span>,
     },
     {
       key: "updatedAt",
       title: "更新时间",
       width: "144px",
+      sortable: true,
       render: (_, topic) => (
         <span className="text-sm text-ink-muted">{formatDate(topic.updatedAt)}</span>
       ),
@@ -272,7 +316,7 @@ function AdminTopicsContent() {
         }
       />
 
-      <ListToolbar>
+      <ListToolbar activeCount={searchParam ? 1 : 0} onClear={() => updateParams({ search: null })}>
         <AdminSearchInput
           value={searchParam}
           onCommit={(next) => updateParams({ search: next || null })}
@@ -300,6 +344,11 @@ function AdminTopicsContent() {
           tableLayout="fixed"
           minWidth="1040px"
           emptyText="暂无专题"
+          isFiltered={Boolean(searchParam)}
+          onClearFilters={() => updateParams({ search: null })}
+          sortBy={sortByParam}
+          sortOrder={sortOrderParam}
+          onSort={(key, order) => updateParams({ sortBy: key, sortOrder: order })}
           pagination={{
             page,
             pageSize,
@@ -312,16 +361,27 @@ function AdminTopicsContent() {
             <div className="space-y-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    href={editHref(topic.id)}
-                    className="truncate font-medium text-ink transition-colors hover:text-brand-primary"
-                  >
-                    {topic.title}
-                  </Link>
+                  {canWrite ? (
+                    <Link
+                      href={editHref(topic.id)}
+                      className="truncate font-medium text-ink transition-colors hover:text-brand-primary"
+                    >
+                      {topic.title}
+                    </Link>
+                  ) : (
+                    <Link
+                      href={`/journal/topics/${topic.slug}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="truncate font-medium text-ink transition-colors hover:text-brand-primary"
+                    >
+                      {topic.title}
+                    </Link>
+                  )}
                   <Badge
                     variant={topic.canIndex ? "success" : topic.indexable ? "warning" : "default"}
                   >
-                    {topic.canIndex ? "可索引" : topic.indexable ? "待达标" : "未开启"}
+                    {indexStateLabel(topic.indexState)}
                   </Badge>
                   {topic.featured && <Badge variant="secondary">精选</Badge>}
                 </div>

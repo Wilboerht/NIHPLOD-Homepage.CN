@@ -10,6 +10,8 @@ import { createAuditLog } from "@/lib/audit";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { sanitizeArticleHtml } from "@/lib/html-sanitize";
 import { findInvalidArticleImageUrl } from "@/lib/article-media";
+import { collectArticleImageRefs, syncArticleMediaUsage } from "@/lib/article-media-assets";
+import { buildArticleRevisionSnapshot, createArticleRevision } from "@/lib/article-revisions";
 import {
   invalidateJournalCache,
   syncArticleCollections,
@@ -70,6 +72,15 @@ export async function GET(request: NextRequest) {
     const status = searchParams.get("status");
     const topic = searchParams.get("topic");
     const search = searchParams.get("search");
+    const deleted = searchParams.get("deleted") === "1";
+    const now = new Date();
+    const allowedSortBy = ["updatedAt", "publishedAt", "title", "published"] as const;
+    const sortByRaw = searchParams.get("sortBy") ?? "";
+    const sortBy = (allowedSortBy as readonly string[]).includes(sortByRaw)
+      ? (sortByRaw as (typeof allowedSortBy)[number])
+      : "updatedAt";
+    const sortOrder =
+      searchParams.get("sortOrder") === "asc" ? ("asc" as const) : ("desc" as const);
 
     if (search && search.length > 100) {
       return NextResponse.json(
@@ -78,9 +89,20 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const where: Prisma.ArticleWhereInput = {};
-    if (status === "published") where.published = true;
-    else if (status === "draft") where.published = false;
+    const where: Prisma.ArticleWhereInput = deleted
+      ? { deletedAt: { not: null } }
+      : { deletedAt: null };
+    if (!deleted) {
+      if (status === "published") {
+        where.published = true;
+        where.publishedAt = { lte: now };
+      } else if (status === "scheduled") {
+        where.published = true;
+        where.publishedAt = { gt: now };
+      } else if (status === "draft") {
+        where.published = false;
+      }
+    }
     if (topic) where.collections = { some: { collection: { slug: topic } } };
     if (search) {
       where.OR = [
@@ -94,7 +116,10 @@ export async function GET(request: NextRequest) {
       prisma.article.count({ where }),
       prisma.article.findMany({
         where,
-        orderBy: [{ updatedAt: "desc" }, { id: "asc" }],
+        orderBy: [
+          { [sortBy]: sortOrder },
+          { id: "asc" },
+        ] as Prisma.ArticleOrderByWithRelationInput[],
         skip: (page - 1) * pageSize,
         take: pageSize,
         select: {
@@ -106,6 +131,7 @@ export async function GET(request: NextRequest) {
           tags: true,
           published: true,
           publishedAt: true,
+          deletedAt: true,
           featured: true,
           createdAt: true,
           updatedAt: true,
@@ -124,6 +150,7 @@ export async function GET(request: NextRequest) {
           createdAt: item.createdAt.toISOString(),
           updatedAt: item.updatedAt.toISOString(),
           publishedAt: item.publishedAt?.toISOString() ?? null,
+          deletedAt: item.deletedAt?.toISOString() ?? null,
           collections: item.collections.map((entry) => entry.collection),
         })),
         pagination: {
@@ -169,7 +196,9 @@ export async function POST(request: NextRequest) {
     if (!bodyResult.ok) return bodyResult.response;
     const validated = CreateArticleSchema.parse(bodyResult.data);
 
-    if (validated.published && !hasMeaningfulContent(validated.content)) {
+    // 先消毒再校验正文，保证「发布前必须有有效正文」针对的是最终入库内容
+    const sanitizedContent = sanitizeArticleHtml(validated.content);
+    if (validated.published && !hasMeaningfulContent(sanitizedContent)) {
       return NextResponse.json(
         { success: false, error: { code: "VALIDATION_ERROR", message: "发布前请填写正文内容" } },
         { status: 400 }
@@ -196,7 +225,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const sanitizedContent = sanitizeArticleHtml(validated.content);
     const invalidImage = findInvalidArticleImageUrl({
       coverImage: validated.coverImage,
       content: sanitizedContent,
@@ -216,11 +244,19 @@ export async function POST(request: NextRequest) {
 
     const slugConflict = await prisma.article.findUnique({
       where: { slug: validated.slug },
-      select: { id: true },
+      select: { id: true, deletedAt: true },
     });
     if (slugConflict) {
       return NextResponse.json(
-        { success: false, error: { code: "DUPLICATE_SLUG", message: "URL 别名已被使用" } },
+        {
+          success: false,
+          error: {
+            code: "DUPLICATE_SLUG",
+            message: slugConflict.deletedAt
+              ? "该 URL 属于回收站中的文章，请先恢复或彻底删除"
+              : "URL 别名已被使用",
+          },
+        },
         { status: 409 }
       );
     }
@@ -245,6 +281,7 @@ export async function POST(request: NextRequest) {
         : buildExcerptFromContent(sanitizedContent, 150);
 
     const article = await prisma.$transaction(async (tx) => {
+      const requestedPublishedAt = validated.publishedAt ? new Date(validated.publishedAt) : null;
       const created = await tx.article.create({
         data: {
           title: validated.title,
@@ -260,29 +297,50 @@ export async function POST(request: NextRequest) {
           seoTitle: validated.seoTitle,
           seoDescription: validated.seoDescription,
           published: validated.published,
-          publishedAt: validated.published ? new Date() : null,
+          publishedAt: validated.published ? (requestedPublishedAt ?? new Date()) : null,
+          publishedNotifiedAt: null,
         },
       });
       await syncArticleCollections(tx, created.id, validated.collectionIds);
       await syncArticleProducts(tx, created.id, validated.relatedProductIds);
+      await syncArticleMediaUsage(
+        tx,
+        created.id,
+        collectArticleImageRefs(validated.coverImage, sanitizedContent)
+      );
+      await createArticleRevision(tx, {
+        articleId: created.id,
+        editorId: admin.id,
+        editorName: admin.name,
+        reason: "create",
+        snapshot: buildArticleRevisionSnapshot({
+          ...created,
+          collections: validated.collectionIds.map((collectionId) => ({ collectionId })),
+          relatedProducts: validated.relatedProductIds.map((productId) => ({ productId })),
+        }),
+      });
       return created;
     });
 
-    const qualifiedTopics = article.published
-      ? await getQualifiedTopicSlugsForArticle(article.id)
-      : [];
+    const now = new Date();
+    const visibleNow =
+      article.published && article.publishedAt !== null && article.publishedAt <= now;
 
     invalidateJournalCache({
       articleSlugs: [article.slug],
       topicSlugs: collections.map((collection) => collection.slug),
     });
 
-    if (article.published) {
+    if (visibleNow) {
+      const qualifiedTopics = await getQualifiedTopicSlugsForArticle(article.id);
       pushSearchEngines([
         "/journal",
         journalArticlePath(article.slug),
         ...qualifiedTopics.map((slug) => journalTopicPath(slug)),
       ]);
+      await prisma.article
+        .update({ where: { id: article.id }, data: { publishedNotifiedAt: now } })
+        .catch((error) => apiConsole.error("[Article] 记录发布通知时间失败:", error));
     }
 
     createAuditLog({
@@ -317,6 +375,12 @@ export async function POST(request: NextRequest) {
           error: { code: "VALIDATION_ERROR", message: error.issues[0]?.message || "参数错误" },
         },
         { status: 400 }
+      );
+    }
+    if ((error as { code?: string }).code === "P2002") {
+      return NextResponse.json(
+        { success: false, error: { code: "DUPLICATE_SLUG", message: "URL 别名已被使用" } },
+        { status: 409 }
       );
     }
     return NextResponse.json(

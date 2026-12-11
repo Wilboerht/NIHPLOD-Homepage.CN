@@ -96,4 +96,6 @@ export const UpdateCollectionSchema = z.object({
   indexable: z.boolean().optional(),
   order: z.number().int().min(0).optional(),
   articleIds: z.array(cuidSchema).max(100, "单个专题最多 100 篇文章").optional(),
+  /** 乐观并发：客户端读取到的 updatedAt，服务端不一致时返回 409 */
+  expectedUpdatedAt: z.string().trim().optional(),
 });

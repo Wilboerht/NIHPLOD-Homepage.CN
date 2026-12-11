@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { deleteUploadedFile } from "@/lib/upload";
+import { deleteSupportChatImageObject } from "@/lib/support-chat-media";
 import { notifyWithCooldown } from "@/lib/alert-notify";
 
 export function mediaDeletionData(objectKey: string) {
@@ -21,15 +22,36 @@ export async function processMediaDeletionTasks(limit = 50): Promise<number> {
     });
     if (claimed.count === 0) continue;
     try {
+      // 客服会话图片使用私有 key（不在产品/文章引用体系中），直接删除。
+      if (
+        task.objectKey.startsWith("private-local:") ||
+        task.objectKey.startsWith("private-oss:")
+      ) {
+        const ok = await deleteSupportChatImageObject(task.objectKey);
+        if (!ok) throw new Error("private support chat media delete failed");
+        await prisma.mediaDeletionTask.delete({ where: { id: task.id } });
+        completed += 1;
+        continue;
+      }
+
       // 防止误删仍被产品引用的对象：删除队列创建后，其他管理员可能重新
       // 保存了同一 URL（例如陈旧表单/回收站恢复）。仍被引用时放弃删除任务。
-      const referenced = await prisma.image.findFirst({
-        where: {
-          OR: [{ url: task.objectKey }, { derivedUrls: { has: task.objectKey } }],
-        },
-        select: { id: true },
-      });
-      if (referenced) {
+      const referenceOr = [
+        { url: task.objectKey },
+        { derivedUrls: { has: task.objectKey } },
+      ] as const;
+      const [productImage, articleAsset, articleUsage] = await Promise.all([
+        prisma.image.findFirst({ where: { OR: [...referenceOr] }, select: { id: true } }),
+        prisma.articleMediaAsset.findFirst({
+          where: { OR: [...referenceOr] },
+          select: { id: true },
+        }),
+        prisma.articleMediaUsage.findFirst({
+          where: { asset: { OR: [...referenceOr] } },
+          select: { assetId: true },
+        }),
+      ]);
+      if (productImage || articleAsset || articleUsage) {
         await prisma.mediaDeletionTask.delete({ where: { id: task.id } });
         continue;
       }

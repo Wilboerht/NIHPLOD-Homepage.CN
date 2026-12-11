@@ -7,8 +7,8 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { createAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { parseUtc8DateBoundary } from "@/lib/timezone";
-import { getActiveSystemAlertStates } from "@/lib/system-alert-state";
-import { getSystemAlertDefinition } from "@/lib/system-alerts";
+import { getActiveSystemAlertStates, listSystemAlertDismissals } from "@/lib/system-alert-state";
+import { canAccessSystemAlert, getSystemAlertDefinition } from "@/lib/system-alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -88,7 +88,7 @@ export async function GET(request: NextRequest) {
         : {}),
     };
 
-    const [rows, total, activeStates] = await Promise.all([
+    const [rows, total, activeStates, dismissals] = await Promise.all([
       prisma.systemAlertEvent.findMany({
         where,
         orderBy: [{ occurredAt: "desc" }, { id: "asc" }],
@@ -105,6 +105,7 @@ export async function GET(request: NextRequest) {
       }),
       prisma.systemAlertEvent.count({ where }),
       getActiveSystemAlertStates(),
+      listSystemAlertDismissals(admin.id),
     ]);
 
     const items = rows.map((row) => {
@@ -164,6 +165,7 @@ export async function GET(request: NextRequest) {
         success: true,
         data: {
           items,
+          canManageGlobal: admin.role === "owner",
           pagination: {
             page: params.page,
             pageSize: params.pageSize,
@@ -176,8 +178,17 @@ export async function GET(request: NextRequest) {
             href: state.href,
             severity: state.severity ?? "warning",
             count: state.count,
+            canManage: canAccessSystemAlert(state.key, (permission) =>
+              hasAdminPermission(admin, permission)
+            ),
             firstSeenAt: state.firstSeenAt?.toISOString() ?? null,
             lastSeenAt: state.lastSeenAt?.toISOString() ?? null,
+          })),
+          dismissals: dismissals.map((item) => ({
+            alertKey: item.alertKey,
+            count: item.count,
+            dismissedAt: item.dismissedAt.toISOString(),
+            scope: item.scope,
           })),
           generatedAt: new Date().toISOString(),
         },

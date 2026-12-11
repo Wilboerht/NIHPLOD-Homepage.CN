@@ -9,6 +9,7 @@ import { apiConsole } from "@/lib/logger";
 import {
   isWecomTargetConfigured,
   sendWecomNotificationToTarget,
+  WECOM_TARGET_IDS,
   WECOM_TARGET_LABELS,
   type WecomTargetId,
 } from "@/lib/wecom";
@@ -16,7 +17,7 @@ import {
 export const dynamic = "force-dynamic";
 
 const bodySchema = z.object({
-  target: z.enum(["main", "ops", "jobs"]),
+  target: z.enum(WECOM_TARGET_IDS),
 });
 
 function jsonError(code: string, message: string, status = 400): NextResponse {

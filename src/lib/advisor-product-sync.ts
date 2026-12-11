@@ -48,6 +48,7 @@ export interface AdvisorProductSnapshotItem {
   description: string;
   ingredients: string | null;
   published: boolean;
+  advisorAiEnabled: boolean;
   updatedAt: string;
   capacity: string | null;
   howToUse: string | null;
@@ -222,6 +223,7 @@ export async function buildAdvisorProductSnapshot(): Promise<AdvisorProductSnaps
       origin: true,
       benefits: true,
       published: true,
+      advisorAiEnabled: true,
       updatedAt: true,
       category: { select: { name: true, visible: true } },
       images: { orderBy: { order: "asc" }, select: { url: true, order: true } },
@@ -259,6 +261,7 @@ export async function buildAdvisorProductSnapshot(): Promise<AdvisorProductSnaps
       description: toSafeRichText(product.description, MAX_DESCRIPTION_LENGTH),
       ingredients: toSafeRichText(product.ingredients, MAX_INGREDIENTS_LENGTH) || null,
       published: product.published && product.category.visible,
+      advisorAiEnabled: product.advisorAiEnabled,
       updatedAt: product.updatedAt.toISOString(),
       capacity: product.capacity?.trim() || null,
       howToUse: toSafeRichText(product.usage, MAX_HOW_TO_USE_LENGTH) || null,

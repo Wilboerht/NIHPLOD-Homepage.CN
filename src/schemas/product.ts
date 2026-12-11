@@ -153,6 +153,7 @@ export const ProductSchema = z
       .max(10, "最多上传 10 张产品图片"),
     order: z.number().int().min(0).default(0),
     published: z.boolean().default(false),
+    advisorAiEnabled: z.boolean().default(false),
     // GEO FAQ 数据
     geoFaqs: GeoFaqsSchema.optional().nullable(),
   })

@@ -25,7 +25,8 @@ import {
 } from "@/lib/admin-stats";
 import { getOwnerGovernanceData, getSecurityMonitorData } from "@/lib/admin-dashboard-governance";
 import { hasAdminPermission } from "@/lib/admin-permissions";
-import { buildSystemAlerts } from "@/lib/system-alerts";
+import { applySystemAlertDismissals, buildSystemAlerts } from "@/lib/system-alerts";
+import { listSystemAlertDismissals } from "@/lib/system-alert-state";
 import { apiConsole } from "@/lib/logger";
 import { cn } from "@/lib/utils";
 import {
@@ -259,13 +260,22 @@ export async function DashboardOverviewSection({ admin }: { admin: AdminUser }) 
 
   const pendingQueueItems = buildPendingQueueItems(stats);
 
-  const systemAlerts: SystemAlert[] = buildSystemAlerts({
+  let systemAlerts: SystemAlert[] = buildSystemAlerts({
     failedAccountDeletions: stats.failedAccountDeletions,
     webhookFailures: stats.webhookFailures,
     cronFailures24h: stats.cronFailures24h,
     pendingApprovalsExpiringSoon: stats.pendingApprovalsExpiringSoon,
     emailSyncFailures: stats.emailSyncFailures,
   });
+  if (systemAlerts.length > 0) {
+    try {
+      const dismissals = await listSystemAlertDismissals(admin.id);
+      systemAlerts = applySystemAlertDismissals(systemAlerts, dismissals);
+    } catch (error) {
+      // 忽略状态读取失败时保持默认显示，宁可多提醒不可漏提醒。
+      apiConsole.warn("[Dashboard] 加载系统告警忽略状态失败:", error);
+    }
+  }
 
   const overviewCards: DashboardOverviewMetric[] = [];
   if (stats.totalUsers !== undefined) {

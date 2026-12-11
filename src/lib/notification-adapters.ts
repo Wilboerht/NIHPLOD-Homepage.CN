@@ -11,6 +11,7 @@ import { sendMiniprogramSubscribeMessage } from "@/lib/wechat";
 import { resolveMiniprogramCredentials } from "@/lib/miniprogram-clients";
 import { POINTS_MP_CLIENT_ID } from "@/lib/miniprogram-notify";
 import {
+  isWecomTargetId,
   sendWecomNotification,
   sendWecomNotificationToTarget,
   type WecomNotificationType,
@@ -368,10 +369,9 @@ async function sendWecomJob(job: NotificationOutboxJob): Promise<NotificationSen
     }
   }
 
-  const result =
-    target === "main" || target === "ops" || target === "jobs"
-      ? await sendWecomNotificationToTarget(content, target)
-      : await sendWecomNotification(content, wecomType);
+  const result = isWecomTargetId(target)
+    ? await sendWecomNotificationToTarget(content, target)
+    : await sendWecomNotification(content, wecomType);
   if (result.success) return { ok: true };
   return {
     ok: false,

@@ -14,7 +14,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   try {
     const access = await requireAdminSupportAccess(request, "users:security:write", {
       write: false,
-      stepUp: true,
       rateLimitKey: "user:devices-read",
     });
     if (!access.ok) return access.response;
@@ -28,6 +27,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       detail: { count: devices.length },
       admin: access.admin,
       request,
+      authMethod: "session",
     });
     return NextResponse.json(
       {

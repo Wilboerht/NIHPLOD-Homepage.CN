@@ -39,6 +39,8 @@ interface RichTextEditorProps {
   enableImages?: boolean;
   /** 图片上传回调：返回可访问的图片 URL（失败时抛错） */
   onImageUpload?: (file: File) => Promise<string>;
+  /** 图片上传状态变化（供父表单在保存前禁用提交） */
+  onImageUploadingChange?: (uploading: boolean) => void;
 }
 
 // 工具栏按钮（模块级定义，避免渲染期创建组件导致子树状态重置）
@@ -85,6 +87,7 @@ export function RichTextEditor({
   headingLevels = [1, 2],
   enableImages = false,
   onImageUpload,
+  onImageUploadingChange,
 }: RichTextEditorProps) {
   const [isFocused, setIsFocused] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
@@ -169,6 +172,7 @@ export function RichTextEditor({
       if (!file || !editor || !onImageUpload || imageUploading) return;
       setImageError(null);
       setImageUploading(true);
+      onImageUploadingChange?.(true);
       try {
         const src = await onImageUpload(file);
         const alt = window.prompt("请输入图片替代文本（用于 SEO 与无障碍，可留空）", "") ?? "";
@@ -177,10 +181,11 @@ export function RichTextEditor({
         setImageError(error instanceof Error ? error.message : "图片上传失败，请重试");
       } finally {
         setImageUploading(false);
+        onImageUploadingChange?.(false);
         if (imageInputRef.current) imageInputRef.current.value = "";
       }
     },
-    [editor, onImageUpload, imageUploading]
+    [editor, onImageUpload, imageUploading, onImageUploadingChange]
   );
 
   if (!editor) {
@@ -355,7 +360,7 @@ export function RichTextEditor({
               <input
                 ref={imageInputRef}
                 type="file"
-                accept="image/jpeg,image/png,image/webp,image/gif"
+                accept="image/jpeg,image/png,image/webp"
                 className="hidden"
                 onChange={(e) => void handleImageFile(e.target.files?.[0] ?? null)}
               />

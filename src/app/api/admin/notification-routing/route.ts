@@ -20,12 +20,17 @@ import {
   resolveEventTargetState,
   type WecomRouteOverrideRow,
 } from "@/lib/wecom-routing";
-import { isWecomTargetConfigured, WECOM_TARGET_LABELS, type WecomTargetId } from "@/lib/wecom";
+import {
+  WECOM_TARGET_IDS,
+  isWecomTargetConfigured,
+  WECOM_TARGET_LABELS,
+  type WecomTargetId,
+} from "@/lib/wecom";
 
 export const dynamic = "force-dynamic";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" } as const;
-const TARGETS = ["main", "ops", "jobs"] as const;
+const TARGETS = WECOM_TARGET_IDS;
 const MAX_MUTE_MS = 24 * 60 * 60 * 1000;
 
 const updateSchema = z.object({
@@ -189,7 +194,7 @@ export async function PATCH(request: NextRequest) {
       } else {
         const raw = body.mutedUntil ? new Date(body.mutedUntil) : null;
         if (!raw || !Number.isFinite(raw.getTime())) {
-          return jsonError("MUTE_REQUIRED", "安全/审批/系统告警只能临时静音，必须填写截止时间");
+          return jsonError("MUTE_REQUIRED", "critical 综合管理群路由只能临时静音，必须填写截止时间");
         }
         const diff = raw.getTime() - Date.now();
         if (diff <= 0 || diff > MAX_MUTE_MS) {
@@ -199,7 +204,7 @@ export async function PATCH(request: NextRequest) {
       }
     } else {
       if (body.mutedUntil) {
-        return jsonError("INVALID_PARAMS", "仅安全/审批/系统告警允许临时静音");
+        return jsonError("INVALID_PARAMS", "仅 critical 综合管理群路由允许临时静音");
       }
       const stepUp = await requireAdminStepUp(request, admin);
       if (stepUp) return stepUp;

@@ -10,6 +10,7 @@ import {
   listMessagesPage,
   markConversationReadForUser,
   readProfileData,
+  serializeSupportMessage,
 } from "@/lib/advisor-support";
 import {
   ADVISOR_AI_CONSENT_NOTICE,
@@ -17,27 +18,9 @@ import {
   ADVISOR_AI_CONSENT_VERSION,
   getAdvisorAiConsent,
 } from "@/lib/advisor-consent";
+import { getSupportChatImageQuota } from "@/lib/support-chat-quota";
 
 export const dynamic = "force-dynamic";
-
-function serializeMessage(message: {
-  id: string;
-  senderType: string;
-  adminId: string | null;
-  clientMessageId: string | null;
-  content: string;
-  metadata: unknown;
-  createdAt: Date;
-}) {
-  return {
-    id: message.id,
-    senderType: message.senderType,
-    clientMessageId: message.clientMessageId,
-    content: message.content,
-    metadata: message.metadata ?? null,
-    createdAt: message.createdAt.toISOString(),
-  };
-}
 
 export const GET = withUserOrOAuthAuth(async (_request: NextRequest, payload) => {
   const user = await prisma.user.findUnique({
@@ -87,10 +70,11 @@ export const GET = withUserOrOAuthAuth(async (_request: NextRequest, payload) =>
   }
 
   const conversation = await getOrCreateAdvisorConversation(user.id);
-  const [page, profile, consent] = await Promise.all([
+  const [page, profile, consent, imageQuota] = await Promise.all([
     listMessagesPage(conversation.id, { limit: 50 }),
     prisma.advisorProfile.findUnique({ where: { userId: user.id } }),
     getAdvisorAiConsent(user.id),
+    getSupportChatImageQuota(user.id),
   ]);
   if (conversation.userUnreadCount > 0) {
     await markConversationReadForUser(conversation.id);
@@ -122,12 +106,13 @@ export const GET = withUserOrOAuthAuth(async (_request: NextRequest, payload) =>
         granted: aiConsentGranted,
         version: ADVISOR_AI_CONSENT_VERSION,
         noticeHash: ADVISOR_AI_CONSENT_NOTICE_HASH,
-        grantedAt: aiConsentGranted ? consent?.grantedAt.toISOString() ?? null : null,
+        grantedAt: aiConsentGranted ? (consent?.grantedAt.toISOString() ?? null) : null,
         // 已同意后仍返回当前说明，供“查看 AI 处理说明”入口展示
         notice: ADVISOR_AI_CONSENT_NOTICE,
       },
       profile: readProfileData(profile?.data),
-      messages: page.messages.map(serializeMessage),
+      imageQuota,
+      messages: page.messages.map(serializeSupportMessage),
       history: {
         hasMore: page.hasMore,
         nextCursor: page.nextCursor,

@@ -4,7 +4,7 @@ import { TableCheckbox } from "./TableCheckbox";
 import { useState, useMemo, useCallback } from "react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
-import { Pencil, Trash2, Eye, EyeOff } from "lucide-react";
+import { Pencil, Trash2, Eye, EyeOff, Sparkles } from "lucide-react";
 import { DataTable, Column, IconButton } from "@/components/admin";
 import { Badge, DotBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -38,6 +38,8 @@ interface ProductItem {
   } | null;
   published: boolean;
   effectivePublished?: boolean;
+  advisorAiEnabled: boolean;
+  advisorAiEffective?: boolean;
   order: number;
   createdAt: string;
   updatedAt: string;
@@ -149,6 +151,23 @@ export function ProductsTable({
     [handleTogglePublish]
   );
 
+  const handleToggleAdvisorAi = useCallback(
+    async (id: string, currentlyEnabled: boolean) => {
+      setActionLoading(`advisor-${id}`);
+      try {
+        await apiPatch(`/api/admin/products/${id}`, {
+          advisorAiEnabled: !currentlyEnabled,
+        });
+        onRefresh();
+      } catch (err) {
+        showError(err instanceof ApiError ? err.message : "操作失败，请重试");
+      } finally {
+        setActionLoading(null);
+      }
+    },
+    [onRefresh, showError]
+  );
+
   // 删除产品
   const handleDelete = async () => {
     const { id, batch } = deleteConfirm;
@@ -187,8 +206,10 @@ export function ProductsTable({
     }
   };
 
-  // 批量发布/下架属于可逆日常运营操作：登录 TOTP 已足够，不再二次验证
-  const handleBatchAction = async (action: "publish" | "unpublish"): Promise<boolean> => {
+  // 批量发布/下架/AI 开关属于可逆日常运营操作：登录 TOTP 已足够，不再二次验证
+  const handleBatchAction = async (
+    action: "publish" | "unpublish" | "enable-advisor-ai" | "disable-advisor-ai"
+  ): Promise<boolean> => {
     setActionLoading(action);
     try {
       await apiPost("/api/admin/products/batch", { ids: selectedIds, action });
@@ -327,6 +348,41 @@ export function ProductsTable({
         ),
       },
       {
+        key: "advisorAiEnabled",
+        title: "AI 顾问",
+        width: "96px",
+        align: "center",
+        render: (_, record) => {
+          const label =
+            record.advisorAiEffective === true
+              ? "已开放"
+              : !record.published
+                ? "未发布"
+                : record.effectivePublished === false
+                  ? "分类隐藏"
+                  : record.advisorAiEnabled
+                    ? "待生效"
+                    : "未开放";
+          const color = record.advisorAiEffective === true ? "primary" : "gray";
+          return (
+            <Tooltip
+              content={
+                record.advisorAiEffective === true
+                  ? "已开放给护肤顾问 AI；仍需测肤子站上架且推荐资料完整才会被使用"
+                  : record.advisorAiEnabled
+                    ? "已开启，但产品未发布或分类隐藏，暂不生效"
+                    : "未开放给护肤顾问 AI"
+              }
+              side="top"
+            >
+              <span className="inline-flex">
+                <DotBadge color={color}>{label}</DotBadge>
+              </span>
+            </Tooltip>
+          );
+        },
+      },
+      {
         key: "updatedAt",
         title: "更新时间",
         width: "144px",
@@ -338,7 +394,7 @@ export function ProductsTable({
       {
         key: "actions",
         title: "操作",
-        width: "152px",
+        width: "188px",
         align: "right",
         render: (_, record) => (
           <div className="flex items-center justify-end gap-1">
@@ -350,6 +406,28 @@ export function ProductsTable({
                   disabled={actionLoading !== null}
                 >
                   {record.published ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </IconButton>
+              </Tooltip>
+            )}
+            {canWrite && (
+              <Tooltip
+                content={record.advisorAiEnabled ? "关闭护肤顾问 AI" : "开放给护肤顾问 AI"}
+                side="top"
+              >
+                <IconButton
+                  label={
+                    record.advisorAiEnabled
+                      ? `关闭 ${record.name} 的护肤顾问 AI`
+                      : `开放 ${record.name} 给护肤顾问 AI`
+                  }
+                  onClick={() => void handleToggleAdvisorAi(record.id, record.advisorAiEnabled)}
+                  disabled={actionLoading !== null}
+                >
+                  <Sparkles
+                    className={
+                      record.advisorAiEnabled ? "h-4 w-4 text-brand-primary" : "h-4 w-4"
+                    }
+                  />
                 </IconButton>
               </Tooltip>
             )}
@@ -386,6 +464,7 @@ export function ProductsTable({
     canWrite,
     canEdit,
     requestTogglePublish,
+    handleToggleAdvisorAi,
     editHref,
   ]);
 
@@ -423,6 +502,24 @@ export function ProductsTable({
                   disabled={actionLoading !== null && actionLoading !== "unpublish"}
                 >
                   取消发布
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void handleBatchAction("enable-advisor-ai")}
+                  loading={actionLoading === "enable-advisor-ai"}
+                  disabled={actionLoading !== null && actionLoading !== "enable-advisor-ai"}
+                >
+                  开放 AI
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => void handleBatchAction("disable-advisor-ai")}
+                  loading={actionLoading === "disable-advisor-ai"}
+                  disabled={actionLoading !== null && actionLoading !== "disable-advisor-ai"}
+                >
+                  关闭 AI
                 </Button>
               </>
             )}
@@ -505,6 +602,13 @@ export function ProductsTable({
                         ? "已发布"
                         : "草稿"}
                   </DotBadge>
+                  <DotBadge color={record.advisorAiEffective === true ? "primary" : "gray"}>
+                    {record.advisorAiEffective === true
+                      ? "AI 已开放"
+                      : record.advisorAiEnabled
+                        ? "AI 待生效"
+                        : "AI 未开放"}
+                  </DotBadge>
                 </div>
               </div>
             </div>
@@ -527,6 +631,30 @@ export function ProductsTable({
                       ) : (
                         <Eye className="h-4 w-4" />
                       )}
+                    </IconButton>
+                  </Tooltip>
+                )}
+                {canWrite && (
+                  <Tooltip
+                    content={record.advisorAiEnabled ? "关闭护肤顾问 AI" : "开放给护肤顾问 AI"}
+                    side="top"
+                  >
+                    <IconButton
+                      label={
+                        record.advisorAiEnabled
+                          ? `关闭 ${record.name} 的护肤顾问 AI`
+                          : `开放 ${record.name} 给护肤顾问 AI`
+                      }
+                      onClick={() =>
+                        void handleToggleAdvisorAi(record.id, record.advisorAiEnabled)
+                      }
+                      disabled={actionLoading !== null}
+                    >
+                      <Sparkles
+                        className={
+                          record.advisorAiEnabled ? "h-4 w-4 text-brand-primary" : "h-4 w-4"
+                        }
+                      />
                     </IconButton>
                   </Tooltip>
                 )}

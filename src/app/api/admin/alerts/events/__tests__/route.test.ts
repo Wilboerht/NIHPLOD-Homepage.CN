@@ -1,8 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const { prismaMock, verifyAuthMock, hasPermissionMock, createAuditLogMock, activeStatesMock } =
-  vi.hoisted(() => ({
+const {
+  prismaMock,
+  verifyAuthMock,
+  hasPermissionMock,
+  createAuditLogMock,
+  activeStatesMock,
+  dismissalsMock,
+} = vi.hoisted(() => ({
     prismaMock: {
       systemAlertEvent: {
         findMany: vi.fn(),
@@ -16,6 +22,7 @@ const { prismaMock, verifyAuthMock, hasPermissionMock, createAuditLogMock, activ
     hasPermissionMock: vi.fn(),
     createAuditLogMock: vi.fn(),
     activeStatesMock: vi.fn(),
+    dismissalsMock: vi.fn(),
   }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock, default: prismaMock }));
@@ -31,6 +38,7 @@ vi.mock("@/lib/audit", () => ({
 }));
 vi.mock("@/lib/system-alert-state", () => ({
   getActiveSystemAlertStates: (...args: unknown[]) => activeStatesMock(...args),
+  listSystemAlertDismissals: (...args: unknown[]) => dismissalsMock(...args),
 }));
 vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn(), log: vi.fn() },
@@ -77,6 +85,14 @@ describe("GET /api/admin/alerts/events", () => {
         count: 3,
         firstSeenAt: new Date("2026-12-10T08:00:00.000Z"),
         lastSeenAt: new Date("2026-12-10T08:10:00.000Z"),
+      },
+    ]);
+    dismissalsMock.mockResolvedValue([
+      {
+        alertKey: "cron",
+        count: 3,
+        dismissedAt: new Date("2026-12-10T08:05:00.000Z"),
+        scope: "admin",
       },
     ]);
   });
@@ -128,10 +144,20 @@ describe("GET /api/admin/alerts/events", () => {
         href: "/admin/cron-tasks",
         severity: "warning",
         count: 3,
+        canManage: true,
         firstSeenAt: "2026-12-10T08:00:00.000Z",
         lastSeenAt: "2026-12-10T08:10:00.000Z",
       },
     ]);
+    expect(body.data.dismissals).toEqual([
+      {
+        alertKey: "cron",
+        count: 3,
+        dismissedAt: "2026-12-10T08:05:00.000Z",
+        scope: "admin",
+      },
+    ]);
+    expect(body.data.canManageGlobal).toBe(true);
     expect(createAuditLogMock).toHaveBeenCalledWith(
       expect.objectContaining({
         action: "audit_log_view",

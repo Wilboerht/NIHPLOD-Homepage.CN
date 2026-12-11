@@ -15,11 +15,13 @@ import { SystemAlertIndicator } from "@/components/admin/SystemAlertIndicator";
 import { SystemAlertsPanel } from "@/components/admin/SystemAlertsPanel";
 import { TrendPanel } from "@/components/admin/TrendPanel";
 import type { OwnerGovernanceData, SecurityMonitorData } from "@/lib/admin-dashboard-governance";
+import type { SystemAlert } from "@/lib/system-alerts";
 
 const pathnameState = vi.hoisted(() => ({ current: "/admin" }));
 
 vi.mock("next/navigation", () => ({
   usePathname: () => pathnameState.current,
+  useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }),
 }));
 
 const EMPTY_OWNER_DATA: OwnerGovernanceData = {
@@ -167,7 +169,7 @@ describe("管理端仪表盘组件", () => {
       <SystemAlertsPanel
         alerts={[
           { key: "cron", label: "定时任务失败", count: 2, href: "/admin/cron-tasks" },
-          { key: "webhook", label: "通知投递失败", count: 1, href: "/admin/webhook-failures" },
+          { key: "webhooks", label: "通知投递失败", count: 1, href: "/admin/webhook-failures" },
         ]}
       />
     );
@@ -187,8 +189,8 @@ describe("管理端仪表盘组件", () => {
     render(
       <SystemAlertIndicator
         alerts={[
-          { key: "deletion", label: "注销执行失败", count: 1, href: "/admin/account-deletions" },
-          { key: "webhook", label: "Webhook 投递失败", count: 3, href: "/admin/webhook-failures" },
+          { key: "account-deletions", label: "注销执行失败", count: 1, href: "/admin/account-deletions" },
+          { key: "webhooks", label: "Webhook 投递失败", count: 3, href: "/admin/webhook-failures" },
         ]}
       />
     );
@@ -207,7 +209,9 @@ describe("管理端仪表盘组件", () => {
   });
 
   it("SystemAlertIndicator 仅图标模式不撑满整行，带标签模式才撑满", () => {
-    const alerts = [{ key: "cron", label: "定时任务失败", count: 2, href: "/admin/cron-tasks" }];
+    const alerts: SystemAlert[] = [
+      { key: "cron", label: "定时任务失败", count: 2, href: "/admin/cron-tasks" },
+    ];
     const { rerender } = render(<SystemAlertIndicator alerts={alerts} />);
 
     const details = screen.getByLabelText("系统告警，共 2 项").closest("details");

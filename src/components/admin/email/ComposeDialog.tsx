@@ -489,7 +489,7 @@ export function ComposeDialog({
           label="添加统一签名"
           checked={addSignature}
           onChange={setAddSignature}
-          description="签名在「邮件服务 → 邮箱管理」中配置"
+          description="公司签名在「邮件服务 → 邮箱管理」中配置（与 Co-data 一致）"
         />
 
         <input

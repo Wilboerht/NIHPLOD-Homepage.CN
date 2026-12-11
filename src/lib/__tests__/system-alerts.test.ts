@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { buildSystemAlerts, hasDangerAlert } from "@/lib/system-alerts";
+import {
+  applySystemAlertDismissals,
+  buildSystemAlerts,
+  hasDangerAlert,
+  isSystemAlertKey,
+} from "@/lib/system-alerts";
 
 describe("buildSystemAlerts", () => {
   it("过滤 0/undefined，并按固定顺序输出五类告警", () => {
@@ -40,5 +45,33 @@ describe("buildSystemAlerts", () => {
   it("无告警时返回空数组", () => {
     expect(buildSystemAlerts({})).toEqual([]);
     expect(hasDangerAlert([])).toBe(false);
+  });
+});
+
+describe("applySystemAlertDismissals", () => {
+  const alerts = buildSystemAlerts({ cronFailures24h: 3, emailSyncFailures: 2 });
+
+  it("计数未超过忽略快照时隐藏", () => {
+    const filtered = applySystemAlertDismissals(alerts, [{ alertKey: "cron", count: 3 }]);
+    expect(filtered.map((alert) => alert.key)).toEqual(["email-sync"]);
+  });
+
+  it("计数继续增长时重新出现", () => {
+    const filtered = applySystemAlertDismissals(alerts, [{ alertKey: "cron", count: 2 }]);
+    expect(filtered.map((alert) => alert.key)).toEqual(["cron", "email-sync"]);
+  });
+
+  it("无忽略记录时原样返回", () => {
+    expect(applySystemAlertDismissals(alerts, []).map((alert) => alert.key)).toEqual([
+      "cron",
+      "email-sync",
+    ]);
+  });
+});
+
+describe("isSystemAlertKey", () => {
+  it("只接受已定义的告警 key", () => {
+    expect(isSystemAlertKey("cron")).toBe(true);
+    expect(isSystemAlertKey("unknown")).toBe(false);
   });
 });

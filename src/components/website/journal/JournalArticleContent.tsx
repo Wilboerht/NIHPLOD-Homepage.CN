@@ -1,12 +1,9 @@
-"use client";
-
-import { useCallback } from "react";
 import Image from "next/image";
 import { Link } from "next-view-transitions";
-import { Clock3, Share2 } from "lucide-react";
+import { Clock3 } from "lucide-react";
 import type { JournalArticleCard, JournalArticleDetail } from "@/lib/articles";
-import { useToast } from "@/components/ui/Toast";
 import { AdvisorCTA } from "@/components/website/AdvisorCTA";
+import { JournalShareButton } from "@/components/website/journal/JournalShareButton";
 import { formatDate } from "@/lib/format";
 
 interface JournalArticleContentProps {
@@ -38,9 +35,12 @@ function RelatedArticleCard({ article }: { article: JournalArticleCard }) {
         )}
       </div>
       <div className="min-w-0 flex-1 self-center">
-        <p className="text-[12px] font-light tracking-[0.02em] text-brand-charcoal/50">
+        <time
+          dateTime={article.publishedAt}
+          className="text-[12px] font-light tracking-[0.02em] text-brand-charcoal/70"
+        >
           {formatDate(article.publishedAt)}
-        </p>
+        </time>
         <h3 className="mt-1 line-clamp-2 text-[14px] font-light leading-6 tracking-[0.04em] text-brand-charcoal">
           {article.title}
         </h3>
@@ -50,31 +50,6 @@ function RelatedArticleCard({ article }: { article: JournalArticleCard }) {
 }
 
 export function JournalArticleContent({ article, relatedArticles }: JournalArticleContentProps) {
-  const { success } = useToast();
-
-  const handleShare = useCallback(async () => {
-    if (typeof window === "undefined") return;
-    const url = window.location.href;
-    try {
-      if (navigator.share) {
-        await navigator.share({ title: article.title, url });
-      } else if (navigator.clipboard) {
-        await navigator.clipboard.writeText(url);
-        success("链接已复制");
-      } else {
-        const textArea = document.createElement("textarea");
-        textArea.value = url;
-        document.body.appendChild(textArea);
-        textArea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textArea);
-        success("链接已复制");
-      }
-    } catch {
-      // 用户取消分享
-    }
-  }, [article.title, success]);
-
   return (
     <article className="mx-auto flex w-full max-w-4xl flex-1 flex-col">
       <header>
@@ -86,17 +61,10 @@ export function JournalArticleContent({ article, relatedArticles }: JournalArtic
           >
             {article.title}
           </h1>
-          <button
-            type="button"
-            onClick={handleShare}
-            className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-brand-charcoal/60 transition-colors hover:bg-brand-beige hover:text-brand-charcoal"
-            aria-label="分享文章"
-          >
-            <Share2 className="h-5 w-5" />
-          </button>
+          <JournalShareButton title={article.title} />
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] font-light leading-relaxed tracking-[0.02em] text-brand-charcoal/60">
+        <div className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] font-light leading-relaxed tracking-[0.02em] text-brand-charcoal/75">
           {article.collections.map((topic) => (
             <Link
               key={topic.slug}
@@ -106,7 +74,7 @@ export function JournalArticleContent({ article, relatedArticles }: JournalArtic
               {topic.title}
             </Link>
           ))}
-          <span>{formatDate(article.publishedAt)}</span>
+          <time dateTime={article.publishedAt}>{formatDate(article.publishedAt)}</time>
           <span className="inline-flex items-center gap-1">
             <Clock3 className="h-3 w-3" />
             {article.readingMinutes} 分钟
@@ -150,7 +118,7 @@ export function JournalArticleContent({ article, relatedArticles }: JournalArtic
 
       {article.relatedProducts.length > 0 && (
         <section className="mt-12" aria-label="相关产品">
-          <h2 className="text-[12px] font-light tracking-[0.08em] text-brand-charcoal/50">
+          <h2 className="text-[12px] font-light tracking-[0.08em] text-brand-charcoal/70">
             相关产品
           </h2>
           <div className="mt-4 grid gap-4 sm:grid-cols-2">
@@ -177,7 +145,7 @@ export function JournalArticleContent({ article, relatedArticles }: JournalArtic
                   <p className="text-[14px] font-light tracking-[0.04em] text-brand-charcoal">
                     {product.name}
                   </p>
-                  <p className="mt-1 text-[12px] font-light tracking-[0.02em] text-brand-charcoal/50">
+                  <p className="mt-1 text-[12px] font-light tracking-[0.02em] text-brand-charcoal/70">
                     查看产品
                   </p>
                 </div>
@@ -193,7 +161,7 @@ export function JournalArticleContent({ article, relatedArticles }: JournalArtic
 
       {relatedArticles.length > 0 && (
         <section className="mt-12" aria-label="相关阅读">
-          <h2 className="text-[12px] font-light tracking-[0.08em] text-brand-charcoal/50">
+          <h2 className="text-[12px] font-light tracking-[0.08em] text-brand-charcoal/70">
             相关阅读
           </h2>
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -205,7 +173,7 @@ export function JournalArticleContent({ article, relatedArticles }: JournalArtic
       )}
 
       <div className="mt-auto flex flex-col items-center gap-2 pb-6 pt-16">
-        <p className="text-center text-[11px] font-light tracking-[0.15em] text-brand-charcoal/[0.55]">
+        <p className="text-center text-[11px] font-light tracking-[0.15em] text-brand-charcoal/70">
           <FooterCopyright />
         </p>
       </div>

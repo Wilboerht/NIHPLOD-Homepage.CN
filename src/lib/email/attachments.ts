@@ -56,6 +56,73 @@ export function buildContentDisposition(filename: string, inline: boolean): stri
   return `${inline ? "inline" : "attachment"}; filename="${fallback}"; filename*=UTF-8''${encodeURIComponent(safe)}`;
 }
 
+const INLINE_IMAGE_MIME = /^image\/(?:png|jpe?g|gif|webp|bmp|avif|x-icon|vnd\.microsoft\.icon)$/i;
+const IMAGE_MIME_ALIASES: Record<string, string> = {
+  "image/jpg": "image/jpeg",
+  "image/pjpeg": "image/jpeg",
+  "image/x-png": "image/png",
+  "image/vnd.microsoft.icon": "image/x-icon",
+};
+const IMAGE_EXTENSION_MIME: Record<string, string> = {
+  png: "image/png",
+  jpg: "image/jpeg",
+  jpeg: "image/jpeg",
+  jpe: "image/jpeg",
+  jfif: "image/jpeg",
+  gif: "image/gif",
+  webp: "image/webp",
+  bmp: "image/bmp",
+  dib: "image/bmp",
+  avif: "image/avif",
+  ico: "image/x-icon",
+};
+
+function sniffImageMime(buffer: Buffer | undefined): string | null {
+  if (!buffer || buffer.length < 4) return null;
+  if (
+    buffer.length >= 8 &&
+    buffer[0] === 0x89 &&
+    buffer[1] === 0x50 &&
+    buffer[2] === 0x4e &&
+    buffer[3] === 0x47
+  ) {
+    return "image/png";
+  }
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) return "image/jpeg";
+  const head = buffer.toString("ascii", 0, Math.min(buffer.length, 12));
+  if (head.startsWith("GIF87a") || head.startsWith("GIF89a")) return "image/gif";
+  if (head.startsWith("RIFF") && head.slice(8, 12) === "WEBP") return "image/webp";
+  if (buffer[0] === 0x42 && buffer[1] === 0x4d) return "image/bmp";
+  if (
+    head.slice(4, 8) === "ftyp" &&
+    (head.slice(8, 12) === "avif" || head.slice(8, 12) === "avis")
+  ) {
+    return "image/avif";
+  }
+  if (buffer[0] === 0x00 && buffer[1] === 0x00 && buffer[2] === 0x01 && buffer[3] === 0x00) {
+    return "image/x-icon";
+  }
+  return null;
+}
+
+export function resolveInlineImageContentType(
+  contentType: string | null | undefined,
+  filename: string | null | undefined,
+  buffer?: Buffer
+): string | null {
+  const raw = (contentType ?? "").split(";")[0].trim().toLowerCase();
+  if (raw) {
+    const aliased = IMAGE_MIME_ALIASES[raw] ?? raw;
+    if (INLINE_IMAGE_MIME.test(aliased)) return aliased;
+    if (raw !== "application/octet-stream" && raw !== "binary/octet-stream") return null;
+  }
+
+  const extension = (filename ?? "").match(/\.([a-z0-9]+)$/i)?.[1]?.toLowerCase();
+  const fromExtension = extension ? IMAGE_EXTENSION_MIME[extension] : null;
+  if (fromExtension) return fromExtension;
+  return sniffImageMime(buffer);
+}
+
 function localObjectPath(objectName: string): string | null {
   const target = resolve(PRIVATE_ROOT, objectName);
   if (!target.startsWith(`${PRIVATE_ROOT}${sep}`)) return null;
@@ -193,7 +260,23 @@ export async function deleteEmailAttachmentObject(storageKey: string): Promise<b
   try {
     await fs.unlink(target);
     return true;
-  } catch {
+  } catch (error) {
+    // 文件已不存在视为删除成功，避免清理任务因历史缺失文件永久卡住
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return true;
     return false;
   }
+}
+
+/** 带重试的附件对象删除；清理任务用它减少孤儿私有文件。 */
+export async function deleteEmailAttachmentObjectWithRetry(
+  storageKey: string,
+  attempts = 3
+): Promise<boolean> {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    if (await deleteEmailAttachmentObject(storageKey)) return true;
+    if (attempt < attempts - 1) {
+      await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
+    }
+  }
+  return false;
 }

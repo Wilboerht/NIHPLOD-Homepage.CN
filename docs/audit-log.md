@@ -112,7 +112,7 @@ AUDIT_INTEGRITY_HMAC_KEY=...
 - 锚点缺失；
 - 每日 09:00 审计日报。
 
-通知使用 `WECOM_BOT_WEBHOOK`（审计类只进综合管理群）；未配置时写失败审计并释放冷却。
+审计实时告警默认使用 `WECOM_ALERTS_WEBHOOK`；未配置时仅保留站内告警/告警历史，不回到综合管理群。审计日报默认投递综合管理群（可在通知路由中额外开启技术告警群）；保留清理结果、到期提醒和 PENDING 堆积默认仅站内。
 
 告警/审批/BA 通知统一写入 `admin_alert_sent`，`detail.delivery` 为 `sent | queued | failed | suppressed`；管理端「告警历史 → 通知流水」通过 `GET /api/admin/alerts` 读取脱敏子集（标题/类型/投递状态/脱敏明细）并展示投递状态，`lines` 仅对 `audit:sensitive:read` 返回。即时发送失败的目标写入 `NotificationOutbox`（WECOM），由 cron 每分钟重试，死信再触发"事务通知出现死信"告警。`alert_delivery_failed` 保留为审计明细。
 

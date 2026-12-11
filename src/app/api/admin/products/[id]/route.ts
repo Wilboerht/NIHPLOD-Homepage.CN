@@ -16,7 +16,7 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { normalizePurchaseLink } from "@/lib/purchase-platforms";
 import { pushSearchEngines } from "@/lib/search-push";
-import { LLMS_DOCS_TAG, PRODUCTS_TAG } from "@/lib/cache-tags";
+import { JOURNAL_TAG, LLMS_DOCS_TAG, PRODUCTS_TAG } from "@/lib/cache-tags";
 import { scheduleAdvisorProductSync } from "@/lib/advisor-product-sync";
 import {
   collectProductImageUrls,
@@ -31,6 +31,7 @@ const patchProductSchema = z
   .object({
     published: z.boolean().optional(),
     order: z.number().int().min(0).optional(),
+    advisorAiEnabled: z.boolean().optional(),
   })
   .strict();
 
@@ -85,6 +86,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       data: {
         ...product,
         price: Number(product.price),
+        advisorAiEffective:
+          product.published && product.category.visible && product.advisorAiEnabled,
       },
     });
   } catch (error) {
@@ -154,6 +157,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const updateData: Record<string, unknown> = {};
     if (validated.published !== undefined) updateData.published = validated.published;
     if (validated.order !== undefined) updateData.order = validated.order;
+    if (validated.advisorAiEnabled !== undefined) {
+      updateData.advisorAiEnabled = validated.advisorAiEnabled;
+    }
 
     if (Object.keys(updateData).length === 0) {
       return NextResponse.json(
@@ -177,6 +183,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     revalidatePath("/sitemap.xml");
     revalidateTag(LLMS_DOCS_TAG, { expire: 0 });
     revalidateTag(PRODUCTS_TAG, { expire: 0 });
+    revalidateTag(JOURNAL_TAG, { expire: 0 });
     invalidateAdminStats();
     if (product.published) {
       revalidatePath(`/products/${product.slug}`);
@@ -188,8 +195,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       revalidatePath(`/products/${product.slug}`);
     }
 
-    // 排序不影响测肤子站，只有上下架变化才需要推送
-    if (validated.published !== undefined) {
+    // 排序不影响测肤子站；上下架或 AI 开关变化需要推送
+    if (validated.published !== undefined || validated.advisorAiEnabled !== undefined) {
       scheduleAdvisorProductSync("save");
     }
 
@@ -380,6 +387,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           benefits: sanitized.benefits || [],
           order: validated.order,
           published: validated.published,
+          advisorAiEnabled: validated.advisorAiEnabled,
           category: { connect: { id: validated.categoryId } },
           geoFaqs: toGeoFaqsJson(validated.geoFaqs),
         },
@@ -481,6 +489,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     revalidatePath("/sitemap.xml");
     revalidateTag(LLMS_DOCS_TAG, { expire: 0 });
     revalidateTag(PRODUCTS_TAG, { expire: 0 });
+    revalidateTag(JOURNAL_TAG, { expire: 0 });
     invalidateAdminStats();
     if (fullProduct?.slug) {
       revalidatePath(`/products/${fullProduct.slug}`);
@@ -595,6 +604,7 @@ export async function DELETE(
     invalidateAdminStats();
     revalidateTag(LLMS_DOCS_TAG, { expire: 0 });
     revalidateTag(PRODUCTS_TAG, { expire: 0 });
+    revalidateTag(JOURNAL_TAG, { expire: 0 });
     // 已删除的 URL 不再推送，仅刷新并推送列表页
     pushSearchEngines(["/products"]);
 

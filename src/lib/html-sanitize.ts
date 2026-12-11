@@ -23,9 +23,9 @@ const ALLOWED_TAGS = [
   "a",
 ];
 
-// 品牌动态正文：在基础标签之外允许引用、分隔线、图片与表格
+// 品牌动态正文：在基础标签之外允许引用、分隔线、图片与表格；正文不再允许 H1（页面标题已占用）
 const ARTICLE_ALLOWED_TAGS = [
-  ...ALLOWED_TAGS,
+  ...ALLOWED_TAGS.filter((tag) => tag !== "h1"),
   "s",
   "blockquote",
   "hr",
@@ -55,8 +55,19 @@ const ARTICLE_ALLOWED_ATTR = [
   "decoding",
 ];
 
-// 仅允许 http/https/mailto/tel 协议以及相对路径/锚点
-const ALLOWED_URI_REGEXP = /^(?:(?:(?:f|ht)tps?|mailto|tel):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i;
+// 仅允许 http/https/mailto/tel 协议以及相对路径/锚点；显式拒绝协议相对 URL（//evil.com）
+const ALLOWED_URI_REGEXP = /^(?:(?:https?|mailto|tel):|\/(?!\/)|#|\?|[a-z0-9._~%+-]+(?:[/?#]|$))/i;
+
+/** 文章正文链接的最终兜底校验（DOMPurify URI 规则之外再拦一层）。 */
+function isSafeArticleHref(href: string): boolean {
+  const value = href.trim();
+  if (!value) return false;
+  if (value.startsWith("//") || value.startsWith("\\\\")) return false;
+  if (/^[a-z][a-z0-9+.-]*:/i.test(value)) {
+    return /^(https?|mailto|tel):/i.test(value);
+  }
+  return true;
+}
 
 // 禁止所有事件处理器与样式/类名/ID 属性
 const FORBIDDEN_ATTRS = [
@@ -191,27 +202,84 @@ export function sanitizeEmailComposeHtml(html: string | null | undefined): strin
 }
 
 /**
- * 正文 HTML 无法直接交给 next/image 处理，这里为站内 <img> 补上浏览器原生懒加载/异步解码。
- * 图片本身仍会经过上传管线的压缩，封面图继续使用 next/image。
+ * 消毒品牌动态文章正文。
+ * 相比通用 sanitizeHtml，额外允许图片、引用、分隔线与表格（不含任何内联样式/事件）。
+ * 图片懒加载属性与链接兜底校验都在消毒后的 DOM 上完成，避免对序列化字符串做正则改写。
  */
-function addArticleImageAttributes(html: string): string {
-  return html.replace(/<img\b([^>]*?)(\/?)>/gi, (match, attrs: string, selfClosing: string) => {
-    let extra = "";
-    if (!/\bloading\s*=/i.test(attrs)) extra += ' loading="lazy"';
-    if (!/\bdecoding\s*=/i.test(attrs)) extra += ' decoding="async"';
-    return extra ? `<img${attrs}${extra}${selfClosing}>` : match;
+const ARTICLE_SANITIZE_CONFIG = {
+  ALLOWED_TAGS: ARTICLE_ALLOWED_TAGS,
+  ALLOWED_ATTR: ARTICLE_ALLOWED_ATTR,
+  ALLOW_DATA_ATTR: false,
+  FORBID_ATTR: FORBIDDEN_ATTRS,
+  ALLOWED_URI_REGEXP,
+  KEEP_CONTENT: true,
+} as const;
+
+export function sanitizeArticleHtml(html: string | null | undefined): string {
+  if (!html) return "";
+  const clean = DOMPurify.sanitize(html, {
+    ...ARTICLE_SANITIZE_CONFIG,
+    RETURN_DOM: true,
+  }) as unknown as HTMLElement;
+
+  clean.querySelectorAll("img").forEach((image) => {
+    if (!image.hasAttribute("loading")) image.setAttribute("loading", "lazy");
+    if (!image.hasAttribute("decoding")) image.setAttribute("decoding", "async");
   });
+  clean.querySelectorAll("a[href]").forEach((anchor) => {
+    const href = anchor.getAttribute("href");
+    if (href === null || !isSafeArticleHref(href)) anchor.removeAttribute("href");
+  });
+
+  return clean.innerHTML;
+}
+
+// 必须落在 next.config.mjs 的 deviceSizes 白名单内，否则图片优化端点会拒绝请求
+const RESPONSIVE_IMAGE_WIDTHS = [640, 828, 1200, 1920];
+
+function isResponsiveOptimizableImage(src: string): boolean {
+  if (
+    src.startsWith("/uploads/articles/") ||
+    src.startsWith("/uploads/images/") ||
+    src.startsWith("/images/")
+  ) {
+    return true;
+  }
+  try {
+    const url = new URL(src);
+    if (url.protocol !== "https:") return false;
+    return (
+      url.hostname === "nihplod.cn" ||
+      url.hostname.endsWith(".nihplod.cn") ||
+      url.hostname.endsWith(".aliyuncs.com")
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
- * 消毒品牌动态文章正文。
- * 相比通用 sanitizeHtml，额外允许图片、引用、分隔线与表格（不含任何内联样式/事件）。
+ * 为正文图片补充 next/image 优化器的 srcset。
+ * 只在服务端渲染路径调用，结果随文章数据一起缓存；编辑器/数据库仍保存原始 src。
  */
-export function sanitizeArticleHtml(html: string | null | undefined): string {
+export function enhanceArticleImageSources(html: string | null | undefined): string {
   if (!html) return "";
-  return addArticleImageAttributes(
-    sanitizeWithConfig(html, ARTICLE_ALLOWED_TAGS, ARTICLE_ALLOWED_ATTR)
-  );
+  const clean = DOMPurify.sanitize(html, {
+    ...ARTICLE_SANITIZE_CONFIG,
+    RETURN_DOM: true,
+  }) as unknown as HTMLElement;
+
+  clean.querySelectorAll("img").forEach((image) => {
+    const src = image.getAttribute("src");
+    if (!src || !isResponsiveOptimizableImage(src)) return;
+    const srcset = RESPONSIVE_IMAGE_WIDTHS.map(
+      (width) => `/_next/image?url=${encodeURIComponent(src)}&w=${width}&q=75 ${width}w`
+    ).join(", ");
+    image.setAttribute("srcset", srcset);
+    image.setAttribute("sizes", "(max-width: 768px) 100vw, 896px");
+  });
+
+  return clean.innerHTML;
 }
 
 /**

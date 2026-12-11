@@ -4,9 +4,11 @@
 import { z } from "zod";
 import { cuidSchema } from "@/lib/validation";
 import {
+  ARTICLE_COLLECTIONS_MAX_COUNT,
   ARTICLE_CONTENT_MAX_LENGTH,
   ARTICLE_EXCERPT_MAX_LENGTH,
   ARTICLE_RELATED_PRODUCTS_MAX_COUNT,
+  ARTICLE_SCHEDULE_MAX_DAYS,
   ARTICLE_SEO_DESCRIPTION_MAX_LENGTH,
   ARTICLE_SEO_TITLE_MAX_LENGTH,
   ARTICLE_SLUG_MAX_LENGTH,
@@ -52,6 +54,17 @@ const tagsSchema = z
   .transform((tags) => Array.from(new Set(tags.map((tag) => tag.trim()).filter(Boolean))))
   .default([]);
 
+const publishedAtSchema = z
+  .string()
+  .trim()
+  .refine((value) => Number.isFinite(Date.parse(value)), "发布时间格式不正确")
+  .refine(
+    (value) => Date.parse(value) <= Date.now() + ARTICLE_SCHEDULE_MAX_DAYS * 24 * 60 * 60 * 1000,
+    `定时发布时间不能超过 ${ARTICLE_SCHEDULE_MAX_DAYS} 天`
+  )
+  .optional()
+  .nullable();
+
 const articleFields = {
   title: z
     .string()
@@ -78,19 +91,26 @@ const articleFields = {
 };
 
 function hasMeaningfulContent(html: string): boolean {
-  const text = html
+  // 先剔除脚本/样式及其内容，避免 <script>alert(1)</script> 被当成有效正文
+  const visible = html.replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1\s*>/gi, "");
+  const text = visible
     .replace(/<[^>]*>/g, "")
     .replace(/&nbsp;/gi, " ")
     .trim();
   if (text) return true;
-  return /<img\b/i.test(html);
+  // 图片必须有真实 src 才算有效内容
+  return /<img\b[^>]*\bsrc\s*=\s*(?:"[^"]+"|'[^']+'|[^\s>]+)/i.test(visible);
 }
 
 export const CreateArticleSchema = z
   .object({
     ...articleFields,
     published: z.boolean().default(false),
-    collectionIds: z.array(cuidSchema).max(10, "专题最多选择 10 个").default([]),
+    publishedAt: publishedAtSchema,
+    collectionIds: z
+      .array(cuidSchema)
+      .max(ARTICLE_COLLECTIONS_MAX_COUNT, `专题最多选择 ${ARTICLE_COLLECTIONS_MAX_COUNT} 个`)
+      .default([]),
     relatedProductIds: z
       .array(cuidSchema)
       .max(ARTICLE_RELATED_PRODUCTS_MAX_COUNT, "关联产品数量过多")
@@ -133,11 +153,17 @@ export const UpdateArticleSchema = z.object({
     `SEO 描述不能超过 ${ARTICLE_SEO_DESCRIPTION_MAX_LENGTH} 个字符`
   ).optional(),
   published: z.boolean().optional(),
-  collectionIds: z.array(cuidSchema).max(10, "专题最多选择 10 个").optional(),
+  publishedAt: publishedAtSchema,
+  collectionIds: z
+    .array(cuidSchema)
+    .max(ARTICLE_COLLECTIONS_MAX_COUNT, `专题最多选择 ${ARTICLE_COLLECTIONS_MAX_COUNT} 个`)
+    .optional(),
   relatedProductIds: z
     .array(cuidSchema)
     .max(ARTICLE_RELATED_PRODUCTS_MAX_COUNT, "关联产品数量过多")
     .optional(),
+  /** 乐观并发：客户端读取到的 updatedAt，服务端不一致时返回 409 */
+  expectedUpdatedAt: z.string().trim().optional(),
 });
 
 export { hasMeaningfulContent };

@@ -11,7 +11,7 @@ import { createAuditLog } from "@/lib/audit";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { pushSearchEngines } from "@/lib/search-push";
-import { LLMS_DOCS_TAG, PRODUCTS_TAG } from "@/lib/cache-tags";
+import { JOURNAL_TAG, LLMS_DOCS_TAG, PRODUCTS_TAG } from "@/lib/cache-tags";
 
 // GET /api/admin/categories - 获取分类列表
 // 强制动态渲染，禁止静态预渲染
@@ -146,6 +146,7 @@ export async function POST(request: NextRequest) {
     invalidateAdminStats();
     revalidateTag(LLMS_DOCS_TAG, { expire: 0 });
     revalidateTag(PRODUCTS_TAG, { expire: 0 });
+    revalidateTag(JOURNAL_TAG, { expire: 0 });
     revalidatePath("/products");
     revalidatePath("/sitemap.xml");
     revalidatePath("/guide");

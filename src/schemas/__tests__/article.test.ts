@@ -55,6 +55,47 @@ describe("CreateArticleSchema", () => {
     ).toBe(true);
   });
 
+  it("脚本/样式内容与无 src 图片不算有效正文", () => {
+    expect(
+      CreateArticleSchema.safeParse({
+        ...baseArticle,
+        content: "<script>alert(1)</script>",
+        published: true,
+      }).success
+    ).toBe(false);
+    expect(
+      CreateArticleSchema.safeParse({
+        ...baseArticle,
+        content: "<style>body{}</style>",
+        published: true,
+      }).success
+    ).toBe(false);
+    expect(
+      CreateArticleSchema.safeParse({ ...baseArticle, content: "<img>", published: true }).success
+    ).toBe(false);
+    expect(
+      CreateArticleSchema.safeParse({
+        ...baseArticle,
+        content: '<img src="/uploads/articles/a.webp">',
+        published: true,
+      }).success
+    ).toBe(true);
+  });
+
+  it("接受未来发布时间作为定时发布，拒绝无效/超远时间", () => {
+    const tomorrow = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+    const tooFar = new Date(Date.now() + 400 * 24 * 60 * 60 * 1000).toISOString();
+    expect(CreateArticleSchema.safeParse({ ...baseArticle, publishedAt: tomorrow }).success).toBe(
+      true
+    );
+    expect(
+      CreateArticleSchema.safeParse({ ...baseArticle, publishedAt: "not-a-date" }).success
+    ).toBe(false);
+    expect(CreateArticleSchema.safeParse({ ...baseArticle, publishedAt: tooFar }).success).toBe(
+      false
+    );
+  });
+
   it("标签去重并拒绝超量", () => {
     const parsed = CreateArticleSchema.parse({
       ...baseArticle,
@@ -89,5 +130,13 @@ describe("UpdateArticleSchema", () => {
   it("拒绝非法 slug 与超长 SEO 标题", () => {
     expect(UpdateArticleSchema.safeParse({ slug: "topics" }).success).toBe(false);
     expect(UpdateArticleSchema.safeParse({ seoTitle: "长".repeat(81) }).success).toBe(false);
+  });
+
+  it("接受乐观并发版本号", () => {
+    const parsed = UpdateArticleSchema.parse({
+      published: true,
+      expectedUpdatedAt: "2026-12-10T00:00:00.000Z",
+    });
+    expect(parsed.expectedUpdatedAt).toBe("2026-12-10T00:00:00.000Z");
   });
 });

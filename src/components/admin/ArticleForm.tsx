@@ -21,12 +21,15 @@ import { FormField } from "@/components/admin/FormField";
 import { FormSection } from "@/components/admin/FormSection";
 import { InfoHint } from "@/components/admin/InfoHint";
 import { ImageUploader } from "@/components/admin/ImageUploader";
+import { MediaLibraryDialog } from "@/components/admin/MediaLibraryDialog";
 import { MultiSelect } from "@/components/admin/MultiSelect";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { htmlToPlainText } from "@/lib/html-sanitize";
 import { focusFirstInvalid } from "@/lib/form";
 import {
+  ARTICLE_COLLECTIONS_MAX_COUNT,
   ARTICLE_EXCERPT_MAX_LENGTH,
+  ARTICLE_RELATED_PRODUCTS_MAX_COUNT,
   ARTICLE_SEO_DESCRIPTION_MAX_LENGTH,
   ARTICLE_SEO_TITLE_MAX_LENGTH,
   ARTICLE_SLUG_MAX_LENGTH,
@@ -63,8 +66,11 @@ export interface ArticleFormInitialData {
   seoTitle: string | null;
   seoDescription: string | null;
   published: boolean;
+  publishedAt: string | null;
   collectionIds: string[];
   relatedProductIds: string[];
+  /** 乐观并发版本（编辑页传入） */
+  updatedAt?: string;
 }
 
 interface ArticleFormProps {
@@ -92,7 +98,18 @@ const ADVANCED_FIELDS = new Set([
   "seoTitle",
   "seoDescription",
   "featured",
+  "publishedAt",
 ]);
+
+function toDateTimeLocalValue(iso: string | null | undefined): string {
+  if (!iso) return "";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}T${pad(
+    date.getHours()
+  )}:${pad(date.getMinutes())}`;
+}
 
 function plainTextToExcerpt(content: string, maxLength = 150): string {
   const text = htmlToPlainText(content).replace(/\s+/g, " ").trim();
@@ -129,6 +146,8 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
   const [seoTitle, setSeoTitle] = useState(initialData?.seoTitle ?? "");
   const [seoDescription, setSeoDescription] = useState(initialData?.seoDescription ?? "");
   const [published, setPublished] = useState(initialData?.published ?? false);
+  const [publishAt, setPublishAt] = useState(() => toDateTimeLocalValue(initialData?.publishedAt));
+  const initialPublishAtRef = useRef(toDateTimeLocalValue(initialData?.publishedAt));
 
   const [collectionIds, setCollectionIds] = useState<string[]>(initialData?.collectionIds ?? []);
   const [relatedProductIds, setRelatedProductIds] = useState<string[]>(
@@ -137,6 +156,10 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
   const [topics, setTopics] = useState<TopicOption[]>([]);
   const [products, setProducts] = useState<ProductOption[]>([]);
   const [optionsLoading, setOptionsLoading] = useState(true);
+  const [coverProcessing, setCoverProcessing] = useState(false);
+  const [editorUploading, setEditorUploading] = useState(false);
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
+  const mediaBusy = coverProcessing || editorUploading;
 
   const snapshot = useMemo(
     () =>
@@ -152,6 +175,7 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
         featured,
         seoTitle,
         seoDescription,
+        publishAt,
         collectionIds,
         relatedProductIds,
       }),
@@ -167,6 +191,7 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
       featured,
       seoTitle,
       seoDescription,
+      publishAt,
       collectionIds,
       relatedProductIds,
     ]
@@ -249,6 +274,9 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
       seoTitle: seoTitle.trim() || null,
       seoDescription: seoDescription.trim() || null,
       published: publish,
+      ...(publish && publishAt && publishAt !== initialPublishAtRef.current
+        ? { publishedAt: new Date(publishAt).toISOString() }
+        : {}),
       collectionIds,
       relatedProductIds,
     };
@@ -273,6 +301,12 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
   };
 
   const doSave = async (publish: boolean) => {
+    if (publish && publishAt && Number.isNaN(new Date(publishAt).getTime())) {
+      setErrors((prev) => ({ ...prev, publishedAt: "发布时间格式不正确" }));
+      setAdvancedOpen(true);
+      showError("发布时间格式不正确");
+      return;
+    }
     setSubmitting(publish ? "publish" : "draft");
     try {
       const payload = await buildPayload(publish);
@@ -283,12 +317,23 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
       }
 
       if (isEdit) {
-        await apiPatch(`/api/admin/articles/${articleId}`, parsed.data);
+        await apiPatch(`/api/admin/articles/${articleId}`, {
+          ...parsed.data,
+          ...(initialData?.updatedAt ? { expectedUpdatedAt: initialData.updatedAt } : {}),
+        });
       } else {
         await apiPost("/api/admin/articles", parsed.data);
       }
 
-      success(publish ? (isEdit ? "文章已发布" : "文章已创建并发布") : "已保存为草稿");
+      success(
+        publish
+          ? isEdit
+            ? published
+              ? "文章已更新"
+              : "文章已发布"
+            : "文章已创建并发布"
+          : "已保存为草稿"
+      );
       router.push(returnTo);
       router.refresh();
     } catch (error) {
@@ -304,7 +349,7 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
   const [draftConfirmOpen, setDraftConfirmOpen] = useState(false);
 
   const handleSave = (publish: boolean) => {
-    if (submitting) return;
+    if (submitting || mediaBusy) return;
     if (!publish && isEdit && published) {
       setDraftConfirmOpen(true);
       return;
@@ -328,9 +373,10 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
       tags.length > 0 ? `标签 ${tags.length}` : null,
       seoTitle.trim() || seoDescription.trim() ? "SEO 已自定义" : null,
       featured ? "精选文章" : null,
+      publishAt ? `定时发布 ${publishAt.replace("T", " ")}` : null,
     ]
       .filter(Boolean)
-      .join(" · ") || "作者、关联产品、标签、SEO 与精选";
+      .join(" · ") || "作者、关联产品、标签、SEO、精选与定时发布";
 
   return (
     <form
@@ -429,6 +475,7 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
               searchPlaceholder="搜索专题…"
               emptyText="暂无专题，请先在专题管理中创建"
               disabled={optionsLoading}
+              maxSelected={ARTICLE_COLLECTIONS_MAX_COUNT}
             />
           </FormField>
         </div>
@@ -443,12 +490,23 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
         }
       >
         <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start">
-          <ImageUploader
-            value={coverImages}
-            onChange={(images) => setCoverImages(images.slice(0, 1))}
-            maxImages={1}
-            accept="image/jpeg,image/png,image/webp,image/gif"
-          />
+          <div className="space-y-2">
+            <ImageUploader
+              value={coverImages}
+              onChange={(images) => setCoverImages(images.slice(0, 1))}
+              onProcessingChange={setCoverProcessing}
+              maxImages={1}
+              accept="image/jpeg,image/png,image/webp"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setMediaPickerOpen(true)}
+            >
+              从媒体库选择
+            </Button>
+          </div>
           <div className="max-w-xl">
             <Input
               label="封面图替代文本（alt）"
@@ -484,6 +542,7 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
           headingLevels={[2, 3]}
           enableImages
           onImageUpload={handleImageUpload}
+          onImageUploadingChange={setEditorUploading}
         />
       </FormSection>
 
@@ -513,6 +572,28 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
           </div>
 
           <div className="grid gap-6 md:grid-cols-2 md:items-start">
+            <Input
+              type="datetime-local"
+              label={
+                <>
+                  定时发布时间（选填）
+                  <InfoHint
+                    className="ml-1"
+                    content="留空：立即发布或保持原发布时间；未来时间：定时发布。仅点击「保存并发布 / 保存修改」时生效。"
+                  />
+                </>
+              }
+              value={publishAt}
+              onChange={(event) => {
+                setPublishAt(event.target.value);
+                clearError("publishedAt");
+              }}
+              error={errors.publishedAt}
+              hint="时区按浏览器本地时间；定时任务会在到点后自动推送并刷新前台。"
+            />
+          </div>
+
+          <div className="grid gap-6 md:grid-cols-2 md:items-start">
             <FormField
               label={
                 <span className="inline-flex items-center gap-1.5">
@@ -530,6 +611,7 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
                 searchPlaceholder="搜索产品…"
                 emptyText="暂无产品"
                 disabled={optionsLoading}
+                maxSelected={ARTICLE_RELATED_PRODUCTS_MAX_COUNT}
               />
             </FormField>
 
@@ -578,18 +660,28 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
         </div>
       </CollapsiblePanel>
 
-      <FormActions sticky>
+      <FormActions
+        sticky
+        start={
+          mediaBusy ? (
+            <span className="text-xs text-ink-muted">图片处理中，请稍候…</span>
+          ) : undefined
+        }
+      >
         <Button
           type="button"
           variant="outline"
-          onClick={() => guardNavigation(() => router.back())}
+          onClick={() => guardNavigation(() => router.push(returnTo))}
           disabled={submitting !== null}
         >
           取消
         </Button>
         {isEdit && articleId && (
           <Button asChild variant="ghost" size="sm">
-            <Link href={`/admin/articles/${articleId}/preview`} target="_blank">
+            <Link
+              href={`/admin/articles/${articleId}/preview?returnTo=${encodeURIComponent(returnTo)}`}
+              target="_blank"
+            >
               <ExternalLink className="h-4 w-4" />
               预览
             </Link>
@@ -600,19 +692,19 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
           variant="outline"
           onClick={() => handleSave(false)}
           loading={submitting === "draft"}
-          disabled={submitting !== null}
+          disabled={submitting !== null || mediaBusy}
         >
           <Save className="h-4 w-4" />
-          保存草稿
+          {isEdit && published ? "下架并保存草稿" : "保存草稿"}
         </Button>
         <Button
           type="button"
           onClick={() => handleSave(true)}
           loading={submitting === "publish"}
-          disabled={submitting !== null}
+          disabled={submitting !== null || mediaBusy}
         >
           <Send className="h-4 w-4" />
-          保存并发布
+          {isEdit && published ? "保存修改" : "保存并发布"}
         </Button>
       </FormActions>
 
@@ -628,6 +720,19 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
         description="该文章当前已发布，保存草稿会将其下架（公开页面返回 404）。确定继续吗？"
         confirmText="下架并保存"
         type="danger"
+      />
+
+      <MediaLibraryDialog
+        open={mediaPickerOpen}
+        onClose={() => setMediaPickerOpen(false)}
+        mode="pick"
+        onPick={(item) => {
+          const alt = item.filename ? item.filename.replace(/\.[a-z0-9]+$/i, "") : null;
+          setCoverImages([{ url: item.url, alt, order: 0 }]);
+          if (alt && !coverImageAlt.trim()) {
+            setCoverImageAlt(alt);
+          }
+        }}
       />
     </form>
   );

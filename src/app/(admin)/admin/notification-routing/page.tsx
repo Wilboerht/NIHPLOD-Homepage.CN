@@ -38,7 +38,7 @@ import {
 } from "@/lib/wecom-events";
 
 interface TargetConfig {
-  id: "main" | "ops" | "jobs";
+  id: "main" | "ops" | "jobs" | "alerts";
   label: string;
   configured: boolean;
 }
@@ -74,7 +74,7 @@ interface MuteDialogState {
   mode: "mute" | "restore";
 }
 
-const TARGET_ORDER = ["main", "ops", "jobs"] as const;
+const TARGET_ORDER = ["main", "ops", "jobs", "alerts"] as const;
 
 const SOURCE_LABELS: Record<WecomRouteSource, string> = {
   default: "默认",
@@ -86,6 +86,13 @@ const SOURCE_LABELS: Record<WecomRouteSource, string> = {
 function sortTargets(targets: WecomEventTargetState[]): WecomEventTargetState[] {
   return [...targets].sort(
     (a, b) => TARGET_ORDER.indexOf(a.target) - TARGET_ORDER.indexOf(b.target)
+  );
+}
+
+function hasCriticalMain(event: WecomEventState): boolean {
+  return (
+    event.critical &&
+    event.targets.some((target) => target.target === "main" && target.allowed)
   );
 }
 
@@ -187,7 +194,7 @@ function NotificationRoutingContent() {
   };
 
   const handleToggle = async (event: WecomEventState, target: WecomEventTargetState) => {
-    if (event.critical && target.target === "main") {
+    if (event.critical && target.target === "main" && target.allowed) {
       setMuteReason("");
       setMuteHours("6");
       setMuteDialog({ event, mode: target.enabled ? "mute" : "restore" });
@@ -205,7 +212,7 @@ function NotificationRoutingContent() {
     setMuteSubmitting(true);
     try {
       const code = await requireFreshTotp(
-        "安全/审批/系统告警的综合群变更需要一次性二次验证码，验证后不会缓存。"
+        "critical 综合管理群路由变更需要一次性二次验证码，验证后不会缓存。"
       );
       if (!code) return;
       const target = muteDialog.event.targets.find((item) => item.target === "main");
@@ -261,7 +268,7 @@ function NotificationRoutingContent() {
     const acting = actingKey === `${event.key}:${target.target}`;
     const disabled =
       !data?.capabilities.canWrite || !target.allowed || !target.configured || acting;
-    const criticalMain = event.critical && target.target === "main";
+    const criticalMain = event.critical && target.target === "main" && target.allowed;
     const canManageMain = data?.capabilities.canManageMain ?? false;
 
     if (criticalMain) {
@@ -306,7 +313,7 @@ function NotificationRoutingContent() {
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <p className="truncate text-sm font-medium text-ink">{event.label}</p>
-          {event.critical && (
+          {hasCriticalMain(event) && (
             <Badge variant="warning" size="sm">
               <span className="inline-flex items-center gap-1">
                 <LockKeyhole className="h-3 w-3" />
@@ -351,7 +358,7 @@ function NotificationRoutingContent() {
     <PageStack>
       <PageHeader
         title="通知路由"
-        description="控制每类企业微信事件投递到综合管理群、运营群或招聘群；Webhook 地址继续保存在环境变量，页面不读取、不展示、不编辑。"
+        description="控制每类企业微信事件投递到综合管理群、运营群、招聘群或技术告警群；Webhook 地址继续保存在环境变量，页面不读取、不展示、不编辑。"
         actions={
           <Button
             variant="outline"
@@ -403,8 +410,8 @@ function NotificationRoutingContent() {
               ))}
             </div>
             <p className="max-w-2xl text-xs text-ink-muted">
-              综合管理群的 critical 变更仅 owner 可操作；安全/审批/系统告警只允许临时静音，最长 24
-              小时。
+              综合管理群的 critical 变更仅 owner 可操作；仍需投递综合管理群的 critical
+              审批事件只允许临时静音，最长 24 小时。系统告警与安全审计默认进入技术告警群，例行审计摘要默认仅站内。
             </p>
           </div>
           <div className="flex flex-col gap-2 lg:items-end">
@@ -472,7 +479,7 @@ function NotificationRoutingContent() {
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
                   <p className="truncate text-sm font-medium text-ink">{event.label}</p>
-                  {event.critical && (
+                  {hasCriticalMain(event) && (
                     <Badge variant="warning" size="sm">
                       <span className="inline-flex items-center gap-1">
                         <LockKeyhole className="h-3 w-3" />
@@ -491,7 +498,7 @@ function NotificationRoutingContent() {
                   <p className="truncate text-xs text-ink-muted">{event.description}</p>
                 )}
               </div>
-              <div className="grid grid-cols-3 gap-2 border-t border-line pt-3">
+              <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 sm:grid-cols-4">
                 {TARGET_ORDER.map((targetId) => (
                   <div key={targetId} className="flex flex-col items-center gap-1">
                     <span className="text-xs text-ink-muted">{targetLabel(targetId)}</span>

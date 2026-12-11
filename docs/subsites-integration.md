@@ -92,6 +92,16 @@ ACTOR|timestamp|nonce|actorHeader
 - 任一批失败不会误停用产品。
 - 回滚：主站设置 `ADVISOR_PRODUCT_SYNC_PROTOCOL=v1`，但仅适用于小目录。
 
+### 5.1 护肤顾问 AI 产品开关
+
+- 主站 `Product.advisorAiEnabled` 控制“是否允许护肤顾问 AI 使用该产品信息”，不影响官网展示。
+- 快照字段 `advisorAiEnabled` 会同步到子站同名只读字段；子站管理端不可覆盖。
+- AI 产品资料的推荐字段与 `aiFaqs` 由子站产品管理维护；主站只负责基础信息与 AI 开关。
+- AI 实际可用条件（子站）：`active=true` 且 `advisorAiEnabled=true`，且核心成分/功效/适用肤质等推荐资料完整；孕期/过敏命中 `negativeFor` 或成分禁忌时还会被硬过滤。
+- 存量回填：`npx tsx scripts/backfill-advisor-ai-enabled.ts`（默认 dry-run）只开放“主站已发布 + 子站已上架”的产品；确认后加 `--apply`。
+- 旧版静态产品 FAQ / 孕期禁忌迁移到子站产品库：子站执行 `npm run advisor-faqs:migrate`（默认 dry-run），确认后加 `-- --apply`。
+- 主站重新发布不会自动恢复子站 `active`；如 AI 状态异常，先检查子站是否已重新上架并补全推荐资料。
+
 ## 6. PII
 
 - 列表只展示脱敏手机号。
@@ -130,9 +140,9 @@ ACTOR|timestamp|nonce|actorHeader
 
 ## 7.1 证书通知（企业微信）
 
-- 核发成功：主站即时发送 `ops` 通知（综合管理群 + 运营群），包含证书编号、企业/店铺、有效期、当前状态和管理端链接；发送失败自动进入通知 Outbox 重试。
-- 每日 `09:40` 扫描 BA 证书：当日生效、30/7/1 天内到期、已过期；按日去重，扫描结果写入告警历史。
-- 扫描使用 `BA_CERTIFICATE_ALERT_ACTOR_EMAIL` 指定的管理员作为签名 actor 调用 BA `/api/internal/admin/certificates`；该管理员必须是 BA 已同步的影账号且具备 `ba:access`/`ba:admin` + `ba:certificates:read`。留空时回退最早的 ACTIVE owner；未找到可用 actor 时发送"BA 证书扫描失败"告警。不要使用未同步的系统账号，否则 BA 会返回 `FORBIDDEN/403`（操作人缺少所需证书权限）。
+- 核发成功：主站即时发送到运营群，包含证书编号、企业/店铺、有效期、当前状态和逐证书管理端链接；发送失败自动进入通知 Outbox 重试。
+- 每日 `09:40` 扫描 BA 证书：当日生效、30/7/1 天内到期、已过期；到期汇总按证书集合指纹去重，同一批证书 7 天内只提醒一次，到期状态变化会立即重新提醒。
+- 扫描使用 `BA_CERTIFICATE_ALERT_ACTOR_EMAIL` 指定的管理员作为签名 actor 调用 BA `/api/internal/admin/certificates`；该管理员必须是 BA 已同步的影账号且具备 `ba:access`/`ba:admin` + `ba:certificates:read`。留空时回退最早的 ACTIVE owner；未找到可用 actor 时向技术告警群发送"BA 证书扫描失败"告警。不要使用未同步的系统账号，否则 BA 会返回 `FORBIDDEN/403`（操作人缺少所需证书权限）。
 - 开关：`BA_CERTIFICATE_ALERT_ENABLED`（默认开启，设为 `false` 可关闭扫描通知）。
 
 ## 8. 部署顺序
@@ -141,6 +151,7 @@ ACTOR|timestamp|nonce|actorHeader
 2. BA：迁移 `admin_step_up_*`、签名 actor、capability、PII、session revoke、下线本地管理员 API/UI；先保持 step-up `off`。
 3. 主站：capability 修复、preview/PII、举报 step-up、登出 fan-out、积分补发、产品同步 v2、BA 工作台入口、step-up ticket 接口。
 4. BA 切 `warn` 观察，再切 `enforce`；最后清理历史本地管理员，观察一周后移除旧 body actor / v1 兼容。
+5. 护肤顾问 AI 产品库：子站迁移 → 主站迁移 → 回填 `advisorAiEnabled` → 全量产品同步 → 子站 FAQ/禁忌迁移 → `ADVISOR_CHAT_PRODUCT_CONTEXT=shadow` 观察后再切 `on`。
 
 ## 9. 环境变量
 
@@ -175,6 +186,8 @@ BA_STEP_UP_GRANT_TTL_SECONDS=120
 ```env
 NEXT_PUBLIC_MAIN_ADMIN_URL=https://nihplod.cn/admin
 OFFICIAL_API_URL=http://127.0.0.1:3000
+# 产品库上下文：on=注入动态产品库；shadow=只记录不注入（灰度）；off=回退旧版静态产品知识
+ADVISOR_CHAT_PRODUCT_CONTEXT=shadow
 ```
 
 ## 7. 测肤子站监控契约

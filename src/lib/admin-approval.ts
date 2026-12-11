@@ -12,6 +12,8 @@ import { notifyOperationalEvent, notifyWithCooldown } from "./alert-notify";
 import type { WecomEventKey } from "./wecom-events";
 import { apiConsole } from "./logger";
 import { maskPhone } from "./mask-phone";
+import { buildApprovalSummary } from "./approval-summary";
+import { SITE_URL } from "./site-url";
 import { AdminApprovalError } from "./admin-approval-errors";
 import {
   APPROVAL_EXPIRING_SOON_MS,
@@ -82,6 +84,10 @@ function hashPayload(payload: Record<string, unknown>): string {
 
 function userLabel(user: { nickname: string | null; phone: string }): string {
   return user.nickname || maskPhone(user.phone);
+}
+
+function approvalNotificationLink(approvalId: string): string {
+  return `[前往审批中心](${SITE_URL}/admin/approvals?approval=${encodeURIComponent(approvalId)})`;
 }
 
 function notifyApprovalEvent(
@@ -790,18 +796,36 @@ export async function createApprovalRequest(input: CreateApprovalRequestInput) {
     adminId: input.admin.id,
   });
 
+  const summary = buildApprovalSummary({
+    policyKey: policy.key,
+    payload,
+    targetSnapshot,
+    targetLabel: target.targetLabel,
+  });
+  // 通用行已展示“对象/原因”，避免摘要块重复；其余业务字段（金额/状态/行数等）补充给 owner
+  const duplicatedLabels = new Set([
+    "用户",
+    "目标管理员",
+    "兑换记录",
+    "文件",
+    "批次",
+    "调整原因",
+    "导入原因",
+    "撤销原因",
+    "恢复原因",
+  ]);
   notifyApprovalEvent("approval.requested", `${request.id}:created`, "新的 Owner 审批申请", [
     `- 操作：${policy.label}`,
-    `- 申请人：${input.admin.name || input.admin.email}`,
+    `- 审批单：${request.id}`,
+    `- 申请人：${input.admin.name || input.admin.email}（${input.admin.role}）`,
     `- 对象：${target.targetLabel ?? target.targetId ?? "-"}`,
-    ...(policy.key === "spent.import.execute"
-      ? [
-          `- 入账金额：¥${Number(target.targetSnapshot.totalAmount ?? 0).toLocaleString("zh-CN")}`,
-          `- 可入账行：${target.targetSnapshot.okCount ?? 0} / ${target.targetSnapshot.selectedCount ?? target.targetSnapshot.rowCount ?? 0}`,
-        ]
-      : []),
+    ...summary.fields
+      .filter((field) => !duplicatedLabels.has(field.label))
+      .map((field) => `- ${field.label}：${field.value}`),
+    ...summary.riskNotes.map((note) => `- 风险：${note}`),
     `- 原因：${reason}`,
     `- 过期：${expiresAt.toISOString()}`,
+    approvalNotificationLink(request.id),
   ]);
 
   return approvalSummary(request);
@@ -1388,8 +1412,10 @@ export async function approveApprovalRequest(input: ApprovalDecisionInput) {
       "审批已通过，待申请人执行",
       [
         `- 操作：${APPROVAL_POLICIES[request.policyKey as ApprovalPolicyKey]?.label ?? request.policyKey}`,
+        `- 审批单：${request.id}`,
         `- 申请人：${request.requesterName || request.requesterEmail || request.requesterId}`,
-        "- 请申请人前往审批中心执行并领取一次性密钥",
+        "- 审批已通过，请申请人前往审批中心执行并领取一次性密钥",
+        approvalNotificationLink(request.id),
       ]
     );
     const updated = await prisma.adminApprovalRequest.findUnique({ where: { id: request.id } });
@@ -1404,8 +1430,10 @@ export async function approveApprovalRequest(input: ApprovalDecisionInput) {
     execution.ok ? "审批已通过并执行" : "审批已通过但执行失败",
     [
       `- 操作：${APPROVAL_POLICIES[request.policyKey as ApprovalPolicyKey]?.label ?? request.policyKey}`,
+      `- 审批单：${request.id}`,
       `- 申请人：${request.requesterName || request.requesterEmail || request.requesterId}`,
       ...(execution.error ? [`- 错误：${execution.error}`] : []),
+      approvalNotificationLink(request.id),
     ]
   );
   return { request: updated ? approvalSummary(updated) : null, execution };
@@ -1474,8 +1502,11 @@ export async function rejectApprovalRequest(input: ApprovalDecisionInput) {
 
   notifyApprovalEvent("approval.rejected", `${request.id}:rejected`, "审批被拒绝", [
     `- 操作：${APPROVAL_POLICIES[request.policyKey as ApprovalPolicyKey]?.label ?? request.policyKey}`,
+    `- 审批单：${request.id}`,
     `- 申请人：${request.requesterName || request.requesterEmail || request.requesterId}`,
+    `- 对象：${request.targetLabel ?? request.targetId ?? "-"}`,
     `- 原因：${input.note?.trim() || "未填写"}`,
+    approvalNotificationLink(request.id),
   ]);
 
   const updated = await prisma.adminApprovalRequest.findUnique({ where: { id: request.id } });
@@ -1666,6 +1697,7 @@ export async function reconcileStaleApprovedApprovals(now = new Date()): Promise
         `- 申请人：${request.requesterName || request.requesterEmail || request.requesterId}`,
         `- 错误：${message}`,
         ...(terminal ? ["- 审批已标记为执行失败，owner 可在审批中心改派后重试"] : []),
+        approvalNotificationLink(request.id),
       ];
       if (terminal) {
         // 已落 EXECUTION_FAILED，不会再被补偿扫描；一次性直接通知即可。
@@ -1756,8 +1788,10 @@ export async function expirePendingApprovals(now = new Date()): Promise<number> 
       "审批执行超时",
       [
         `- 操作：${APPROVAL_POLICIES[request.policyKey as ApprovalPolicyKey]?.label ?? request.policyKey}`,
+        `- 审批单：${request.id}`,
         `- 申请人：${request.requesterName || request.requesterEmail || request.requesterId}`,
         "- 审批已标记为执行失败，可由对应执行人重试",
+        approvalNotificationLink(request.id),
       ]
     );
   }
@@ -1802,7 +1836,9 @@ export async function expirePendingApprovals(now = new Date()): Promise<number> 
     });
     notifyApprovalEvent("approval.expired", `${request.id}:expired`, "审批申请已过期", [
       `- 操作：${APPROVAL_POLICIES[request.policyKey as ApprovalPolicyKey]?.label ?? request.policyKey}`,
+      `- 审批单：${request.id}`,
       `- 申请人：${request.requesterName || request.requesterEmail || request.requesterId}`,
+      approvalNotificationLink(request.id),
     ]);
   }
   return count;

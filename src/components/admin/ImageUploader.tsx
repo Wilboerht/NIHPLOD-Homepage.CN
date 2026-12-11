@@ -34,6 +34,8 @@ interface ImageUploaderProps {
   label?: string;
   error?: string;
   className?: string;
+  /** 压缩处理中状态变化（供父表单在保存前禁用提交） */
+  onProcessingChange?: (processing: boolean) => void;
 }
 
 export function ImageUploader({
@@ -45,6 +47,7 @@ export function ImageUploader({
   label,
   error,
   className,
+  onProcessingChange,
 }: ImageUploaderProps) {
   const isSingle = maxImages === 1;
   const [dragActive, setDragActive] = useState(false);
@@ -58,6 +61,10 @@ export function ImageUploader({
   useEffect(() => {
     valueRef.current = value;
   }, [value]);
+
+  useEffect(() => {
+    return () => onProcessingChange?.(false);
+  }, [onProcessingChange]);
 
   const handleChange = useCallback(
     (newImages: ImageItem[]) => {
@@ -93,6 +100,7 @@ export function ImageUploader({
       if (!files) return;
 
       setIsCompressing(true);
+      onProcessingChange?.(true);
       const errors: string[] = [];
       const newImages: ImageItem[] = [];
       const remainingSlots = Math.max(0, maxImages - valueRef.current.length);
@@ -151,8 +159,9 @@ export function ImageUploader({
         handleChange([...currentValue, ...newImages]);
       }
       setIsCompressing(false);
+      onProcessingChange?.(false);
     },
-    [maxImages, validateFile, handleChange]
+    [maxImages, validateFile, handleChange, onProcessingChange]
   );
 
   // 拖拽事件

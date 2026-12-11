@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
-import { requireAdminStepUp } from "@/lib/admin-totp";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { createAuditLogStrict } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
@@ -37,9 +36,6 @@ export async function GET(request: NextRequest, context: RouteContext) {
 
     const rateLimitResponse = await checkAdminRateLimit(request, "admin-read", admin.id);
     if (rateLimitResponse) return rateLimitResponse;
-
-    const stepUp = await requireAdminStepUp(request, admin);
-    if (stepUp) return stepUp;
 
     const { id } = await context.params;
     if (!validateCUID(id)) return invalidIdResponse();

@@ -43,6 +43,7 @@ export type AuditAction =
   | "create_article"
   | "update_article"
   | "delete_article"
+  | "delete_article_media"
   | "create_collection"
   | "update_collection"
   | "delete_collection"
@@ -150,6 +151,9 @@ export type AuditAction =
   | "notification_outbox_drop"
   | "alert_delivery_failed"
   | "admin_alert_sent"
+  | "system_alert_dismissed"
+  | "system_alert_restored"
+  | "system_alert_export"
   | "wecom_route_update"
   | "wecom_route_test"
   | "user_set_password"
@@ -251,6 +255,7 @@ export type AuditTargetType =
   | "job"
   | "article"
   | "article_collection"
+  | "article_media"
   | "message"
   | "application"
   | "coupon"
@@ -306,6 +311,7 @@ export const AUDIT_ACTIONS = [
   "create_article",
   "update_article",
   "delete_article",
+  "delete_article_media",
   "create_collection",
   "update_collection",
   "delete_collection",
@@ -411,6 +417,9 @@ export const AUDIT_ACTIONS = [
   "notification_outbox_drop",
   "alert_delivery_failed",
   "admin_alert_sent",
+  "system_alert_dismissed",
+  "system_alert_restored",
+  "system_alert_export",
   "wecom_route_update",
   "wecom_route_test",
   "user_set_password",
@@ -514,6 +523,7 @@ export const AUDIT_TARGET_TYPES = [
   "job",
   "article",
   "article_collection",
+  "article_media",
   "message",
   "application",
   "coupon",

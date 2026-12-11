@@ -12,7 +12,7 @@ export interface NotifiableEmail {
 }
 
 function resolveTargets(targets: string[]): WecomTargetId[] {
-  return targets.filter((target): target is WecomTargetId => target === "main" || target === "ops");
+  return targets.some((target) => target === "main" || target === "ops") ? ["ops"] : [];
 }
 
 function formatSender(message: NotifiableEmail): string {
@@ -71,5 +71,6 @@ export async function notifyNewEmailMessages(input: {
     aggregateType: "email_account",
     aggregateId: account.id,
     targetAllowlist: targets,
+    enqueueWhenUnconfigured: true,
   });
 }

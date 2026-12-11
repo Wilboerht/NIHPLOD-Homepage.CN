@@ -16,6 +16,7 @@ import { FormField } from "@/components/admin/FormField";
 import { FormSection } from "@/components/admin/FormSection";
 import { InfoHint } from "@/components/admin/InfoHint";
 import { ImageUploader } from "@/components/admin/ImageUploader";
+import { MediaLibraryDialog } from "@/components/admin/MediaLibraryDialog";
 import { MultiSelect } from "@/components/admin/MultiSelect";
 import { focusFirstInvalid } from "@/lib/form";
 import {
@@ -52,6 +53,8 @@ export interface TopicFormInitialData {
   order: number;
   articleIds: string[];
   publishedCount?: number;
+  /** 乐观并发版本（编辑页传入） */
+  updatedAt?: string;
 }
 
 interface TopicFormProps {
@@ -92,6 +95,8 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
   const [articleIds, setArticleIds] = useState<string[]>(initialData?.articleIds ?? []);
   const [articles, setArticles] = useState<ArticleOption[]>([]);
   const [articlesLoading, setArticlesLoading] = useState(true);
+  const [coverProcessing, setCoverProcessing] = useState(false);
+  const [mediaPickerOpen, setMediaPickerOpen] = useState(false);
 
   const snapshot = useMemo(
     () =>
@@ -164,7 +169,7 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
   };
 
   const handleSave = async () => {
-    if (submitting) return;
+    if (submitting || coverProcessing) return;
     setSubmitting(true);
     try {
       const coverImage = await resolveCoverUrl();
@@ -203,6 +208,7 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
         await apiPatch(`/api/admin/topics/${topicId}`, {
           ...parsed.data,
           articleIds,
+          ...(initialData?.updatedAt ? { expectedUpdatedAt: initialData.updatedAt } : {}),
         });
       } else {
         await apiPost("/api/admin/topics", parsed.data);
@@ -221,16 +227,24 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
     }
   };
 
-  const indexedEnoughArticles = articleIds.length >= JOURNAL_TOPIC_MIN_INDEXABLE_ARTICLES;
+  const allSelectedVisible = articleIds.every((id) =>
+    articles.some((article) => article.id === id)
+  );
+  const selectedPublishedCount = allSelectedVisible
+    ? articleIds.filter((id) => articles.find((article) => article.id === id)?.published).length
+    : (initialData?.publishedCount ?? 0);
+  const indexedEnoughArticles = selectedPublishedCount >= JOURNAL_TOPIC_MIN_INDEXABLE_ARTICLES;
 
   const advancedSummary =
     [
       subtitle.trim() ? `副标题：${subtitle.trim()}` : null,
       order.trim() ? `排序 ${order}` : null,
       isEdit && articleIds.length > 0
-        ? `已选 ${articleIds.length} 篇文章${
-            indexedEnoughArticles ? "" : `（索引需至少 ${JOURNAL_TOPIC_MIN_INDEXABLE_ARTICLES} 篇）`
-          }`
+        ? `已选 ${articleIds.length} 篇（已发布 ${selectedPublishedCount} 篇${
+            indexedEnoughArticles
+              ? ""
+              : `，索引需至少 ${JOURNAL_TOPIC_MIN_INDEXABLE_ARTICLES} 篇已发布`
+          }）`
         : null,
     ]
       .filter(Boolean)
@@ -309,12 +323,23 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
         }
       >
         <div className="grid gap-6 lg:grid-cols-[280px_minmax(0,1fr)] lg:items-start">
-          <ImageUploader
-            value={coverImages}
-            onChange={(images) => setCoverImages(images.slice(0, 1))}
-            maxImages={1}
-            accept="image/jpeg,image/png,image/webp,image/gif"
-          />
+          <div className="space-y-2">
+            <ImageUploader
+              value={coverImages}
+              onChange={(images) => setCoverImages(images.slice(0, 1))}
+              onProcessingChange={setCoverProcessing}
+              maxImages={1}
+              accept="image/jpeg,image/png,image/webp"
+            />
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setMediaPickerOpen(true)}
+            >
+              从媒体库选择
+            </Button>
+          </div>
           <div className="max-w-xl space-y-5">
             <Input
               label="封面图替代文本（alt）"
@@ -404,26 +429,52 @@ export function TopicForm({ topicId, initialData }: TopicFormProps) {
                 searchPlaceholder="搜索文章…"
                 emptyText="暂无文章，请先创建文章"
                 disabled={articlesLoading}
+                maxSelected={100}
               />
             </FormField>
           )}
         </div>
       </CollapsiblePanel>
 
-      <FormActions sticky>
+      <FormActions
+        sticky
+        start={
+          coverProcessing ? (
+            <span className="text-xs text-ink-muted">图片处理中，请稍候…</span>
+          ) : undefined
+        }
+      >
         <Button
           type="button"
           variant="outline"
-          onClick={() => guardNavigation(() => router.back())}
+          onClick={() => guardNavigation(() => router.push(returnTo))}
           disabled={submitting}
         >
           取消
         </Button>
-        <Button type="button" onClick={handleSave} loading={submitting} disabled={submitting}>
+        <Button
+          type="button"
+          onClick={handleSave}
+          loading={submitting}
+          disabled={submitting || coverProcessing}
+        >
           <Save className="h-4 w-4" />
           {isEdit ? "保存专题" : "创建专题"}
         </Button>
       </FormActions>
+
+      <MediaLibraryDialog
+        open={mediaPickerOpen}
+        onClose={() => setMediaPickerOpen(false)}
+        mode="pick"
+        onPick={(item) => {
+          const alt = item.filename ? item.filename.replace(/\.[a-z0-9]+$/i, "") : null;
+          setCoverImages([{ url: item.url, alt, order: 0 }]);
+          if (alt && !coverImageAlt.trim()) {
+            setCoverImageAlt(alt);
+          }
+        }}
+      />
     </form>
   );
 }

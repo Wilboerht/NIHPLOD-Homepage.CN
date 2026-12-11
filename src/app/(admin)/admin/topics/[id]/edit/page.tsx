@@ -45,13 +45,13 @@ function EditTopicContent() {
         } else {
           showError("获取专题失败");
         }
-        router.push("/admin/topics");
+        router.push(backHref);
       } finally {
         setLoading(false);
       }
     };
     void fetchTopic();
-  }, [topicId, router, showError]);
+  }, [backHref, router, showError, topicId]);
 
   if (loading) {
     return (
@@ -109,6 +109,7 @@ function EditTopicContent() {
           order: topic.order,
           articleIds: topic.articleIds,
           publishedCount: topic.publishedCount,
+          updatedAt: topic.updatedAt,
         }}
       />
     </PageStack>

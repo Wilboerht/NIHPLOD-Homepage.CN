@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => ({
   userFindUnique: vi.fn(),
@@ -9,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   auditCreate: vi.fn(),
   verifyAuth: vi.fn(),
   hasPermission: vi.fn(),
-  stepUp: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -26,9 +25,6 @@ vi.mock("@/lib/auth", () => ({
 }));
 vi.mock("@/lib/admin-permissions", () => ({
   hasAdminPermission: mocks.hasPermission,
-}));
-vi.mock("@/lib/admin-totp", () => ({
-  requireAdminStepUp: mocks.stepUp,
 }));
 vi.mock("@/lib/audit", () => ({
   createAuditLogStrict: mocks.auditCreate,
@@ -81,7 +77,6 @@ describe("GET /api/admin/users/[id]/advisor-profile", () => {
       jti: "jti-1",
     });
     mocks.hasPermission.mockReturnValue(true);
-    mocks.stepUp.mockResolvedValue(null);
     mocks.userFindUnique.mockResolvedValue({ id: USER_ID, status: "ACTIVE" });
     mocks.profileFindUnique.mockResolvedValue(profile());
     mocks.consentFindUnique.mockResolvedValue({
@@ -141,19 +136,6 @@ describe("GET /api/admin/users/[id]/advisor-profile", () => {
 
     expect(response.status).toBe(403);
     expect(mocks.profileFindUnique).not.toHaveBeenCalled();
-  });
-
-  it("returns the step-up response when required", async () => {
-    const stepUpResponse = NextResponse.json(
-      { success: false, error: { code: "TOTP_REQUIRED" } },
-      { status: 403 }
-    );
-    mocks.stepUp.mockResolvedValue(stepUpResponse);
-
-    const response = await GET(request(), context());
-
-    expect(response).toBe(stepUpResponse);
-    expect(mocks.userFindUnique).not.toHaveBeenCalled();
   });
 
   it("returns 404 when the user does not exist", async () => {

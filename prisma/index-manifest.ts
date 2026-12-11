@@ -65,6 +65,27 @@ export const concurrentIndexes: ConcurrentIndexDefinition[] = [
     method: "gin",
   },
   { name: "Product_slug_trgm", table: "Product", columns: '"slug" gin_trgm_ops', method: "gin" },
+  { name: "Article_title_trgm", table: "Article", columns: '"title" gin_trgm_ops', method: "gin" },
+  { name: "Article_slug_trgm", table: "Article", columns: '"slug" gin_trgm_ops', method: "gin" },
+  { name: "Article_excerpt_trgm", table: "Article", columns: '"excerpt" gin_trgm_ops', method: "gin" },
+  {
+    name: "ArticleCollection_title_trgm",
+    table: "ArticleCollection",
+    columns: '"title" gin_trgm_ops',
+    method: "gin",
+  },
+  {
+    name: "ArticleCollection_slug_trgm",
+    table: "ArticleCollection",
+    columns: '"slug" gin_trgm_ops',
+    method: "gin",
+  },
+  {
+    name: "ArticleCollection_subtitle_trgm",
+    table: "ArticleCollection",
+    columns: '"subtitle" gin_trgm_ops',
+    method: "gin",
+  },
   {
     name: "EmailMessage_subject_trgm",
     table: "EmailMessage",

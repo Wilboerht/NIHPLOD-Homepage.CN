@@ -50,6 +50,7 @@ interface ProductData {
   images: ImageItem[];
   order: number;
   published: boolean;
+  advisorAiEnabled: boolean;
   geoFaqs: GeoFaq[] | null;
 }
 
@@ -108,6 +109,7 @@ function EditProductContent() {
           })),
           order: data.order,
           published: data.published,
+          advisorAiEnabled: data.advisorAiEnabled ?? false,
           geoFaqs: parseGeoFaqs(data.geoFaqs),
         });
       })

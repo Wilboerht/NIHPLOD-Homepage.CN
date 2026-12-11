@@ -5,14 +5,24 @@
 ## 能力
 
 - 多个阿里云企业邮箱独立账号（IMAP 收信 / SMTP 发信），默认发件 `service@nihplod.cn`。
-- 收件箱、已发送本地副本、附件私有存储与鉴权下载、快速回复、HTML 富文本写信（收件人/抄送/密送/附件/签名）。
+- 收件箱、已发送本地副本、附件私有存储与鉴权下载、快速回复、HTML 富文本写信（收件人/抄送/密送/附件/公司签名）。
 - 带附件的发信进入异步队列，由后台任务发送；页面「发送队列」可查看进度并重试失败任务，避免大附件触发 Cloudflare 100s 超时。
 - 邮箱级 ACL：每个邮箱可配置 `admin/ops/support/hr/finance` 可见角色，owner 始终可见；列表、详情、附件、发信、同步、未读计数与发送队列均按 ACL 过滤。
 - 会话视图：详情页可查看同一 Message-ID 线程；草稿箱支持保存/继续编辑/删除，附件随草稿保存到私有存储，发送成功后自动删除草稿；正文输入后自动保存，附件变更需点「存草稿」；页面「附件维护」可手动触发修复与补扫。
+- 同步对账：默认每小时（`EMAIL_SYNC_RECONCILE_INTERVAL_MS`）与服务端核对删除/移动、已读/星标；服务端已删除/移动走的邮件会从本地缓存移除，本地已读/星标也会回写 IMAP；首次同步/UIDVALIDITY 重建不触发企微新邮件通知。
 - 附件安全：可选 ClamAV 扫描；收信附件标记「已隔离」并阻止下载/内联渲染，发信/草稿附件发送或保存前扫描并阻断感染文件；扫描失败默认也阻断，可配置；每 6 小时补扫历史附件并尝试从 IMAP 补齐缺失附件。
-- 新邮件通过既有企业微信通知 Outbox 推送；每个邮箱可单独开关通知并选择目标群（综合管理群/运营群）。
+- 新邮件通过既有企业微信通知 Outbox 推送到运营群（需配置 `WECOM_OPS_WEBHOOK`）；每个邮箱可单独开关通知，不再进入综合管理群。迁移会清理历史 `notifyTargets` 中的 `main`。
+- 邮件正文由专用的同源 frame 路由渲染：CID 内嵌图片按需转成 data URL；远程图片默认屏蔽，点击「显示图片」后通过同源图片代理加载（阻止内网地址、限制 8MB/10s、不转发管理员 Cookie）。管理端父页面 CSP 不再放宽，frame 自身 CSP 只允许 `'self' data:`。
+- 新同步邮件使用 `keepCidLinks` 保留 `cid:`，避免把图片 base64 直接写进 HTML；历史邮件已内联的 data URL 仍按原样渲染。
 - 阿里云管理后台凭据加密入库，仅主管理员 + 每次 TOTP 可查看/更新，所有操作写审计。
 - 定时任务：`Sync Email Inboxes`（每分钟）、`Process Email Send Queue`（每分钟）、`Scan Email Attachments`（每 6 小时）、`Repair Email Attachments`（每 6 小时）、`Cleanup Email Data`（每日 05:10，按 `EMAIL_RETENTION_DAYS` / `EMAIL_SEND_JOB_RETENTION_DAYS`）。
+
+## 公司邮件签名
+
+- 统一在公司签名（`/admin/email` →「邮箱管理」→「公司邮件签名」）维护，所有发件邮箱共用；不再支持按邮箱单独签名。
+- 与 Co-data 完全一致：HTML 版为 100px Logo + 品牌/官网/联系邮箱/电话/微信/地址（强调色链接），纯文本版为 `--` 分隔的对应文本；`--` 与 `邮箱/电话` 等文案均与 Co-data 对齐。
+- Logo 固定使用 `/images/NIHPLOD-logo.png`（与 Co-data 同一文件，SHA256 一致），发信时自动拼接 `SITE_URL` 公网绝对地址。
+- 发信时同时发送 HTML 与纯文本；写信页关闭「添加统一签名」或后台关闭「启用公司签名」时不追加。签名不包含 Co-data 的营销邮件外框与退订说明，仅追加签名块。
 
 ## 环境变量
 
@@ -26,6 +36,7 @@
 - `EMAIL_CLAMAV_HOST` / `EMAIL_CLAMAV_PORT` / `EMAIL_CLAMAV_TIMEOUT_MS`：可选 ClamAV 扫描；未配置时附件状态为 `SKIPPED`。
 - `EMAIL_ATTACHMENT_BLOCK_SCAN_ERROR`：扫描失败是否阻断下载/发送/草稿附件，默认 `true`；`EMAIL_ATTACHMENT_SCAN_LIMIT` 控制每轮补扫数量（默认 30）。
 - `EMAIL_ATTACHMENT_REPAIR_LOOKBACK_DAYS` / `EMAIL_ATTACHMENT_REPAIR_LIMIT`：缺失附件修复范围，默认 90 天、每轮 50 个。
+- `EMAIL_SYNC_RECONCILE_INTERVAL_MS` / `EMAIL_SYNC_RECONCILE_FLAG_LIMIT`：与服务端对账间隔（默认 1 小时）与 flags 对账邮箱上限（默认 3000 封，超过只做删除清理）。
 - `EMAIL_DRAFT_RETENTION_DAYS`：草稿保留天数，默认 180；过期草稿及附件由每日清理任务删除。
 - 附件默认写入私有 OSS（`ALI_OSS_PRIVATE_BUCKET`）；单实例应急可设 `ALLOW_LOCAL_EMAIL_STORAGE=true` 写入 `private/email-attachments/`。
 
@@ -38,15 +49,16 @@
 
 ## 首次配置
 
-1. `npx prisma migrate deploy`（主站；包含邮件多文件夹、附件风险、异步发送队列、邮箱 ACL、草稿/草稿附件与附件扫描字段）。
+1. `npx prisma migrate deploy`（主站；包含邮件多文件夹、附件风险、异步发送队列、邮箱 ACL、草稿/草稿附件、附件扫描、公司签名与同步对账字段）。
 2. `npm run db:indexes:apply`（创建邮件正文/主题/发件人 trigram 索引；pg_trgm 缺失时会跳过）。
 3. 配置环境变量并 `npm run build && pm2 restart nihplod-app --update-env`。
 4. 打开 `/admin/email` →「邮箱管理」→ 新增邮箱（填写地址、密码、IMAP/SMTP，保存后用「测试连接」验证）。
-5. 设置默认发件邮箱与统一签名。
+5. 设置默认发件邮箱与公司邮件签名（品牌/Logo/官网/联系/地址/强调色，与 Co-data 完全一致）。
 6. 写入 postmaster 管理凭据（二选一）：
    - 页面「阿里云邮箱管理账号 → 更新」：主管理员 + TOTP。
    - 服务器一次性命令：`EMAIL_ADMIN_PASSWORD='...' npm run email:seed-admin`（不写入仓库，不打印明文）。
-7. 在 `/admin/notification-routing` 确认 `email.received` 的目标群；每个邮箱可在「邮箱管理」内单独开关通知与目标。
+7. 在 `/admin/notification-routing` 确认 `email.received` 默认只投递运营群；每个邮箱可在「邮箱管理」内单独开关通知，不再提供综合管理群目标。
+8. 本次图片修复使用同源 frame + 图片代理，无需新增迁移或环境变量；重新构建并重启后生效。历史邮件中已内联的 data URL 不会自动回填，新同步邮件使用 `cid:` 以减小 HTML 体积。
 
 ## 病毒扫描（可选）
 
@@ -73,6 +85,8 @@
 - 附件修复覆盖 INBOX/SENT/JUNK/TRASH 中带 IMAP UID 的邮件（默认最近 90 天、每轮 50 个）；本地已发送副本无 UID，不在修复范围。
 - 发送队列失败自动重试 3 次（指数退避），最终失败可在「发送队列」手动重试；重试复用同一 Message-ID 降低重复投递风险。
 - 本地仅缓存最近邮件（首轮默认 200 封）；更早邮件请在阿里云 webmail 查看。
+- 单个附件超过 `EMAIL_ATTACHMENT_MAX_BYTES`（默认 15MB）不会保存到本地，详情页会列出未同步的附件名并引导到阿里云 webmail 查看。
+- 发件队列为 at-least-once：SMTP 已接收但任务状态落库前进程崩溃/超时，重试可能重复发送。
 - 同步范围：INBOX 每轮同步；Sent / Junk / Trash 每轮挑选最久未同步的一个，可在页面文件夹切换查看。
 - 搜索覆盖主题、发件人、正文（正文使用 Postgres `ILIKE`；建议执行 `npm run db:indexes:apply` 创建 trigram 索引）。
 - 已发送副本优先本地保存；回写阿里云「已发送」为 best-effort。

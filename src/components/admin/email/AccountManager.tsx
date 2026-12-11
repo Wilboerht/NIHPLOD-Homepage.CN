@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Mail, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -13,6 +13,12 @@ import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { apiDelete, apiPatch, apiPost, apiPut } from "@/lib/api-client";
+import {
+  EMAIL_SIGNATURE_LOGO_PATH,
+  renderEmailSignatureHtml,
+  renderEmailSignatureText,
+  type EmailSignatureConfig,
+} from "@/lib/email/signature";
 import { AdminCredentialCard } from "./AdminCredentialCard";
 import type { EmailAccountSummary, EmailAdminCredentialInfo, EmailSettings } from "./types";
 import { EMAIL_ACCOUNT_ROLES } from "@/lib/email/access";
@@ -54,7 +60,6 @@ interface Draft {
   password: string;
   isEnabled: boolean;
   isDefaultSender: boolean;
-  signatureText: string;
   notifyEnabled: boolean;
   notifyTargets: string[];
   allowedRoles: string[];
@@ -73,11 +78,25 @@ const EMPTY_DRAFT: Draft = {
   password: "",
   isEnabled: true,
   isDefaultSender: false,
-  signatureText: "",
   notifyEnabled: true,
-  notifyTargets: ["main"],
+  notifyTargets: ["ops"],
   allowedRoles: ["admin", "ops", "support"],
 };
+
+function toSignatureConfig(settings: EmailSettings): EmailSignatureConfig {
+  return {
+    enabled: settings.signatureEnabled,
+    brandName: settings.brandName,
+    tagline: settings.tagline,
+    website: settings.website,
+    contactEmail: settings.contactEmail,
+    contactPhone: settings.contactPhone,
+    contactWechat: settings.contactWechat,
+    address: settings.address,
+    footerText: settings.footerText,
+    accentColor: settings.accentColor,
+  };
+}
 
 function toDraft(account: EmailAccountSummary): Draft {
   return {
@@ -94,9 +113,8 @@ function toDraft(account: EmailAccountSummary): Draft {
     password: "",
     isEnabled: account.isEnabled,
     isDefaultSender: account.isDefaultSender,
-    signatureText: account.signatureText ?? "",
     notifyEnabled: account.notifyEnabled,
-    notifyTargets: account.notifyTargets,
+    notifyTargets: ["ops"],
     allowedRoles: account.allowedRoles ?? [],
   };
 }
@@ -125,27 +143,42 @@ export function AccountManager({
   const [saving, setSaving] = useState(false);
   const [testingId, setTestingId] = useState<string | null>(null);
   const [syncingId, setSyncingId] = useState<string | null>(null);
-  const [signature, setSignature] = useState(settings.signatureText ?? "");
+  const [signatureForm, setSignatureForm] = useState<EmailSignatureConfig>(() =>
+    toSignatureConfig(settings)
+  );
   const [savingSignature, setSavingSignature] = useState(false);
 
   useEffect(() => {
     if (!open) return;
     deferInEffect(() => {
       setDraft(null);
-      setSignature(settings.signatureText ?? "");
+      setSignatureForm(toSignatureConfig(settings));
     });
-  }, [open, settings.signatureText]);
+  }, [open, settings]);
+
+  const patchSignature = (patch: Partial<EmailSignatureConfig>) => {
+    setSignatureForm((current) => ({ ...current, ...patch }));
+  };
+
+  const signaturePreviewHtml = useMemo(
+    () =>
+      renderEmailSignatureHtml(signatureForm, {
+        logoUrl: EMAIL_SIGNATURE_LOGO_PATH,
+      }),
+    [signatureForm]
+  );
+  const signaturePreviewText = useMemo(
+    () => renderEmailSignatureText(signatureForm),
+    [signatureForm]
+  );
+  const signaturePreviewDoc = useMemo(
+    () =>
+      `<!doctype html><html><head><meta charset="utf-8"></head><body style="margin:0;padding:12px;background:#ffffff;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif;">${signaturePreviewHtml}</body></html>`,
+    [signaturePreviewHtml]
+  );
 
   const updateDraft = (patch: Partial<Draft>) => {
     setDraft((current) => (current ? { ...current, ...patch } : current));
-  };
-
-  const toggleTarget = (target: string) => {
-    if (!draft) return;
-    const next = draft.notifyTargets.includes(target)
-      ? draft.notifyTargets.filter((item) => item !== target)
-      : [...draft.notifyTargets, target];
-    updateDraft({ notifyTargets: next.length > 0 ? next : ["main"] });
   };
 
   const toggleRole = (role: string) => {
@@ -179,7 +212,6 @@ export function AccountManager({
       password: draft.password || undefined,
       isEnabled: draft.isEnabled,
       isDefaultSender: draft.isDefaultSender,
-      signatureText: draft.signatureText.trim() || null,
       notifyEnabled: draft.notifyEnabled,
       notifyTargets: draft.notifyTargets,
       allowedRoles: draft.allowedRoles,
@@ -248,13 +280,27 @@ export function AccountManager({
 
   const saveSignature = async () => {
     if (savingSignature) return;
+    if (!/^#[0-9a-fA-F]{6}$/.test(signatureForm.accentColor.trim())) {
+      toast.error("强调色需为 #RRGGBB 格式");
+      return;
+    }
     setSavingSignature(true);
     try {
       const result = await apiPut<EmailSettings>("/api/admin/email/settings", {
-        signatureText: signature.trim() || null,
+        signatureEnabled: signatureForm.enabled,
+        brandName: signatureForm.brandName,
+        tagline: signatureForm.tagline,
+        website: signatureForm.website,
+        contactEmail: signatureForm.contactEmail,
+        contactPhone: signatureForm.contactPhone,
+        contactWechat: signatureForm.contactWechat,
+        address: signatureForm.address,
+        footerText: signatureForm.footerText,
+        accentColor: signatureForm.accentColor,
       });
       onSettingsChanged(result);
-      toast.success("签名已保存");
+      setSignatureForm(toSignatureConfig(result));
+      toast.success("公司签名已保存");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "保存失败");
     } finally {
@@ -373,13 +419,6 @@ export function AccountManager({
             </div>
           </div>
 
-          <Textarea
-            label="该邮箱签名（留空使用全局签名）"
-            value={draft.signatureText}
-            onChange={(event) => updateDraft({ signatureText: event.target.value })}
-            rows={3}
-          />
-
           <div className="grid gap-4 sm:grid-cols-2">
             <Switch
               label="启用该邮箱"
@@ -399,19 +438,9 @@ export function AccountManager({
               checked={draft.notifyEnabled}
               onChange={(value) => updateDraft({ notifyEnabled: value })}
             />
-            <div className="grid gap-2 pl-11 sm:grid-cols-2">
-              {[
-                { value: "main", label: "综合管理群" },
-                { value: "ops", label: "运营群" },
-              ].map((target) => (
-                <Checkbox
-                  key={target.value}
-                  label={target.label}
-                  checked={draft.notifyTargets.includes(target.value)}
-                  onChange={() => toggleTarget(target.value)}
-                />
-              ))}
-            </div>
+            <p className="pl-11 text-xs text-ink-muted">
+              新邮件通知发送到运营群；如需停止通知，请关闭上方开关。
+            </p>
           </div>
 
           <div className="space-y-2 rounded-control border border-line p-3">
@@ -433,9 +462,14 @@ export function AccountManager({
         </div>
       ) : (
         <div className="space-y-6">
-          <div className="space-y-2 rounded-control border border-line p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-sm font-medium text-ink">统一签名</h3>
+          <div className="space-y-4 rounded-control border border-line p-4">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h3 className="text-sm font-medium text-ink">公司邮件签名</h3>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  与 Co-data 完全一致：HTML 与纯文本同时追加在正文之后，所有发件邮箱统一使用。
+                </p>
+              </div>
               <Button
                 size="sm"
                 variant="outline"
@@ -446,14 +480,131 @@ export function AccountManager({
                 保存签名
               </Button>
             </div>
-            <Textarea
-              label="所有邮箱默认追加的签名"
-              value={signature}
-              onChange={(event) => setSignature(event.target.value)}
-              rows={4}
+
+            <div className="flex flex-wrap items-center gap-3 rounded-control border border-line-subtle bg-surface-subtle p-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={EMAIL_SIGNATURE_LOGO_PATH}
+                alt="NIHPLOD Logo"
+                className="h-9 w-auto rounded-sm bg-white object-contain p-1"
+              />
+              <p className="min-w-0 flex-1 text-xs text-ink-muted">
+                使用官网品牌 Logo（与 Co-data 同一文件）；发送邮件时自动使用完整公网地址。
+              </p>
+            </div>
+
+            <Switch
+              label="启用公司签名（所有发件邮箱统一）"
+              checked={signatureForm.enabled}
+              onChange={(value) => patchSignature({ enabled: value })}
               disabled={!canManage}
-              placeholder={"NIHPLOD 旎柏\n官网：https://nihplod.cn"}
             />
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Input
+                label="品牌名"
+                value={signatureForm.brandName}
+                onChange={(event) => patchSignature({ brandName: event.target.value })}
+                disabled={!canManage}
+                placeholder="NIHPLOD 旎柏"
+              />
+              <Input
+                label="标语"
+                value={signatureForm.tagline}
+                onChange={(event) => patchSignature({ tagline: event.target.value })}
+                disabled={!canManage}
+                placeholder="可选"
+              />
+              <Input
+                label="中国官网"
+                value={signatureForm.website}
+                onChange={(event) => patchSignature({ website: event.target.value })}
+                disabled={!canManage}
+                placeholder="https://nihplod.cn/"
+              />
+              <Input
+                label="联系邮箱"
+                value={signatureForm.contactEmail}
+                onChange={(event) => patchSignature({ contactEmail: event.target.value })}
+                disabled={!canManage}
+                placeholder="pr@nihplod.cn"
+              />
+              <Input
+                label="联系电话"
+                value={signatureForm.contactPhone}
+                onChange={(event) => patchSignature({ contactPhone: event.target.value })}
+                disabled={!canManage}
+                placeholder="可选"
+              />
+              <Input
+                label="微信号"
+                value={signatureForm.contactWechat}
+                onChange={(event) => patchSignature({ contactWechat: event.target.value })}
+                disabled={!canManage}
+                placeholder="可选"
+              />
+              <div>
+                <p className="mb-1.5 text-sm font-medium text-ink">强调色</p>
+                <div className="flex gap-2">
+                  <input
+                    type="color"
+                    value={
+                      /^#[0-9a-fA-F]{6}$/.test(signatureForm.accentColor)
+                        ? signatureForm.accentColor
+                        : "#00263e"
+                    }
+                    onChange={(event) => patchSignature({ accentColor: event.target.value })}
+                    disabled={!canManage}
+                    aria-label="签名强调色"
+                    className="h-11 w-14 shrink-0 cursor-pointer rounded-control border border-line bg-surface p-1 disabled:cursor-not-allowed disabled:opacity-50"
+                  />
+                  <Input
+                    aria-label="签名强调色 HEX"
+                    value={signatureForm.accentColor}
+                    onChange={(event) => patchSignature({ accentColor: event.target.value })}
+                    disabled={!canManage}
+                    placeholder="#00263e"
+                    className="min-w-0 flex-1"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <Textarea
+              label="公司地址（可选）"
+              value={signatureForm.address}
+              onChange={(event) => patchSignature({ address: event.target.value })}
+              rows={2}
+              disabled={!canManage}
+            />
+            <Textarea
+              label="底部说明（可选）"
+              value={signatureForm.footerText}
+              onChange={(event) => patchSignature({ footerText: event.target.value })}
+              rows={2}
+              disabled={!canManage}
+              placeholder="版权、备案号或其他固定说明"
+            />
+
+            {signatureForm.enabled && (
+              <div className="space-y-2 border-t border-line-subtle pt-3">
+                <p className="text-sm font-medium text-ink">签名预览</p>
+                <iframe
+                  title="公司邮件签名预览"
+                  sandbox=""
+                  srcDoc={signaturePreviewDoc}
+                  className="h-40 w-full rounded-control border border-line bg-white"
+                />
+                {signaturePreviewText && (
+                  <details className="text-xs text-ink-muted">
+                    <summary className="cursor-pointer select-none">查看纯文本版本</summary>
+                    <pre className="mt-2 whitespace-pre-wrap break-words rounded-control bg-surface-subtle p-3 font-mono text-xs text-ink">
+                      {signaturePreviewText}
+                    </pre>
+                  </details>
+                )}
+              </div>
+            )}
           </div>
 
           <div className="space-y-3">

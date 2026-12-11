@@ -1,7 +1,6 @@
 /**
  * 企业微信 Webhook 分发测试
- * 覆盖：综合管理群接收全部通知、运营群仅接收留言/积分申请/兑换申请、
- *       招聘群接收求职、同地址去重、部分失败与未配置场景。
+ * 覆盖：旧 type 兜底（综合管理群 + 运营/招聘群）、同地址去重、部分失败与未配置场景。
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
@@ -12,7 +11,9 @@ vi.mock("@/lib/logger", () => ({
 import {
   formatContactToWecom,
   formatJobApplicationToWecom,
+  isWecomTargetConfigured,
   resolveWecomTargets,
+  resolveWecomTargetsForIds,
   resolveWecomWebhookUrls,
   sendWecomNotification,
   sendWecomNotificationToTarget,
@@ -42,7 +43,7 @@ describe("resolveWecomWebhookUrls", () => {
     vi.unstubAllEnvs();
   });
 
-  it("综合管理群接收全部类型；未配置运营/招聘群时不追加", () => {
+  it("旧 type 兜底默认包含综合管理群；未配置运营/招聘群时不追加", () => {
     stubWebhooks({ boss: BOSS });
 
     const types: WecomNotificationType[] = [
@@ -138,6 +139,14 @@ describe("resolveWecomTargets", () => {
     stubWebhooks({ boss: BOSS, jobs: BOSS });
 
     expect(resolveWecomTargets("job")).toEqual([{ id: "main", url: BOSS }]);
+  });
+
+  it("技术告警群与综合管理群使用同一 URL 时视为未配置，防止系统告警回到 main", () => {
+    stubWebhooks({ boss: BOSS });
+    vi.stubEnv("WECOM_ALERTS_WEBHOOK", BOSS);
+
+    expect(isWecomTargetConfigured("alerts")).toBe(false);
+    expect(resolveWecomTargetsForIds(["alerts"])).toEqual([]);
   });
 });
 

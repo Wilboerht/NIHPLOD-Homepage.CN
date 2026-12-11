@@ -3,13 +3,13 @@ import { NextRequest, NextResponse } from "next/server";
 
 const { tx, prisma } = vi.hoisted(() => {
   const tx = {
-    article: { update: vi.fn() },
+    article: { updateMany: vi.fn(), findUniqueOrThrow: vi.fn() },
     articleSlugRedirect: { upsert: vi.fn(), deleteMany: vi.fn() },
     articleCollectionItem: { deleteMany: vi.fn(), createMany: vi.fn() },
     articleProduct: { deleteMany: vi.fn(), createMany: vi.fn() },
   };
   const prisma = {
-    article: { findUnique: vi.fn(), findFirst: vi.fn() },
+    article: { findUnique: vi.fn(), findFirst: vi.fn(), update: vi.fn() },
     articleSlugRedirect: { findUnique: vi.fn() },
     articleCollection: { findMany: vi.fn() },
     product: { findMany: vi.fn() },
@@ -43,6 +43,14 @@ vi.mock("@/lib/article-collections", () => ({
 vi.mock("@/lib/articles", () => ({
   buildExcerptFromContent: vi.fn(() => "自动摘要"),
   getQualifiedTopicSlugsForArticle: vi.fn().mockResolvedValue([]),
+}));
+vi.mock("@/lib/article-revisions", () => ({
+  buildArticleRevisionSnapshot: vi.fn(() => ({})),
+  createArticleRevision: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("@/lib/article-media-assets", () => ({
+  collectArticleImageRefs: vi.fn(() => []),
+  syncArticleMediaUsage: vi.fn().mockResolvedValue(undefined),
 }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 
@@ -89,11 +97,13 @@ describe("PATCH /api/admin/articles/[id]", () => {
     vi.mocked(verifyAuth).mockResolvedValue(OWNER as never);
     prisma.article.findUnique.mockResolvedValue(existingArticle);
     prisma.article.findFirst.mockResolvedValue(null);
+    prisma.article.update.mockResolvedValue({});
     prisma.articleSlugRedirect.findUnique.mockResolvedValue(null);
-    tx.article.update.mockImplementation(async ({ data }: { data: Record<string, unknown> }) => ({
-      ...existingArticle,
-      ...data,
-    }));
+    tx.article.updateMany.mockResolvedValue({ count: 1 });
+    tx.article.findUniqueOrThrow.mockImplementation(async () => {
+      const lastCall = tx.article.updateMany.mock.calls[0];
+      return { ...existingArticle, ...(lastCall?.[0]?.data ?? {}) };
+    });
     tx.articleSlugRedirect.upsert.mockResolvedValue({});
     tx.articleSlugRedirect.deleteMany.mockResolvedValue({ count: 0 });
     tx.articleCollectionItem.deleteMany.mockResolvedValue({ count: 0 });
@@ -108,8 +118,12 @@ describe("PATCH /api/admin/articles/[id]", () => {
     });
 
     expect(res.status).toBe(200);
-    const updateCall = tx.article.update.mock.calls[0][0];
-    expect(updateCall.data).toEqual({ published: false });
+    const updateCall = tx.article.updateMany.mock.calls[0][0];
+    expect(updateCall.data).toEqual({
+      published: false,
+      publishedAt: null,
+      publishedNotifiedAt: null,
+    });
     expect(updateCall.data).not.toHaveProperty("content");
   });
 
@@ -136,7 +150,7 @@ describe("PATCH /api/admin/articles/[id]", () => {
       params: Promise.resolve({ id: ARTICLE_ID }),
     });
     expect(res.status).toBe(409);
-    expect(tx.article.update).not.toHaveBeenCalled();
+    expect(tx.article.updateMany).not.toHaveBeenCalled();
   });
 
   it("发布时若无专题返回 400", async () => {

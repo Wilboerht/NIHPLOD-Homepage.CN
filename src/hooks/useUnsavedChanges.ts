@@ -27,6 +27,34 @@ export function useUnsavedChanges(isDirty: boolean, message = "当前修改尚�
     return () => window.removeEventListener("beforeunload", handler);
   }, [isDirty]);
 
+  // 浏览器前进/后退守卫：压入一条同 URL 的历史记录，后退时先确认。
+  useEffect(() => {
+    if (!isDirty || typeof window === "undefined") return;
+    const marker = { ...(window.history.state ?? {}), __unsavedGuard: true };
+    window.history.pushState(marker, "", window.location.href);
+    let navigatingAway = false;
+
+    const handlePopState = () => {
+      if (navigatingAway) return;
+      void confirm({
+        title: "离开当前页面？",
+        description: message,
+        confirmText: "放弃修改",
+        type: "warning",
+      }).then((ok) => {
+        if (ok) {
+          navigatingAway = true;
+          window.history.back();
+        } else {
+          window.history.pushState(marker, "", window.location.href);
+        }
+      });
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, [confirm, isDirty, message]);
+
   // 站内 Link（侧边栏、面包屑等）导航守卫：beforeunload 不会拦截 SPA 跳转。
   // 捕获阶段拦截，确认后走 router.push；外链与带 modifier 的点击交给浏览器。
   useEffect(() => {
@@ -39,6 +67,13 @@ export function useUnsavedChanges(isDirty: boolean, message = "当前修改尚�
       const target = event.target as Element | null;
       const anchor = target?.closest("a[href]") as HTMLAnchorElement | null;
       if (!anchor) return;
+      // 富文本编辑器内部链接用于编辑，不触发离开确认
+      if (
+        anchor.isContentEditable ||
+        anchor.closest("[contenteditable]:not([contenteditable='false'])")
+      ) {
+        return;
+      }
       if (anchor.target === "_blank" || anchor.hasAttribute("download")) return;
       const href = anchor.getAttribute("href");
       if (!href || href.startsWith("#") || href.startsWith("mailto:") || href.startsWith("tel:")) {

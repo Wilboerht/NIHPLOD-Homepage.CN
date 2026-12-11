@@ -6,7 +6,13 @@ import { ImapFlow } from "imapflow";
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
-import { decryptAccountPassword, getEmailSettings } from "@/lib/email/accounts";
+import {
+  decryptAccountPassword,
+  emailSignatureConfigFromSettings,
+  getEmailSettings,
+} from "@/lib/email/accounts";
+import { buildSignedEmailBody, EMAIL_SIGNATURE_LOGO_PATH } from "@/lib/email/signature";
+import { SITE_URL } from "@/lib/site-url";
 import { isDangerousEmailAttachment, storeEmailAttachmentWithRetry } from "@/lib/email/attachments";
 import { buildEmailSnippet } from "@/lib/email/render";
 import { formatMailError } from "@/lib/email/errors";
@@ -30,7 +36,6 @@ export interface SendEmailInput {
     smtpHost: string;
     smtpPort: number;
     smtpSecure: boolean;
-    signatureText: string | null;
   };
   to: string[];
   cc: string[];
@@ -54,44 +59,8 @@ export interface SendEmailResult {
   internetMessageId: string | null;
 }
 
-function escapeHtml(value: string): string {
-  return value
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 function asJson(value: unknown): Prisma.InputJsonValue {
   return value as Prisma.InputJsonValue;
-}
-
-function buildSignature(
-  account: SendEmailInput["account"],
-  settingsSignature: string | null | undefined
-) {
-  return (account.signatureText?.trim() || settingsSignature?.trim() || "").trim();
-}
-
-function buildBody(
-  text: string,
-  html: string | null | undefined,
-  signature: string,
-  addSignature: boolean
-) {
-  if (!addSignature || !signature) {
-    return { text, html: html || null };
-  }
-  const textBody = `${text}\n\n-- \n${signature}`;
-  const signatureHtml = signature
-    .split(/\r?\n/)
-    .map((line) => escapeHtml(line))
-    .join("<br>");
-  const htmlBody = html
-    ? `${html}<div style="margin-top:16px;color:#666">-- <br>${signatureHtml}</div>`
-    : null;
-  return { text: textBody, html: htmlBody };
 }
 
 async function resolveThreading(inReplyToId: string | null | undefined, accountId: string) {
@@ -138,13 +107,18 @@ async function appendToSentFolder(account: SendEmailInput["account"], raw: Buffe
 
 export async function sendEmailMessage(input: SendEmailInput): Promise<SendEmailResult> {
   const settings = await getEmailSettings();
-  const signature = buildSignature(input.account, settings.signatureText);
-  const body = buildBody(input.text, input.html, signature, input.addSignature);
+  const body = buildSignedEmailBody({
+    text: input.text,
+    html: input.html,
+    addSignature: input.addSignature,
+    config: emailSignatureConfigFromSettings(settings),
+    // 收件人客户端需通过公网加载 Logo（与 Co-data 使用同一品牌文件）
+    logoUrl: `${SITE_URL}${EMAIL_SIGNATURE_LOGO_PATH}`,
+  });
   const threading = await resolveThreading(input.inReplyToId, input.account.id);
 
-  const from = input.account.displayName
-    ? `${input.account.displayName} <${input.account.address}>`
-    : input.account.address;
+  const displayName = input.account.displayName?.replace(/[\r\n]+/g, " ").trim();
+  const from = displayName ? `${displayName} <${input.account.address}>` : input.account.address;
   const messageId = input.internetMessageId || createEmailMessageId(input.account.address);
 
   const mailOptions: SendMailOptions = {

@@ -8,7 +8,7 @@ const { tx, prisma } = vi.hoisted(() => {
     articleProduct: { deleteMany: vi.fn(), createMany: vi.fn() },
   };
   const prisma = {
-    article: { findUnique: vi.fn() },
+    article: { findUnique: vi.fn(), update: vi.fn() },
     articleSlugRedirect: { findUnique: vi.fn() },
     articleCollection: { findMany: vi.fn() },
     product: { findMany: vi.fn() },
@@ -44,6 +44,14 @@ vi.mock("@/lib/articles", () => ({
   buildExcerptFromContent: vi.fn(() => "自动摘要"),
   getQualifiedTopicSlugsForArticle: vi.fn().mockResolvedValue([]),
 }));
+vi.mock("@/lib/article-media-assets", () => ({
+  collectArticleImageRefs: vi.fn(() => []),
+  syncArticleMediaUsage: vi.fn().mockResolvedValue(undefined),
+}));
+vi.mock("@/lib/article-revisions", () => ({
+  buildArticleRevisionSnapshot: vi.fn(() => ({})),
+  createArticleRevision: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn(), revalidateTag: vi.fn() }));
 
 import { POST } from "../route";
@@ -74,6 +82,7 @@ describe("POST /api/admin/articles", () => {
     vi.clearAllMocks();
     vi.mocked(verifyAuth).mockResolvedValue(OWNER as never);
     prisma.article.findUnique.mockResolvedValue(null);
+    prisma.article.update.mockResolvedValue({});
     prisma.articleSlugRedirect.findUnique.mockResolvedValue(null);
     prisma.articleCollection.findMany.mockResolvedValue([{ id: TOPIC_ID, slug: "barrier-repair" }]);
     prisma.product.findMany.mockResolvedValue([]);

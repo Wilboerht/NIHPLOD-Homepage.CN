@@ -115,6 +115,15 @@ describe("GeoFaqsSchema", () => {
   });
 });
 
+describe("ProductSchema advisorAiEnabled", () => {
+  it("默认关闭，允许显式开启", () => {
+    expect(ProductSchema.parse(baseProduct).advisorAiEnabled).toBe(false);
+    expect(
+      ProductSchema.parse({ ...baseProduct, advisorAiEnabled: true }).advisorAiEnabled
+    ).toBe(true);
+  });
+});
+
 describe("ProductSchema geoFaqs", () => {
   it("允许 null、undefined 和空数组", () => {
     expect(ProductSchema.safeParse({ ...baseProduct, geoFaqs: null }).success).toBe(true);

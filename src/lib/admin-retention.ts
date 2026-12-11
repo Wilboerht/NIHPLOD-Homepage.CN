@@ -76,6 +76,12 @@ export async function anonymizeDeletedAdmins(limit = 50): Promise<AnonymizeResul
       if (!done) continue;
       anonymized += 1;
 
+      // 清理该管理员的告警忽略记录（best-effort，且不与匿名化事务绑定：
+      // 迁移尚未执行时也不能影响账号匿名化主流程）
+      await prisma.systemAlertDismissal
+        .deleteMany({ where: { adminId: candidate.id } })
+        .catch((error) => apiConsole.warn("[AdminRetention] 清理告警忽略记录失败:", error));
+
       await createAuditLog({
         action: "admin_anonymized",
         targetType: "admin",

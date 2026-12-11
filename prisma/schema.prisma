@@ -32,6 +32,7 @@ model Product {
   origin                String? // 产地
   order                 Int            @default(0) // 排序（数字越小越靠前）
   published             Boolean        @default(false) // 是否发布
+  advisorAiEnabled      Boolean        @default(false) // 是否开放给护肤顾问 AI（仅已发布且分类可见时生效）
   pointRedeemable       Boolean        @default(false) // 是否可在用户面板积分兑换（兑换扣分 = ⌊价格 ÷ 当前兑礼率⌋）
   redeemStock           Int? // 积分兑换库存（null = 不限量；兑换时条件扣减，0 即拒绝）
   redeemLimitPerUser    Int? // 每用户限购数量（null = 不限购）
@@ -46,6 +47,7 @@ model Product {
 
   @@index([categoryId])
   @@index([published, order])
+  @@index([published, advisorAiEnabled])
   @@index([pointRedeemable, published])
 }
 
@@ -63,21 +65,79 @@ model Article {
   coverImageAlt  String?
   tags           String[]  @default([])
   authorName     String? // 为空时展示 NIHPLOD 旎柏
-  published      Boolean   @default(false)
-  publishedAt    DateTime? // 发布时间（发布时写入；公开查询要求 <= now）
-  featured       Boolean   @default(false)
-  order          Int       @default(0) // 预留排序
-  seoTitle       String?
-  seoDescription String?
-  createdAt      DateTime  @default(now())
-  updatedAt      DateTime  @default(now()) @updatedAt
+  published            Boolean   @default(false)
+  publishedAt          DateTime? // 发布时间（发布/定时发布时间；公开查询要求 <= now）
+  publishedNotifiedAt  DateTime? // 定时发布到期后已推送搜索引擎的时间（避免重复推送）
+  deletedAt            DateTime? // 回收站删除时间；为空表示正常
+  featured             Boolean   @default(false)
+  order                Int       @default(0) // 预留排序
+  seoTitle             String?
+  seoDescription       String?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @default(now()) @updatedAt
 
   relatedProducts ArticleProduct[]
   collections     ArticleCollectionItem[]
   slugRedirects   ArticleSlugRedirect[]
+  revisions       ArticleRevision[]
+  mediaUsages     ArticleMediaUsage[]
 
   @@index([published, publishedAt(sort: Desc)])
   @@index([featured, published])
+  @@index([deletedAt, updatedAt(sort: Desc)])
+  @@index([deletedAt, publishedAt(sort: Desc)])
+  @@index([publishedNotifiedAt, publishedAt])
+}
+
+// 文章版本快照：每次编辑/删除前保存，用于版本历史与恢复
+model ArticleRevision {
+  id         String   @id @default(cuid())
+  articleId  String
+  article    Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  editorId   String?
+  editorName String?
+  reason     String // create/update/delete/restore
+  title      String
+  slug       String
+  published  Boolean
+  publishedAt DateTime?
+  snapshot   Json
+  createdAt  DateTime @default(now())
+
+  @@index([articleId, createdAt(sort: Desc)])
+}
+
+// 品牌动态媒体资产：记录上传到站内媒体库的文件与派生对象
+model ArticleMediaAsset {
+  id          String   @id @default(cuid())
+  url         String   @unique
+  objectKey   String
+  derivedUrls String[] @default([])
+  filename    String?
+  contentType String?
+  sizeBytes   Int?
+  width       Int?
+  height      Int?
+  createdBy   String?
+  createdAt   DateTime @default(now())
+
+  usages ArticleMediaUsage[]
+
+  @@index([createdAt(sort: Desc)])
+}
+
+// 文章 ↔ 媒体资产引用：软删除时保留，彻底删除后级联清理
+model ArticleMediaUsage {
+  assetId   String
+  articleId String
+  kind      String // cover/content
+  createdAt DateTime @default(now())
+
+  asset   ArticleMediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
+  article Article            @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@id([assetId, articleId, kind])
+  @@index([articleId])
 }
 
 // 文章 slug 历史重定向：修改 slug 后，旧 slug 308 到当前文章页
@@ -122,6 +182,7 @@ model ArticleCollection {
   items ArticleCollectionItem[]
 
   @@index([featured, order])
+  @@index([order, createdAt])
 }
 
 model ArticleCollectionItem {
@@ -463,9 +524,10 @@ model User {
   oauthConsents        UserConsent[]            @relation("UserConsentUser")
   privacyConsents      PrivacyConsent[]
   userConsentStates    UserConsentState[]
-  supportConversations SupportConversation[]
-  advisorProfile       AdvisorProfile?
-  advisorAiConsent     AdvisorAiConsent?
+  supportConversations   SupportConversation[]
+  supportChatAttachments SupportChatAttachment[]
+  advisorProfile         AdvisorProfile?
+  advisorAiConsent       AdvisorAiConsent?
 
   externalIdentities     ExternalIdentity[]
   accountDeletionRequest AccountDeletionRequest?
@@ -558,10 +620,40 @@ model SupportMessage {
   createdAt          DateTime  @default(now())
 
   conversation SupportConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  chatAttachment SupportChatAttachment?
 
   @@unique([conversationId, clientMessageId])
   @@index([conversationId, createdAt(sort: Desc)])
   @@index([senderType, createdAt(sort: Desc)])
+}
+
+/**
+ * 客服会话图片附件：上传后先 PENDING，发送消息时绑定为 ATTACHED。
+ * 存储 key 只保存在服务端；接口仅暴露附件 id + 短时签名 URL。
+ * aiProcessed=true 表示该图片已成功交给 AI 视觉模型处理（用于每日额度统计）。
+ */
+model SupportChatAttachment {
+  id                String   @id @default(cuid())
+  userId            String
+  uploadedByAdminId String?
+  objectKey         String   @unique
+  contentType       String   @default("image/webp")
+  sizeBytes         Int
+  width             Int
+  height            Int
+  status            String   @default("PENDING") // PENDING | ATTACHED
+  aiProcessed       Boolean  @default(false)
+  aiProcessedAt     DateTime?
+  messageId         String?  @unique
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @default(now()) @updatedAt
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  message SupportMessage? @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt(sort: Desc)])
+  @@index([status, createdAt])
+  @@index([userId, aiProcessed, aiProcessedAt])
 }
 
 /**
@@ -1104,7 +1196,7 @@ model NotificationOutbox {
 model WecomRouteOverride {
   id             String    @id @default(cuid())
   eventKey       String
-  target         String // main | ops | jobs
+  target         String // main | ops | jobs | alerts
   enabled        Boolean
   mutedUntil     DateTime? // 仅 critical main 临时静音
   updatedById    String?
@@ -1380,6 +1472,23 @@ model SystemAlertState {
   lastSeenAt  DateTime?
   resolvedAt  DateTime?
   updatedAt   DateTime  @updatedAt
+}
+
+/**
+ * 管理员对系统告警的“忽略”记录。
+ * - 按管理员隔离，只影响自己的页头/仪表盘提醒；
+ * - 存忽略时的计数：计数继续增长时告警重新出现；
+ * - 告警恢复（RESOLVED）时由同步任务清空，便于下次重新提醒。
+ */
+model SystemAlertDismissal {
+  adminId     String
+  alertKey    String
+  count       Int
+  dismissedAt DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@id([adminId, alertKey])
+  @@index([alertKey])
 }
 
 /**
@@ -2208,9 +2317,10 @@ model EmailAccount {
   passwordEnc      String    @db.Text
   isEnabled        Boolean   @default(true)
   isDefaultSender  Boolean   @default(false)
+  /// 已弃用：公司签名统一由 EmailSettings 管理（与 Co-data 对齐）
   signatureText    String?   @db.Text
   notifyEnabled    Boolean   @default(true)
-  notifyTargets    String[]  @default(["main"])
+  notifyTargets    String[]  @default(["ops"])
   allowedRoles     String[]  @default(["admin", "ops", "support"])
   lastSyncAt       DateTime?
   lastSyncError    String?   @db.Text
@@ -2228,13 +2338,15 @@ model EmailAccount {
 
 /// IMAP 增量同步游标（按账号 + 文件夹）
 model EmailSyncState {
-  accountId   String
-  folder      String
-  imapPath    String?
-  uidValidity BigInt?
-  lastUid     BigInt?
-  lastSyncAt  DateTime?
-  lastError   String?   @db.Text
+  accountId        String
+  folder           String
+  imapPath         String?
+  uidValidity      BigInt?
+  lastUid          BigInt?
+  lastSyncAt       DateTime?
+  /// 上一次与服务端做「删除/已读/星标」对账的时间（低频执行）
+  lastReconciledAt DateTime?
+  lastError        String?   @db.Text
 
   account EmailAccount @relation(fields: [accountId], references: [id], onDelete: Cascade)
 
@@ -2390,7 +2502,18 @@ model EmailDraftAttachment {
 /// 邮件服务全局设置单例（id 固定为 default）
 model EmailSettings {
   id               String   @id @default("default")
+  /// 旧版纯文本签名，已弃用；公司签名使用下方结构化字段（与 Co-data 对齐）
   signatureText    String?  @db.Text
+  signatureEnabled Boolean  @default(true)
+  brandName        String   @default("NIHPLOD 旎柏")
+  tagline          String   @default("")
+  website          String   @default("https://nihplod.cn/")
+  contactEmail     String   @default("pr@nihplod.cn")
+  contactPhone     String   @default("")
+  contactWechat    String   @default("")
+  address          String   @default("上海市普陀区大渡河路 1460 号（信泰中心）T3 栋 610 室")
+  footerText       String   @default("")
+  accentColor      String   @default("#00263e")
   updatedByAdminId String?
   updatedAt        DateTime @updatedAt
 }

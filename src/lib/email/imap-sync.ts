@@ -4,7 +4,11 @@ import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
 import { decryptAccountPassword, getEnabledEmailAccounts } from "@/lib/email/accounts";
-import { isDangerousEmailAttachment, storeEmailAttachmentWithRetry } from "@/lib/email/attachments";
+import {
+  deleteEmailAttachmentObjectWithRetry,
+  isDangerousEmailAttachment,
+  storeEmailAttachmentWithRetry,
+} from "@/lib/email/attachments";
 import { scanEmailAttachment } from "@/lib/email/antivirus";
 import { buildEmailSnippet } from "@/lib/email/render";
 import { notifyNewEmailMessages, type NotifiableEmail } from "@/lib/email/notify";
@@ -32,6 +36,12 @@ const ACCOUNT_TIMEOUT_MS = envInt("EMAIL_ACCOUNT_SYNC_TIMEOUT_MS", 120000);
 const RUN_BUDGET_MS = envInt("EMAIL_SYNC_RUN_BUDGET_MS", 240000);
 const ACCOUNT_SOFT_BUDGET_MS = Math.max(30000, ACCOUNT_TIMEOUT_MS - 30000);
 const SECONDARY_BATCH_SIZE = Math.min(BATCH_SIZE, 10);
+/** 与服务端核对删除/已读/星标的低频间隔（默认 1 小时；大邮箱按 UID 数跳过 flags 同步） */
+const RECONCILE_INTERVAL_MS = envInt("EMAIL_SYNC_RECONCILE_INTERVAL_MS", 60 * 60 * 1000);
+const RECONCILE_FLAG_LIMIT = envInt("EMAIL_SYNC_RECONCILE_FLAG_LIMIT", 3000);
+/** 本地刚改过 flags 的邮件给 IMAP 回写留出宽限，避免对账把本地操作回滚 */
+const LOCAL_FLAG_GRACE_MS = 2 * 60 * 1000;
+const RECONCILE_UID_BATCH = 400;
 
 export interface EmailSyncAccountResult {
   accountId: string;
@@ -223,16 +233,29 @@ async function persistParsedMessage(input: {
     new Date();
   const messageId = parsed?.messageId ?? envelope?.messageId ?? null;
   const bounce = isBounceEmail(fromAddress, subject);
+  const skippedAttachments = (parsed?.attachments ?? [])
+    .filter((attachment) => attachment.content && attachment.content.length > MAX_ATTACHMENT_BYTES)
+    .map((attachment) => (attachment.filename ?? "attachment").slice(0, 200))
+    .slice(0, 20);
   const metadata: Record<string, unknown> = {};
   if (input.oversized) metadata.oversized = true;
   if (bounce) metadata.bounce = true;
+  if (skippedAttachments.length > 0) metadata.skippedAttachments = skippedAttachments;
 
   if (input.folder === "SENT" && messageId) {
     const existing = await prisma.emailMessage.findFirst({
       where: { accountId: input.accountId, folder: input.folder, messageId },
-      select: { id: true },
+      select: { id: true, uid: true },
     });
-    if (existing) return { created: false, messageId: null };
+    if (existing) {
+      // 本地已发送副本原本没有 IMAP UID；补上后即可参与已读/星标对账与服务端删除清理
+      if (existing.uid === null) {
+        await prisma.emailMessage
+          .update({ where: { id: existing.id }, data: { uid: input.uid } })
+          .catch(() => undefined);
+      }
+      return { created: false, messageId: null };
+    }
   }
 
   let createdMessageId: string | null = null;
@@ -345,6 +368,8 @@ async function syncFolder(input: {
       where: { accountId_folder: { accountId: account.id, folder } },
     });
     const validityChanged = Boolean(state && state.uidValidity !== uidValidity);
+    // 首次同步 / UIDVALIDITY 重建只补齐历史，不把旧邮件当“新邮件”通知企微
+    const initialSync = !state || validityChanged;
 
     if (validityChanged) {
       await prisma.emailMessage.updateMany({
@@ -409,7 +434,7 @@ async function syncFolder(input: {
         let parsed: ParsedMail | null = null;
         if (source) {
           try {
-            parsed = await simpleParser(source);
+            parsed = await simpleParser(source, { keepCidLinks: true });
           } catch (error) {
             apiConsole.warn("[EmailSync] 邮件解析失败，降级为信封信息:", formatMailError(error));
           }
@@ -435,7 +460,7 @@ async function syncFolder(input: {
           });
           if (persisted.created) {
             result.created += 1;
-            if (folder === "INBOX" && persisted.messageId) {
+            if (folder === "INBOX" && persisted.messageId && !initialSync) {
               notifications.push({
                 id: persisted.messageId,
                 subject: (parsed?.subject ?? message.envelope?.subject ?? "（无主题）").slice(
@@ -473,6 +498,12 @@ async function syncFolder(input: {
       }
     }
 
+    try {
+      await reconcileFolder({ client, accountId: account.id, folder, state });
+    } catch (error) {
+      apiConsole.warn(`[EmailSync] ${folder} 对账失败:`, formatMailError(error));
+    }
+
     await prisma.emailSyncState
       .update({
         where: { accountId_folder: { accountId: account.id, folder } },
@@ -482,6 +513,92 @@ async function syncFolder(input: {
   } finally {
     lock.release();
   }
+}
+
+/**
+ * 低频对账：把本地缓存与服务端对齐。
+ * - 服务端已删除/移动走的邮件：删除本地记录（含附件私有存储）；
+ * - 服务端已读/星标变化：回写本地（本地刚操作过的邮件留 2 分钟宽限）；
+ * - 大邮箱（UID 数超过上限）只清理删除，跳过 flags 拉取，避免一次拉取过多。
+ */
+async function reconcileFolder(input: {
+  client: ImapFlow;
+  accountId: string;
+  folder: EmailFolder;
+  state: { lastReconciledAt: Date | null };
+}): Promise<void> {
+  const { client, accountId, folder, state } = input;
+  const now = Date.now();
+  if (state.lastReconciledAt && now - state.lastReconciledAt.getTime() < RECONCILE_INTERVAL_MS) {
+    return;
+  }
+
+  const searchResult = await client.search({ all: true }, { uid: true, strict: true });
+  if (!Array.isArray(searchResult)) {
+    // false/undefined 表示搜索失败或邮箱未选中；绝不能按“全部已删除”处理
+    apiConsole.warn(`[EmailSync] ${folder} 对账搜索失败，跳过本轮`);
+    return;
+  }
+  const serverUidSet = new Set(searchResult.map((uid) => String(uid)));
+
+  const local = await prisma.emailMessage.findMany({
+    where: { accountId, folder, uid: { not: null } },
+    select: { id: true, uid: true, isRead: true, isStarred: true, updatedAt: true },
+  });
+  const localByUid = new Map(local.map((message) => [String(message.uid), message]));
+
+  const missing = local.filter((message) => !serverUidSet.has(String(message.uid)));
+  if (missing.length > 0) {
+    const missingIds = missing.map((message) => message.id);
+    const attachments = await prisma.emailAttachment.findMany({
+      where: { messageId: { in: missingIds } },
+      select: { storageKey: true },
+    });
+    await prisma.emailMessage.deleteMany({ where: { id: { in: missingIds } } });
+    for (const attachment of attachments) {
+      await deleteEmailAttachmentObjectWithRetry(attachment.storageKey).catch(() => undefined);
+    }
+    apiConsole.info(`[EmailSync] ${folder} 对账清理本地已删除邮件 ${missing.length} 封`);
+  }
+
+  if (local.length <= RECONCILE_FLAG_LIMIT) {
+    const uids = local.map((message) => String(message.uid)).filter((uid) => serverUidSet.has(uid));
+    const updates: { id: string; isRead: boolean; isStarred: boolean }[] = [];
+    for (let index = 0; index < uids.length; index += RECONCILE_UID_BATCH) {
+      const chunk = uids.slice(index, index + RECONCILE_UID_BATCH).map(Number);
+      if (chunk.length === 0) continue;
+      for await (const message of client.fetch(chunk, { uid: true, flags: true }, { uid: true })) {
+        const localRow = localByUid.get(String(message.uid));
+        if (!localRow) continue;
+        if (Date.now() - localRow.updatedAt.getTime() < LOCAL_FLAG_GRACE_MS) continue;
+        const isRead = message.flags?.has("\\Seen") ?? false;
+        const isStarred = message.flags?.has("\\Flagged") ?? false;
+        if (localRow.isRead !== isRead || localRow.isStarred !== isStarred) {
+          updates.push({ id: localRow.id, isRead, isStarred });
+        }
+      }
+    }
+    for (const update of updates) {
+      await prisma.emailMessage.update({
+        where: { id: update.id },
+        data: { isRead: update.isRead, isStarred: update.isStarred },
+      });
+    }
+    if (updates.length > 0) {
+      apiConsole.info(`[EmailSync] ${folder} 对账同步已读/星标 ${updates.length} 封`);
+    }
+  } else {
+    apiConsole.info(
+      `[EmailSync] ${folder} 本地缓存 ${local.length} 封超过 flags 对账上限，仅清理删除`
+    );
+  }
+
+  await prisma.emailSyncState
+    .update({
+      where: { accountId_folder: { accountId, folder } },
+      data: { lastReconciledAt: new Date() },
+    })
+    .catch(() => undefined);
 }
 
 async function syncAccount(accountId: string): Promise<EmailSyncAccountResult> {
@@ -747,13 +864,15 @@ export async function syncAllEmailAccounts(adminRole?: string): Promise<EmailSyn
   return results;
 }
 
-export async function setEmailMessageSeen(input: {
+export async function setEmailMessageFlags(input: {
   accountId: string;
   folder: string;
   uid: bigint | null;
-  seen: boolean;
+  seen?: boolean;
+  flagged?: boolean;
 }): Promise<boolean> {
   if (!input.uid) return false;
+  if (input.seen === undefined && input.flagged === undefined) return false;
   const account = await prisma.emailAccount.findUnique({ where: { id: input.accountId } });
   if (!account || !account.isEnabled) return false;
   const state = await prisma.emailSyncState.findUnique({
@@ -767,21 +886,44 @@ export async function setEmailMessageSeen(input: {
     await client.connect();
     const lock = await client.getMailboxLock(path);
     try {
-      if (input.seen) {
-        await client.messageFlagsAdd(String(input.uid), ["\\Seen"], { uid: true });
-      } else {
-        await client.messageFlagsRemove(String(input.uid), ["\\Seen"], { uid: true });
+      if (input.seen !== undefined) {
+        if (input.seen) {
+          await client.messageFlagsAdd(String(input.uid), ["\\Seen"], { uid: true });
+        } else {
+          await client.messageFlagsRemove(String(input.uid), ["\\Seen"], { uid: true });
+        }
+      }
+      if (input.flagged !== undefined) {
+        if (input.flagged) {
+          await client.messageFlagsAdd(String(input.uid), ["\\Flagged"], { uid: true });
+        } else {
+          await client.messageFlagsRemove(String(input.uid), ["\\Flagged"], { uid: true });
+        }
       }
       return true;
     } finally {
       lock.release();
     }
   } catch (error) {
-    apiConsole.warn("[EmailSync] 回写已读状态失败:", formatMailError(error));
+    apiConsole.warn("[EmailSync] 回写邮件状态失败:", formatMailError(error));
     return false;
   } finally {
     try {
       client.close();
     } catch {}
   }
+}
+
+export async function setEmailMessageSeen(input: {
+  accountId: string;
+  folder: string;
+  uid: bigint | null;
+  seen: boolean;
+}): Promise<boolean> {
+  return setEmailMessageFlags({
+    accountId: input.accountId,
+    folder: input.folder,
+    uid: input.uid,
+    seen: input.seen,
+  });
 }

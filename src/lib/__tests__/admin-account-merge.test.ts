@@ -61,6 +61,7 @@ const tx = {
     delete: vi.fn().mockResolvedValue({}),
   },
   supportMessage: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+  supportChatAttachment: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
   advisorProfile: {
     findUnique: vi.fn().mockResolvedValue(null),
     update: vi.fn().mockResolvedValue({}),
@@ -258,6 +259,10 @@ describe("admin account merge", () => {
     expect(tx.refreshToken.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ data: expect.objectContaining({ revokedReason: "account_merge" }) })
     );
+    expect(tx.supportChatAttachment.updateMany).toHaveBeenCalledWith({
+      where: { userId: source.id },
+      data: { userId: target.id },
+    });
     expect(tx.userConsent.updateMany).toHaveBeenCalled();
     expect(mocks.audit).toHaveBeenCalledWith(
       tx,

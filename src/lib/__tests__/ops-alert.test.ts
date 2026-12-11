@@ -13,7 +13,11 @@ const prismaMock = vi.hoisted(() => ({
   jobApplication: { count: vi.fn(), aggregate: vi.fn() },
   spentAdjustmentApplication: { count: vi.fn(), aggregate: vi.fn() },
   pointRedemption: { count: vi.fn(), aggregate: vi.fn(), findMany: vi.fn() },
-  product: { findMany: vi.fn() },
+  product: { findMany: vi.fn(), count: vi.fn() },
+  user: { count: vi.fn() },
+  adminApprovalRequest: { count: vi.fn() },
+  supportMessage: { count: vi.fn() },
+  supportConversation: { aggregate: vi.fn() },
 }));
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
 
@@ -87,12 +91,20 @@ describe("ops-alert", () => {
     expect(content).toContain("退还积分：500");
   });
 
-  it("运营日报汇总新增、待办、积压与库存", async () => {
+  it("运营日报：综合管理群发关键指标，运营群发完整明细", async () => {
     const oldest = new Date(NOW.getTime() - 3 * 24 * 60 * 60 * 1000);
-    prismaMock.contactMessage.count.mockResolvedValueOnce(5).mockResolvedValueOnce(2);
-    prismaMock.jobApplication.count.mockResolvedValueOnce(3).mockResolvedValueOnce(1);
-    prismaMock.spentAdjustmentApplication.count.mockResolvedValueOnce(2).mockResolvedValueOnce(1);
-    prismaMock.pointRedemption.count.mockResolvedValueOnce(1).mockResolvedValueOnce(1);
+    prismaMock.contactMessage.count.mockResolvedValue(5);
+    prismaMock.jobApplication.count.mockResolvedValue(3);
+    prismaMock.spentAdjustmentApplication.count.mockResolvedValue(2);
+    prismaMock.pointRedemption.count.mockResolvedValue(1);
+    prismaMock.user.count.mockResolvedValue(4);
+    prismaMock.adminApprovalRequest.count.mockResolvedValue(2);
+    prismaMock.product.count.mockResolvedValue(1);
+    prismaMock.supportMessage.count.mockResolvedValue(6);
+    prismaMock.supportConversation.aggregate.mockResolvedValue({
+      _count: 1,
+      _min: { lastMessageAt: oldest },
+    });
     prismaMock.contactMessage.aggregate.mockResolvedValue({
       _count: 4,
       _min: { createdAt: oldest },
@@ -103,28 +115,88 @@ describe("ops-alert", () => {
     });
     prismaMock.spentAdjustmentApplication.aggregate.mockResolvedValue({
       _count: 3,
-      _sum: { amountClaimed: 5000 },
+      _sum: { amountClaimed: 5000, reviewAmount: 2000 },
       _min: { createdAt: oldest },
     });
     prismaMock.pointRedemption.aggregate.mockResolvedValue({
       _count: 2,
+      _sum: { points: 300, refundedPoints: 100 },
       _min: { createdAt: oldest },
     });
 
     await sendOpsDailyDigest(NOW);
 
-    expect(notifyMock).toHaveBeenCalledTimes(1);
-    const payload = lastNotification();
-    expect(payload.type).toBe("ops");
-    expect(payload.title).toContain("运营日报");
-    const content = payload.lines.join("\n");
-    expect(content).toContain("留言：5");
-    expect(content).toContain("简历：3");
-    expect(content).toContain("积分申请：2");
-    expect(content).toContain("兑换申请：1");
-    expect(content).toContain("申报 ¥5000");
-    expect(content).toContain("留言未读 >24h：2");
-    expect(content).not.toContain("礼品库存");
+    const calls = notifyMock.mock.calls.map((call) => call[0]);
+    const main = calls.find((item) => item.ruleKey.includes(":main:"));
+    const ops = calls.find((item) => item.ruleKey.includes(":ops:"));
+
+    expect(calls).toHaveLength(2);
+    expect(main).toMatchObject({
+      eventKey: "ops.daily_digest",
+      type: "ops",
+      targetAllowlist: ["main"],
+    });
+    expect(main.title).toContain("运营日报");
+    const mainContent = main.lines.join("\n");
+    expect(mainContent).toContain("新增用户：4");
+    expect(mainContent).toContain("消费补录通过：3 笔 / ¥2,000");
+    expect(mainContent).toContain("兑换履约：2 笔 / 300 积分");
+    expect(mainContent).toContain("售后退分：2 笔 / 100 积分");
+    expect(mainContent).toContain("客服回复：6 条");
+    expect(mainContent).toContain("客服待回复：1 个");
+    expect(mainContent).toContain("审批待处理：2 笔");
+    expect(mainContent).toContain("礼品低库存：1 个");
+    expect(mainContent).toContain("/admin/approvals");
+
+    expect(ops).toMatchObject({
+      eventKey: "ops.daily_digest",
+      type: "ops",
+      targetAllowlist: ["ops"],
+    });
+    expect(ops.title).toContain("运营日报");
+    const opsContent = ops.lines.join("\n");
+    expect(opsContent).toContain("留言：5");
+    expect(opsContent).toContain("简历：3");
+    expect(opsContent).toContain("消费补录申请：2");
+    expect(opsContent).toContain("兑换申请：1");
+    expect(opsContent).toContain("客服回复：6 条");
+    expect(opsContent).toContain("申报 ¥5,000");
+    expect(opsContent).toContain("留言未读 >24h：5");
+  });
+
+  it("cron 延迟跨过 0 点时回退统计前一天全天", async () => {
+    prismaMock.contactMessage.count.mockResolvedValue(0);
+    prismaMock.jobApplication.count.mockResolvedValue(0);
+    prismaMock.spentAdjustmentApplication.count.mockResolvedValue(0);
+    prismaMock.pointRedemption.count.mockResolvedValue(0);
+    prismaMock.user.count.mockResolvedValue(0);
+    prismaMock.adminApprovalRequest.count.mockResolvedValue(0);
+    prismaMock.product.count.mockResolvedValue(0);
+    prismaMock.supportMessage.count.mockResolvedValue(0);
+    prismaMock.supportConversation.aggregate.mockResolvedValue({
+      _count: 0,
+      _min: { lastMessageAt: null },
+    });
+    prismaMock.contactMessage.aggregate.mockResolvedValue({ _count: 0, _min: { createdAt: null } });
+    prismaMock.jobApplication.aggregate.mockResolvedValue({ _count: 0, _min: { createdAt: null } });
+    prismaMock.spentAdjustmentApplication.aggregate.mockResolvedValue({
+      _count: 0,
+      _sum: { amountClaimed: 0, reviewAmount: 0 },
+      _min: { createdAt: null },
+    });
+    prismaMock.pointRedemption.aggregate.mockResolvedValue({
+      _count: 0,
+      _sum: { points: 0, refundedPoints: 0 },
+      _min: { createdAt: null },
+    });
+
+    // UTC 2026-10-28 16:10 = UTC+8 2026-10-29 00:10
+    await sendOpsDailyDigest(new Date("2026-10-28T16:10:00Z"));
+
+    const calls = notifyMock.mock.calls.map((call) => call[0]);
+    expect(calls).toHaveLength(2);
+    expect(calls[0].ruleKey).toContain("2026-10-28");
+    expect(calls[0].title).toContain("2026-10-28");
   });
 
   it("礼品低库存单独预警，且无低库存时不发送", async () => {

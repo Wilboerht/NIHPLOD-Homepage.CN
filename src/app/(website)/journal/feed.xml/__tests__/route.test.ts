@@ -20,7 +20,7 @@ describe("GET /journal/feed.xml", () => {
         slug: "what-is-liposome",
         title: "脂质体 <与> 吸收率",
         description: "摘要 & 说明",
-        publishedAt: new Date("2026-12-08T00:00:00Z"),
+        publishedAt: "2026-12-08T00:00:00.000Z",
         tags: ["成分", "屏障修护"],
       },
     ]);

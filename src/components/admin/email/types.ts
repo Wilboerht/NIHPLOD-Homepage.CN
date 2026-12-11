@@ -73,8 +73,10 @@ export interface EmailDetail {
     isStarred: boolean;
     isOutbound: boolean;
     isBounce: boolean;
+    /** 超过单附件同步上限、未保存到本地的附件名 */
+    skippedAttachments: string[];
     inReplyTo: string | null;
-    renderedHtml: string;
+    hasRemoteImages: boolean;
     textBody: string | null;
   };
   attachments: EmailAttachmentSummary[];
@@ -119,7 +121,18 @@ export interface EmailDraftItem {
 }
 
 export interface EmailSettings {
+  /** 旧版纯文本签名（已弃用，仅为兼容保留） */
   signatureText: string | null;
+  signatureEnabled: boolean;
+  brandName: string;
+  tagline: string;
+  website: string;
+  contactEmail: string;
+  contactPhone: string;
+  contactWechat: string;
+  address: string;
+  footerText: string;
+  accentColor: string;
   updatedAt: string | null;
 }
 

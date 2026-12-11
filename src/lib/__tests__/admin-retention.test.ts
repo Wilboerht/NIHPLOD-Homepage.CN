@@ -11,6 +11,9 @@ const mocks = vi.hoisted(() => {
     adminEmailHistory: {
       create: vi.fn().mockResolvedValue({}),
     },
+    systemAlertDismissal: {
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
     $executeRaw: vi.fn().mockResolvedValue([]),
     $transaction: vi.fn(),
   };
@@ -146,6 +149,9 @@ describe("anonymizeDeletedAdmins 离职账号匿名化", () => {
         actorType: "SYSTEM",
       })
     );
+    expect(
+      (mocks.prisma.systemAlertDismissal as { deleteMany: ReturnType<typeof vi.fn> }).deleteMany
+    ).toHaveBeenCalledWith({ where: { adminId: "admin-old" } });
   });
 
   it("并发 CAS 失败时不重复写审计", async () => {

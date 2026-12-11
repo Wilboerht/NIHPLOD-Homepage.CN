@@ -18,11 +18,25 @@ import { UpdateCollectionSchema } from "@/schemas/article-collection";
 
 export const dynamic = "force-dynamic";
 
+class StaleTopicError extends Error {
+  constructor() {
+    super("STALE_TOPIC");
+    this.name = "StaleTopicError";
+  }
+}
+
+class OrphanedPublishedArticleError extends Error {
+  constructor(readonly articleTitle: string) {
+    super("ORPHANED_PUBLISHED_ARTICLE");
+    this.name = "OrphanedPublishedArticleError";
+  }
+}
+
 async function countPublishedArticles(collectionId: string): Promise<number> {
   return prisma.articleCollectionItem.count({
     where: {
       collectionId,
-      article: { published: true, publishedAt: { lte: new Date() } },
+      article: { published: true, publishedAt: { lte: new Date() }, deletedAt: null },
     },
   });
 }
@@ -158,6 +172,25 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       );
     }
 
+    const expectedUpdatedAt = validated.expectedUpdatedAt
+      ? new Date(validated.expectedUpdatedAt)
+      : null;
+    if (expectedUpdatedAt && Number.isNaN(expectedUpdatedAt.getTime())) {
+      return NextResponse.json(
+        { success: false, error: { code: "VALIDATION_ERROR", message: "版本参数无效" } },
+        { status: 400 }
+      );
+    }
+    if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== existing.updatedAt.getTime()) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "STALE_TOPIC", message: "专题已被其他人修改，请刷新页面后重试" },
+        },
+        { status: 409 }
+      );
+    }
+
     if (validated.slug !== undefined && validated.slug !== existing.slug) {
       return NextResponse.json(
         {
@@ -232,9 +265,46 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (validated.indexable !== undefined) updateData.indexable = validated.indexable;
     if (validated.order !== undefined) updateData.order = validated.order;
 
+    const updateManyData = {
+      ...(updateData as Prisma.ArticleCollectionUpdateManyMutationInput),
+      ...(articleIds !== undefined ? { updatedAt: new Date() } : {}),
+    };
+
     const updated = await prisma.$transaction(async (tx) => {
-      const collection = await tx.articleCollection.update({ where: { id }, data: updateData });
+      // 条件更新：以读取到的 updatedAt 作为版本号，避免并发保存静默覆盖
+      if (Object.keys(updateManyData).length > 0) {
+        const updateResult = await tx.articleCollection.updateMany({
+          where: { id, updatedAt: expectedUpdatedAt ?? existing.updatedAt },
+          data: updateManyData,
+        });
+        if (updateResult.count === 0) throw new StaleTopicError();
+      }
+
       if (articleIds !== undefined) {
+        const currentItems = await tx.articleCollectionItem.findMany({
+          where: { collectionId: id },
+          select: {
+            articleId: true,
+            article: { select: { title: true, published: true } },
+          },
+        });
+        const nextIds = new Set(articleIds);
+        const removedPublished = currentItems.filter(
+          (item) => !nextIds.has(item.articleId) && item.article.published
+        );
+        if (removedPublished.length > 0) {
+          const stillAssigned = await tx.articleCollectionItem.findMany({
+            where: {
+              articleId: { in: removedPublished.map((item) => item.articleId) },
+              collectionId: { not: id },
+            },
+            select: { articleId: true },
+          });
+          const stillAssignedIds = new Set(stillAssigned.map((item) => item.articleId));
+          const orphaned = removedPublished.find((item) => !stillAssignedIds.has(item.articleId));
+          if (orphaned) throw new OrphanedPublishedArticleError(orphaned.article.title);
+        }
+
         await tx.articleCollectionItem.deleteMany({ where: { collectionId: id } });
         if (articleIds.length > 0) {
           await tx.articleCollectionItem.createMany({
@@ -245,8 +315,23 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
             })),
           });
         }
+
+        // 最终不变量：本次受影响的已发布文章必须仍归属至少一个专题
+        const affectedArticleIds = Array.from(
+          new Set([...currentItems.map((item) => item.articleId), ...articleIds])
+        );
+        const orphan = await tx.article.findFirst({
+          where: {
+            id: { in: affectedArticleIds },
+            published: true,
+            collections: { none: {} },
+          },
+          select: { title: true },
+        });
+        if (orphan) throw new OrphanedPublishedArticleError(orphan.title);
       }
-      return collection;
+
+      return tx.articleCollection.findUniqueOrThrow({ where: { id } });
     });
 
     const publishedCount = await countPublishedArticles(id);
@@ -282,6 +367,27 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       },
     });
   } catch (error) {
+    if (error instanceof StaleTopicError) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "STALE_TOPIC", message: "专题已被其他人修改，请刷新页面后重试" },
+        },
+        { status: 409 }
+      );
+    }
+    if (error instanceof OrphanedPublishedArticleError) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "ARTICLE_REQUIRES_TOPIC",
+            message: `「${error.articleTitle}」已发布，至少需要保留一个专题；请先在该文章中调整归属`,
+          },
+        },
+        { status: 409 }
+      );
+    }
     apiConsole.error("更新品牌动态专题失败:", error);
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -332,12 +438,7 @@ export async function DELETE(
 
     const existing = await prisma.articleCollection.findUnique({
       where: { id },
-      select: {
-        id: true,
-        title: true,
-        slug: true,
-        _count: { select: { items: true } },
-      },
+      select: { id: true, title: true, slug: true },
     });
     if (!existing) {
       return NextResponse.json(
@@ -346,20 +447,32 @@ export async function DELETE(
       );
     }
 
-    if (existing._count.items > 0) {
+    // 条件删除：把“无文章”作为删除条件，避免计数后并发加入文章被级联删除
+    const deleted = await prisma.articleCollection.deleteMany({
+      where: { id, items: { none: {} } },
+    });
+    if (deleted.count === 0) {
+      const stillThere = await prisma.articleCollection.findUnique({
+        where: { id },
+        select: { _count: { select: { items: true } } },
+      });
+      if (!stillThere) {
+        return NextResponse.json(
+          { success: false, error: { code: "NOT_FOUND", message: "专题不存在" } },
+          { status: 404 }
+        );
+      }
       return NextResponse.json(
         {
           success: false,
           error: {
             code: "HAS_ARTICLES",
-            message: `该专题下还有 ${existing._count.items} 篇文章，请先移除文章后再删除`,
+            message: `该专题下还有 ${stillThere._count.items} 篇文章，请先移除文章后再删除`,
           },
         },
         { status: 409 }
       );
     }
-
-    await prisma.articleCollection.delete({ where: { id } });
 
     invalidateJournalCache({ topicSlugs: [existing.slug] });
 

@@ -60,7 +60,13 @@ describe("getLlmsDocs", () => {
   it("把有已发布文章的专题链接写入 full 与 summary", async () => {
     (prisma.product.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([product]);
     (prisma.articleCollection.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([
-      { title: "屏障修护", slug: "barrier-repair" },
+      {
+        title: "屏障修护",
+        slug: "barrier-repair",
+        indexable: true,
+        description: "专题导语".repeat(20),
+        _count: { items: 3 },
+      },
     ]);
 
     const docs = await getLlmsDocs();
@@ -68,7 +74,12 @@ describe("getLlmsDocs", () => {
     expect(prisma.articleCollection.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: {
-          items: { some: { article: { published: true, publishedAt: { lte: expect.any(Date) } } } },
+          indexable: true,
+          items: {
+            some: {
+              article: { published: true, publishedAt: { lte: expect.any(Date) }, deletedAt: null },
+            },
+          },
         },
       })
     );

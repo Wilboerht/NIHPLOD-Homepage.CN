@@ -83,13 +83,31 @@ const targets = [
     mutedUntil: null,
     source: "default",
   },
+  {
+    target: "alerts",
+    allowed: false,
+    defaultEnabled: false,
+    configured: true,
+    enabled: false,
+    mutedUntil: null,
+    source: "default",
+  },
 ];
+
+const systemTargets = targets.map((target) =>
+  target.target === "main"
+    ? { ...target, allowed: false, defaultEnabled: false, enabled: false }
+    : target.target === "alerts"
+      ? { ...target, allowed: true, defaultEnabled: true, enabled: true }
+      : { ...target, allowed: false, defaultEnabled: false, enabled: false }
+);
 
 const routingData = {
   targets: [
     { id: "main", label: "综合管理群", configured: true },
     { id: "ops", label: "运营群", configured: true },
     { id: "jobs", label: "招聘群", configured: true },
+    { id: "alerts", label: "技术告警群", configured: true },
   ],
   events: [
     {
@@ -106,6 +124,15 @@ const routingData = {
       label: "定时任务失败",
       description: "cron 失败",
       category: "system",
+      type: "admin",
+      critical: true,
+      targets: systemTargets,
+    },
+    {
+      key: "approval.requested",
+      label: "新的 Owner 审批",
+      description: "提交 Owner 审批申请",
+      category: "approval",
       type: "admin",
       critical: true,
       targets,
@@ -147,13 +174,21 @@ describe("通知路由页面", () => {
     });
   });
 
-  it("critical 事件展示临时静音入口", async () => {
+  it("仍允许综合管理群的 critical 事件展示临时静音入口", async () => {
+    render(<NotificationRoutingPage />);
+
+    const table = await screen.findByRole("table", { name: "通知路由事件" });
+    expect(within(table).getByText("新的 Owner 审批")).toBeInTheDocument();
+    fireEvent.click(within(table).getByRole("button", { name: "临时静音" }));
+    expect(await screen.findByText("临时静音综合管理群")).toBeInTheDocument();
+  });
+
+  it("系统告警不展示综合管理群临时静音，技术告警群可单独开关", async () => {
     render(<NotificationRoutingPage />);
 
     const table = await screen.findByRole("table", { name: "通知路由事件" });
     expect(within(table).getByText("定时任务失败")).toBeInTheDocument();
-    fireEvent.click(within(table).getByRole("button", { name: "临时静音" }));
-    expect(await screen.findByText("临时静音综合管理群")).toBeInTheDocument();
+    expect(within(table).getByRole("switch", { name: "定时任务失败 投递到 alerts" })).toBeChecked();
   });
 
   it("非 owner 不可测试综合管理群", async () => {

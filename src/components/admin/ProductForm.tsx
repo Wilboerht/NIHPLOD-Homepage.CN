@@ -9,6 +9,7 @@ import { Save, Send, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select, SelectOption } from "@/components/ui/Select";
+import { Switch } from "@/components/ui/Switch";
 import { Badge } from "@/components/ui/Badge";
 import { TagInput } from "@/components/ui/TagInput";
 import { ImageUploader } from "@/components/admin/ImageUploader";
@@ -77,6 +78,7 @@ interface FormData {
   images: ImageItem[];
   order: number;
   published: boolean;
+  advisorAiEnabled: boolean;
   geoFaqs: GeoFaq[] | null;
 }
 
@@ -113,6 +115,7 @@ const defaultFormData: FormData = {
   images: [],
   order: 0,
   published: false,
+  advisorAiEnabled: false,
   geoFaqs: null,
 };
 
@@ -655,6 +658,26 @@ export function ProductForm({ mode, initialData, categories }: ProductFormProps)
             </div>
           </FormSection>
 
+          {/* 护肤顾问 AI（移动端入口；桌面端在右侧发布面板） */}
+          <FormSection
+            density="compact"
+            title="护肤顾问 AI"
+            description="控制该产品是否可被 AI 顾问引用；不影响官网展示。"
+            className="xl:hidden"
+          >
+            <Switch
+              label="开放给护肤顾问 AI"
+              checked={formData.advisorAiEnabled}
+              onChange={(checked) => updateField("advisorAiEnabled", checked)}
+              description="仅当产品已发布、分类可见，且测肤子站已上架并补全推荐资料时生效。"
+            />
+            {formData.advisorAiEnabled && !formData.published && (
+              <p className="mt-2 text-xs text-status-warning-fg">
+                当前为草稿，保存并发布后才会对 AI 生效。
+              </p>
+            )}
+          </FormSection>
+
           {/* 产品图片 */}
           <FormSection
             density="compact"
@@ -886,6 +909,19 @@ export function ProductForm({ mode, initialData, categories }: ProductFormProps)
             {isDirty && (
               <p className="text-xs font-medium text-status-warning-fg">有未保存的更改</p>
             )}
+            <div className="mt-3 rounded-control border border-line bg-surface-subtle p-3">
+              <Switch
+                label="开放给护肤顾问 AI"
+                checked={formData.advisorAiEnabled}
+                onChange={(checked) => updateField("advisorAiEnabled", checked)}
+                description="仅当产品已发布、分类可见，且测肤子站已上架并补全推荐资料时生效；不影响官网展示。"
+              />
+              {formData.advisorAiEnabled && !formData.published && (
+                <p className="mt-2 text-xs text-status-warning-fg">
+                  当前为草稿，保存并发布后才会对 AI 生效。
+                </p>
+              )}
+            </div>
             <div className="mt-3 flex flex-col gap-2">
               <Button
                 type="button"

@@ -5,7 +5,8 @@ import { canReadBaComplaints, hasAdminPermission } from "@/lib/admin-permissions
 import { ADVISOR_CHANNEL, SUPPORT_STATUS } from "@/lib/advisor-support";
 import { fetchBaPendingComplaintsCount } from "@/lib/ba-internal";
 import { AFTER_SALES_QUEUE_STATUSES } from "@/lib/redemption-meta";
-import { buildSystemAlerts } from "@/lib/system-alerts";
+import { applySystemAlertDismissals, buildSystemAlerts } from "@/lib/system-alerts";
+import { listSystemAlertDismissals } from "@/lib/system-alert-state";
 import { APPROVAL_EXPIRING_SOON_MS } from "@/lib/admin-approval-policy";
 import { apiConsole } from "@/lib/logger";
 
@@ -135,6 +136,22 @@ export async function GET(request: NextRequest) {
       pendingApprovalsExpiringSoon: approvalsExpiringSoon,
       emailSyncFailures,
     });
+    // 忽略只影响当前管理员自己的提醒；计数继续增长时重新出现。
+    const dismissals =
+      systemAlerts.length > 0
+        ? await listSystemAlertDismissals(
+            admin.id,
+            systemAlerts.map((alert) => alert.key)
+          )
+        : [];
+    const visibleSystemAlerts = applySystemAlertDismissals(systemAlerts, dismissals);
+    const totalDismissed = systemAlerts.length - visibleSystemAlerts.length;
+    const dismissedByGlobal = systemAlerts.length - applySystemAlertDismissals(
+      systemAlerts,
+      dismissals.filter((item) => item.scope === "global")
+    ).length;
+    // 个人恢复按钮只统计“仅因本人忽略而隐藏”的数量，避免与全员忽略重复计数。
+    const dismissedBySelf = Math.max(0, totalDismissed - dismissedByGlobal);
 
     return NextResponse.json({
       success: true,
@@ -149,7 +166,10 @@ export async function GET(request: NextRequest) {
         applications,
         approvals,
         emailUnread,
-        systemAlerts,
+        systemAlerts: visibleSystemAlerts,
+        systemAlertsDismissed: systemAlerts.length - visibleSystemAlerts.length,
+        systemAlertsDismissedSelf: dismissedBySelf,
+        systemAlertsDismissedGlobal: dismissedByGlobal,
         generatedAt: now.toISOString(),
       },
     });

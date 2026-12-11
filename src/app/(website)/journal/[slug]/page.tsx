@@ -8,6 +8,7 @@ import {
   getRelatedArticles,
 } from "@/lib/articles";
 import { SITE_URL } from "@/lib/site-url";
+import { INDEXABLE_ROBOTS, NOINDEX_FOLLOW_ROBOTS } from "@/lib/seo-robots";
 
 export const revalidate = 60;
 
@@ -44,8 +45,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const article = await getPublishedArticleBySlug(slug);
 
   if (!article) {
-    // 与产品页一致：metadata 阶段返回 noindex，由 page 的 notFound() 输出 404
-    return { title: "文章未找到", robots: { index: false, follow: false } };
+    return { title: "文章未找到", robots: NOINDEX_FOLLOW_ROBOTS };
   }
 
   const description = toDescription(article);
@@ -78,8 +78,8 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       siteName: "NIHPLOD 旎柏",
       title: article.seoTitle || `${article.title} | 品牌动态`,
       description,
-      publishedTime: article.publishedAt.toISOString(),
-      modifiedTime: article.updatedAt.toISOString(),
+      publishedTime: new Date(article.publishedAt).toISOString(),
+      modifiedTime: new Date(article.updatedAt).toISOString(),
       authors: [article.authorName || "NIHPLOD 旎柏"],
       section: article.collections[0]?.title,
       tags: article.tags,
@@ -91,7 +91,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       description,
       images: [imageUrl],
     },
-    robots: { index: true, follow: true },
+    robots: INDEXABLE_ROBOTS,
   };
 }
 

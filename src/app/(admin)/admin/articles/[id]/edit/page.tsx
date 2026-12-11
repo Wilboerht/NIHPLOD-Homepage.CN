@@ -3,9 +3,10 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, History } from "lucide-react";
 import { ArticleForm, type ArticleFormInitialData } from "@/components/admin/ArticleForm";
 import { IconButton } from "@/components/admin/IconButton";
+import { RevisionDialog } from "@/components/admin/RevisionDialog";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { ErrorState, PageStack } from "@/components/admin";
@@ -18,6 +19,13 @@ import { apiConsole } from "@/lib/logger";
 
 interface ArticleData extends ArticleFormInitialData {
   id: string;
+  deletedAt: string | null;
+}
+
+function isArticleScheduled(article: { published: boolean; publishedAt: string | null }): boolean {
+  return Boolean(
+    article.published && article.publishedAt && new Date(article.publishedAt).getTime() > Date.now()
+  );
 }
 
 function EditArticleContent() {
@@ -31,6 +39,7 @@ function EditArticleContent() {
 
   const [article, setArticle] = useState<ArticleData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [revisionsOpen, setRevisionsOpen] = useState(false);
 
   useEffect(() => {
     const fetchArticle = async () => {
@@ -44,13 +53,13 @@ function EditArticleContent() {
         } else {
           showError("获取文章失败");
         }
-        router.push("/admin/articles");
+        router.push(backHref);
       } finally {
         setLoading(false);
       }
     };
     void fetchArticle();
-  }, [articleId, router, showError]);
+  }, [articleId, backHref, router, showError]);
 
   if (loading) {
     return (
@@ -76,6 +85,24 @@ function EditArticleContent() {
     );
   }
 
+  if (article.deletedAt) {
+    return (
+      <PageStack>
+        <ErrorState
+          title="文章在回收站中"
+          description="请先在文章列表的「回收站」中恢复，再进行编辑。"
+          action={
+            <Button asChild variant="outline" size="sm">
+              <Link href="/admin/articles?status=deleted">前往回收站</Link>
+            </Button>
+          }
+        />
+      </PageStack>
+    );
+  }
+
+  const scheduled = isArticleScheduled(article);
+
   return (
     <PageStack>
       <div className="flex items-start gap-1 sm:gap-2">
@@ -87,9 +114,20 @@ function EditArticleContent() {
             title="编辑文章"
             description={article.title}
             accessory={
-              <Badge variant={article.published ? "success" : "default"}>
-                {article.published ? "已发布" : "草稿"}
+              <Badge variant={scheduled ? "warning" : article.published ? "success" : "default"}>
+                {scheduled ? "已定时" : article.published ? "已发布" : "草稿"}
               </Badge>
+            }
+            actions={
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                leftIcon={<History className="h-4 w-4" />}
+                onClick={() => setRevisionsOpen(true)}
+              >
+                版本历史
+              </Button>
             }
           />
         </div>
@@ -110,9 +148,18 @@ function EditArticleContent() {
           seoTitle: article.seoTitle,
           seoDescription: article.seoDescription,
           published: article.published,
+          publishedAt: article.publishedAt,
           collectionIds: article.collectionIds,
           relatedProductIds: article.relatedProductIds,
+          updatedAt: article.updatedAt,
         }}
+      />
+
+      <RevisionDialog
+        open={revisionsOpen}
+        articleId={articleId}
+        onClose={() => setRevisionsOpen(false)}
+        onRestored={() => window.location.reload()}
       />
     </PageStack>
   );

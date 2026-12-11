@@ -1,6 +1,6 @@
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
-import { deleteEmailAttachmentObject } from "@/lib/email/attachments";
+import { deleteEmailAttachmentObjectWithRetry } from "@/lib/email/attachments";
 import { cleanupEmailSendJobs } from "@/lib/email/send-queue";
 import { cleanupEmailDrafts } from "@/lib/email/drafts";
 
@@ -25,23 +25,49 @@ export async function cleanupEmailData(): Promise<{
   if (days <= 0) return { messages: 0, attachments: 0, files: 0 };
 
   const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  const attachments = await prisma.emailAttachment.findMany({
-    where: { message: { receivedAt: { lt: cutoff } } },
-    select: { id: true, storageKey: true },
-  });
+  let messagesDeleted = 0;
+  let attachmentsDeleted = 0;
+  let filesDeleted = 0;
+  let processed = 0;
 
-  let files = 0;
-  for (const attachment of attachments) {
-    try {
-      if (await deleteEmailAttachmentObject(attachment.storageKey)) files += 1;
-    } catch (error) {
-      apiConsole.warn("[EmailRetention] 附件删除失败:", error);
+  // 逐封删除：附件私有对象全部删成功后才删数据库记录；
+  // 失败保留记录，下一轮清理继续重试，避免数据库删除后留下无法追踪的孤儿文件。
+  while (processed < 5000) {
+    const messages = await prisma.emailMessage.findMany({
+      where: { receivedAt: { lt: cutoff } },
+      orderBy: { receivedAt: "asc" },
+      take: 200,
+      select: { id: true, attachments: { select: { storageKey: true } } },
+    });
+    if (messages.length === 0) break;
+
+    let progressed = false;
+    for (const message of messages) {
+      let storageCleaned = true;
+      for (const attachment of message.attachments) {
+        const removed = await deleteEmailAttachmentObjectWithRetry(attachment.storageKey);
+        if (removed) {
+          attachmentsDeleted += 1;
+          filesDeleted += 1;
+        } else {
+          storageCleaned = false;
+        }
+      }
+      if (!storageCleaned) {
+        apiConsole.warn(`[EmailRetention] 附件删除失败，保留邮件 ${message.id} 待重试`);
+        continue;
+      }
+      try {
+        await prisma.emailMessage.delete({ where: { id: message.id } });
+        messagesDeleted += 1;
+        progressed = true;
+      } catch (error) {
+        apiConsole.warn(`[EmailRetention] 邮件删除失败 ${message.id}:`, error);
+      }
     }
+    processed += messages.length;
+    if (!progressed) break;
   }
 
-  const deleted = await prisma.emailMessage.deleteMany({
-    where: { receivedAt: { lt: cutoff } },
-  });
-
-  return { messages: deleted.count, attachments: attachments.length, files };
+  return { messages: messagesDeleted, attachments: attachmentsDeleted, files: filesDeleted };
 }

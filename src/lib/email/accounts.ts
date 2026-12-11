@@ -11,6 +11,11 @@ import {
 } from "@/lib/email/address";
 import { formatMailError } from "@/lib/email/errors";
 import { EMAIL_ACCOUNT_ROLES } from "@/lib/email/access";
+import {
+  DEFAULT_EMAIL_SIGNATURE,
+  normalizeSignatureAccent,
+  type EmailSignatureConfig,
+} from "@/lib/email/signature";
 
 function envPort(name: string, fallback: number): number {
   const value = Number(process.env[name]);
@@ -24,7 +29,7 @@ export const DEFAULT_IMAP_PORT = envPort("EMAIL_DEFAULT_IMAP_PORT", 993);
 export const DEFAULT_SMTP_HOST =
   process.env.EMAIL_DEFAULT_SMTP_HOST?.trim() || "smtp.qiye.aliyun.com";
 export const DEFAULT_SMTP_PORT = envPort("EMAIL_DEFAULT_SMTP_PORT", 465);
-export const EMAIL_NOTIFY_TARGETS = ["main", "ops"] as const;
+export const EMAIL_NOTIFY_TARGETS = ["ops"] as const;
 
 export type EmailNotifyTarget = (typeof EMAIL_NOTIFY_TARGETS)[number];
 
@@ -54,9 +59,12 @@ export interface EmailConnectionTestResult {
 
 function normalizeNotifyTargets(targets: string[] | undefined): string[] {
   const allowed = new Set<string>(EMAIL_NOTIFY_TARGETS);
-  const normalized = (targets ?? ["main"]).map((target) => target.trim().toLowerCase());
+  const normalized = (targets ?? ["ops"]).map((target) => {
+    const value = target.trim().toLowerCase();
+    return value === "main" ? "ops" : value;
+  });
   const result = Array.from(new Set(normalized.filter((target) => allowed.has(target))));
-  return result.length > 0 ? result : ["main"];
+  return result.length > 0 ? result : ["ops"];
 }
 
 function normalizeAllowedRoles(roles: string[] | undefined, fallback: string[]): string[] {
@@ -210,7 +218,11 @@ export async function updateEmailAccount(id: string, input: EmailAccountInput, a
     username: normalizeEmailAddress(input.username || address),
     isEnabled: nextEnabled,
     isDefaultSender: (input.isDefaultSender ?? existing.isDefaultSender) && nextEnabled,
-    signatureText: input.signatureText?.trim() || null,
+    // 已弃用的按邮箱签名：请求未提供时保留原值，避免编辑账号时清空历史数据
+    signatureText:
+      input.signatureText === undefined
+        ? existing.signatureText
+        : input.signatureText?.trim() || null,
     notifyEnabled: input.notifyEnabled ?? existing.notifyEnabled,
     notifyTargets: normalizeNotifyTargets(input.notifyTargets ?? existing.notifyTargets),
     allowedRoles: normalizeAllowedRoles(input.allowedRoles, existing.allowedRoles),
@@ -316,20 +328,84 @@ export async function testEmailAccountById(id: string): Promise<EmailConnectionT
 export async function getEmailSettings() {
   const settings = await prisma.emailSettings.findUnique({ where: { id: "default" } });
   return (
-    settings ?? { id: "default", signatureText: null, updatedByAdminId: null, updatedAt: null }
+    settings ?? {
+      id: "default",
+      signatureText: null as string | null,
+      signatureEnabled: DEFAULT_EMAIL_SIGNATURE.enabled,
+      brandName: DEFAULT_EMAIL_SIGNATURE.brandName,
+      tagline: DEFAULT_EMAIL_SIGNATURE.tagline,
+      website: DEFAULT_EMAIL_SIGNATURE.website,
+      contactEmail: DEFAULT_EMAIL_SIGNATURE.contactEmail,
+      contactPhone: DEFAULT_EMAIL_SIGNATURE.contactPhone,
+      contactWechat: DEFAULT_EMAIL_SIGNATURE.contactWechat,
+      address: DEFAULT_EMAIL_SIGNATURE.address,
+      footerText: DEFAULT_EMAIL_SIGNATURE.footerText,
+      accentColor: DEFAULT_EMAIL_SIGNATURE.accentColor,
+      updatedByAdminId: null as string | null,
+      updatedAt: null as Date | null,
+    }
   );
 }
 
-export async function updateEmailSettings(signatureText: string | null, adminId: string) {
+export interface EmailSignatureSettingsInput {
+  signatureEnabled: boolean;
+  brandName: string;
+  tagline: string;
+  website: string;
+  contactEmail: string;
+  contactPhone: string;
+  contactWechat: string;
+  address: string;
+  footerText: string;
+  accentColor: string;
+}
+
+export async function updateEmailSettings(input: EmailSignatureSettingsInput, adminId: string) {
+  const data = {
+    signatureEnabled: input.signatureEnabled,
+    brandName: input.brandName.trim(),
+    tagline: input.tagline.trim(),
+    website: input.website.trim(),
+    contactEmail: input.contactEmail.trim(),
+    contactPhone: input.contactPhone.trim(),
+    contactWechat: input.contactWechat.trim(),
+    address: input.address.trim(),
+    footerText: input.footerText.trim(),
+    accentColor: normalizeSignatureAccent(input.accentColor),
+    updatedByAdminId: adminId,
+  };
   return prisma.emailSettings.upsert({
     where: { id: "default" },
-    create: {
-      id: "default",
-      signatureText: signatureText?.trim() || null,
-      updatedByAdminId: adminId,
-    },
-    update: { signatureText: signatureText?.trim() || null, updatedByAdminId: adminId },
+    create: { id: "default", ...data },
+    update: data,
   });
+}
+
+/** 把邮件设置转换为签名渲染配置（与 Co-data 字段一一对应）。 */
+export function emailSignatureConfigFromSettings(settings: {
+  signatureEnabled: boolean;
+  brandName: string;
+  tagline: string;
+  website: string;
+  contactEmail: string;
+  contactPhone: string;
+  contactWechat: string;
+  address: string;
+  footerText: string;
+  accentColor: string;
+}): EmailSignatureConfig {
+  return {
+    enabled: settings.signatureEnabled,
+    brandName: settings.brandName,
+    tagline: settings.tagline,
+    website: settings.website,
+    contactEmail: settings.contactEmail,
+    contactPhone: settings.contactPhone,
+    contactWechat: settings.contactWechat,
+    address: settings.address,
+    footerText: settings.footerText,
+    accentColor: settings.accentColor,
+  };
 }
 
 export async function getEmailAdminCredential() {

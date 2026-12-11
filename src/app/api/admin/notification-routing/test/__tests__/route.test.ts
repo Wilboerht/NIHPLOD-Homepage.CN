@@ -26,7 +26,13 @@ vi.mock("@/lib/logger", () => ({
 vi.mock("@/lib/wecom", () => ({
   isWecomTargetConfigured: () => true,
   sendWecomNotificationToTarget: sendMock,
-  WECOM_TARGET_LABELS: { main: "综合管理群", ops: "运营群", jobs: "招聘群" },
+  WECOM_TARGET_IDS: ["main", "ops", "jobs", "alerts"],
+  WECOM_TARGET_LABELS: {
+    main: "综合管理群",
+    ops: "运营群",
+    jobs: "招聘群",
+    alerts: "技术告警群",
+  },
 }));
 
 import { verifyAuth } from "@/lib/auth";

@@ -90,6 +90,7 @@ describe("notification routing admin API", () => {
     expect(body.data.events.some((event: { key: string }) => event.key === "contact.message")).toBe(
       true
     );
+    expect(body.data.targets.map((target: { id: string }) => target.id)).toContain("alerts");
     expect(JSON.stringify(body)).not.toContain("example.invalid");
   });
 
@@ -105,10 +106,23 @@ describe("notification routing admin API", () => {
     expect(response.status).toBe(403);
   });
 
-  it("critical main 永久关闭返回 400", async () => {
+  it("系统告警不允许投递到综合管理群", async () => {
     const response = await PATCH(
       request("PATCH", {
         eventKey: "cron.failure",
+        target: "main",
+        enabled: false,
+        reason: "maintenance",
+        totpCode: "123456",
+      })
+    );
+    expect(response.status).toBe(400);
+  });
+
+  it("critical main 永久关闭返回 400", async () => {
+    const response = await PATCH(
+      request("PATCH", {
+        eventKey: "approval.requested",
         target: "main",
         enabled: false,
         reason: "maintenance",
@@ -122,7 +136,7 @@ describe("notification routing admin API", () => {
     const mutedUntil = new Date(Date.now() + 60 * 60 * 1000).toISOString();
     const response = await PATCH(
       request("PATCH", {
-        eventKey: "cron.failure",
+        eventKey: "approval.requested",
         target: "main",
         enabled: false,
         mutedUntil,
@@ -136,7 +150,7 @@ describe("notification routing admin API", () => {
     expect(prismaMock.wecomRouteOverride.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          eventKey: "cron.failure",
+          eventKey: "approval.requested",
           target: "main",
           enabled: false,
         }),

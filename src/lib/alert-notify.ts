@@ -11,7 +11,7 @@ import { prisma } from "./prisma";
 import { apiConsole } from "./logger";
 import { deliverWecomNotification, type WecomDeliveryResult } from "./wecom-delivery";
 import type { WecomEventKey } from "./wecom-events";
-import type { WecomNotificationType } from "./wecom";
+import type { WecomNotificationType, WecomTargetId } from "./wecom";
 import { recordAlertDeliveryFailure, recordAlertSent } from "./notification-audit";
 
 /** 响应返回后执行；非请求上下文（cron/测试）直接 fire-and-forget */
@@ -86,6 +86,8 @@ interface DeliverAlertInput {
   lines: string[];
   ruleKey: string | null;
   idempotencyKey: string;
+  /** 仅投递指定目标（用于综合管理群/运营群差异化内容） */
+  targetAllowlist?: readonly WecomTargetId[];
 }
 
 async function deliverAlert(input: DeliverAlertInput): Promise<WecomDeliveryResult> {
@@ -100,6 +102,7 @@ async function deliverAlert(input: DeliverAlertInput): Promise<WecomDeliveryResu
       eventType: "alert_notification",
       aggregateType: "alert",
       aggregateId: input.ruleKey ?? undefined,
+      ...(input.targetAllowlist ? { targetAllowlist: input.targetAllowlist } : {}),
     });
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
@@ -154,8 +157,10 @@ export function notifyWithCooldown(params: {
   type: WecomNotificationType;
   title: string;
   lines: string[];
+  /** 仅投递指定目标（用于同一事件给不同群发送差异化内容） */
+  targetAllowlist?: readonly WecomTargetId[];
 }): void {
-  const { eventKey, ruleKey, count, cooldownMs, type, title, lines } = params;
+  const { eventKey, ruleKey, count, cooldownMs, type, title, lines, targetAllowlist } = params;
   runAfterResponse(async () => {
     let claimedAt: Date | null = null;
     try {
@@ -176,6 +181,7 @@ export function notifyWithCooldown(params: {
       lines,
       ruleKey,
       idempotencyKey,
+      ...(targetAllowlist ? { targetAllowlist } : {}),
     });
 
     // 无配置/入队失败：没有后续重试，释放冷却让下一轮扫描重新尝试
@@ -193,6 +199,7 @@ export function notifyOperationalEvent(params: {
   title: string;
   lines: string[];
   ruleKey?: string | null;
+  targetAllowlist?: readonly WecomTargetId[];
 }): void {
   runAfterResponse(async () => {
     await deliverAlert({
@@ -202,6 +209,7 @@ export function notifyOperationalEvent(params: {
       lines: params.lines,
       ruleKey: params.ruleKey ?? params.idempotencyKey,
       idempotencyKey: params.idempotencyKey,
+      ...(params.targetAllowlist ? { targetAllowlist: params.targetAllowlist } : {}),
     });
   }, "NotificationAudit");
 }

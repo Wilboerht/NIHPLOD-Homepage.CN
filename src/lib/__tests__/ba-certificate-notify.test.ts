@@ -166,11 +166,12 @@ describe("scanBaCertificateAlerts", () => {
 
     const expiry = mockNotifyCooldown.mock.calls.find(
       (call) => call[0].title === "BA 证书到期提醒"
-    )?.[0] as { ruleKey: string; lines: string[]; count: number; type: string };
+    )?.[0] as { ruleKey: string; lines: string[]; count: number; type: string; cooldownMs: number };
+    expect(expiry.ruleKey).toMatch(/^ba-certificate-expiry:v2:[0-9a-f]{16}$/);
     expect(expiry).toMatchObject({
-      ruleKey: "ba-certificate-expiry:2026-12-08",
       type: "ops",
       count: 4,
+      cooldownMs: 7 * 24 * 60 * 60 * 1000,
     });
     const expiryText = expiry.lines.join("\n");
     expect(expiryText).toContain("30 天内到期：1 张");
@@ -182,6 +183,33 @@ describe("scanBaCertificateAlerts", () => {
     expect(expiryText).toContain("BAVP-1");
     expect(expiryText).toContain("BAVP-EXP");
     expect(expiryText).not.toContain("BAVP-OLD");
+  });
+
+  it("同一批证书的到期提醒规则键稳定，证书集合变化时更新", async () => {
+    const expiring = cert({ id: "exp30", certNumber: "BAVP-30", endDate: "2026-12-31" });
+    mockRequest.mockResolvedValue(list([expiring]));
+
+    await scanBaCertificateAlerts(NOW);
+    const first = mockNotifyCooldown.mock.calls.find(
+      (call) => call[0].title === "BA 证书到期提醒"
+    )?.[0].ruleKey;
+
+    await scanBaCertificateAlerts(new Date("2026-12-09T02:00:00Z"));
+    const second = mockNotifyCooldown.mock.calls.filter(
+      (call) => call[0].title === "BA 证书到期提醒"
+    )[1]?.[0].ruleKey;
+
+    mockRequest.mockResolvedValue(
+      list([expiring, cert({ id: "exp7", certNumber: "BAVP-7", endDate: "2026-12-15" })])
+    );
+    await scanBaCertificateAlerts(NOW);
+    const third = mockNotifyCooldown.mock.calls.filter(
+      (call) => call[0].title === "BA 证书到期提醒"
+    )[2]?.[0].ruleKey;
+
+    expect(first).toMatch(/^ba-certificate-expiry:v2:/);
+    expect(second).toBe(first);
+    expect(third).not.toBe(first);
   });
 
   it("无生效/到期事项时不发送", async () => {

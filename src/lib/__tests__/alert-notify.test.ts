@@ -62,10 +62,10 @@ import {
 function delivery(
   overrides: Partial<{
     status: "sent" | "queued" | "failed" | "suppressed";
-    sent: ("main" | "ops" | "jobs")[];
-    queued: ("main" | "ops" | "jobs")[];
-    failed: { target: "main" | "ops" | "jobs" | "none"; error: string }[];
-    suppressed: ("main" | "ops" | "jobs")[];
+    sent: ("main" | "ops" | "jobs" | "alerts")[];
+    queued: ("main" | "ops" | "jobs" | "alerts")[];
+    failed: { target: "main" | "ops" | "jobs" | "alerts" | "none"; error: string }[];
+    suppressed: ("main" | "ops" | "jobs" | "alerts")[];
   }> = {}
 ) {
   return {
@@ -126,6 +126,25 @@ describe("alert-notify", () => {
 
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(deliverMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("透传 targetAllowlist，支持同一事件给不同群发送差异化内容", async () => {
+    notifyWithCooldown({
+      eventKey: "ops.daily_digest",
+      ruleKey: "ops-digest:main:test",
+      count: 1,
+      cooldownMs: 60_000,
+      type: "ops",
+      title: "运营日报",
+      lines: ["- 关键指标"],
+      targetAllowlist: ["main"],
+    });
+
+    await vi.waitFor(() => expect(deliverMock).toHaveBeenCalledTimes(1));
+    expect(deliverMock.mock.calls[0][0]).toMatchObject({
+      eventKey: "ops.daily_digest",
+      targetAllowlist: ["main"],
+    });
   });
 
   it("发送成功时写入站内告警历史，不写失败审计", async () => {

@@ -1,29 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
-import { usePathname, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Link } from "next-view-transitions";
 import { ChevronLeft } from "lucide-react";
 import { DrawerPageContainer } from "@/components/ui/DrawerPageContainer";
 import { cn } from "@/lib/utils";
 
-export interface JournalNavTopic {
-  title: string;
-  slug: string;
-}
-
 interface JournalShellProps {
-  topics: JournalNavTopic[];
   children: ReactNode;
 }
 
 const LIST_SCROLL_STORAGE_KEY = "nihplod:journal:list-scroll-top";
 
-function readStoredListScroll(): number {
+function listScrollStorageKey(query: string): string {
+  return `${LIST_SCROLL_STORAGE_KEY}:${query || "default"}`;
+}
+
+function readStoredListScroll(key: string): number {
   if (typeof window === "undefined") return 0;
   try {
-    const raw = window.sessionStorage.getItem(LIST_SCROLL_STORAGE_KEY);
+    const raw = window.sessionStorage.getItem(key);
     if (!raw) return 0;
     const value = Number(raw);
     return Number.isFinite(value) && value > 0 ? value : 0;
@@ -32,44 +30,86 @@ function readStoredListScroll(): number {
   }
 }
 
-function persistListScroll(value: number): void {
+function persistListScroll(key: string, value: number): void {
   if (typeof window === "undefined") return;
   try {
-    window.sessionStorage.setItem(LIST_SCROLL_STORAGE_KEY, String(Math.max(0, Math.round(value))));
+    window.sessionStorage.setItem(key, String(Math.max(0, Math.round(value))));
   } catch {
     // 隐私模式等场景忽略
   }
 }
 
-export function JournalShell({ topics, children }: JournalShellProps) {
+export function JournalShell({ children }: JournalShellProps) {
   const pathname = usePathname();
+  const router = useRouter();
   const searchParams = useSearchParams();
   const queryKey = searchParams.toString();
   const scrollRef = useRef<HTMLDivElement>(null);
-  const listScrollTopRef = useRef(readStoredListScroll());
   const initialPathRef = useRef(pathname);
+  const initialListKey = pathname === "/journal" ? listScrollStorageKey(queryKey) : null;
+  const listKeyRef = useRef<string | null>(initialListKey);
+  const listScrollTopRef = useRef(initialListKey ? readStoredListScroll(initialListKey) : 0);
   const prevPathRef = useRef(pathname);
   const prevQueryRef = useRef(queryKey);
   const [backHref, setBackHref] = useState("/journal");
   const isDetail = pathname !== "/journal";
   const backLabel = backHref.startsWith("/journal/topics/") ? "返回专题" : "返回品牌动态";
 
+  const restoreListScroll = useCallback((top: number): number => {
+    let frame = 0;
+    let attempts = 0;
+    const tick = () => {
+      const element = scrollRef.current;
+      if (!element) return;
+      element.scrollTo({ top });
+      if (Math.abs(element.scrollTop - top) <= 2 || attempts >= 12) return;
+      attempts += 1;
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return frame;
+  }, []);
+
+  const handleBackClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) {
+      return;
+    }
+    event.preventDefault();
+    try {
+      const referrer = document.referrer ? new URL(document.referrer) : null;
+      if (
+        referrer &&
+        referrer.origin === window.location.origin &&
+        referrer.pathname.startsWith("/journal")
+      ) {
+        router.back();
+        return;
+      }
+    } catch {
+      // referrer 解析失败时回退到记录的目标
+    }
+    router.push(backHref);
+  };
+
   useEffect(() => {
     // 页面卸载/刷新前保存列表滚动位置，支持离开 /journal 后再回来恢复
-    const persist = () => persistListScroll(listScrollTopRef.current);
-    window.addEventListener("pagehide", persist);
-    const frame = requestAnimationFrame(() => {
-      const saved = listScrollTopRef.current;
-      if (initialPathRef.current === "/journal" && saved > 0) {
-        scrollRef.current?.scrollTo({ top: saved });
+    const persist = () => {
+      if (listKeyRef.current) {
+        persistListScroll(listKeyRef.current, listScrollTopRef.current);
       }
-    });
+    };
+    window.addEventListener("pagehide", persist);
+    let frame = 0;
+    const saved = listScrollTopRef.current;
+    if (initialPathRef.current === "/journal" && saved > 0) {
+      frame = restoreListScroll(saved);
+    }
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener("pagehide", persist);
       persist();
     };
-  }, []);
+  }, [restoreListScroll]);
 
   useEffect(() => {
     const el = scrollRef.current;
@@ -82,8 +122,11 @@ export function JournalShell({ topics, children }: JournalShellProps) {
     const previousIsTopic = previousPath.startsWith("/journal/topics/");
     const currentIsArticle = pathname !== "/journal" && !pathname.startsWith("/journal/topics/");
 
-    // 离开列表时记住列表 URL（含分页）；从专题进入文章时记住专题
+    // 离开列表时记住列表 URL（含分页）与该页滚动位置；从专题进入文章时记住专题
     if (previousIsList) {
+      const previousKey = listScrollStorageKey(previousQuery);
+      listKeyRef.current = previousKey;
+      persistListScroll(previousKey, listScrollTopRef.current);
       setBackHref(`/journal${previousQuery ? `?${previousQuery}` : ""}`);
     } else if (previousIsTopic && currentIsArticle) {
       setBackHref(`${previousPath}${previousQuery ? `?${previousQuery}` : ""}`);
@@ -96,12 +139,17 @@ export function JournalShell({ topics, children }: JournalShellProps) {
     const paginating = previousPath === "/journal" && pathname === "/journal";
     let scrollFrame = 0;
     if (returningToList) {
-      scrollFrame = requestAnimationFrame(() => {
-        scrollRef.current?.scrollTo({ top: listScrollTopRef.current });
-      });
+      const key = listScrollStorageKey(queryKey);
+      const saved = readStoredListScroll(key);
+      listKeyRef.current = key;
+      listScrollTopRef.current = saved;
+      if (saved > 0) scrollFrame = restoreListScroll(saved);
     } else {
       if (paginating) {
         listScrollTopRef.current = 0;
+        const key = listScrollStorageKey(queryKey);
+        listKeyRef.current = key;
+        persistListScroll(key, 0);
       }
       // 分页、列表/专题/文章切换默认回到顶部
       el?.scrollTo({ top: 0 });
@@ -134,7 +182,7 @@ export function JournalShell({ topics, children }: JournalShellProps) {
       cancelAnimationFrame(focusFrame);
       focusObserver?.disconnect();
     };
-  }, [pathname, queryKey]);
+  }, [pathname, queryKey, restoreListScroll]);
 
   return (
     <DrawerPageContainer>
@@ -146,7 +194,8 @@ export function JournalShell({ topics, children }: JournalShellProps) {
           {isDetail && (
             <Link
               href={backHref}
-              className="absolute left-4 flex h-10 items-center gap-0.5 text-[13px] font-light tracking-[0.04em] text-brand-charcoal/60 transition-colors active:text-brand-charcoal"
+              onClick={handleBackClick}
+              className="absolute left-4 flex h-10 items-center gap-0.5 text-[13px] font-light tracking-[0.04em] text-brand-charcoal/75 transition-colors active:text-brand-charcoal"
               aria-label={backLabel}
             >
               <ChevronLeft size={16} strokeWidth={1.5} />
@@ -159,6 +208,7 @@ export function JournalShell({ topics, children }: JournalShellProps) {
                 src="/images/NIHPLOD-logo.svg"
                 alt="NIHPLOD"
                 fill
+                sizes="100px"
                 className="object-contain"
                 priority
               />
@@ -176,59 +226,34 @@ export function JournalShell({ topics, children }: JournalShellProps) {
                 src="/images/NIHPLOD-logo.svg"
                 alt="NIHPLOD"
                 fill
+                sizes="150px"
                 className="object-contain"
                 priority
               />
             </div>
           </Link>
 
-          <div className="scrollbar-hide min-w-0 overflow-x-auto">
-            <div className="flex w-max min-w-full items-center justify-center gap-3 whitespace-nowrap xl:gap-6">
-              <Link
-                href="/journal"
-                aria-current={pathname === "/journal" ? "page" : undefined}
+          <div className="flex min-w-0 items-center justify-center">
+            <Link
+              href="/journal"
+              aria-current={pathname === "/journal" ? "page" : undefined}
+              className="group relative py-1 text-[13px] font-light tracking-[0.08em] text-brand-charcoal transition-opacity hover:opacity-80 xl:text-[15px] xl:tracking-[0.15em]"
+            >
+              品牌动态
+              <span
                 className={cn(
-                  "group relative py-1 text-[13px] font-light tracking-[0.08em] transition-all hover:opacity-80 xl:text-[15px] xl:tracking-[0.15em]",
-                  pathname === "/journal" ? "text-brand-charcoal" : "text-brand-charcoal/60"
+                  "absolute bottom-0 left-0 h-px bg-brand-primary transition-all duration-500",
+                  pathname === "/journal" ? "w-full" : "w-0 group-hover:w-full"
                 )}
-              >
-                全部
-                <span
-                  className={cn(
-                    "absolute bottom-0 left-0 h-px bg-brand-primary transition-all duration-500",
-                    pathname === "/journal" ? "w-full" : "w-0 group-hover:w-full"
-                  )}
-                />
-              </Link>
-              {topics.map((topic) => {
-                const active = pathname === `/journal/topics/${topic.slug}`;
-                return (
-                  <Link
-                    key={topic.slug}
-                    href={`/journal/topics/${topic.slug}`}
-                    aria-current={active ? "page" : undefined}
-                    className={cn(
-                      "group relative py-1 text-[13px] font-light tracking-[0.08em] transition-all hover:opacity-80 xl:text-[15px] xl:tracking-[0.15em]",
-                      active ? "text-brand-charcoal" : "text-brand-charcoal/60"
-                    )}
-                  >
-                    {topic.title}
-                    <span
-                      className={cn(
-                        "absolute bottom-0 left-0 h-px bg-brand-primary transition-all duration-500",
-                        active ? "w-full" : "w-0 group-hover:w-full"
-                      )}
-                    />
-                  </Link>
-                );
-              })}
-            </div>
+              />
+            </Link>
           </div>
 
           <div className="flex justify-end">
             {isDetail && (
               <Link
                 href={backHref}
+                onClick={handleBackClick}
                 className="group inline-flex items-center gap-1.5 py-1 text-[13px] font-light tracking-[0.08em] text-brand-charcoal transition-opacity hover:opacity-70 xl:text-[15px] xl:tracking-[0.12em]"
               >
                 <ChevronLeft className="h-4 w-4" />

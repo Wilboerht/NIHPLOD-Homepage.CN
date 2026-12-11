@@ -1,5 +1,3 @@
-"use client";
-
 import Image from "next/image";
 import { Link } from "next-view-transitions";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -9,7 +7,6 @@ import { formatDate } from "@/lib/format";
 interface JournalListContentProps {
   mode: "index" | "topic";
   articles: JournalArticleCard[];
-  topics: JournalTopicSummary[];
   featuredTopics: JournalTopicSummary[];
   pagination: { page: number; totalPages: number; total: number };
   topic?: {
@@ -27,7 +24,7 @@ function FooterCopyright() {
   return <>&copy; {new Date().getFullYear()} NIHPLOD. All Rights Reserved.</>;
 }
 
-function TopicCard({ topic }: { topic: JournalTopicSummary }) {
+function TopicCard({ topic, priority }: { topic: JournalTopicSummary; priority?: boolean }) {
   return (
     <Link
       href={`/journal/topics/${topic.slug}`}
@@ -38,22 +35,23 @@ function TopicCard({ topic }: { topic: JournalTopicSummary }) {
           src={topic.coverImage}
           alt={topic.coverImageAlt || topic.title}
           fill
+          priority={priority}
           className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-          sizes="(max-width: 1024px) 100vw, 33vw"
+          sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
         />
       ) : (
         <div className="absolute inset-0 bg-gradient-to-br from-brand-beige/70 to-brand-cream" />
       )}
-      <div className="absolute inset-0 bg-gradient-to-t from-black/45 via-black/10 to-transparent" />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/60 via-black/20 to-transparent" />
       <div className="relative z-10 text-white">
-        <p className="text-[12px] font-light tracking-[0.08em] opacity-80">
+        <p className="text-[12px] font-light tracking-[0.08em] text-white/90">
           专题 · {topic.publishedCount} 篇
         </p>
         <h3 className="mt-1 line-clamp-2 text-[19px] font-normal tracking-[0.1em]">
           {topic.title}
         </h3>
         {topic.subtitle && (
-          <p className="mt-1 line-clamp-2 text-[13px] font-light leading-6 opacity-85">
+          <p className="mt-1 line-clamp-2 text-[13px] font-light leading-6 text-white/90">
             {topic.subtitle}
           </p>
         )}
@@ -62,45 +60,26 @@ function TopicCard({ topic }: { topic: JournalTopicSummary }) {
   );
 }
 
-function ArticleCard({ article }: { article: JournalArticleCard }) {
+function ArticleRow({ article }: { article: JournalArticleCard }) {
+  const publishedAt = new Date(article.publishedAt);
+  const publishedAtIso = Number.isNaN(publishedAt.getTime())
+    ? undefined
+    : publishedAt.toISOString();
+
   return (
     <Link
       href={`/journal/${article.slug}`}
-      className="group flex flex-col overflow-hidden rounded-2xl border border-brand-charcoal/[0.06] bg-white/60 transition-all duration-500 hover:-translate-y-0.5 hover:border-brand-charcoal/[0.12] hover:bg-white"
+      className="group flex items-baseline justify-between gap-4 py-4 sm:py-5"
     >
-      <div className="relative aspect-[16/10] overflow-hidden bg-brand-beige/30">
-        {article.coverImage ? (
-          <Image
-            src={article.coverImage}
-            alt={article.coverImageAlt || article.title}
-            fill
-            className="object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-            sizes="(max-width: 768px) 100vw, (max-width: 1280px) 50vw, 33vw"
-          />
-        ) : (
-          <div className="h-full w-full bg-gradient-to-br from-brand-beige/60 to-brand-cream" />
-        )}
-      </div>
-      <div className="flex flex-1 flex-col p-5">
-        <div className="flex flex-wrap items-center gap-2 text-[12px] font-light tracking-[0.02em] text-brand-charcoal/50">
-          {article.featured && (
-            <span className="rounded-full border border-brand-charcoal/[0.08] bg-white/50 px-2.5 py-1 text-[11px] font-normal tracking-[0.04em] text-brand-charcoal/70">
-              精选
-            </span>
-          )}
-          {article.collections[0] && <span>{article.collections[0].title}</span>}
-          <span aria-hidden="true">·</span>
-          <span>{formatDate(article.publishedAt)}</span>
-        </div>
-        <h2 className="mt-2 line-clamp-2 text-[15px] font-light leading-7 tracking-[0.06em] text-brand-charcoal">
-          {article.title}
-        </h2>
-        {article.excerpt && (
-          <p className="mt-2 line-clamp-3 text-[13px] font-light leading-[1.8] tracking-[0.04em] text-brand-charcoal/60">
-            {article.excerpt}
-          </p>
-        )}
-      </div>
+      <h2 className="min-w-0 flex-1 truncate text-[15px] font-light tracking-[0.04em] text-brand-charcoal transition-colors duration-300 group-hover:text-brand-primary sm:text-[16px]">
+        {article.title}
+      </h2>
+      <time
+        dateTime={publishedAtIso}
+        className="shrink-0 text-[12px] font-light tracking-[0.04em] text-brand-charcoal/70"
+      >
+        {formatDate(article.publishedAt)}
+      </time>
     </Link>
   );
 }
@@ -108,13 +87,14 @@ function ArticleCard({ article }: { article: JournalArticleCard }) {
 export function JournalListContent({
   mode,
   articles,
-  topics,
   featuredTopics,
   pagination,
   topic,
 }: JournalListContentProps) {
-  const visibleTopics = topics.filter((entry) => entry.publishedCount > 0);
   const isTopicMode = mode === "topic";
+  const paginationBasePath = isTopicMode && topic ? `/journal/topics/${topic.slug}` : "/journal";
+  const pageHref = (page: number) =>
+    page <= 1 ? paginationBasePath : `${paginationBasePath}?page=${page}`;
 
   return (
     <div className="flex w-full flex-1 flex-col">
@@ -140,7 +120,7 @@ export function JournalListContent({
             {topic?.title}
           </h1>
           {topic?.subtitle && (
-            <p className="mt-2 text-[13px] font-light leading-[1.8] tracking-[0.02em] text-brand-charcoal/60">
+            <p className="mt-2 text-[13px] font-light leading-[1.8] tracking-[0.02em] text-brand-charcoal/75">
               {topic.subtitle}
             </p>
           )}
@@ -167,58 +147,46 @@ export function JournalListContent({
 
       {!isTopicMode && featuredTopics.length > 0 && (
         <section className="mb-10" aria-label="精选专题">
-          <h2 className="text-[12px] font-light tracking-[0.08em] text-brand-charcoal/50">
+          <h2 className="text-[12px] font-light tracking-[0.08em] text-brand-charcoal/70">
             精选专题
           </h2>
           <div className="mt-4 grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {featuredTopics.map((entry) => (
-              <TopicCard key={entry.slug} topic={entry} />
+            {featuredTopics.map((entry, index) => (
+              <TopicCard key={entry.slug} topic={entry} priority={index === 0} />
             ))}
           </div>
         </section>
       )}
 
-      {!isTopicMode && visibleTopics.length > 0 && (
-        <nav
-          aria-label="专题筛选"
-          className="scrollbar-hide -mx-1 mb-8 flex gap-2 overflow-x-auto px-1 pb-1"
-        >
-          <Link
-            href="/journal"
-            className="shrink-0 rounded-full border border-brand-charcoal/[0.08] bg-brand-charcoal px-3 py-1.5 text-[11px] font-normal tracking-[0.04em] text-brand-cream"
-          >
-            全部
-          </Link>
-          {visibleTopics.map((entry) => (
-            <Link
-              key={entry.slug}
-              href={`/journal/topics/${entry.slug}`}
-              className="shrink-0 rounded-full border border-brand-charcoal/[0.08] bg-white/50 px-3 py-1.5 text-[11px] font-normal tracking-[0.04em] text-brand-charcoal/70 transition-colors hover:border-brand-charcoal/20 hover:text-brand-charcoal"
-            >
-              {entry.title}
-            </Link>
-          ))}
-        </nav>
-      )}
-
       {articles.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-brand-charcoal/[0.15] px-6 py-16 text-center">
-          <p className="text-[14px] font-light tracking-[0.02em] text-brand-charcoal/50">
-            品牌动态正在筹备中，敬请期待。
+          <p className="text-[14px] font-light tracking-[0.02em] text-brand-charcoal/70">
+            {isTopicMode ? "该专题暂无内容，敬请期待。" : "品牌动态正在筹备中，敬请期待。"}
           </p>
+          {isTopicMode && (
+            <Link
+              href="/journal"
+              className="mt-4 inline-flex items-center text-[13px] font-light tracking-[0.04em] text-brand-charcoal underline-offset-4 hover:underline"
+            >
+              返回品牌动态
+            </Link>
+          )}
         </div>
       ) : (
-        <section aria-label="文章列表" className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <section
+          aria-label="文章列表"
+          className="divide-y divide-brand-charcoal/[0.08] border-t border-brand-charcoal/[0.08]"
+        >
           {articles.map((article) => (
-            <ArticleCard key={article.id} article={article} />
+            <ArticleRow key={article.id} article={article} />
           ))}
         </section>
       )}
 
-      {!isTopicMode && pagination.totalPages > 1 && (
+      {pagination.totalPages > 1 && (
         <nav
           aria-label="分页"
-          className="mt-10 flex items-center justify-center gap-3 text-[12px] font-light tracking-[0.04em] text-brand-charcoal/60"
+          className="mt-10 flex items-center justify-center gap-3 text-[12px] font-light tracking-[0.04em] text-brand-charcoal/75"
         >
           {pagination.page <= 1 ? (
             <span
@@ -230,7 +198,7 @@ export function JournalListContent({
             </span>
           ) : (
             <Link
-              href={pagination.page > 2 ? `/journal?page=${pagination.page - 1}` : "/journal"}
+              href={pageHref(pagination.page - 1)}
               rel="prev"
               className="inline-flex items-center gap-1 rounded-full border border-brand-charcoal/[0.08] px-3 py-1.5 transition-colors hover:border-brand-charcoal/20 hover:text-brand-charcoal"
             >
@@ -251,7 +219,7 @@ export function JournalListContent({
             </span>
           ) : (
             <Link
-              href={`/journal?page=${pagination.page + 1}`}
+              href={pageHref(pagination.page + 1)}
               rel="next"
               className="inline-flex items-center gap-1 rounded-full border border-brand-charcoal/[0.08] px-3 py-1.5 transition-colors hover:border-brand-charcoal/20 hover:text-brand-charcoal"
             >
@@ -263,7 +231,7 @@ export function JournalListContent({
       )}
 
       <div className="mt-auto flex flex-col items-center gap-2 pb-6 pt-16">
-        <p className="text-center text-[11px] font-light tracking-[0.15em] text-brand-charcoal/[0.55]">
+        <p className="text-center text-[11px] font-light tracking-[0.15em] text-brand-charcoal/70">
           <FooterCopyright />
         </p>
       </div>

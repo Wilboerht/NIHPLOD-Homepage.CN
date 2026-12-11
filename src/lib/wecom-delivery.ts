@@ -98,6 +98,21 @@ export async function deliverWecomNotification(
         suppressed: routing.suppressedTargets,
       };
     }
+    if (routing.unconfiguredTargets.length > 0) {
+      apiConsole.warn(
+        `[WeComDelivery] ${input.eventType} 目标未配置 webhook，已跳过: ${routing.unconfiguredTargets.join(",")}`
+      );
+      if (!input.enqueueWhenUnconfigured) {
+        return {
+          status: "suppressed",
+          configured: routing.configured,
+          sent: [],
+          queued: [],
+          failed: [],
+          suppressed: routing.unconfiguredTargets,
+        };
+      }
+    }
     if (!input.enqueueWhenUnconfigured) {
       apiConsole.warn(`[WeComDelivery] ${input.eventType} 未配置任何 webhook，告警无法投递`);
       return {
@@ -152,6 +167,7 @@ export async function deliverWecomNotification(
 
   const status: WecomDeliveryStatus =
     queued.length > 0 ? "queued" : failed.length > 0 ? "failed" : "sent";
+  const suppressed = [...routing.suppressedTargets, ...routing.unconfiguredTargets];
 
   return {
     status,
@@ -159,7 +175,7 @@ export async function deliverWecomNotification(
     sent,
     queued,
     failed,
-    ...(routing.suppressedTargets.length > 0 ? { suppressed: routing.suppressedTargets } : {}),
+    ...(suppressed.length > 0 ? { suppressed } : {}),
   };
 }
 

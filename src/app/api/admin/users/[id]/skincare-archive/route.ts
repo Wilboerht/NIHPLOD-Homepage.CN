@@ -34,7 +34,6 @@ export async function GET(request: NextRequest, { params }: Context) {
   try {
     const access = await requireAdminSupportAccess(request, "advisor:users:read", {
       write: false,
-      stepUp: true,
       rateLimitKey: "advisor:diary-read",
     });
     if (!access.ok) return access.response;
@@ -61,6 +60,7 @@ export async function GET(request: NextRequest, { params }: Context) {
       targetId: id,
       admin: access.admin,
       request,
+      authMethod: "session",
     });
     return NextResponse.json(result.data, {
       headers: { "Cache-Control": "no-store, private" },

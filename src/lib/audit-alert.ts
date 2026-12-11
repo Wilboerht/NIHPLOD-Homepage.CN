@@ -14,6 +14,7 @@ import { notifyWithCooldown, sendAlert } from "./alert-notify";
 import { getUtc8DayRange } from "./audit-integrity";
 import { AUDIT_ACTION_LABELS } from "./audit-labels";
 import { buildRetentionPreview, defaultRetentionCutoffs } from "./audit-retention";
+import { SITE_URL } from "./site-url";
 
 const COOLDOWN_MS = 30 * 60 * 1000;
 const WINDOW_MS = 10 * 60 * 1000;
@@ -179,7 +180,7 @@ export async function sendAuditDailyDigest(now = new Date()): Promise<void> {
       `- 失败：${failures}`,
       `- 高危/严重：${highRisk}`,
       "",
-      "Top actions：",
+      "操作次数 Top 5：",
       ...topActions.map(
         (row) => `- ${AUDIT_ACTION_LABELS[row.action] ?? row.action}：${row._count._all}`
       ),
@@ -188,6 +189,8 @@ export async function sendAuditDailyDigest(now = new Date()): Promise<void> {
       ...sensitiveViews.map(
         (row) => `- ${AUDIT_ACTION_LABELS[row.action] ?? row.action}：${row._count._all}`
       ),
+      "",
+      `[审计日志](${SITE_URL}/admin/audit-logs)`,
     ],
     `audit-digest:${day}`
   );

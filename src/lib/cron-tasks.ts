@@ -21,6 +21,10 @@ import { retryFailedStatusWebhooks } from "./webhook";
 import { retryFailedSubsiteAdminSessionRevocations } from "./subsites-admin-session";
 import { retryPendingAdminAccountMerges } from "./admin-account-merge";
 import { processMediaDeletionTasks } from "./media-deletion";
+import { purgeOrphanArticleMedia } from "./article-media-assets";
+import { purgeExpiredArticleRecycleBin } from "./article-deletion";
+import { publishDueScheduledArticles } from "./article-scheduling";
+import { ARTICLE_RECYCLE_RETENTION_DAYS } from "@/config/journal";
 import { cleanupRateLimitRecords } from "./ratelimit";
 import { grantBirthdayRewards } from "./points-ledger";
 import { expirePendingRedemptions } from "./point-gifts";
@@ -74,8 +78,15 @@ import {
   sendRedemptionExpiryReminders,
 } from "./ops-alert";
 import { scanAdvisorAlerts } from "./advisor-alert";
-import { syncSystemAlertStates } from "./system-alert-state";
+import {
+  cleanupSystemAlertDismissals,
+  cleanupSystemAlertEvents,
+  syncSystemAlertStates,
+} from "./system-alert-state";
+import { getSystemAlertDefinition } from "./system-alerts";
+import { notifyWithCooldown } from "./alert-notify";
 import { cleanupExpiredAdvisorData } from "./advisor-retention";
+import { purgePendingSupportChatAttachments } from "./support-chat-media";
 import { scanBaCertificateAlerts } from "./ba-certificate-notify";
 import { syncAllEmailAccounts } from "./email/imap-sync";
 import { cleanupEmailData } from "./email/retention";
@@ -124,6 +135,7 @@ const TASK_KEYS: Record<string, string> = {
   "Process Audit Retention Jobs": "process-audit-retention-jobs",
   "Audit Anomaly Scan": "audit-anomaly-scan",
   "Sync System Alert States": "sync-system-alert-states",
+  "Cleanup System Alert Events": "cleanup-system-alert-events",
   "Audit Daily Digest": "audit-daily-digest",
   "Audit Retention Eligibility Alert": "audit-retention-eligibility-alert",
   "Retry Failed Backchannel Logout Notifications": "retry-failed-backchannel-logout-notifications",
@@ -143,12 +155,16 @@ const TASK_KEYS: Record<string, string> = {
   "Send Redemption Expiry Reminders": "send-redemption-expiry-reminders",
   "Send Retest Reminders": "send-retest-reminders",
   "Process Media Deletion Tasks": "process-media-deletion-tasks",
+  "Publish Due Scheduled Articles": "publish-due-scheduled-articles",
+  "Purge Article Recycle Bin": "purge-article-recycle-bin",
+  "Purge Orphan Article Media": "purge-orphan-article-media",
   "Reconcile Stale Approved Admin Approvals": "reconcile-stale-approved-admin-approvals",
   "Expire Pending Admin Approvals": "expire-pending-admin-approvals",
   "Cleanup Admin Approvals": "cleanup-admin-approvals",
   "Process Notification Outbox": "process-notification-outbox",
   "Cleanup Notification Outbox": "cleanup-notification-outbox",
   "Cleanup Advisor Data": "cleanup-advisor-data",
+  "Purge Pending Chat Media": "purge-pending-chat-media",
   "Auto Complete Redemptions": "auto-complete-redemptions",
   "Close Stale After-Sales": "close-stale-after-sales",
   "After-Sales Aging Alert": "after-sales-aging-alert",
@@ -598,6 +614,47 @@ const tasks: ScheduledTask[] = [
             .map((item) => `${item.key}:${item.transition}`)
             .join(", ")}`
         );
+        // 状态机只在真正触发/恢复时返回 transition；再叠加冷却，避免抖动导致企微刷屏。
+        for (const item of transitions) {
+          const definition = getSystemAlertDefinition(item.key);
+          if (!definition) continue;
+          const activated = item.transition === "ACTIVATED";
+          notifyWithCooldown({
+            eventKey: activated ? "system.alert_activated" : "system.alert_resolved",
+            ruleKey: `system-alert:${item.key}:${item.transition}`,
+            count: activated ? item.count : item.previousCount,
+            cooldownMs: activated ? 30 * 60 * 1000 : 5 * 60 * 1000,
+            type: "admin",
+            title: activated
+              ? `系统告警触发：${definition.label}`
+              : `系统告警恢复：${definition.label}`,
+            lines: [
+              `- 告警：${definition.label}`,
+              activated ? `- 当前数量：${item.count}` : `- 恢复前数量：${item.previousCount}`,
+              `- 处理入口：${definition.href}`,
+              activated
+                ? "- 可在管理端「系统告警」中忽略；计数继续增长或恢复后重新提醒"
+                : "- 系统告警已恢复正常",
+            ],
+          });
+        }
+      }
+    },
+  },
+  {
+    name: "Cleanup System Alert Events",
+    // 告警触发/恢复历史保留窗口（ADMIN_SYSTEM_ALERT_EVENT_RETENTION_DAYS，默认 180 天）
+    cronExpression: "40 3 * * *",
+    isCleanup: true,
+    handler: async () => {
+      const [events, dismissals] = await Promise.all([
+        cleanupSystemAlertEvents(),
+        cleanupSystemAlertDismissals(),
+      ]);
+      if (events > 0 || dismissals > 0) {
+        apiConsole.info(
+          `[Cron] 清理系统告警数据：事件 ${events} 条，过期忽略记录 ${dismissals} 条`
+        );
       }
     },
   },
@@ -864,7 +921,7 @@ const tasks: ScheduledTask[] = [
   },
   {
     name: "Ops Daily Digest",
-    // 每天 23:55：运营当日新增、待办、积压摘要（综合管理群 + 运营群）。
+    // 每天 23:55：运营当日新增、待办、积压摘要（运营群）。
     // 不放在 23:59:59：cron/DB 稍有延迟就会跨天，dayKey 变成次日并发出错误日报。
     cronExpression: "55 23 * * *",
     handler: async () => {
@@ -878,7 +935,7 @@ const tasks: ScheduledTask[] = [
   },
   {
     name: "Gift Low Stock Alert",
-    // 每 6 小时检查一次；同一库存状态 12 小时内只提醒一次（运营群 + 综合管理群）
+    // 每 6 小时检查一次；同一库存状态 12 小时内只提醒一次（运营群）
     cronExpression: "0 */6 * * *",
     isCleanup: true,
     handler: async () => {
@@ -941,6 +998,39 @@ const tasks: ScheduledTask[] = [
     isCleanup: true,
     handler: async () => {
       await processMediaDeletionTasks();
+    },
+  },
+  {
+    name: "Publish Due Scheduled Articles",
+    // 每分钟检查已到发布时间的定时文章：失效缓存并推送搜索引擎
+    cronExpression: "* * * * *",
+    isCleanup: true,
+    handler: async () => {
+      await publishDueScheduledArticles();
+    },
+  },
+  {
+    name: "Purge Article Recycle Bin",
+    // 每天清理超过保留期的回收站文章（彻底删除并释放媒体）
+    cronExpression: "30 4 * * *",
+    isCleanup: true,
+    handler: async () => {
+      const purged = await purgeExpiredArticleRecycleBin(ARTICLE_RECYCLE_RETENTION_DAYS);
+      if (purged > 0) {
+        apiConsole.info(`[Cron] 回收站清理完成: ${purged} 篇`);
+      }
+    },
+  },
+  {
+    name: "Purge Orphan Article Media",
+    // 清理超过宽限期且无文章引用的媒体资产
+    cronExpression: "20 */6 * * *",
+    isCleanup: true,
+    handler: async () => {
+      const purged = await purgeOrphanArticleMedia();
+      if (purged > 0) {
+        apiConsole.info(`[Cron] 品牌动态孤儿媒体清理: ${purged} 个`);
+      }
     },
   },
   {
@@ -1028,15 +1118,37 @@ const tasks: ScheduledTask[] = [
     handler: async () => {
       try {
         const result = await cleanupExpiredAdvisorData();
+        const deletedAttachments = "attachments" in result ? (result.attachments?.deleted ?? 0) : 0;
         if (result.conversations > 0 || result.profiles > 0) {
           apiConsole.info(
-            `[Cron] 顾问数据清理完成: 会话 ${result.conversations}，画像 ${result.profiles}`
+            `[Cron] 顾问数据清理完成: 会话 ${result.conversations}，画像 ${result.profiles}，图片 ${deletedAttachments}`
           );
         }
         markCleanupOk("顾问数据");
       } catch (error) {
         apiConsole.error("[Cron] 顾问数据清理失败:", error);
         markCleanupFailed("顾问数据");
+        throw error;
+      }
+    },
+  },
+  {
+    name: "Purge Pending Chat Media",
+    cronExpression: "50 4 * * *",
+    isCleanup: true,
+    handler: async () => {
+      try {
+        const result = await purgePendingSupportChatAttachments();
+        if (result.scanned > 0) {
+          apiConsole.info(
+            `[Cron] 客服会话图片清理完成: 删除 ${result.purged} / 扫描 ${result.scanned}，失败 ${result.failed}`
+          );
+        }
+        if (result.failed > 0) throw new Error(`客服会话图片清理失败 ${result.failed} 个`);
+        markCleanupOk("客服会话图片");
+      } catch (error) {
+        apiConsole.error("[Cron] 客服会话图片清理失败:", error);
+        markCleanupFailed("客服会话图片");
         throw error;
       }
     },

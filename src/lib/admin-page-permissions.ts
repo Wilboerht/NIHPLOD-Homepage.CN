@@ -79,7 +79,8 @@ export const ADMIN_PAGE_RULES: readonly AdminPageRule[] = [
   // 内容（品牌动态）
   { match: isArticlePreviewPath, allOf: ["articles:read"] },
   { match: isArticleEditPath, allOf: ["articles:read", "articles:write"] },
-  { match: (pathname) => pathname === "/admin/articles/new", allOf: ["articles:write"] },
+  // 写权限需要同时具备读权限：表单要加载专题/产品选项且发布必须选择专题
+  { match: (pathname) => pathname === "/admin/articles/new", allOf: ["articles:read", "articles:write"] },
   { match: (pathname) => pathname === "/admin/articles", allOf: ["articles:read"] },
   { match: isTopicEditPath, allOf: ["articles:read", "articles:write"] },
   { match: (pathname) => pathname === "/admin/topics/new", allOf: ["articles:write"] },

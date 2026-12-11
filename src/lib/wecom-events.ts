@@ -18,7 +18,7 @@ export interface WecomEventDefinition {
   defaultTargets: readonly WecomTargetId[];
   /** 首版默认与默认目标一致，避免把敏感事件误发到未授权群 */
   allowedTargets?: readonly WecomTargetId[];
-  /** 为 true 时 main 不允许永久关闭；只允许 owner + TOTP 临时静音 */
+  /** 为 true 且允许投递 main 时，main 不允许永久关闭；只允许 owner + TOTP 临时静音 */
   critical?: boolean;
 }
 
@@ -51,8 +51,7 @@ export const WECOM_EVENTS = [
     description: "共享邮箱收到新邮件",
     category: "email",
     type: "ops",
-    defaultTargets: ["main"],
-    allowedTargets: ["main", "ops"],
+    defaultTargets: ["ops"],
   },
   {
     key: "job.application",
@@ -60,7 +59,7 @@ export const WECOM_EVENTS = [
     description: "招聘职位投递",
     category: "business",
     type: "job",
-    defaultTargets: ["main", "jobs"],
+    defaultTargets: ["jobs"],
   },
   {
     key: "spent.application",
@@ -68,7 +67,7 @@ export const WECOM_EVENTS = [
     description: "消费补录/积分申请",
     category: "business",
     type: "points",
-    defaultTargets: ["main", "ops"],
+    defaultTargets: ["ops"],
   },
   {
     key: "redemption.created",
@@ -76,7 +75,7 @@ export const WECOM_EVENTS = [
     description: "新的积分兑换申请",
     category: "business",
     type: "redemption",
-    defaultTargets: ["main", "ops"],
+    defaultTargets: ["ops"],
   },
   {
     key: "ba.complaint",
@@ -92,7 +91,7 @@ export const WECOM_EVENTS = [
     description: "BA 证书签发成功",
     category: "ba",
     type: "ops",
-    defaultTargets: ["main", "ops"],
+    defaultTargets: ["ops"],
   },
   {
     key: "ba.certificate.activated",
@@ -100,7 +99,7 @@ export const WECOM_EVENTS = [
     description: "证书在生效日提醒",
     category: "ba",
     type: "ops",
-    defaultTargets: ["main", "ops"],
+    defaultTargets: ["ops"],
   },
   {
     key: "ba.certificate.expiry",
@@ -108,7 +107,7 @@ export const WECOM_EVENTS = [
     description: "30/7/1 天到期与近期已过期汇总",
     category: "ba",
     type: "ops",
-    defaultTargets: ["main", "ops"],
+    defaultTargets: ["ops"],
   },
   {
     key: "ba.certificate.scan_failed",
@@ -116,7 +115,7 @@ export const WECOM_EVENTS = [
     description: "证书扫描链路或 actor 异常",
     category: "ba",
     type: "ops",
-    defaultTargets: ["main", "ops"],
+    defaultTargets: ["alerts"],
     critical: true,
   },
   {
@@ -170,7 +169,7 @@ export const WECOM_EVENTS = [
     description: "执行失败后的补偿动作异常",
     category: "approval",
     type: "admin",
-    defaultTargets: ["main"],
+    defaultTargets: ["alerts"],
     critical: true,
   },
   {
@@ -179,7 +178,7 @@ export const WECOM_EVENTS = [
     description: "审批执行租约超时",
     category: "approval",
     type: "admin",
-    defaultTargets: ["main"],
+    defaultTargets: ["alerts"],
     critical: true,
   },
   {
@@ -197,8 +196,25 @@ export const WECOM_EVENTS = [
     description: "审批决策/执行审计落库失败，需人工核查",
     category: "approval",
     type: "admin",
-    defaultTargets: ["main"],
+    defaultTargets: ["alerts"],
     critical: true,
+  },
+  {
+    key: "system.alert_activated",
+    label: "系统告警触发",
+    description: "系统告警状态由正常变为活跃",
+    category: "system",
+    type: "admin",
+    defaultTargets: ["alerts"],
+    critical: true,
+  },
+  {
+    key: "system.alert_resolved",
+    label: "系统告警恢复",
+    description: "系统告警状态恢复正常",
+    category: "system",
+    type: "admin",
+    defaultTargets: ["alerts"],
   },
   {
     key: "cron.failure",
@@ -206,7 +222,7 @@ export const WECOM_EVENTS = [
     description: "cron/external 触发失败或超时",
     category: "system",
     type: "admin",
-    defaultTargets: ["main"],
+    defaultTargets: ["alerts"],
     critical: true,
   },
   {
@@ -215,7 +231,7 @@ export const WECOM_EVENTS = [
     description: "事务通知进入死信队列",
     category: "system",
     type: "admin",
-    defaultTargets: ["main"],
+    defaultTargets: ["alerts"],
     critical: true,
   },
   {
@@ -224,7 +240,7 @@ export const WECOM_EVENTS = [
     description: "子站 Webhook 重试耗尽",
     category: "system",
     type: "admin",
-    defaultTargets: ["main"],
+    defaultTargets: ["alerts"],
     critical: true,
   },
   {
@@ -233,7 +249,7 @@ export const WECOM_EVENTS = [
     description: "Webhook/Backchannel 失败队列积压",
     category: "system",
     type: "admin",
-    defaultTargets: ["main"],
+    defaultTargets: ["alerts"],
     critical: true,
   },
   {
@@ -242,7 +258,7 @@ export const WECOM_EVENTS = [
     description: "账号注销达到自动重试上限",
     category: "system",
     type: "admin",
-    defaultTargets: ["main"],
+    defaultTargets: ["alerts"],
     critical: true,
   },
   {
@@ -251,7 +267,7 @@ export const WECOM_EVENTS = [
     description: "对账任务本身执行失败",
     category: "system",
     type: "admin",
-    defaultTargets: ["main"],
+    defaultTargets: ["alerts"],
     critical: true,
   },
   {
@@ -260,7 +276,7 @@ export const WECOM_EVENTS = [
     description: "对账扫描发现差异",
     category: "system",
     type: "admin",
-    defaultTargets: ["main"],
+    defaultTargets: ["alerts"],
     critical: true,
   },
   {
@@ -269,17 +285,17 @@ export const WECOM_EVENTS = [
     description: "审计导出任务失败",
     category: "system",
     type: "admin",
-    defaultTargets: ["main"],
+    defaultTargets: ["alerts"],
     critical: true,
   },
   {
     key: "audit.retention_result",
     label: "审计保留清理结果",
-    description: "审计保留清理完成或失败",
+    description: "审计保留清理完成或失败（默认仅站内）",
     category: "system",
     type: "admin",
-    defaultTargets: ["main"],
-    critical: true,
+    defaultTargets: [],
+    allowedTargets: ["alerts"],
   },
   {
     key: "audit.integrity_failed",
@@ -287,7 +303,7 @@ export const WECOM_EVENTS = [
     description: "审计链完整性校验失败",
     category: "system",
     type: "admin",
-    defaultTargets: ["main"],
+    defaultTargets: ["alerts"],
     critical: true,
   },
   {
@@ -296,7 +312,7 @@ export const WECOM_EVENTS = [
     description: "媒体删除任务达到重试上限",
     category: "system",
     type: "admin",
-    defaultTargets: ["main"],
+    defaultTargets: ["alerts"],
     critical: true,
   },
   {
@@ -305,7 +321,7 @@ export const WECOM_EVENTS = [
     description: "管理员登录/TOTP 连续失败",
     category: "audit",
     type: "admin",
-    defaultTargets: ["main"],
+    defaultTargets: ["alerts"],
     critical: true,
   },
   {
@@ -314,17 +330,17 @@ export const WECOM_EVENTS = [
     description: "审计发现高危/严重操作",
     category: "audit",
     type: "admin",
-    defaultTargets: ["main"],
+    defaultTargets: ["alerts"],
     critical: true,
   },
   {
     key: "audit.pending_backlog",
     label: "审计 PENDING 堆积",
-    description: "待完成审计记录堆积",
+    description: "待完成审计记录堆积（默认仅站内）",
     category: "audit",
     type: "admin",
-    defaultTargets: ["main"],
-    critical: true,
+    defaultTargets: [],
+    allowedTargets: ["alerts"],
   },
   {
     key: "audit.anchor_missing",
@@ -332,26 +348,26 @@ export const WECOM_EVENTS = [
     description: "审计日锚点未按时生成",
     category: "audit",
     type: "admin",
-    defaultTargets: ["main"],
+    defaultTargets: ["alerts"],
     critical: true,
   },
   {
     key: "audit.daily_digest",
     label: "审计日报",
-    description: "近 24 小时审计摘要",
+    description: "近 24 小时审计摘要（默认综合管理群）",
     category: "audit",
     type: "admin",
     defaultTargets: ["main"],
-    critical: true,
+    allowedTargets: ["main", "alerts"],
   },
   {
     key: "audit.retention_eligible",
     label: "审计到期提醒",
-    description: "存在超过保留期的审计记录",
+    description: "存在超过保留期的审计记录（默认仅站内）",
     category: "audit",
     type: "admin",
-    defaultTargets: ["main"],
-    critical: true,
+    defaultTargets: [],
+    allowedTargets: ["alerts"],
   },
   {
     key: "redemption.expiry_reminder",
@@ -359,7 +375,7 @@ export const WECOM_EVENTS = [
     description: "T-7/T-1 兑换待履约提醒",
     category: "ops",
     type: "ops",
-    defaultTargets: ["main", "ops"],
+    defaultTargets: ["ops"],
   },
   {
     key: "redemption.auto_cancelled",
@@ -367,7 +383,7 @@ export const WECOM_EVENTS = [
     description: "兑换超时自动取消结果",
     category: "ops",
     type: "ops",
-    defaultTargets: ["main", "ops"],
+    defaultTargets: ["ops"],
   },
   {
     key: "spent.import_stale",
@@ -375,7 +391,7 @@ export const WECOM_EVENTS = [
     description: "消费补录导入批次超时",
     category: "ops",
     type: "ops",
-    defaultTargets: ["main", "ops"],
+    defaultTargets: ["ops"],
   },
   {
     key: "spent.order_conflicts",
@@ -383,7 +399,7 @@ export const WECOM_EVENTS = [
     description: "消费订单跨来源冲突",
     category: "ops",
     type: "ops",
-    defaultTargets: ["main", "ops"],
+    defaultTargets: ["ops"],
   },
   {
     key: "redemption.after_sales_aging",
@@ -391,7 +407,7 @@ export const WECOM_EVENTS = [
     description: "兑换售后待办老化",
     category: "ops",
     type: "ops",
-    defaultTargets: ["main", "ops"],
+    defaultTargets: ["ops"],
   },
   {
     key: "gift.low_stock",
@@ -399,7 +415,7 @@ export const WECOM_EVENTS = [
     description: "兑换礼品库存偏低",
     category: "ops",
     type: "ops",
-    defaultTargets: ["main", "ops"],
+    defaultTargets: ["ops"],
   },
   {
     key: "ops.daily_digest",
@@ -415,7 +431,7 @@ export const WECOM_EVENTS = [
     description: "测肤子站健康/预算/熔断异常",
     category: "ops",
     type: "ops",
-    defaultTargets: ["main", "ops"],
+    defaultTargets: ["ops"],
   },
   {
     key: "nickname.blocked",
@@ -423,7 +439,7 @@ export const WECOM_EVENTS = [
     description: "用户昵称命中违禁规则",
     category: "ops",
     type: "ops",
-    defaultTargets: ["main", "ops"],
+    defaultTargets: ["ops"],
   },
   {
     key: "support.handoff",
@@ -431,7 +447,7 @@ export const WECOM_EVENTS = [
     description: "用户请求转人工客服",
     category: "support",
     type: "ops",
-    defaultTargets: ["main", "ops"],
+    defaultTargets: ["ops"],
   },
 ] as const satisfies readonly WecomEventDefinition[];
 

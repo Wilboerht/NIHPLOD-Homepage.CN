@@ -1,11 +1,12 @@
 /**
  * BA 证书企业微信通知：
- * - 核发成功：立即通知（主站 + 运营群），走告警历史与 Outbox 重试；
+ * - 核发成功：立即通知运营群，走告警历史与 Outbox 重试；
  * - 每日扫描：生效当天提醒 + 30/7/1 天到期与已过期汇总提醒。
  *
  * 扫描通过主站内部 API 使用签名 actor（必须是 BA 已同步的真实管理员），
  * 不依赖 BA 侧额外推送；BA 未配置时静默跳过，上游异常进入扫描失败告警。
  */
+import { createHash } from "node:crypto";
 import { baCertificateRequest } from "./ba-certificate-proxy";
 import type {
   BaCertificateAdmin,
@@ -25,6 +26,7 @@ const PAGE_SIZE = 100;
 const MAX_PAGES = 5;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EXPIRY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
+const EXPIRY_REMINDER_COOLDOWN_MS = 7 * DAY_MS;
 const FAILURE_COOLDOWN_MS = 6 * 60 * 60 * 1000;
 /** 只提醒最近 30 天内过期的证书，避免历史证书每天重复刷屏 */
 const EXPIRED_LOOKBACK_DAYS = 30;
@@ -114,7 +116,18 @@ function certificateLine(cert: BaCertificateListItem, extra?: string): string {
   const label = cert.companyName || cert.shopName || cert.certNumber;
   return `- ${safe(cert.certNumber)} · ${safe(label)}${
     extra ? ` · ${extra}` : ""
-  } · 有效期 ${safe(cert.startDate)} ~ ${safe(cert.endDate)}`;
+  } · 有效期 ${safe(cert.startDate)} ~ ${safe(cert.endDate)} · [查看](${adminLink(cert)})`;
+}
+
+function expiryFingerprint(
+  groups: readonly { label: string; rows: readonly BaCertificateListItem[] }[]
+): string {
+  const parts = groups
+    .flatMap(({ label, rows }) =>
+      rows.map((item) => `${label}:${item.certNumber}:${dayKey(item.endDate) ?? item.endDate}`)
+    )
+    .sort();
+  return createHash("sha256").update(parts.join("|")).digest("hex").slice(0, 16);
 }
 
 function adminLink(cert?: BaCertificateListItem): string {
@@ -291,8 +304,8 @@ export async function scanBaCertificateAlerts(now = new Date()): Promise<BaCerti
       lines: [
         `- 今日生效：${activated.length} 张`,
         `- 时间：${nowText(now)}`,
-        ...activated.slice(0, 20).map((item) => certificateLine(item)),
-        activated.length > 20 ? `- 其余 ${activated.length - 20} 张省略` : "",
+        ...activated.slice(0, 10).map((item) => certificateLine(item)),
+        activated.length > 10 ? `- 其余 ${activated.length - 10} 张省略` : "",
         `- 管理端：${SITE_URL}${ADMIN_LIST_PATH}`,
       ].filter(Boolean),
     });
@@ -304,20 +317,26 @@ export async function scanBaCertificateAlerts(now = new Date()): Promise<BaCerti
       if (rows.length === 0) return [];
       return [
         `**${label}：${rows.length} 张**`,
-        ...rows.slice(0, 10).map((item) => certificateLine(item)),
-        rows.length > 10 ? `- 其余 ${rows.length - 10} 张省略` : "",
+        ...rows.slice(0, 5).map((item) => certificateLine(item)),
+        rows.length > 5 ? `- 其余 ${rows.length - 5} 张省略` : "",
       ].filter(Boolean);
     };
 
     notifyWithCooldown({
       eventKey: "ba.certificate.expiry",
-      ruleKey: `ba-certificate-expiry:${todayKey}`,
+      ruleKey: `ba-certificate-expiry:v2:${expiryFingerprint([
+        { label: "30", rows: expiring30 },
+        { label: "7", rows: expiring7 },
+        { label: "1", rows: expiring1 },
+        { label: "expired", rows: expired },
+      ])}`,
       count: totalExpiring,
-      cooldownMs: EXPIRY_COOLDOWN_MS,
+      cooldownMs: EXPIRY_REMINDER_COOLDOWN_MS,
       type: "ops",
       title: "BA 证书到期提醒",
       lines: [
         `- 检查时间：${nowText(now)}`,
+        "- 说明：同一批证书 7 天内只提醒一次；到期状态变化后会重新提醒",
         "",
         ...section("30 天内到期", expiring30),
         ...section("7 天内到期", expiring7),

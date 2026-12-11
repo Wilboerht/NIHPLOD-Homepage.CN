@@ -31,8 +31,19 @@ export async function syncArticleCollections(
   articleId: string,
   collectionIds: string[]
 ): Promise<void> {
+  const previous = await tx.articleCollectionItem.findMany({
+    where: { articleId },
+    select: { collectionId: true },
+  });
+
   if (collectionIds.length === 0) {
     await tx.articleCollectionItem.deleteMany({ where: { articleId } });
+    if (previous.length > 0) {
+      await tx.articleCollection.updateMany({
+        where: { id: { in: previous.map((item) => item.collectionId) } },
+        data: { updatedAt: new Date() },
+      });
+    }
     return;
   }
 
@@ -60,6 +71,15 @@ export async function syncArticleCollections(
       order: (maxOrderByCollection.get(collectionId) ?? -1) + 1,
     })),
     skipDuplicates: true,
+  });
+
+  // 关系变更不会触碰父行，这里显式更新时间，供 sitemap lastmod/后台列表使用
+  const affectedIds = Array.from(
+    new Set([...previous.map((item) => item.collectionId), ...collectionIds])
+  );
+  await tx.articleCollection.updateMany({
+    where: { id: { in: affectedIds } },
+    data: { updatedAt: new Date() },
   });
 }
 

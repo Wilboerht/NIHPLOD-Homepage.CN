@@ -1,4 +1,4 @@
-﻿import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import type { Prisma } from "@/generated/prisma/client";
 import { parseAdminJsonBody } from "@/lib/request-body";
 import prisma from "@/lib/prisma";
@@ -10,7 +10,11 @@ import { createAuditLog } from "@/lib/audit";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { canCollectionBeIndexed, invalidateJournalCache } from "@/lib/article-collections";
 import { isManagedArticleImageUrl } from "@/lib/article-media";
-import { journalTopicPath } from "@/config/journal";
+import {
+  JOURNAL_TOPIC_MIN_INDEXABLE_ARTICLES,
+  JOURNAL_TOPIC_MIN_INDEXABLE_DESCRIPTION,
+  journalTopicPath,
+} from "@/config/journal";
 import { pushSearchEngines } from "@/lib/search-push";
 import { CreateCollectionSchema } from "@/schemas/article-collection";
 
@@ -42,6 +46,17 @@ export async function GET(request: NextRequest) {
     const rawPageSize = parseInt(searchParams.get("pageSize") || "10", 10);
     const pageSize = Number.isFinite(rawPageSize) ? Math.min(Math.max(1, rawPageSize), 100) : 10;
     const search = searchParams.get("search");
+    const allowedSortBy = ["order", "updatedAt", "title"] as const;
+    const sortByRaw = searchParams.get("sortBy") ?? "";
+    const sortBy = (allowedSortBy as readonly string[]).includes(sortByRaw)
+      ? (sortByRaw as (typeof allowedSortBy)[number])
+      : "order";
+    const sortOrder =
+      searchParams.get("sortOrder") === "desc"
+        ? ("desc" as const)
+        : sortBy === "order"
+          ? ("asc" as const)
+          : ("desc" as const);
 
     if (search && search.length > 100) {
       return NextResponse.json(
@@ -63,7 +78,11 @@ export async function GET(request: NextRequest) {
       prisma.articleCollection.count({ where }),
       prisma.articleCollection.findMany({
         where,
-        orderBy: [{ order: "asc" }, { createdAt: "asc" }],
+        orderBy: [
+          { [sortBy]: sortOrder },
+          ...(sortBy === "order" ? [{ createdAt: "asc" as const }] : []),
+          { id: "asc" as const },
+        ] as Prisma.ArticleCollectionOrderByWithRelationInput[],
         skip: (page - 1) * pageSize,
         take: pageSize,
         select: {
@@ -81,7 +100,7 @@ export async function GET(request: NextRequest) {
             select: {
               items: {
                 where: {
-                  article: { published: true, publishedAt: { lte: new Date() } },
+                  article: { published: true, publishedAt: { lte: new Date() }, deletedAt: null },
                 },
               },
             },
@@ -96,6 +115,17 @@ export async function GET(request: NextRequest) {
       data: {
         items: rows.map((row) => {
           const publishedCount = row._count.items;
+          const canIndex = canCollectionBeIndexed(row, publishedCount);
+          const descriptionLength = row.description?.trim().length ?? 0;
+          const indexState = canIndex
+            ? "INDEXABLE"
+            : !row.indexable
+              ? "DISABLED"
+              : descriptionLength < JOURNAL_TOPIC_MIN_INDEXABLE_DESCRIPTION
+                ? "DESCRIPTION_TOO_SHORT"
+                : publishedCount < JOURNAL_TOPIC_MIN_INDEXABLE_ARTICLES
+                  ? "NOT_ENOUGH_PUBLISHED"
+                  : "UNKNOWN";
           return {
             id: row.id,
             slug: row.slug,
@@ -108,7 +138,8 @@ export async function GET(request: NextRequest) {
             updatedAt: row.updatedAt.toISOString(),
             publishedCount,
             itemCount: row.items.length,
-            canIndex: canCollectionBeIndexed(row, publishedCount),
+            canIndex,
+            indexState,
           };
         }),
         pagination: {
@@ -237,6 +268,12 @@ export async function POST(request: NextRequest) {
           error: { code: "VALIDATION_ERROR", message: error.issues[0]?.message || "参数错误" },
         },
         { status: 400 }
+      );
+    }
+    if ((error as { code?: string }).code === "P2002") {
+      return NextResponse.json(
+        { success: false, error: { code: "DUPLICATE_SLUG", message: "URL 别名已被使用" } },
+        { status: 409 }
       );
     }
     return NextResponse.json(

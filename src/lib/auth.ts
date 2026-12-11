@@ -284,24 +284,26 @@ export function withRole<T extends NextRequest, C = unknown, R extends Response 
 // ============================================
 
 /**
- * 管理端写操作速率限制
+ * 管理端敏感操作速率限制
  * 防止管理后台 API 被爆破或 DoS
  *
  * @param key 可选的限流 key 后缀，默认为 "admin-write"
+ * @param options 可按端点覆盖配额；不同 key 使用独立桶
  * @returns 通过时返回 null，超限时直接返回 429 Response
  */
 export async function checkAdminRateLimit(
   request: NextRequest,
   key: string = "admin-write",
-  subject?: string
+  subject?: string,
+  options?: { maxRequests?: number; windowMs?: number }
 ): Promise<NextResponse | null> {
   const ip = getClientIP(request);
   // 有管理员身份时按 adminId 分桶，避免办公室 NAT 下多个 HR 共享同一个 IP 桶；
   // 无身份时（登录/SSO 等）仍按 IP。
   const identifier = subject ? `${key}:admin:${subject}` : `${key}:${ip}`;
   const result = await rateLimit(identifier, "default", {
-    maxRequests: 30,
-    windowMs: 60 * 1000,
+    maxRequests: options?.maxRequests ?? 30,
+    windowMs: options?.windowMs ?? 60 * 1000,
     // 管理端包含删除、导出、审批执行等敏感操作：DB 故障时 fail-closed，
     // 不能退化为单实例内存限流导致多实例下配额被放大。
     storageFailureMode: "fail_closed",

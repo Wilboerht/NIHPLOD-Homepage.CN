@@ -104,6 +104,9 @@ const SECURITY_ACTIONS = new Set([
   "oauth_session_terminate",
   "webhook_failure_retry",
   "webhook_failure_delete",
+  "system_alert_dismissed",
+  "system_alert_restored",
+  "system_alert_export",
   "notification_outbox_retry",
   "notification_outbox_drop",
   "wecom_route_update",
@@ -183,6 +186,7 @@ const CONTENT_ACTIONS = new Set([
   "create_article",
   "update_article",
   "delete_article",
+  "delete_article_media",
   "create_collection",
   "update_collection",
   "delete_collection",
@@ -288,6 +292,7 @@ const HIGH_ACTIONS = new Set([
 ]);
 
 const MEDIUM_ACTIONS = new Set([
+  "delete_article_media",
   "user_profile_admin_update",
   "user_nickname_blocked",
   "user_address_admin_create",
@@ -335,6 +340,9 @@ const MEDIUM_ACTIONS = new Set([
   "step_up_failed",
   "refresh_token_reuse_detected",
   "webhook_failure_retry",
+  "system_alert_dismissed",
+  "system_alert_restored",
+  "system_alert_export",
   "sso_audit_export",
   "admin_approval_requested",
   "admin_approval_rejected",

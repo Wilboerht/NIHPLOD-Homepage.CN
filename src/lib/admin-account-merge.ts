@@ -304,13 +304,10 @@ export async function getAccountMergePreflight(
     conflicts.push({ code: "NUMBER_LIMIT", message: "合并后的积分或消费额超出系统上限" });
   }
   if ((options.checkSubsites ?? true) && conflicts.length === 0) {
-    await callSubsiteMerge(
-      sourceUserId,
-      targetUserId,
-      `preflight:${randomUUID()}`,
-      "preflight",
-      { sourcePhone: source.phone, targetPhone: target.phone }
-    );
+    await callSubsiteMerge(sourceUserId, targetUserId, `preflight:${randomUUID()}`, "preflight", {
+      sourcePhone: source.phone,
+      targetPhone: target.phone,
+    });
   }
   return {
     canMerge: conflicts.length === 0,
@@ -446,11 +443,7 @@ export async function mergeUserAccounts(input: {
     existingOperation?.status === "RUNNING" &&
     !existingOperation.mainCommittedAt &&
     existingOperation.updatedAt < new Date(Date.now() - 10 * 60 * 1000);
-  if (
-    existingOperation &&
-    existingOperation.status !== "FAILED" &&
-    !staleRunning
-  ) {
+  if (existingOperation && existingOperation.status !== "FAILED" && !staleRunning) {
     throw new AccountSecurityError(
       "MERGE_IN_PROGRESS",
       "账户合并正在执行或等待测肤子站同步，请稍后重试",
@@ -490,38 +483,48 @@ export async function mergeUserAccounts(input: {
   });
 
   const now = new Date();
-  const result = await prisma.$transaction(
-    async (tx) => {
-      const { source, target } = await lockedMergeUsers(tx, input.sourceUserId, input.targetUserId);
-      // 积分余额也必须锁定：签到/过期/退款只锁 PointBalance、不锁 User，
-      // 只用事务外快照做绝对值覆盖会丢更新或复活已过期积分。
-      await tx.$queryRaw`
+  const result = await prisma
+    .$transaction(
+      async (tx) => {
+        const { source, target } = await lockedMergeUsers(
+          tx,
+          input.sourceUserId,
+          input.targetUserId
+        );
+        // 积分余额也必须锁定：签到/过期/退款只锁 PointBalance、不锁 User，
+        // 只用事务外快照做绝对值覆盖会丢更新或复活已过期积分。
+        await tx.$queryRaw`
         SELECT "userId" FROM "PointBalance"
         WHERE "userId" IN (${Prisma.join([source.id, target.id].sort())})
         ORDER BY "userId" FOR UPDATE
       `;
-      if (source.status === "DELETED" || target.status !== "ACTIVE") {
-        throw new AccountSecurityError("STALE", "账户状态已变化，请重新预检");
-      }
-      if (
-        source.updatedAt.toISOString() !== input.expectedSourceUpdatedAt ||
-        target.updatedAt.toISOString() !== input.expectedTargetUpdatedAt
-      ) {
-        throw new AccountSecurityError("STALE", "账户资料已变化，请重新预检");
-      }
-      await assertNoTxConflicts(tx, source.id, target.id);
-      const activeDeletion = await tx.accountDeletionRequest.findFirst({
-        where: {
-          userId: { in: [source.id, target.id] },
-          status: { in: ["PENDING", "RUNNING"] },
-        },
-        select: { userId: true },
-      });
-      if (activeDeletion) {
-        throw new AccountSecurityError("DELETION_ACTIVE", "账户有进行中的注销申请，不能合并");
-      }
-      const [sourceAddresses, targetAddresses, sourceBalance, targetBalance, sourceDefaultAddress] =
-        await Promise.all([
+        if (source.status === "DELETED" || target.status !== "ACTIVE") {
+          throw new AccountSecurityError("STALE", "账户状态已变化，请重新预检");
+        }
+        if (
+          source.updatedAt.toISOString() !== input.expectedSourceUpdatedAt ||
+          target.updatedAt.toISOString() !== input.expectedTargetUpdatedAt
+        ) {
+          throw new AccountSecurityError("STALE", "账户资料已变化，请重新预检");
+        }
+        await assertNoTxConflicts(tx, source.id, target.id);
+        const activeDeletion = await tx.accountDeletionRequest.findFirst({
+          where: {
+            userId: { in: [source.id, target.id] },
+            status: { in: ["PENDING", "RUNNING"] },
+          },
+          select: { userId: true },
+        });
+        if (activeDeletion) {
+          throw new AccountSecurityError("DELETION_ACTIVE", "账户有进行中的注销申请，不能合并");
+        }
+        const [
+          sourceAddresses,
+          targetAddresses,
+          sourceBalance,
+          targetBalance,
+          sourceDefaultAddress,
+        ] = await Promise.all([
           tx.userAddress.count({ where: { userId: source.id } }),
           tx.userAddress.count({ where: { userId: target.id } }),
           tx.pointBalance.findUnique({ where: { userId: source.id } }),
@@ -531,346 +534,358 @@ export async function mergeUserAccounts(input: {
             select: { id: true },
           }),
         ]);
-      if (sourceAddresses + targetAddresses > 20)
-        throw new AccountSecurityError("ADDRESS_LIMIT", "合并后地址超过 20 条");
-      if (source.wechatOpenId && target.wechatOpenId)
-        throw new AccountSecurityError("WECHAT_OPEN_ID_CONFLICT", "旧版微信 OpenID 冲突");
-      if (
-        source.wechatUnionId &&
-        target.wechatUnionId &&
-        source.wechatUnionId !== target.wechatUnionId
-      )
-        throw new AccountSecurityError("WECHAT_UNION_ID_CONFLICT", "微信 UnionID 冲突");
+        if (sourceAddresses + targetAddresses > 20)
+          throw new AccountSecurityError("ADDRESS_LIMIT", "合并后地址超过 20 条");
+        if (source.wechatOpenId && target.wechatOpenId)
+          throw new AccountSecurityError("WECHAT_OPEN_ID_CONFLICT", "旧版微信 OpenID 冲突");
+        if (
+          source.wechatUnionId &&
+          target.wechatUnionId &&
+          source.wechatUnionId !== target.wechatUnionId
+        )
+          throw new AccountSecurityError("WECHAT_UNION_ID_CONFLICT", "微信 UnionID 冲突");
 
-      const totalSpent = source.totalSpent + target.totalSpent;
-      const points = (sourceBalance?.available ?? 0) + (targetBalance?.available ?? 0);
-      const nextLevel = calculateLevel(totalSpent);
-      const userScopedLedger = await tx.pointLedger.findMany({
-        where: { userId: source.id, type: { in: ["CHECKIN", "BIRTHDAY"] } },
-        select: { id: true, reference: true },
-      });
-      for (const ledger of userScopedLedger) {
-        const parts = ledger.reference.split(":");
-        const [kind, , suffix] = parts;
-        if (parts.length !== 3 || !kind || !suffix) {
-          throw new AccountSecurityError(
-            "LEDGER_REFERENCE_INVALID",
-            "历史积分流水格式异常，请人工核查"
-          );
+        const totalSpent = source.totalSpent + target.totalSpent;
+        const points = (sourceBalance?.available ?? 0) + (targetBalance?.available ?? 0);
+        const nextLevel = calculateLevel(totalSpent);
+        const userScopedLedger = await tx.pointLedger.findMany({
+          where: { userId: source.id, type: { in: ["CHECKIN", "BIRTHDAY"] } },
+          select: { id: true, reference: true },
+        });
+        for (const ledger of userScopedLedger) {
+          const parts = ledger.reference.split(":");
+          const [kind, , suffix] = parts;
+          if (parts.length !== 3 || !kind || !suffix) {
+            throw new AccountSecurityError(
+              "LEDGER_REFERENCE_INVALID",
+              "历史积分流水格式异常，请人工核查"
+            );
+          }
+          await tx.pointLedger.update({
+            where: { id: ledger.id },
+            data: { reference: `${kind}:${target.id}:${suffix}` },
+          });
         }
-        await tx.pointLedger.update({
-          where: { id: ledger.id },
-          data: { reference: `${kind}:${target.id}:${suffix}` },
+        await tx.pointLedger.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id },
         });
-      }
-      await tx.pointLedger.updateMany({
-        where: { userId: source.id },
-        data: { userId: target.id },
-      });
-      await tx.spentSyncRecord.updateMany({
-        where: { userId: source.id },
-        data: { userId: target.id },
-      });
-      await tx.spentOrderClaim.updateMany({
-        where: { userId: source.id },
-        data: { userId: target.id },
-      });
-      await tx.spentAdjustmentApplication.updateMany({
-        where: { userId: source.id },
-        data: { userId: target.id },
-      });
-      await tx.spentImportRow.updateMany({
-        where: { userId: source.id },
-        data: { userId: target.id },
-      });
-      await tx.pointRedemption.updateMany({
-        where: { userId: source.id },
-        data: { userId: target.id },
-      });
-      await tx.membershipLevelChange.updateMany({
-        where: { userId: source.id },
-        data: { userId: target.id },
-      });
-      await tx.externalIdentity.updateMany({
-        where: { userId: source.id },
-        data: { userId: target.id },
-      });
+        await tx.spentSyncRecord.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id },
+        });
+        await tx.spentOrderClaim.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id },
+        });
+        await tx.spentAdjustmentApplication.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id },
+        });
+        await tx.spentImportRow.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id },
+        });
+        await tx.pointRedemption.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id },
+        });
+        await tx.membershipLevelChange.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id },
+        });
+        await tx.externalIdentity.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id },
+        });
 
-      // 顾问会话与画像跟随账号合并。目标已有同渠道会话时把消息并入目标，避免丢失对话。
-      const sourceConversations = await tx.supportConversation.findMany({
-        where: { userId: source.id },
-        include: { messages: { orderBy: { createdAt: "desc" }, take: 1 } },
-      });
-      for (const sourceConversation of sourceConversations) {
-        const targetConversation = await tx.supportConversation.findUnique({
-          where: {
-            userId_channel: { userId: target.id, channel: sourceConversation.channel },
-          },
+        // 顾问会话与画像跟随账号合并。目标已有同渠道会话时把消息并入目标，避免丢失对话。
+        // 会话图片附件也必须跟随 userId，否则归属/额度/注销清理仍指向被合并的源账号。
+        await tx.supportChatAttachment.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id },
         });
-        if (!targetConversation) {
+        const sourceConversations = await tx.supportConversation.findMany({
+          where: { userId: source.id },
+          include: { messages: { orderBy: { createdAt: "desc" }, take: 1 } },
+        });
+        for (const sourceConversation of sourceConversations) {
+          const targetConversation = await tx.supportConversation.findUnique({
+            where: {
+              userId_channel: { userId: target.id, channel: sourceConversation.channel },
+            },
+          });
+          if (!targetConversation) {
+            await tx.supportConversation.update({
+              where: { id: sourceConversation.id },
+              data: { userId: target.id },
+            });
+            continue;
+          }
+          await tx.supportMessage.updateMany({
+            where: { conversationId: sourceConversation.id },
+            data: { conversationId: targetConversation.id },
+          });
+          const sourceIsNewer = sourceConversation.lastMessageAt > targetConversation.lastMessageAt;
           await tx.supportConversation.update({
-            where: { id: sourceConversation.id },
+            where: { id: targetConversation.id },
+            data: {
+              adminUnreadCount: { increment: sourceConversation.adminUnreadCount },
+              userUnreadCount: { increment: sourceConversation.userUnreadCount },
+              lastMessageAt: sourceIsNewer
+                ? sourceConversation.lastMessageAt
+                : targetConversation.lastMessageAt,
+              ...(sourceIsNewer
+                ? {
+                    status: sourceConversation.status,
+                    latestReportId: sourceConversation.latestReportId,
+                    handoffRequestedAt: sourceConversation.handoffRequestedAt,
+                    assignedAdminId: sourceConversation.assignedAdminId,
+                    lastUserMessageAt: sourceConversation.lastUserMessageAt,
+                    lastAdminMessageAt: sourceConversation.lastAdminMessageAt,
+                    closedAt: sourceConversation.closedAt,
+                  }
+                : {}),
+            },
+          });
+          await tx.supportConversation.delete({ where: { id: sourceConversation.id } });
+        }
+
+        const [sourceProfile, targetProfile] = await Promise.all([
+          tx.advisorProfile.findUnique({ where: { userId: source.id } }),
+          tx.advisorProfile.findUnique({ where: { userId: target.id } }),
+        ]);
+        if (sourceProfile && !targetProfile) {
+          await tx.advisorProfile.update({
+            where: { id: sourceProfile.id },
             data: { userId: target.id },
           });
-          continue;
-        }
-        await tx.supportMessage.updateMany({
-          where: { conversationId: sourceConversation.id },
-          data: { conversationId: targetConversation.id },
-        });
-        const sourceIsNewer = sourceConversation.lastMessageAt > targetConversation.lastMessageAt;
-        await tx.supportConversation.update({
-          where: { id: targetConversation.id },
-          data: {
-            adminUnreadCount: { increment: sourceConversation.adminUnreadCount },
-            userUnreadCount: { increment: sourceConversation.userUnreadCount },
-            lastMessageAt: sourceIsNewer
-              ? sourceConversation.lastMessageAt
-              : targetConversation.lastMessageAt,
-            ...(sourceIsNewer
+        } else if (sourceProfile && targetProfile) {
+          const merged =
+            sourceProfile.data &&
+            typeof sourceProfile.data === "object" &&
+            !Array.isArray(sourceProfile.data)
               ? {
-                  status: sourceConversation.status,
-                  latestReportId: sourceConversation.latestReportId,
-                  handoffRequestedAt: sourceConversation.handoffRequestedAt,
-                  assignedAdminId: sourceConversation.assignedAdminId,
-                  lastUserMessageAt: sourceConversation.lastUserMessageAt,
-                  lastAdminMessageAt: sourceConversation.lastAdminMessageAt,
-                  closedAt: sourceConversation.closedAt,
+                  ...(sourceProfile.data as Record<string, unknown>),
+                  ...(targetProfile.data &&
+                  typeof targetProfile.data === "object" &&
+                  !Array.isArray(targetProfile.data)
+                    ? (targetProfile.data as Record<string, unknown>)
+                    : {}),
                 }
+              : targetProfile.data;
+          await tx.advisorProfile.update({
+            where: { id: targetProfile.id },
+            data: { data: merged as Prisma.InputJsonValue, version: { increment: 1 } },
+          });
+          await tx.advisorProfile.delete({ where: { id: sourceProfile.id } });
+        }
+
+        const [sourceAiConsent, targetAiConsent] = await Promise.all([
+          tx.advisorAiConsent.findUnique({ where: { userId: source.id } }),
+          tx.advisorAiConsent.findUnique({ where: { userId: target.id } }),
+        ]);
+        if (sourceAiConsent && !targetAiConsent) {
+          await tx.advisorAiConsent.update({
+            where: { id: sourceAiConsent.id },
+            data: { userId: target.id },
+          });
+        } else if (sourceAiConsent && targetAiConsent) {
+          const newer =
+            sourceAiConsent.grantedAt > targetAiConsent.grantedAt
+              ? sourceAiConsent
+              : targetAiConsent;
+          await tx.advisorAiConsent.update({
+            where: { id: targetAiConsent.id },
+            data: {
+              version: newer.version,
+              grantedAt: newer.grantedAt,
+              ipHash: newer.ipHash,
+              userAgent: newer.userAgent,
+            },
+          });
+          await tx.advisorAiConsent.delete({ where: { id: sourceAiConsent.id } });
+        }
+
+        await tx.loginAttempt.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id },
+        });
+        await tx.contactMessage.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id },
+        });
+        await tx.jobApplication.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id },
+        });
+        await tx.avatarAsset.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id, attachedAt: null },
+        });
+        await tx.userAddress.updateMany({
+          where: { userId: source.id },
+          data: { userId: target.id, isDefault: false },
+        });
+        const targetDefaultCount = await tx.userAddress.count({
+          where: { userId: target.id, isDefault: true },
+        });
+        if (targetDefaultCount === 0 && sourceDefaultAddress) {
+          await tx.userAddress.update({
+            where: { id: sourceDefaultAddress.id },
+            data: { isDefault: true },
+          });
+        }
+
+        if (targetBalance) {
+          await tx.pointBalance.update({
+            where: { userId: target.id },
+            data: { available: points, frozen: 0 },
+          });
+        } else {
+          await tx.pointBalance.create({
+            data: { userId: target.id, available: points, frozen: 0 },
+          });
+        }
+        if (sourceBalance) {
+          await tx.pointBalance.update({
+            where: { userId: source.id },
+            data: { available: 0, frozen: 0 },
+          });
+        }
+        if (source.wechatOpenId || source.wechatUnionId) {
+          await tx.user.update({
+            where: { id: source.id },
+            data: { wechatOpenId: null, wechatUnionId: null },
+          });
+        }
+        await tx.user.update({
+          where: { id: target.id },
+          data: {
+            totalSpent,
+            membershipLevel: nextLevel,
+            lastBirthdayRewardYear:
+              Math.max(source.lastBirthdayRewardYear ?? 0, target.lastBirthdayRewardYear ?? 0) ||
+              null,
+            silverActivatedAt: earliest(source.silverActivatedAt, target.silverActivatedAt),
+            goldActivatedAt: earliest(source.goldActivatedAt, target.goldActivatedAt),
+            diamondActivatedAt: earliest(source.diamondActivatedAt, target.diamondActivatedAt),
+            ...(!target.wechatOpenId && source.wechatOpenId
+              ? { wechatOpenId: source.wechatOpenId }
+              : {}),
+            ...(!target.wechatUnionId && source.wechatUnionId
+              ? { wechatUnionId: source.wechatUnionId }
               : {}),
           },
         });
-        await tx.supportConversation.delete({ where: { id: sourceConversation.id } });
-      }
+        if (nextLevel !== target.membershipLevel) {
+          await tx.membershipLevelChange.create({
+            data: {
+              userId: target.id,
+              fromLevel: target.membershipLevel,
+              toLevel: nextLevel,
+              reference: `account-merge:${operationId}`,
+              note: "账户合并后按累计消费重算等级",
+            },
+          });
+        }
 
-      const [sourceProfile, targetProfile] = await Promise.all([
-        tx.advisorProfile.findUnique({ where: { userId: source.id } }),
-        tx.advisorProfile.findUnique({ where: { userId: target.id } }),
-      ]);
-      if (sourceProfile && !targetProfile) {
-        await tx.advisorProfile.update({
-          where: { id: sourceProfile.id },
-          data: { userId: target.id },
+        await tx.refreshToken.updateMany({
+          where: { userId: source.id, revokedAt: null },
+          data: { revokedAt: now, revokedReason: "account_merge" },
         });
-      } else if (sourceProfile && targetProfile) {
-        const merged =
-          sourceProfile.data && typeof sourceProfile.data === "object" && !Array.isArray(sourceProfile.data)
-            ? {
-                ...(sourceProfile.data as Record<string, unknown>),
-                ...(targetProfile.data && typeof targetProfile.data === "object" && !Array.isArray(targetProfile.data)
-                  ? (targetProfile.data as Record<string, unknown>)
-                  : {}),
-              }
-            : targetProfile.data;
-        await tx.advisorProfile.update({
-          where: { id: targetProfile.id },
-          data: { data: merged as Prisma.InputJsonValue, version: { increment: 1 } },
+        await tx.oAuthSession.updateMany({
+          where: { userId: source.id, revokedAt: null },
+          data: { revokedAt: now },
         });
-        await tx.advisorProfile.delete({ where: { id: sourceProfile.id } });
-      }
-
-      const [sourceAiConsent, targetAiConsent] = await Promise.all([
-        tx.advisorAiConsent.findUnique({ where: { userId: source.id } }),
-        tx.advisorAiConsent.findUnique({ where: { userId: target.id } }),
-      ]);
-      if (sourceAiConsent && !targetAiConsent) {
-        await tx.advisorAiConsent.update({
-          where: { id: sourceAiConsent.id },
-          data: { userId: target.id },
+        await tx.userConsent.updateMany({
+          where: { userId: source.id, revokedAt: null },
+          data: { revokedAt: now },
         });
-      } else if (sourceAiConsent && targetAiConsent) {
-        const newer =
-          sourceAiConsent.grantedAt > targetAiConsent.grantedAt
-            ? sourceAiConsent
-            : targetAiConsent;
-        await tx.advisorAiConsent.update({
-          where: { id: targetAiConsent.id },
-          data: {
-            version: newer.version,
-            grantedAt: newer.grantedAt,
-            ipHash: newer.ipHash,
-            userAgent: newer.userAgent,
-          },
+        await tx.oAuthAuthorizationCode.deleteMany({ where: { userId: source.id } });
+        await tx.passwordHistory.deleteMany({ where: { userId: source.id } });
+        await tx.accountDeletionRequest.deleteMany({ where: { userId: source.id } });
+        await tx.webhookDeliveryFailure.deleteMany({ where: { userId: source.id } });
+        await tx.backchannelLogoutFailure.deleteMany({ where: { userId: source.id } });
+        await tx.notificationOutbox.updateMany({
+          where: { userId: source.id, status: "PENDING" },
+          data: { status: "SKIPPED", lastError: `账户已合并至 ${target.id}` },
         });
-        await tx.advisorAiConsent.delete({ where: { id: sourceAiConsent.id } });
-      }
-
-      await tx.loginAttempt.updateMany({
-        where: { userId: source.id },
-        data: { userId: target.id },
-      });
-      await tx.contactMessage.updateMany({
-        where: { userId: source.id },
-        data: { userId: target.id },
-      });
-      await tx.jobApplication.updateMany({
-        where: { userId: source.id },
-        data: { userId: target.id },
-      });
-      await tx.avatarAsset.updateMany({
-        where: { userId: source.id },
-        data: { userId: target.id, attachedAt: null },
-      });
-      await tx.userAddress.updateMany({
-        where: { userId: source.id },
-        data: { userId: target.id, isDefault: false },
-      });
-      const targetDefaultCount = await tx.userAddress.count({
-        where: { userId: target.id, isDefault: true },
-      });
-      if (targetDefaultCount === 0 && sourceDefaultAddress) {
-        await tx.userAddress.update({
-          where: { id: sourceDefaultAddress.id },
-          data: { isDefault: true },
-        });
-      }
-
-      if (targetBalance) {
-        await tx.pointBalance.update({
-          where: { userId: target.id },
-          data: { available: points, frozen: 0 },
-        });
-      } else {
-        await tx.pointBalance.create({ data: { userId: target.id, available: points, frozen: 0 } });
-      }
-      if (sourceBalance) {
-        await tx.pointBalance.update({
-          where: { userId: source.id },
-          data: { available: 0, frozen: 0 },
-        });
-      }
-      if (source.wechatOpenId || source.wechatUnionId) {
         await tx.user.update({
           where: { id: source.id },
-          data: { wechatOpenId: null, wechatUnionId: null },
-        });
-      }
-      await tx.user.update({
-        where: { id: target.id },
-        data: {
-          totalSpent,
-          membershipLevel: nextLevel,
-          lastBirthdayRewardYear:
-            Math.max(source.lastBirthdayRewardYear ?? 0, target.lastBirthdayRewardYear ?? 0) ||
-            null,
-          silverActivatedAt: earliest(source.silverActivatedAt, target.silverActivatedAt),
-          goldActivatedAt: earliest(source.goldActivatedAt, target.goldActivatedAt),
-          diamondActivatedAt: earliest(source.diamondActivatedAt, target.diamondActivatedAt),
-          ...(!target.wechatOpenId && source.wechatOpenId
-            ? { wechatOpenId: source.wechatOpenId }
-            : {}),
-          ...(!target.wechatUnionId && source.wechatUnionId
-            ? { wechatUnionId: source.wechatUnionId }
-            : {}),
-        },
-      });
-      if (nextLevel !== target.membershipLevel) {
-        await tx.membershipLevelChange.create({
           data: {
-            userId: target.id,
-            fromLevel: target.membershipLevel,
-            toLevel: nextLevel,
-            reference: `account-merge:${operationId}`,
-            note: "账户合并后按累计消费重算等级",
+            phone: `merged_${source.id}`,
+            phoneVerified: false,
+            password: null,
+            nickname: "已合并账户",
+            avatar: null,
+            status: "DELETED",
+            sessionsInvalidatedAt: now,
+            passwordChangeRequired: false,
+            wechatOpenId: null,
+            wechatUnionId: null,
+            totalSpent: 0,
+            membershipLevel: "REGULAR",
+            silverActivatedAt: null,
+            goldActivatedAt: null,
+            diamondActivatedAt: null,
+            birthday: null,
+            birthdayLocked: false,
+            lastBirthdayRewardYear: null,
+            gender: null,
           },
         });
-      }
-
-      await tx.refreshToken.updateMany({
-        where: { userId: source.id, revokedAt: null },
-        data: { revokedAt: now, revokedReason: "account_merge" },
-      });
-      await tx.oAuthSession.updateMany({
-        where: { userId: source.id, revokedAt: null },
-        data: { revokedAt: now },
-      });
-      await tx.userConsent.updateMany({
-        where: { userId: source.id, revokedAt: null },
-        data: { revokedAt: now },
-      });
-      await tx.oAuthAuthorizationCode.deleteMany({ where: { userId: source.id } });
-      await tx.passwordHistory.deleteMany({ where: { userId: source.id } });
-      await tx.accountDeletionRequest.deleteMany({ where: { userId: source.id } });
-      await tx.webhookDeliveryFailure.deleteMany({ where: { userId: source.id } });
-      await tx.backchannelLogoutFailure.deleteMany({ where: { userId: source.id } });
-      await tx.notificationOutbox.updateMany({
-        where: { userId: source.id, status: "PENDING" },
-        data: { status: "SKIPPED", lastError: `账户已合并至 ${target.id}` },
-      });
-      await tx.user.update({
-        where: { id: source.id },
-        data: {
-          phone: `merged_${source.id}`,
-          phoneVerified: false,
-          password: null,
-          nickname: "已合并账户",
-          avatar: null,
-          status: "DELETED",
-          sessionsInvalidatedAt: now,
-          passwordChangeRequired: false,
-          wechatOpenId: null,
-          wechatUnionId: null,
-          totalSpent: 0,
-          membershipLevel: "REGULAR",
-          silverActivatedAt: null,
-          goldActivatedAt: null,
-          diamondActivatedAt: null,
-          birthday: null,
-          birthdayLocked: false,
-          lastBirthdayRewardYear: null,
-          gender: null,
-        },
-      });
-      await createAuditLogTx(tx, {
-        action: "user_accounts_merge",
-        targetType: "user",
-        targetId: target.id,
-        targetLabel: maskPhone(target.phone),
-        detail: {
-          sourceUserId: source.id,
-          targetUserId: target.id,
-          operationId,
-          reason: input.reason,
-          sourcePhone: maskPhone(source.phone),
-          targetPhone: maskPhone(target.phone),
+        await createAuditLogTx(tx, {
+          action: "user_accounts_merge",
+          targetType: "user",
+          targetId: target.id,
+          targetLabel: maskPhone(target.phone),
+          detail: {
+            sourceUserId: source.id,
+            targetUserId: target.id,
+            operationId,
+            reason: input.reason,
+            sourcePhone: maskPhone(source.phone),
+            targetPhone: maskPhone(target.phone),
+            pointsAfter: points,
+            totalSpentAfter: totalSpent,
+            levelAfter: nextLevel,
+            addressesAfter: sourceAddresses + targetAddresses,
+            sourceSessionsRevoked: true,
+            sourceOAuthConsentsRevoked: true,
+            approvalId: input.approvalId ?? null,
+          },
+          actorType: "ADMIN",
+          actorEmail: input.actor.email,
+          actorName: input.actor.name,
+          actorRole: input.actor.role,
+          authMethod: input.approvalId ? "approval" : "step_up",
+          adminId: input.actor.id,
+          request: input.request,
+        });
+        return {
+          sourcePhone: source.phone,
+          targetPhone: target.phone,
           pointsAfter: points,
           totalSpentAfter: totalSpent,
           levelAfter: nextLevel,
-          addressesAfter: sourceAddresses + targetAddresses,
-          sourceSessionsRevoked: true,
-          sourceOAuthConsentsRevoked: true,
-          approvalId: input.approvalId ?? null,
-        },
-        actorType: "ADMIN",
-        actorEmail: input.actor.email,
-        actorName: input.actor.name,
-        actorRole: input.actor.role,
-        authMethod: input.approvalId ? "approval" : "step_up",
-        adminId: input.actor.id,
-        request: input.request,
-      });
-      return {
-        sourcePhone: source.phone,
-        targetPhone: target.phone,
-        pointsAfter: points,
-        totalSpentAfter: totalSpent,
-        levelAfter: nextLevel,
-      };
-    },
-    { timeout: 30_000, maxWait: 10_000 }
-  ).catch(async (error) => {
-    await prisma.adminAccountMergeOperation
-      .update({
-        where: { operationId },
-        data: {
-          status: "FAILED",
-          attempts: { increment: 1 },
-          lastError: (error instanceof Error ? error.message : String(error)).slice(0, 500),
-        },
-      })
-      .catch(() => {});
-    throw error;
-  });
+        };
+      },
+      { timeout: 30_000, maxWait: 10_000 }
+    )
+    .catch(async (error) => {
+      await prisma.adminAccountMergeOperation
+        .update({
+          where: { operationId },
+          data: {
+            status: "FAILED",
+            attempts: { increment: 1 },
+            lastError: (error instanceof Error ? error.message : String(error)).slice(0, 500),
+          },
+        })
+        .catch(() => {});
+      throw error;
+    });
 
   await prisma.adminAccountMergeOperation.update({
     where: { operationId },
@@ -889,13 +904,10 @@ export async function mergeUserAccounts(input: {
   let subsiteSynced = true;
   let subsiteError: string | null = null;
   try {
-    await callSubsiteMerge(
-      input.sourceUserId,
-      input.targetUserId,
-      operationId,
-      "execute",
-      { sourcePhone: result.sourcePhone, targetPhone: result.targetPhone }
-    );
+    await callSubsiteMerge(input.sourceUserId, input.targetUserId, operationId, "execute", {
+      sourcePhone: result.sourcePhone,
+      targetPhone: result.targetPhone,
+    });
     await prisma.adminAccountMergeOperation.update({
       where: { operationId },
       data: {
@@ -909,15 +921,17 @@ export async function mergeUserAccounts(input: {
   } catch (error) {
     subsiteSynced = false;
     subsiteError = error instanceof Error ? error.message : String(error);
-    const retry = await prisma.adminAccountMergeOperation.update({
-      where: { operationId },
-      data: {
-        status: "FAILED",
-        attempts: { increment: 1 },
-        lastError: subsiteError.slice(0, 500),
-      },
-      select: { attempts: true },
-    }).catch(() => null);
+    const retry = await prisma.adminAccountMergeOperation
+      .update({
+        where: { operationId },
+        data: {
+          status: "FAILED",
+          attempts: { increment: 1 },
+          lastError: subsiteError.slice(0, 500),
+        },
+        select: { attempts: true },
+      })
+      .catch(() => null);
     apiConsole.error("[AdminAccountMerge] 测肤子站合并失败，已写入重试台账", {
       operationId,
       attempts: retry?.attempts,
@@ -1061,10 +1075,7 @@ export async function retryPendingAdminAccountMerges(limit = 20): Promise<{
           select: { attempts: true },
         })
         .catch(() => null);
-      if (
-        updated &&
-        updated.attempts >= MAX_ADMIN_MERGE_SUBSITE_ATTEMPTS
-      ) {
+      if (updated && updated.attempts >= MAX_ADMIN_MERGE_SUBSITE_ATTEMPTS) {
         apiConsole.error("[AdminAccountMerge] 测肤子站合并重试达到上限，转人工", {
           operationId: operation.operationId,
           attempts: updated.attempts,

@@ -5,8 +5,12 @@ import { SITE_URL } from "@/lib/site-url";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+// XML 1.0 不允许的控制字符（保留 \t \n \r）
+const INVALID_XML_CHARS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g;
+
 function escapeXml(value: string): string {
   return value
+    .replace(INVALID_XML_CHARS, "")
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
@@ -18,6 +22,11 @@ export async function GET() {
   const articles = await getJournalFeedArticles(JOURNAL_FEED_SIZE);
   const feedUrl = `${SITE_URL}${JOURNAL_PATH}/feed.xml`;
   const channelUrl = `${SITE_URL}${JOURNAL_PATH}`;
+  const lastBuildDate = articles.reduce<Date | null>((latest, article) => {
+    const publishedAt = new Date(article.publishedAt);
+    if (Number.isNaN(publishedAt.getTime())) return latest;
+    return !latest || publishedAt > latest ? publishedAt : latest;
+  }, null);
 
   const items = articles
     .map((article) => {
@@ -27,7 +36,7 @@ export async function GET() {
         `      <title>${escapeXml(article.title)}</title>`,
         `      <link>${escapeXml(link)}</link>`,
         `      <guid isPermaLink="true">${escapeXml(link)}</guid>`,
-        `      <pubDate>${article.publishedAt.toUTCString()}</pubDate>`,
+        `      <pubDate>${new Date(article.publishedAt).toUTCString()}</pubDate>`,
         `      <description>${escapeXml(article.description)}</description>`,
         ...article.tags.map((tag) => `      <category>${escapeXml(tag)}</category>`),
         "    </item>",
@@ -43,7 +52,7 @@ export async function GET() {
     `    <link>${escapeXml(channelUrl)}</link>`,
     "    <description>NIHPLOD 旎柏官方品牌动态：品牌新闻、活动资讯、媒体报道与护肤灵感。</description>",
     "    <language>zh-cn</language>",
-    `    <lastBuildDate>${new Date().toUTCString()}</lastBuildDate>`,
+    `    <lastBuildDate>${(lastBuildDate ?? new Date()).toUTCString()}</lastBuildDate>`,
     `    <atom:link href="${escapeXml(feedUrl)}" rel="self" type="application/rss+xml"/>`,
     items,
     "  </channel>",

@@ -6,7 +6,7 @@
  * 设计要点：
  * - 每个 webhook 目标（综合/运营/招聘群）独立发送、独立入队重试，某个群失败
  *   不会导致其他已成功的群在重试时重复接收；
- * - payload 只存目标角色（main/ops/jobs），不存含密钥的 webhook URL，
+ * - payload 只存目标角色（main/ops/jobs/alerts），不存含密钥的 webhook URL，
  *   重试时按角色重新解析当前环境变量；
  * - 完全未配置 webhook 时入队一条无 target 的记录，worker 判定为不可重试
  *   进入 SKIPPED，管理端 /admin/notification-outbox 可见，避免配置缺失无感知；

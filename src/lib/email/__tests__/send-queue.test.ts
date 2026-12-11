@@ -38,6 +38,7 @@ vi.mock("@/lib/email/attachments", () => ({
   sanitizeEmailAttachmentFilename: (filename: string) => filename,
   readEmailAttachmentBuffer: mocks.readAttachment,
   deleteEmailAttachmentObject: mocks.deleteObject,
+  deleteEmailAttachmentObjectWithRetry: mocks.deleteObject,
 }));
 
 vi.mock("@/lib/email/smtp-send", () => ({
@@ -109,6 +110,7 @@ describe("email send queue", () => {
     mocks.attachmentDeleteMany.mockResolvedValue({ count: 1 });
     mocks.jobUpdate.mockResolvedValue({});
     mocks.jobDeleteMany.mockResolvedValue({ count: 1 });
+    mocks.deleteObject.mockResolvedValue(true);
   });
 
   it("stores attachments and creates a pending job", async () => {

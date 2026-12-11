@@ -4,7 +4,11 @@
  * 块级结构保留换行、列表符号、链接取文字、实体解码、空白规范化
  */
 import { describe, it, expect } from "vitest";
-import { htmlToPlainText, sanitizeArticleHtml } from "@/lib/html-sanitize";
+import {
+  enhanceArticleImageSources,
+  htmlToPlainText,
+  sanitizeArticleHtml,
+} from "@/lib/html-sanitize";
 
 describe("htmlToPlainText", () => {
   it("null/undefined/空串返回空字符串", () => {
@@ -90,5 +94,37 @@ describe("sanitizeArticleHtml", () => {
     expect(sanitized).not.toContain("javascript:");
     expect(sanitized).not.toContain("data:");
     expect(sanitized).toContain('href="/products/foo"');
+  });
+
+  it("拒绝 ftp 与协议相对链接，保留 http/mailto/tel", () => {
+    const sanitized = sanitizeArticleHtml(
+      '<a href="ftp://example.com/x">ftp</a><a href="//evil.example.com/y">proto</a><a href="https://nihplod.cn/z">https</a><a href="mailto:hi@nihplod.cn">mail</a><a href="tel:+8610000000000">tel</a>'
+    );
+    expect(sanitized).not.toContain("ftp://");
+    expect(sanitized).not.toContain("//evil.example.com");
+    expect(sanitized).toContain('href="https://nihplod.cn/z"');
+    expect(sanitized).toContain('href="mailto:hi@nihplod.cn"');
+    expect(sanitized).toContain('href="tel:+8610000000000"');
+  });
+
+  it("正文禁止 H1，保留 H2/H3", () => {
+    const sanitized = sanitizeArticleHtml("<h1>一级</h1><h2>二级</h2><h3>三级</h3>");
+    expect(sanitized).not.toContain("<h1");
+    expect(sanitized).toContain("<h2>二级</h2>");
+    expect(sanitized).toContain("<h3>三级</h3>");
+    expect(sanitized).toContain("一级");
+  });
+
+  it("为站内正文图片补充响应式 srcset，外链图片不加", () => {
+    const html = sanitizeArticleHtml(
+      '<img src="/uploads/articles/a.webp" alt="a"><img src="https://evil.example.com/b.jpg" alt="b">'
+    );
+    const enhanced = enhanceArticleImageSources(html);
+    expect(enhanced).toContain("srcset=");
+    expect(enhanced).toContain("sizes=");
+    expect(enhanced).toContain(
+      "/_next/image?url=%2Fuploads%2Farticles%2Fa.webp&amp;w=640&amp;q=75"
+    );
+    expect(enhanced).not.toContain("evil.example.com%2Fb.jpg");
   });
 });

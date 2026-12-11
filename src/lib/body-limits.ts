@@ -28,6 +28,8 @@ const EXACT_LIMITS: ReadonlyArray<[string, number]> = [
   ["/api/admin/spent-import/execute", BODY_LIMITS.spentImportExecute],
   ["/api/admin/spent-adjustments/upload", BODY_LIMITS.imageUpload],
   ["/api/admin/email/send", BODY_LIMITS.emailSend],
+  ["/api/admin/customer-service/upload", BODY_LIMITS.imageUpload],
+  ["/api/advisor/chat/upload", BODY_LIMITS.imageUpload],
   ["/api/admin/upload", BODY_LIMITS.imageUpload],
   ["/api/upload", BODY_LIMITS.imageUpload],
   ["/api/user/profile", BODY_LIMITS.imageUpload],

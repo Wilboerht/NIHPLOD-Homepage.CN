@@ -13,6 +13,7 @@ import {
   buildContentDisposition,
   readEmailAttachmentBuffer,
   resolveEmailAttachmentDownload,
+  resolveInlineImageContentType,
 } from "@/lib/email/attachments";
 
 export const dynamic = "force-dynamic";
@@ -38,7 +39,15 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         { status: 403, headers: NO_STORE_HEADERS }
       );
     }
-    const limited = await checkAdminRateLimit(request, "email:read", admin.id);
+    const inline = request.nextUrl.searchParams.get("inline") === "1";
+    const limited = await checkAdminRateLimit(
+      request,
+      inline ? "email:inline" : "email:attachment",
+      admin.id,
+      inline
+        ? { maxRequests: 600, windowMs: 60 * 1000 }
+        : { maxRequests: 120, windowMs: 60 * 1000 }
+    );
     if (limited) return limited;
 
     const { id } = await params;
@@ -83,13 +92,24 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       );
     }
 
-    const inline = request.nextUrl.searchParams.get("inline") === "1";
     const contentType = (attachment.contentType || "application/octet-stream")
       .replace(/[\r\n]/g, "")
       .slice(0, 200);
 
     if (inline) {
-      if (!/^image\/(?:png|jpe?g|gif|webp|bmp|avif)$/i.test(contentType)) {
+      const buffer = await readEmailAttachmentBuffer(attachment.storageKey);
+      if (!buffer) {
+        return NextResponse.json(
+          { success: false, error: { code: "ATTACHMENT_UNAVAILABLE", message: "附件文件不可用" } },
+          { status: 404, headers: NO_STORE_HEADERS }
+        );
+      }
+      const inlineType = resolveInlineImageContentType(
+        attachment.contentType,
+        attachment.filename,
+        buffer
+      );
+      if (!inlineType) {
         return NextResponse.json(
           {
             success: false,
@@ -98,20 +118,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           { status: 415, headers: NO_STORE_HEADERS }
         );
       }
-      const buffer = await readEmailAttachmentBuffer(attachment.storageKey);
-      if (!buffer) {
-        return NextResponse.json(
-          { success: false, error: { code: "ATTACHMENT_UNAVAILABLE", message: "附件文件不可用" } },
-          { status: 404, headers: NO_STORE_HEADERS }
-        );
-      }
       return new NextResponse(new Uint8Array(buffer), {
         headers: {
           ...NO_STORE_HEADERS,
-          "Content-Type": contentType,
+          "Content-Type": inlineType,
           "Content-Length": String(buffer.length),
           "Content-Disposition": buildContentDisposition(attachment.filename, true),
-          "Content-Security-Policy": "default-src 'none'; sandbox",
         },
       });
     }

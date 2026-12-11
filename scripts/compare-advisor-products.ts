@@ -49,6 +49,7 @@ interface MainProduct {
     benefits: string[];
     origin: string | null;
     published: boolean;
+    advisorAiEnabled: boolean;
     updatedAt: Date;
     images: Array<{ url: string }>;
     purchaseLinks: Array<{
@@ -62,6 +63,7 @@ interface MainProduct {
 
 interface SubsiteProduct {
     id: string;
+    sourceProductId?: string | null;
     name: string;
     category: string;
     price: string;
@@ -78,6 +80,7 @@ interface SubsiteProduct {
     affiliateLinks: unknown;
     active: boolean;
     featured: boolean;
+    advisorAiEnabled?: boolean;
     updatedAt: string;
 }
 
@@ -237,9 +240,11 @@ function rowToCsv(row: DiffRow): string {
         main?.capacity,
         main ? imageKey(main.images[0]?.url ?? "") : "",
         main?.published,
+        main?.advisorAiEnabled,
         main?.updatedAt.toISOString(),
         main?.description.length,
         subsite?.id,
+        subsite?.sourceProductId,
         subsite?.name,
         subsite?.category,
         subsite?.price,
@@ -247,6 +252,7 @@ function rowToCsv(row: DiffRow): string {
         subsite ? imageKey(firstImage(subsite.images, subsite.image)) : "",
         subsite?.active,
         subsite?.featured,
+        subsite?.advisorAiEnabled,
         subsite?.updatedAt,
         subsite?.description.length,
         row.linkDiff.join("|"),
@@ -275,6 +281,7 @@ async function main(): Promise<void> {
                 benefits: true,
                 origin: true,
                 published: true,
+                advisorAiEnabled: true,
                 updatedAt: true,
                 images: { orderBy: { order: "asc" }, select: { url: true } },
                 purchaseLinks: {
@@ -308,7 +315,9 @@ async function main(): Promise<void> {
         }
 
         const mainByName = new Map<string, MainProduct[]>();
+        const mainById = new Map<string, MainProduct>();
         for (const product of mainProducts) {
+            mainById.set(product.id, product);
             const key = normalize(product.name);
             const list = mainByName.get(key) ?? [];
             list.push(product);
@@ -319,13 +328,19 @@ async function main(): Promise<void> {
         const matchedMainIds = new Set<string>();
 
         for (const subsite of snapshot.products) {
-            const candidates = mainByName.get(normalize(subsite.name)) ?? [];
             let mainProduct: MainProduct | undefined;
             let matchNote = "";
 
-            if (candidates.length === 1) {
+            if (subsite.sourceProductId) {
+                mainProduct = mainById.get(subsite.sourceProductId);
+                if (mainProduct) matchNote = "source_product_id";
+            }
+
+            const candidates = mainProduct ? [] : mainByName.get(normalize(subsite.name)) ?? [];
+
+            if (!mainProduct && candidates.length === 1) {
                 [mainProduct] = candidates;
-            } else if (candidates.length > 1) {
+            } else if (!mainProduct && candidates.length > 1) {
                 const capacityKey = normalize(subsite.capacity ?? "");
                 mainProduct =
                     candidates.find((candidate) => normalize(candidate.capacity ?? "") === capacityKey) ??
@@ -374,6 +389,10 @@ async function main(): Promise<void> {
 
             if (mainProduct.published !== subsite.active) {
                 diffFields.push("published");
+            }
+
+            if (mainProduct.advisorAiEnabled !== (subsite.advisorAiEnabled === true)) {
+                diffFields.push("advisor_ai");
             }
 
             const linkDiff = compareLinks(mainLinks(mainProduct), normalizeSubsiteLinks(subsite));
@@ -425,9 +444,11 @@ async function main(): Promise<void> {
             "main_capacity",
             "main_image",
             "main_published",
+            "main_advisor_ai_enabled",
             "main_updated_at",
             "main_description_length",
             "subsite_id",
+            "subsite_source_product_id",
             "subsite_name",
             "subsite_category",
             "subsite_price",
@@ -435,6 +456,7 @@ async function main(): Promise<void> {
             "subsite_image",
             "subsite_active",
             "subsite_featured",
+            "subsite_advisor_ai_enabled",
             "subsite_updated_at",
             "subsite_description_length",
             "link_diff",

@@ -13,6 +13,8 @@ vi.mock("@/lib/wechat", () => ({
   sendMiniprogramSubscribeMessage: vi.fn(),
 }));
 vi.mock("@/lib/wecom", () => ({
+  isWecomTargetId: (value: string) =>
+    value === "main" || value === "ops" || value === "jobs" || value === "alerts",
   sendWecomNotification: (...args: unknown[]) => sendAllMock(...args),
   sendWecomNotificationToTarget: (...args: unknown[]) => sendTargetMock(...args),
 }));
@@ -56,6 +58,7 @@ describe("notification adapters WeCom", () => {
       configured: true,
       suppressed: false,
       suppressedTargets: [],
+      unconfiguredTargets: [],
     });
 
     const result = await dispatchNotificationOutbox(
@@ -75,6 +78,7 @@ describe("notification adapters WeCom", () => {
       configured: true,
       suppressed: true,
       suppressedTargets: ["main"],
+      unconfiguredTargets: [],
     });
 
     const result = await dispatchNotificationOutbox(
@@ -101,5 +105,15 @@ describe("notification adapters WeCom", () => {
     expect(result.ok).toBe(true);
     expect(sendTargetMock).toHaveBeenCalledWith("hello", "jobs");
     expect(routingMock).not.toHaveBeenCalled();
+  });
+
+  it("技术告警群的 Outbox 记录按 target 重试", async () => {
+    const result = await dispatchNotificationOutbox(
+      job({ content: "alert", wecomType: "admin", target: "alerts" })
+    );
+
+    expect(result.ok).toBe(true);
+    expect(sendTargetMock).toHaveBeenCalledWith("alert", "alerts");
+    expect(sendAllMock).not.toHaveBeenCalled();
   });
 });

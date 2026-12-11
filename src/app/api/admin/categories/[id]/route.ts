@@ -11,7 +11,7 @@ import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { pushSearchEngines } from "@/lib/search-push";
-import { LLMS_DOCS_TAG, PRODUCTS_TAG } from "@/lib/cache-tags";
+import { JOURNAL_TAG, LLMS_DOCS_TAG, PRODUCTS_TAG } from "@/lib/cache-tags";
 import { scheduleAdvisorProductSync } from "@/lib/advisor-product-sync";
 
 // 分类更新 Schema
@@ -178,6 +178,7 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
     invalidateAdminStats();
     revalidateTag(LLMS_DOCS_TAG, { expire: 0 });
     revalidateTag(PRODUCTS_TAG, { expire: 0 });
+    revalidateTag(JOURNAL_TAG, { expire: 0 });
     revalidatePath("/products");
     // 分类可见性会影响其下所有商品详情、指南页与 sitemap：
     // 关闭分类后必须让这些页面立即失效，而不是等 ISR 自然过期。
@@ -297,6 +298,7 @@ export async function DELETE(
     invalidateAdminStats();
     revalidateTag(LLMS_DOCS_TAG, { expire: 0 });
     revalidateTag(PRODUCTS_TAG, { expire: 0 });
+    revalidateTag(JOURNAL_TAG, { expire: 0 });
     revalidatePath("/products");
     revalidatePath("/products/[slug]", "page");
     revalidatePath("/guide");

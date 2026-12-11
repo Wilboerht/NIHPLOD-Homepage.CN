@@ -31,6 +31,7 @@ import { hashIdentifier } from "@/lib/auth-security";
 import { consentRetentionUntil } from "@/lib/privacy-consent";
 import { purgeAvatarAssets } from "@/lib/avatar-assets";
 import { deleteSpentProofFile } from "@/lib/spent-adjustment-files";
+import { deleteSupportChatAttachmentsForUser } from "@/lib/support-chat-media";
 import { apiConsole } from "@/lib/logger";
 import { DELETION_STATUS } from "@/lib/account-deletion-requests";
 import { lockPointBalance, voidPointsForDeletedUser } from "@/lib/points-ledger";
@@ -251,6 +252,21 @@ export async function executeAccountDeletion(
         proofPurgeFailed = true;
         apiConsole.warn("[AccountDeletion] 凭证文件删除失败（不阻断注销）:", error);
       }
+    }
+
+    // 顾问会话图片：先删除私有文件，再随会话/用户删除 DB 记录。
+    let chatMediaPurgeFailed = false;
+    try {
+      const chatPurge = await deleteSupportChatAttachmentsForUser(userId);
+      if (chatPurge.failed > 0) {
+        chatMediaPurgeFailed = true;
+        apiConsole.warn(
+          `[AccountDeletion] 顾问会话图片删除失败 ${chatPurge.failed} 个（不阻断注销）`
+        );
+      }
+    } catch (error) {
+      chatMediaPurgeFailed = true;
+      apiConsole.warn("[AccountDeletion] 顾问会话图片清理失败（不阻断注销）:", error);
     }
 
     // 5. 事务：解绑第三方身份 + 匿名化 User + 清理 PII 衍生数据
@@ -552,6 +568,7 @@ export async function executeAccountDeletion(
       // OSS 清理失败需人工补删，纳入审计留痕（不含明文手机号/URL 之外的 PII）
       ...(avatarPurgeFailed ? { avatarPurgeFailed: true } : {}),
       ...(proofPurgeFailed ? { proofPurgeFailed: true } : {}),
+      ...(chatMediaPurgeFailed ? { chatMediaPurgeFailed: true } : {}),
       // 注销时自动关闭的待审核补录申请数（逐条 reviewNote 保留在申请记录中）
       pendingSpentAdjustmentsClosed: closedPendingSpentAdjustments,
     });

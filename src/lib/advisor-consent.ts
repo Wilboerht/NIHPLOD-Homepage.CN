@@ -2,13 +2,14 @@ import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { hashIdentifier } from "@/lib/auth-security";
 
-export const ADVISOR_AI_CONSENT_VERSION = "2026-12-09";
+export const ADVISOR_AI_CONSENT_VERSION = "2026-12-11";
 
 export const ADVISOR_AI_CONSENT_NOTICE = [
-  "为提供专属护肤顾问服务，我们需要处理您主动发送的咨询内容、护肤档案和测肤报告摘要。",
+  "为提供专属护肤顾问服务，我们需要处理您主动发送的咨询文字与图片、护肤档案和测肤报告摘要。",
   "其中可能包含过敏史、孕期/备孕/哺乳状态、医美经历、生理周期等敏感个人信息。",
-  "上述内容会发送给第三方 AI 服务（DeepSeek、通义千问）用于生成护肤建议；AI 建议不构成医疗诊断，如有严重皮肤问题请及时就医。",
-  "顾问会话默认保留 90 天，顾问画像默认保留 365 天；账号注销时立即删除。您可以随时停止使用顾问服务。",
+  "您主动发送的图片会发送给第三方 AI 服务（DeepSeek、通义千问）用于图片识别与生成护肤建议；当日 AI 看图额度用尽后，图片将转由人工顾问查看。",
+  "AI 建议不构成医疗诊断，如有严重皮肤问题请及时就医。",
+  "顾问会话与图片默认保留 90 天，顾问画像默认保留 365 天；账号注销时立即删除。您可以随时停止使用顾问服务。",
 ].join("\n");
 
 /** 说明文本内容指纹：客户端同意时必须回传其实际阅读过的内容版本 */

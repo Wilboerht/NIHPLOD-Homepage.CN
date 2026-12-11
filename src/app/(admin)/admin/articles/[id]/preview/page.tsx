@@ -4,8 +4,11 @@ import Image from "next/image";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import prisma from "@/lib/prisma";
+import { getCurrentAdmin } from "@/lib/auth";
+import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCUID } from "@/lib/validation";
 import { sanitizeArticleHtml } from "@/lib/html-sanitize";
+import { hasMeaningfulContent } from "@/schemas/article";
 import { PanelCard } from "@/components/admin/PanelCard";
 
 export const dynamic = "force-dynamic";
@@ -15,9 +18,31 @@ export const metadata: Metadata = {
   robots: { index: false, follow: false },
 };
 
-export default async function ArticlePreviewPage({ params }: { params: Promise<{ id: string }> }) {
+function isArticleScheduled(article: {
+  published: boolean;
+  publishedAt: Date | string | null;
+}): boolean {
+  return Boolean(
+    article.published && article.publishedAt && new Date(article.publishedAt).getTime() > Date.now()
+  );
+}
+
+export default async function ArticlePreviewPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ returnTo?: string }>;
+}) {
   const { id } = await params;
+  const { returnTo: returnToParam } = await searchParams;
   if (!validateCUID(id)) notFound();
+
+  const admin = await getCurrentAdmin();
+  const canWrite = admin ? hasAdminPermission(admin, "articles:write") : false;
+  const returnTo = returnToParam?.startsWith("/admin/articles") ? returnToParam : "";
+  const editHref = `/admin/articles/${id}/edit${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`;
+  const listHref = returnTo || "/admin/articles";
 
   const article = await prisma.article.findUnique({
     where: { id },
@@ -31,6 +56,7 @@ export default async function ArticlePreviewPage({ params }: { params: Promise<{
       coverImageAlt: true,
       published: true,
       publishedAt: true,
+      deletedAt: true,
       authorName: true,
       updatedAt: true,
       collections: {
@@ -42,35 +68,46 @@ export default async function ArticlePreviewPage({ params }: { params: Promise<{
   if (!article) notFound();
 
   const content = sanitizeArticleHtml(article.content);
+  const scheduled = isArticleScheduled(article);
+  const deleted = Boolean(article.deletedAt);
+  const statusLabel = deleted
+    ? "已删除"
+    : scheduled
+      ? "已定时"
+      : article.published
+        ? "已发布"
+        : "草稿";
+  const statusClass = deleted
+    ? "rounded-full bg-status-danger-soft px-2 py-1 text-status-danger-fg"
+    : scheduled
+      ? "rounded-full bg-status-warning-soft px-2 py-1 text-status-warning-strong"
+      : article.published
+        ? "rounded-full bg-status-success-soft px-2 py-1 text-status-success-fg"
+        : "rounded-full bg-surface-muted px-2 py-1 text-ink-secondary";
 
   return (
     <div className="mx-auto w-full max-w-3xl">
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3 rounded-control border border-line bg-surface-subtle px-4 py-3">
         <div className="flex items-center gap-3">
           <Link
-            href={`/admin/articles/${article.id}/edit`}
+            href={canWrite && !deleted ? editHref : listHref}
             className="inline-flex items-center gap-1 text-sm text-ink-secondary transition-colors hover:text-ink"
           >
             <ArrowLeft className="h-4 w-4" />
-            返回编辑
+            {canWrite && !deleted ? "返回编辑" : "返回列表"}
           </Link>
           <span className="text-xs text-ink-muted">管理员预览（不会公开）</span>
         </div>
-        <div className="flex items-center gap-2 text-xs text-ink-muted">
-          <span
-            className={
-              article.published
-                ? "rounded-full bg-status-success-soft px-2 py-1 text-status-success-fg"
-                : "rounded-full bg-surface-muted px-2 py-1 text-ink-secondary"
-            }
-          >
-            {article.published ? "已发布" : "草稿"}
-          </span>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+          <span className={statusClass}>{statusLabel}</span>
           {article.collections.map((entry) => (
             <span key={entry.collection.slug} className="rounded-full bg-surface-muted px-2 py-1">
               {entry.collection.title}
             </span>
           ))}
+          <Link href={listHref} className="text-brand-primary hover:underline">
+            返回列表
+          </Link>
         </div>
       </div>
 
@@ -90,15 +127,14 @@ export default async function ArticlePreviewPage({ params }: { params: Promise<{
           )}
           <h1 className="text-2xl font-medium text-ink lg:text-3xl">{article.title}</h1>
           <p className="mt-3 text-sm text-ink-muted">
-            {article.authorName || "NIHPLOD 旎柏"} · {article.publishedAt ? "已发布" : "未发布"} ·
-            /journal/{article.slug}
+            {article.authorName || "NIHPLOD 旎柏"} · {statusLabel} · /journal/{article.slug}
           </p>
           {article.excerpt && (
             <p className="mt-5 border-l-2 border-brand-primary/40 pl-4 text-sm leading-7 text-ink-secondary">
               {article.excerpt}
             </p>
           )}
-          {content ? (
+          {hasMeaningfulContent(content) ? (
             <div className="article-prose mt-8" dangerouslySetInnerHTML={{ __html: content }} />
           ) : (
             <p className="mt-8 text-sm text-ink-muted">正文为空。</p>

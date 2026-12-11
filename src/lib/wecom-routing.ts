@@ -17,6 +17,7 @@ import {
   type WecomEventKey,
 } from "@/lib/wecom-events";
 import {
+  WECOM_TARGET_IDS,
   isWecomTargetConfigured,
   resolveWecomTargets,
   resolveWecomTargetsForIds,
@@ -48,6 +49,7 @@ export interface WecomTargetResolution {
   configured: boolean;
   suppressed: boolean;
   suppressedTargets: WecomTargetId[];
+  unconfiguredTargets: WecomTargetId[];
 }
 
 function isCritical(event: WecomEventDefinition): boolean {
@@ -132,7 +134,7 @@ export function buildWecomEventState(
   now = new Date()
 ): WecomEventState {
   const map = overrideMap(overrides);
-  const targets = (["main", "ops", "jobs"] as const).map((target) =>
+  const targets = WECOM_TARGET_IDS.map((target) =>
     resolveEventTargetState(event, target, map.get(`${event.key}:${target}`), now)
   );
   return {
@@ -217,29 +219,35 @@ export async function resolveWecomEventTargets(
     const targets = resolveWecomTargets(type);
     return {
       targets,
-      configured: (["main", "ops", "jobs"] as const).some((id) => isWecomTargetConfigured(id)),
+      configured: WECOM_TARGET_IDS.some((id) => isWecomTargetConfigured(id)),
       suppressed: false,
       suppressedTargets: [],
+      unconfiguredTargets: [],
     };
   }
 
   const overrides = await getWecomRouteOverrides();
   const state = buildWecomEventState(event, overrides);
   const allowedStates = state.targets.filter((target) => target.allowed);
-  const activeIds = allowedStates
-    .filter((target) => target.enabled && target.configured)
+  const enabledStates = allowedStates.filter((target) => target.enabled);
+  const activeIds = enabledStates
+    .filter((target) => target.configured)
     .map((target) => target.target);
   const targets = resolveWecomTargetsForIds(activeIds);
   const suppressedTargets = allowedStates
     .filter((target) => !target.enabled)
     .map((target) => target.target);
-  const configured = (["main", "ops", "jobs"] as const).some((id) => isWecomTargetConfigured(id));
+  const unconfiguredTargets = enabledStates
+    .filter((target) => !target.configured)
+    .map((target) => target.target);
+  const configured = WECOM_TARGET_IDS.some((id) => isWecomTargetConfigured(id));
 
   return {
     targets,
     configured,
     suppressed: allowedStates.length > 0 && allowedStates.every((target) => !target.enabled),
     suppressedTargets,
+    unconfiguredTargets,
   };
 }
 

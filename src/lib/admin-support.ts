@@ -62,6 +62,8 @@ export async function writeAdminSupportAudit(input: {
   detail?: Record<string, unknown>;
   admin: AdminUser;
   request: NextRequest;
+  /** 认证方式：只读查看传 "session"；经 step-up 的写操作默认 "step_up" */
+  authMethod?: "session" | "step_up";
 }): Promise<void> {
   await createAuditLogStrict({
     action: input.action,
@@ -73,7 +75,7 @@ export async function writeAdminSupportAudit(input: {
     actorEmail: input.admin.email,
     actorName: input.admin.name,
     actorRole: input.admin.role,
-    authMethod: "step_up",
+    authMethod: input.authMethod ?? "step_up",
     sessionJti: null,
     adminId: input.admin.id,
     request: input.request,

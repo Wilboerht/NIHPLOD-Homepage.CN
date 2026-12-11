@@ -34,12 +34,13 @@ const baseInput = {
   aggregateId: "rule-1",
 };
 
-function routing(targets: { id: "main" | "ops" | "jobs"; url: string }[]) {
+function routing(targets: { id: "main" | "ops" | "jobs" | "alerts"; url: string }[]) {
   return {
     targets,
     configured: targets.length > 0,
     suppressed: false,
     suppressedTargets: [],
+    unconfiguredTargets: [],
   };
 }
 
@@ -94,6 +95,7 @@ describe("deliverWecomNotification", () => {
       configured: false,
       suppressed: false,
       suppressedTargets: [],
+      unconfiguredTargets: [],
     });
 
     const result = await deliverWecomNotification({ ...baseInput, enqueueWhenUnconfigured: false });
@@ -109,6 +111,7 @@ describe("deliverWecomNotification", () => {
       configured: false,
       suppressed: false,
       suppressedTargets: [],
+      unconfiguredTargets: [],
     });
 
     const result = await deliverWecomNotification({ ...baseInput, enqueueWhenUnconfigured: true });
@@ -142,6 +145,7 @@ describe("deliverWecomNotification", () => {
       configured: true,
       suppressed: true,
       suppressedTargets: ["main", "ops"],
+      unconfiguredTargets: [],
     });
 
     const result = await deliverWecomNotification(baseInput);
@@ -150,6 +154,41 @@ describe("deliverWecomNotification", () => {
     expect(result.suppressed).toEqual(["main", "ops"]);
     expect(sendTargetMock).not.toHaveBeenCalled();
     expect(enqueueMock).not.toHaveBeenCalled();
+  });
+
+  it("目标已启用但 webhook 未配置时，告警模式返回 suppressed 而不是失败", async () => {
+    resolveRoutingMock.mockResolvedValue({
+      targets: [],
+      configured: true,
+      suppressed: false,
+      suppressedTargets: [],
+      unconfiguredTargets: ["alerts"],
+    });
+
+    const result = await deliverWecomNotification({ ...baseInput, enqueueWhenUnconfigured: false });
+
+    expect(result.status).toBe("suppressed");
+    expect(result.suppressed).toEqual(["alerts"]);
+    expect(result.configured).toBe(true);
+    expect(sendTargetMock).not.toHaveBeenCalled();
+    expect(enqueueMock).not.toHaveBeenCalled();
+  });
+
+  it("目标已启用但 webhook 未配置时，业务模式仍入队留痕", async () => {
+    resolveRoutingMock.mockResolvedValue({
+      targets: [],
+      configured: true,
+      suppressed: false,
+      suppressedTargets: [],
+      unconfiguredTargets: ["ops"],
+    });
+
+    const result = await deliverWecomNotification({ ...baseInput, enqueueWhenUnconfigured: true });
+
+    expect(result.status).toBe("queued");
+    expect(enqueueMock).toHaveBeenCalledTimes(1);
+    expect(enqueueMock.mock.calls[0][0].payload).not.toHaveProperty("target");
+    expect(sendTargetMock).not.toHaveBeenCalled();
   });
 });
 
@@ -193,6 +232,7 @@ describe("enqueueWecomNotification", () => {
       configured: false,
       suppressed: false,
       suppressedTargets: [],
+      unconfiguredTargets: [],
     });
 
     const result = await enqueueWecomNotification(baseInput);

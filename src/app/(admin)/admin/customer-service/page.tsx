@@ -1,15 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
+  ArrowDown,
   ArrowLeft,
   FileText,
   Headphones,
+  ImagePlus,
+  Loader2,
   Lock,
+  MoreHorizontal,
   RefreshCw,
   Send,
   UserRound,
+  X,
   XCircle,
 } from "lucide-react";
 import {
@@ -23,9 +28,12 @@ import {
 } from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { PanelCard } from "@/components/admin/PanelCard";
+import { UserProfileCard } from "@/components/admin/users/UserProfileCard";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { Empty } from "@/components/ui/Empty";
+import { Modal } from "@/components/ui/Modal";
 import { Pagination } from "@/components/ui/Pagination";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
@@ -34,6 +42,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useConfirmDialog } from "@/components/ui/ConfirmProvider";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useSensitiveReveal } from "@/hooks/useSensitiveReveal";
 import { apiGet, ApiError, apiPatch, apiPost } from "@/lib/api-client";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -70,6 +79,13 @@ interface ConversationMessage {
   adminName?: string | null;
   content: string;
   metadata: Record<string, unknown> | null;
+  attachments?: {
+    id: string;
+    type: "image";
+    url: string;
+    width: number;
+    height: number;
+  }[];
   createdAt: string;
 }
 
@@ -103,6 +119,34 @@ interface AdvisorProfilePayload {
   stageStartedAt: string | null;
   followUpAt: string | null;
   updatedAt: string | null;
+}
+
+interface UserQuickView {
+  user: {
+    id: string;
+    phone: string | null;
+    phoneVerified: boolean;
+    nickname: string | null;
+    avatar: string | null;
+    status: string;
+    membershipLevel: string | null;
+    totalSpent: number | null;
+    birthday: string | null;
+    createdAt: string;
+    updatedAt: string;
+    accountDeletion: { status: string; requestedAt: string; scheduledAt: string } | null;
+  };
+  points: { available: number };
+}
+
+interface PendingChatAttachment {
+  /** 上传完成后的附件 id；为空表示仍在上传或上传失败 */
+  id: string | null;
+  previewUrl: string;
+  width: number;
+  height: number;
+  uploading: boolean;
+  error: boolean;
 }
 
 const STATUS_LABELS: Record<ConversationStatus, string> = {
@@ -152,8 +196,42 @@ function statusBadge(status: ConversationStatus) {
 function messageTone(senderType: string) {
   if (senderType === "USER") return "bg-surface-muted text-ink";
   if (senderType === "ADMIN") return "bg-brand-primary text-white";
-  if (senderType === "AI") return "bg-surface-subtle text-ink";
+  if (senderType === "AI") return "bg-surface-subtle text-ink ring-1 ring-line-subtle";
   return "bg-status-warning-soft text-status-warning-strong";
+}
+
+function dateKeyOf(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return `${date.getFullYear()}-${date.getMonth() + 1}-${date.getDate()}`;
+}
+
+function formatDaySeparator(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const now = new Date();
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const sameDay = (a: Date, b: Date) =>
+    a.getFullYear() === b.getFullYear() &&
+    a.getMonth() === b.getMonth() &&
+    a.getDate() === b.getDate();
+  if (sameDay(date, now)) return "今天";
+  if (sameDay(date, yesterday)) return "昨天";
+  if (date.getFullYear() === now.getFullYear()) {
+    return `${date.getMonth() + 1}月${date.getDate()}日`;
+  }
+  return `${date.getFullYear()}年${date.getMonth() + 1}月${date.getDate()}日`;
+}
+
+function formatMessageTime(value: string): string {
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleTimeString("zh-CN", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  });
 }
 
 export default function AdminCustomerServicePage() {
@@ -174,6 +252,7 @@ function AdminCustomerServiceContent() {
   const canReadProfile = can("advisor:profile:read");
   const canReadReport = can("advisor:report:read");
   const canReadUsers = can("users:read");
+  const canReadSensitive = can("users:sensitive:read");
 
   const pageParam = Number(searchParams.get("page"));
   const page = Number.isFinite(pageParam) && pageParam >= 1 ? Math.floor(pageParam) : 1;
@@ -234,13 +313,33 @@ function AdminCustomerServiceContent() {
     nextCursor: null,
   });
   const [loadingEarlier, setLoadingEarlier] = useState(false);
+  const [hasNewBelow, setHasNewBelow] = useState(false);
   const [reply, setReply] = useState("");
   const [sending, setSending] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
+  const [pendingAttachment, setPendingAttachment] = useState<PendingChatAttachment | null>(null);
 
   const [profile, setProfile] = useState<AdvisorProfilePayload | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileError, setProfileError] = useState("");
+
+  const [userCardOpen, setUserCardOpen] = useState(false);
+  const [userCardUserId, setUserCardUserId] = useState<string | null>(null);
+  const [userCardData, setUserCardData] = useState<UserQuickView | null>(null);
+  const [userCardLoading, setUserCardLoading] = useState(false);
+  const [userCardError, setUserCardError] = useState(false);
+  const [revealedPhone, setRevealedPhone] = useState("");
+  const [revealingPhone, setRevealingPhone] = useState(false);
+  const userCardSeqRef = useRef(0);
+  const {
+    revealed: phoneRevealed,
+    remainingSeconds: phoneRevealRemaining,
+    reveal: markPhoneRevealed,
+    hide: hidePhone,
+  } = useSensitiveReveal({
+    onHide: () => setRevealedPhone(""),
+  });
+
   const messagesRef = useRef<HTMLDivElement>(null);
 
   const listSeqRef = useRef(0);
@@ -258,10 +357,114 @@ function AdminCustomerServiceContent() {
   const scrollReadTimerRef = useRef<number | null>(null);
   const draftsRef = useRef<Record<string, string>>({});
   const replyRef = useRef("");
+  const attachmentInputRef = useRef<HTMLInputElement>(null);
+  const pendingAttachmentUrlRef = useRef<string | null>(null);
+  const pendingAttachmentFileRef = useRef<File | null>(null);
+  const attachmentUploadSeqRef = useRef(0);
+
+  const clearPendingAttachment = useCallback(() => {
+    attachmentUploadSeqRef.current += 1;
+    if (pendingAttachmentUrlRef.current) {
+      URL.revokeObjectURL(pendingAttachmentUrlRef.current);
+      pendingAttachmentUrlRef.current = null;
+    }
+    pendingAttachmentFileRef.current = null;
+    setPendingAttachment(null);
+    if (attachmentInputRef.current) attachmentInputRef.current.value = "";
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (pendingAttachmentUrlRef.current) {
+        URL.revokeObjectURL(pendingAttachmentUrlRef.current);
+        pendingAttachmentUrlRef.current = null;
+      }
+    };
+  }, []);
 
   const refreshNavCounts = useCallback(() => {
     window.dispatchEvent(new CustomEvent("admin:nav-counts-refresh"));
   }, []);
+
+  const uploadAttachmentFile = useCallback(
+    async (file: File) => {
+      if (!detail) {
+        showError("请先选择会话");
+        return;
+      }
+      if (!/^image\/(jpeg|png|webp)$/i.test(file.type)) {
+        showError("仅支持 JPG / PNG / WebP 图片");
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        showError("图片不能超过 5MB");
+        return;
+      }
+
+      // 替换待发送图片：先释放旧预览
+      attachmentUploadSeqRef.current += 1;
+      if (pendingAttachmentUrlRef.current) {
+        URL.revokeObjectURL(pendingAttachmentUrlRef.current);
+      }
+      const previewUrl = URL.createObjectURL(file);
+      pendingAttachmentUrlRef.current = previewUrl;
+      pendingAttachmentFileRef.current = file;
+      const seq = attachmentUploadSeqRef.current;
+      const conversationId = detail.conversation.id;
+      setPendingAttachment({
+        id: null,
+        previewUrl,
+        width: 0,
+        height: 0,
+        uploading: true,
+        error: false,
+      });
+
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("conversationId", conversationId);
+        const data = await apiPost<{
+          attachment: { id: string; width: number; height: number };
+        }>("/api/admin/customer-service/upload", formData, { timeoutMs: 60000 });
+        if (seq !== attachmentUploadSeqRef.current) return;
+        pendingAttachmentFileRef.current = null;
+        setPendingAttachment({
+          id: data.attachment.id,
+          previewUrl,
+          width: data.attachment.width,
+          height: data.attachment.height,
+          uploading: false,
+          error: false,
+        });
+      } catch (error) {
+        if (seq !== attachmentUploadSeqRef.current) return;
+        setPendingAttachment({
+          id: null,
+          previewUrl,
+          width: 0,
+          height: 0,
+          uploading: false,
+          error: true,
+        });
+        showError(error instanceof Error ? error.message : "图片上传失败，请重试");
+      }
+    },
+    [detail, showError]
+  );
+
+  const retryPendingAttachment = useCallback(() => {
+    const file = pendingAttachmentFileRef.current;
+    if (file) void uploadAttachmentFile(file);
+  }, [uploadAttachmentFile]);
+
+  const handleAttachmentInput = useCallback(
+    (files: FileList | null) => {
+      const file = files?.[0];
+      if (file) void uploadAttachmentFile(file);
+    },
+    [uploadAttachmentFile]
+  );
 
   const fetchList = useCallback(
     async (options: { silent?: boolean } = {}) => {
@@ -322,10 +525,7 @@ function AdminCustomerServiceContent() {
   );
 
   const fetchDetail = useCallback(
-    async (
-      id: string,
-      options: { silent?: boolean; markRead?: boolean; before?: string } = {}
-    ) => {
+    async (id: string, options: { silent?: boolean; markRead?: boolean; before?: string } = {}) => {
       const seq = ++detailSeqRef.current;
       if (!options.silent) setDetailLoading(true);
       try {
@@ -418,7 +618,8 @@ function AdminCustomerServiceContent() {
         draftsRef.current[previousId] = replyRef.current;
       }
       prevSelectedIdRef.current = selectedId;
-      const draft = selectedId ? draftsRef.current[selectedId] ?? "" : "";
+      clearPendingAttachment();
+      const draft = selectedId ? (draftsRef.current[selectedId] ?? "") : "";
       replyRef.current = draft;
       setReply(draft);
       setDetail(null);
@@ -429,6 +630,7 @@ function AdminCustomerServiceContent() {
       loadedEarlierRef.current = false;
       readMarkedRef.current = false;
       messagesAtBottomRef.current = true;
+      setHasNewBelow(false);
       preserveScrollRef.current = null;
       profileSeqRef.current += 1;
       setProfileLoading(false);
@@ -442,7 +644,7 @@ function AdminCustomerServiceContent() {
       setProfileError("");
       void fetchDetail(selectedId, { markRead });
     });
-  }, [selectedId, fetchDetail]);
+  }, [selectedId, fetchDetail, clearPendingAttachment]);
 
   // 列表低频轮询（15s）；详情高频轮询（8s）；仅页面可见时请求
   useEffect(() => {
@@ -484,13 +686,24 @@ function AdminCustomerServiceContent() {
   const handleMessagesScroll = useCallback(() => {
     const node = messagesRef.current;
     if (!node) return;
-    messagesAtBottomRef.current =
-      node.scrollHeight - node.scrollTop - node.clientHeight < 80;
+    messagesAtBottomRef.current = node.scrollHeight - node.scrollTop - node.clientHeight < 80;
+    if (messagesAtBottomRef.current) setHasNewBelow(false);
     // 程序化滚动（自动贴底/加载更早定位）不算用户“阅读”动作
     if (!suppressScrollReadRef.current) markCurrentReadOnce();
   }, [markCurrentReadOnce]);
 
+  const scrollToBottom = useCallback(() => {
+    const node = messagesRef.current;
+    if (!node) return;
+    messagesAtBottomRef.current = true;
+    setHasNewBelow(false);
+    node.scrollTop = node.scrollHeight;
+  }, []);
+
   // 新消息到达：仅在用户停留底部时跟随；加载更早消息时恢复原阅读位置
+  // 同时依赖「最后一条消息 id」：会话消息超过一页时最新页长度不变，仅长度依赖会漏掉新消息
+  const lastMessageId =
+    detail && detail.messages.length > 0 ? detail.messages[detail.messages.length - 1].id : null;
   useEffect(() => {
     const node = messagesRef.current;
     if (!node) return;
@@ -512,9 +725,12 @@ function AdminCustomerServiceContent() {
     const changed = lastConversationIdRef.current !== conversationId;
     lastConversationIdRef.current = conversationId;
     if (changed || messagesAtBottomRef.current) {
+      setHasNewBelow(false);
       node.scrollTop = node.scrollHeight;
+    } else {
+      setHasNewBelow(true);
     }
-  }, [detail?.conversation.id, detail?.messages.length]);
+  }, [detail?.conversation.id, detail?.messages.length, lastMessageId]);
 
   useEffect(() => {
     return () => {
@@ -557,22 +773,44 @@ function AdminCustomerServiceContent() {
 
   const hasFilters = Boolean(search) || status !== "all" || unreadOnly;
 
+  const statusOptions = useMemo(
+    () =>
+      STATUS_FILTERS.map((filter) =>
+        filter.value === "HUMAN_REQUESTED" && counts.handoff > 0
+          ? { ...filter, count: counts.handoff }
+          : filter
+      ),
+    [counts.handoff]
+  );
+
   const sendReply = async () => {
-    if (!detail || !reply.trim() || sending) return;
-    const conversationId = detail.conversation.id;
+    if (!detail || sending) return;
+    const attachmentId = pendingAttachment?.id ?? null;
+    if (pendingAttachment && !attachmentId) {
+      showError(pendingAttachment.error ? "图片上传失败，请重试或移除" : "图片仍在上传，请稍候");
+      return;
+    }
     const content = reply.trim();
+    if (!content && !attachmentId) return;
+    const conversationId = detail.conversation.id;
     setSending(true);
     try {
+      const payload: { content?: string; attachmentId?: string } = {};
+      if (content) payload.content = content;
+      if (attachmentId) payload.attachmentId = attachmentId;
       await apiPost(
         `/api/admin/customer-service/conversations/${conversationId}/messages`,
-        { content }
+        payload
       );
       delete draftsRef.current[conversationId];
-      success("已回复");
+      success(attachmentId ? "已发送" : "已回复");
       if (selectedIdRef.current === conversationId) {
         replyRef.current = "";
         setReply("");
+        clearPendingAttachment();
         await fetchDetail(conversationId, { silent: true });
+        // 发送后回到底部，避免用户此前上翻时新消息提示指向自己刚发出的消息
+        scrollToBottom();
       }
       await fetchList({ silent: true });
       refreshNavCounts();
@@ -634,6 +872,60 @@ function AdminCustomerServiceContent() {
     }
   };
 
+  const openUserCard = useCallback(
+    async (userId: string) => {
+      hidePhone();
+      setUserCardOpen(true);
+      setUserCardUserId(userId);
+      setUserCardData(null);
+      setUserCardError(false);
+      setUserCardLoading(true);
+      const seq = ++userCardSeqRef.current;
+      try {
+        const data = await apiGet<UserQuickView>(`/api/admin/users/${userId}`);
+        if (seq !== userCardSeqRef.current) return;
+        setUserCardData(data);
+      } catch {
+        if (seq !== userCardSeqRef.current) return;
+        setUserCardError(true);
+      } finally {
+        if (seq === userCardSeqRef.current) setUserCardLoading(false);
+      }
+    },
+    [hidePhone]
+  );
+
+  const closeUserCard = useCallback(() => {
+    userCardSeqRef.current += 1;
+    setUserCardOpen(false);
+    hidePhone();
+  }, [hidePhone]);
+
+  const revealUserPhone = async () => {
+    const userId = userCardUserId;
+    if (!userId || phoneRevealed || revealingPhone) return;
+    setRevealingPhone(true);
+    try {
+      const data = await apiPost<{ phone: string }>(`/api/admin/users/${userId}`);
+      setRevealedPhone(data.phone);
+      markPhoneRevealed();
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "获取手机号失败");
+    } finally {
+      setRevealingPhone(false);
+    }
+  };
+
+  const copyUserCardId = async () => {
+    if (!userCardUserId) return;
+    try {
+      await navigator.clipboard.writeText(userCardUserId);
+      success("用户 ID 已复制");
+    } catch {
+      showError("复制失败，请手动复制");
+    }
+  };
+
   const profileEntries = useMemo(
     () => Object.entries(profile?.profile ?? {}).sort(([a], [b]) => a.localeCompare(b, "zh-CN")),
     [profile]
@@ -649,35 +941,6 @@ function AdminCustomerServiceContent() {
             待人工 {counts.handoff}
           </Badge>
         }
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <SegmentedControl
-              ariaLabel="按会话状态筛选"
-              value={status}
-              onChange={(next) => updateParams({ status: next })}
-              options={STATUS_FILTERS}
-              size="sm"
-              className="max-sm:w-full"
-            />
-            <Switch
-              label={counts.unread > 0 ? `仅未读（${counts.unread}）` : "仅未读"}
-              checked={unreadOnly}
-              onChange={(checked) => updateParams({ unread: checked ? "1" : null })}
-              className="shrink-0 items-center"
-            />
-            <Button
-              variant="outline"
-              size="sm"
-              leftIcon={<RefreshCw className="h-4 w-4" />}
-              onClick={() => {
-                void fetchList();
-                if (selectedId) void fetchDetail(selectedId);
-              }}
-            >
-              刷新
-            </Button>
-          </div>
-        }
       />
 
       <div className="grid gap-4 xl:h-[calc(100dvh-20rem)] xl:min-h-[560px] xl:grid-cols-[360px_minmax(0,1fr)]">
@@ -685,25 +948,36 @@ function AdminCustomerServiceContent() {
           padding="none"
           className={cn("flex min-h-0 flex-col overflow-hidden", selectedId && "max-xl:hidden")}
         >
-          <div className="shrink-0 border-b border-line p-4">
+          <div className="shrink-0 space-y-2.5 border-b border-line p-3">
             <AdminSearchInput
               value={search}
               onCommit={(next) => updateParams({ search: next || null })}
               ariaLabel="搜索会话"
               placeholder="搜索昵称 / 手机号后 4-11 位 / 用户 ID"
             />
+            <SegmentedControl
+              ariaLabel="按会话状态筛选"
+              value={status}
+              onChange={(next) => updateParams({ status: next })}
+              options={statusOptions}
+              size="sm"
+            />
+            <Switch
+              label={counts.unread > 0 ? `仅未读（${counts.unread}）` : "仅未读"}
+              checked={unreadOnly}
+              onChange={(checked) => updateParams({ unread: checked ? "1" : null })}
+              className="items-center"
+            />
             {listStale && (
-              <p className="mt-2 text-xs text-status-warning-strong">
-                数据更新失败，正在重试…
-              </p>
+              <p className="text-xs text-status-warning-strong">数据更新失败，正在重试…</p>
             )}
           </div>
 
           <div className="min-h-0 flex-1 overflow-y-auto max-xl:max-h-[60vh] max-xl:min-h-[320px]">
             {listLoading ? (
-              <div className="space-y-2 p-3">
-                {Array.from({ length: 6 }).map((_, index) => (
-                  <Skeleton key={index} className="h-20 rounded-control" />
+              <div className="space-y-1 p-2">
+                {Array.from({ length: 8 }).map((_, index) => (
+                  <Skeleton key={index} className="h-16 rounded-control" />
                 ))}
               </div>
             ) : listError ? (
@@ -731,57 +1005,56 @@ function AdminCustomerServiceContent() {
               </div>
             ) : (
               <div className="divide-y divide-line-subtle">
-                {items.map((item) => (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => handleSelectConversation(item.id)}
-                    aria-current={selectedId === item.id ? "true" : undefined}
-                    className={cn(
-                      "w-full px-4 py-3 text-left transition-colors",
-                      selectedId === item.id ? "bg-surface-muted" : "hover:bg-surface-hover"
-                    )}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate text-sm font-medium text-ink">
-                            {item.user.nickname || item.user.phone || "未命名用户"}
-                          </span>
-                          {item.adminUnreadCount > 0 && (
-                            <Badge variant="danger" size="sm">
-                              {item.adminUnreadCount > 99 ? "99+" : item.adminUnreadCount}
-                            </Badge>
-                          )}
-                          {currentAdminId && item.assignedAdminId === currentAdminId && (
-                            <Badge variant="info" size="sm">
-                              我接待
-                            </Badge>
-                          )}
-                        </div>
-                        <div className="mt-1 flex items-center gap-2 text-xs text-ink-muted">
-                          <span>
-                            {MEMBERSHIP_LABELS[item.user.membershipLevel] ||
-                              item.user.membershipLevel}
-                          </span>
-                          <span>·</span>
-                          <span>{item.user.phone}</span>
-                        </div>
-                      </div>
-                      <div className="shrink-0 text-right">
-                        {statusBadge(item.status)}
-                        <div className="mt-1 text-xs text-ink-muted">
+                {items.map((item) => {
+                  const displayName = item.user.nickname || item.user.phone || "未命名用户";
+                  const membership =
+                    MEMBERSHIP_LABELS[item.user.membershipLevel] || item.user.membershipLevel;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelectConversation(item.id)}
+                      aria-current={selectedId === item.id ? "true" : undefined}
+                      title={`${displayName} · ${membership} · ${item.user.phone}`}
+                      className={cn(
+                        "relative w-full px-3.5 py-2.5 text-left transition-colors before:absolute before:inset-y-0 before:left-0 before:w-0.5 before:content-['']",
+                        selectedId === item.id
+                          ? "bg-surface-muted before:bg-brand-primary"
+                          : "hover:bg-surface-hover"
+                      )}
+                    >
+                      <div className="flex items-center gap-1.5">
+                        <span className="min-w-0 flex-1 truncate text-sm font-medium text-ink">
+                          {displayName}
+                        </span>
+                        {currentAdminId && item.assignedAdminId === currentAdminId && (
+                          <Badge variant="info" size="sm">
+                            我接待
+                          </Badge>
+                        )}
+                        {item.adminUnreadCount > 0 && (
+                          <Badge variant="danger" size="sm">
+                            {item.adminUnreadCount > 99 ? "99+" : item.adminUnreadCount}
+                          </Badge>
+                        )}
+                        <span className="shrink-0 text-xs tabular-nums text-ink-muted">
                           {formatRelativeTime(item.lastMessageAt)}
-                        </div>
+                        </span>
                       </div>
-                    </div>
-                    <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-ink-muted">
-                      {item.lastMessage
-                        ? `${SENDER_LABELS[item.lastMessage.senderType] || item.lastMessage.senderType}：${item.lastMessage.content}`
-                        : "暂无消息"}
-                    </p>
-                  </button>
-                ))}
+                      <div className="mt-1 flex items-center gap-1.5">
+                        {statusBadge(item.status)}
+                        <span
+                          className="min-w-0 flex-1 truncate text-xs text-ink-muted"
+                          title={item.lastMessage?.content}
+                        >
+                          {item.lastMessage
+                            ? `${SENDER_LABELS[item.lastMessage.senderType] || item.lastMessage.senderType}：${item.lastMessage.content}`
+                            : "暂无消息"}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
             )}
           </div>
@@ -800,10 +1073,7 @@ function AdminCustomerServiceContent() {
 
         <PanelCard
           padding="none"
-          className={cn(
-            "flex min-h-0 flex-col overflow-hidden max-xl:min-h-[560px]",
-            !selectedId && "max-xl:hidden"
-          )}
+          className={cn("flex min-h-0 flex-col overflow-hidden", !selectedId && "max-xl:hidden")}
         >
           {!selectedId ? (
             <div className="flex flex-1 items-center justify-center p-8 text-center">
@@ -837,7 +1107,7 @@ function AdminCustomerServiceContent() {
             </div>
           ) : detail ? (
             <div className="flex min-h-0 flex-1 flex-col">
-              <div className="flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-line p-4">
+              <div className="flex shrink-0 flex-wrap items-center justify-between gap-3 border-b border-line px-4 py-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <button
                     type="button"
@@ -851,7 +1121,7 @@ function AdminCustomerServiceContent() {
                     <UserRound className="h-5 w-5" />
                   </div>
                   <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <h2 className="truncate text-base font-medium text-ink">
                         {detail.user.nickname || "未命名用户"}
                       </h2>
@@ -859,17 +1129,13 @@ function AdminCustomerServiceContent() {
                       {detail.conversation.status === "HUMAN_REQUESTED" &&
                         detail.conversation.handoffRequestedAt && (
                           <Badge variant="warning" size="sm">
-                            已请求转人工 · {formatRelativeTime(detail.conversation.handoffRequestedAt)}
+                            已请求转人工 ·{" "}
+                            {formatRelativeTime(detail.conversation.handoffRequestedAt)}
                           </Badge>
                         )}
                       {detail.conversation.aiGenerating && (
                         <Badge variant="info" size="sm">
                           AI 生成中
-                        </Badge>
-                      )}
-                      {detail.conversation.userUnreadCount > 0 && (
-                        <Badge variant="warning" size="sm">
-                          用户未读 {detail.conversation.userUnreadCount}
                         </Badge>
                       )}
                       {detail.user.status !== "ACTIVE" && (
@@ -878,36 +1144,22 @@ function AdminCustomerServiceContent() {
                         </Badge>
                       )}
                     </div>
-                    <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-ink-muted">
                       <span>
                         {MEMBERSHIP_LABELS[detail.user.membershipLevel] ||
                           detail.user.membershipLevel}
                       </span>
-                      <span>·</span>
-                      <span>{detail.user.phone}</span>
-                      {canReadUsers && (
-                        <>
-                          <span>·</span>
-                          <a
-                            href={`/admin/users?user=${encodeURIComponent(detail.user.id)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="inline-flex items-center gap-1 text-brand-primary hover:underline"
-                          >
-                            <UserRound className="h-3.5 w-3.5" />
-                            用户详情
-                          </a>
-                        </>
-                      )}
+                      <span className="text-ink-faint">·</span>
+                      <span className="tabular-nums">{detail.user.phone}</span>
                       {detail.conversation.assignedAdminName && (
                         <>
-                          <span>·</span>
+                          <span className="text-ink-faint">·</span>
                           <span>接待人：{detail.conversation.assignedAdminName}</span>
                         </>
                       )}
                       {detail.conversation.latestReportId && canReadReport && (
                         <>
-                          <span>·</span>
+                          <span className="text-ink-faint">·</span>
                           <a
                             href={`/admin/subsites/advisor/reports/${encodeURIComponent(detail.conversation.latestReportId)}`}
                             target="_blank"
@@ -922,42 +1174,71 @@ function AdminCustomerServiceContent() {
                     </div>
                   </div>
                 </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  {canReadProfile && (
+                <div className="flex shrink-0 items-center gap-1.5">
+                  {canReadUsers && (
                     <Button
                       variant="outline"
                       size="sm"
-                      leftIcon={<Lock className="h-4 w-4" />}
-                      loading={profileLoading}
-                      onClick={() => void loadProfile()}
-                      disabled={profileLoading}
+                      leftIcon={<UserRound className="h-4 w-4" />}
+                      onClick={() => void openUserCard(detail.user.id)}
                     >
-                      查看顾问画像
+                      用户资料
                     </Button>
                   )}
-                  {canWrite && detail.actions.canResumeAi && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      leftIcon={<RefreshCw className="h-4 w-4" />}
-                      loading={actionLoading === "resume_ai"}
-                      onClick={() => void runAction("resume_ai")}
-                      disabled={actionLoading !== null}
-                    >
-                      恢复 AI
-                    </Button>
-                  )}
-                  {canWrite && detail.actions.canClose && (
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      leftIcon={<XCircle className="h-4 w-4" />}
-                      loading={actionLoading === "close"}
-                      onClick={() => void runAction("close")}
-                      disabled={actionLoading !== null}
-                    >
-                      结束会话
-                    </Button>
+                  {(canReadProfile || detail.actions.canResumeAi || detail.actions.canClose) && (
+                    <Dropdown
+                      align="end"
+                      trigger={
+                        <span
+                          className={cn(
+                            "inline-flex h-11 min-w-11 items-center justify-center rounded-control text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink sm:h-8 sm:min-w-8",
+                            (actionLoading !== null || profileLoading) &&
+                              "pointer-events-none opacity-50"
+                          )}
+                        >
+                          <MoreHorizontal className="h-4 w-4" aria-hidden="true" />
+                          <span className="sr-only">更多会话操作</span>
+                        </span>
+                      }
+                      items={[
+                        ...(canReadProfile
+                          ? [
+                              {
+                                label: "查看顾问画像",
+                                icon: <Lock className="h-4 w-4" aria-hidden="true" />,
+                                disabled: profileLoading,
+                                onClick: () => void loadProfile(),
+                              },
+                            ]
+                          : []),
+                        ...(canReadProfile &&
+                        canWrite &&
+                        (detail.actions.canResumeAi || detail.actions.canClose)
+                          ? [{ divider: true }]
+                          : []),
+                        ...(canWrite && detail.actions.canResumeAi
+                          ? [
+                              {
+                                label: "恢复 AI 顾问",
+                                icon: <RefreshCw className="h-4 w-4" aria-hidden="true" />,
+                                disabled: actionLoading !== null,
+                                onClick: () => void runAction("resume_ai"),
+                              },
+                            ]
+                          : []),
+                        ...(canWrite && detail.actions.canClose
+                          ? [
+                              {
+                                label: "结束会话",
+                                icon: <XCircle className="h-4 w-4" aria-hidden="true" />,
+                                danger: true,
+                                disabled: actionLoading !== null,
+                                onClick: () => void runAction("close"),
+                              },
+                            ]
+                          : []),
+                      ]}
+                    />
                   )}
                 </div>
               </div>
@@ -1008,60 +1289,220 @@ function AdminCustomerServiceContent() {
                 </PanelCard>
               )}
 
-              <div ref={messagesRef} className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4" onScroll={handleMessagesScroll} aria-live="polite">
-                {history.hasMore && (
-                  <div className="flex justify-center pb-1">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      loading={loadingEarlier}
-                      disabled={loadingEarlier}
-                      onClick={() => void loadEarlier()}
-                    >
-                      加载更早消息
-                    </Button>
-                  </div>
-                )}
-                {detail.messages.length === 0 ? (
-                  <p className="py-8 text-center text-sm text-ink-muted">暂无消息</p>
-                ) : (
-                  detail.messages.map((message) => (
-                    <div
-                      key={message.id}
-                      className={cn(
-                        "flex",
-                        message.senderType === "ADMIN" ? "justify-end" : "justify-start"
-                      )}
-                    >
-                      <div
-                        className={cn(
-                          "max-w-[85%] rounded-card px-3.5 py-2.5 text-sm",
-                          messageTone(message.senderType)
-                        )}
+              <div className="relative flex min-h-0 flex-1 flex-col max-xl:max-h-[55vh]">
+                <div
+                  ref={messagesRef}
+                  className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
+                  onScroll={handleMessagesScroll}
+                  aria-live="polite"
+                >
+                  {history.hasMore && (
+                    <div className="flex justify-center pb-2">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        loading={loadingEarlier}
+                        disabled={loadingEarlier}
+                        onClick={() => void loadEarlier()}
                       >
-                        <div className="mb-1 flex items-center gap-2 text-xs opacity-70">
-                          <span>
-                            {SENDER_LABELS[message.senderType] || message.senderType}
-                            {message.senderType === "ADMIN" && message.adminName
-                              ? `（${message.adminName}）`
-                              : ""}
-                          </span>
-                          <span>{formatDateTime(message.createdAt)}</span>
-                        </div>
-                        <p className="whitespace-pre-wrap break-words leading-relaxed">
-                          {message.content}
-                        </p>
-                      </div>
+                        加载更早消息
+                      </Button>
                     </div>
-                  ))
+                  )}
+                  {detail.messages.length === 0 ? (
+                    <p className="py-8 text-center text-sm text-ink-muted">暂无消息</p>
+                  ) : (
+                    detail.messages.map((message, index) => {
+                      const previous = index > 0 ? detail.messages[index - 1] : null;
+                      const newDay =
+                        !previous || dateKeyOf(previous.createdAt) !== dateKeyOf(message.createdAt);
+                      const isAdmin = message.senderType === "ADMIN";
+                      const isSystem = message.senderType === "SYSTEM";
+                      const grouped =
+                        !newDay &&
+                        previous?.senderType === message.senderType &&
+                        new Date(message.createdAt).getTime() -
+                          new Date(previous.createdAt).getTime() <
+                          5 * 60 * 1000;
+                      const senderLabel = `${
+                        SENDER_LABELS[message.senderType] || message.senderType
+                      }${isAdmin && message.adminName ? `（${message.adminName}）` : ""}`;
+                      return (
+                        <Fragment key={message.id}>
+                          {newDay && (
+                            <div className="my-3 flex items-center gap-3">
+                              <span className="h-px flex-1 bg-line-subtle" aria-hidden="true" />
+                              <span className="shrink-0 text-xs text-ink-faint">
+                                {formatDaySeparator(message.createdAt)}
+                              </span>
+                              <span className="h-px flex-1 bg-line-subtle" aria-hidden="true" />
+                            </div>
+                          )}
+                          {isSystem ? (
+                            <div className="my-2 flex justify-center">
+                              <span className="rounded-full bg-surface-muted px-2.5 py-1 text-xs text-ink-muted">
+                                {message.content}
+                              </span>
+                            </div>
+                          ) : (
+                            <div
+                              className={cn(
+                                "flex",
+                                isAdmin ? "justify-end" : "justify-start",
+                                newDay ? "mt-0" : grouped ? "mt-1" : "mt-3"
+                              )}
+                            >
+                              <div
+                                className={cn(
+                                  "flex max-w-[85%] flex-col sm:max-w-[72%]",
+                                  isAdmin ? "items-end" : "items-start"
+                                )}
+                              >
+                                {!grouped && (
+                                  <div
+                                    className={cn(
+                                      "mb-1 flex items-center gap-1.5 px-1 text-xs",
+                                      isAdmin && "justify-end"
+                                    )}
+                                  >
+                                    <span className="font-medium text-ink-secondary">
+                                      {senderLabel}
+                                    </span>
+                                    <span
+                                      className="tabular-nums text-ink-faint"
+                                      title={formatDateTime(message.createdAt)}
+                                    >
+                                      {formatMessageTime(message.createdAt)}
+                                    </span>
+                                  </div>
+                                )}
+                                {message.attachments?.length ? (
+                                  <>
+                                    {message.attachments.map((attachment) => (
+                                      <a
+                                        key={attachment.id}
+                                        href={attachment.url}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        title={
+                                          grouped ? formatDateTime(message.createdAt) : undefined
+                                        }
+                                        className="mb-2 block max-w-full overflow-hidden rounded-control bg-surface-muted shadow-hairline ring-1 ring-line-subtle"
+                                      >
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                          src={attachment.url}
+                                          alt={
+                                            message.senderType === "ADMIN"
+                                              ? "已发送的图片"
+                                              : "客户发送的图片"
+                                          }
+                                          loading="lazy"
+                                          decoding="async"
+                                          className="max-h-64 w-auto max-w-full object-contain"
+                                        />
+                                      </a>
+                                    ))}
+                                    {message.content && message.content.trim() !== "[图片]" && (
+                                      <div
+                                        className={cn(
+                                          "rounded-card px-3.5 py-2 text-sm",
+                                          messageTone(message.senderType)
+                                        )}
+                                      >
+                                        <p className="whitespace-pre-wrap break-words leading-relaxed">
+                                          {message.content}
+                                        </p>
+                                      </div>
+                                    )}
+                                  </>
+                                ) : (
+                                  <div
+                                    className={cn(
+                                      "rounded-card px-3.5 py-2 text-sm",
+                                      messageTone(message.senderType)
+                                    )}
+                                    title={grouped ? formatDateTime(message.createdAt) : undefined}
+                                  >
+                                    <p className="whitespace-pre-wrap break-words leading-relaxed">
+                                      {message.content}
+                                    </p>
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </Fragment>
+                      );
+                    })
+                  )}
+                </div>
+
+                {hasNewBelow && (
+                  <div className="pointer-events-none absolute inset-x-0 bottom-3 flex justify-center">
+                    <button
+                      type="button"
+                      onClick={scrollToBottom}
+                      className="pointer-events-auto inline-flex items-center gap-1 rounded-full bg-brand-primary px-3 py-1.5 text-xs font-medium text-white shadow-popover transition-colors hover:bg-brand-primary/90 focus-visible:outline-none focus-visible:ring-[length:var(--focus-ring-width,2px)] focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+                    >
+                      <ArrowDown className="h-3.5 w-3.5" aria-hidden="true" />
+                      新消息
+                    </button>
+                  </div>
                 )}
               </div>
 
-              <div className="shrink-0 border-t border-line p-4">
+              <div className="shrink-0 border-t border-line p-3 sm:p-4">
                 {!canWrite ? (
                   <p className="text-xs text-ink-muted">当前账号没有客服会话回复权限。</p>
                 ) : (
-                  <div className="space-y-2">
+                  <PanelCard
+                    padding="none"
+                    className="overflow-hidden ring-line-strong transition-colors focus-within:ring-[length:var(--focus-ring-width,2px)] focus-within:ring-brand-primary/20"
+                  >
+                    {pendingAttachment && (
+                      <div className="flex items-center gap-2.5 border-b border-line-subtle p-2.5">
+                        <div className="relative h-16 w-16 shrink-0 overflow-hidden rounded-control border border-line bg-surface-muted">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={pendingAttachment.previewUrl}
+                            alt="待发送图片"
+                            className="h-full w-full object-cover"
+                          />
+                          {pendingAttachment.uploading && (
+                            <span className="absolute inset-0 flex items-center justify-center bg-black/40">
+                              <Loader2
+                                className="h-5 w-5 animate-spin text-white"
+                                aria-hidden="true"
+                              />
+                            </span>
+                          )}
+                        </div>
+                        <div className="min-w-0 flex-1 text-xs">
+                          {pendingAttachment.uploading ? (
+                            <span className="text-ink-muted">图片上传中…</span>
+                          ) : pendingAttachment.error ? (
+                            <button
+                              type="button"
+                              onClick={retryPendingAttachment}
+                              className="text-status-danger-fg hover:underline"
+                            >
+                              上传失败，点击重试
+                            </button>
+                          ) : (
+                            <span className="text-ink-muted">图片已就绪，可附加文字后发送</span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={clearPendingAttachment}
+                          className="rounded-full p-1.5 text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink"
+                          aria-label="移除图片"
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+                    )}
                     <Textarea
                       aria-label="回复内容"
                       value={reply}
@@ -1070,32 +1511,79 @@ function AdminCustomerServiceContent() {
                         replyRef.current = event.target.value;
                       }}
                       onFocus={markCurrentReadOnce}
-                      onKeyDown={(event) => {
-                        if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                      onPaste={(event) => {
+                        const file = event.clipboardData?.files?.[0];
+                        if (file && file.type.startsWith("image/")) {
                           event.preventDefault();
-                          void sendReply();
+                          void uploadAttachmentFile(file);
                         }
                       }}
-                      placeholder="输入给用户的回复，支持换行，最多 2000 字"
+                      onKeyDown={(event) => {
+                        if (event.key !== "Enter" || event.shiftKey) return;
+                        if (event.nativeEvent.isComposing) return;
+                        event.preventDefault();
+                        void sendReply();
+                      }}
+                      placeholder="输入给用户的回复，Enter 发送，Shift + Enter 换行"
                       maxLength={2000}
-                      rows={3}
-                      className="resize-y"
+                      rows={2}
+                      className="resize-none rounded-none border-0 bg-transparent px-3.5 pb-1.5 pt-2.5 focus:border-transparent focus:ring-0"
                     />
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="text-xs text-ink-muted">
-                        {reply.length}/2000 · 回复后会话将转为人工接待
-                      </span>
-                      <Button
-                        size="sm"
-                        leftIcon={<Send className="h-4 w-4" />}
-                        onClick={() => void sendReply()}
-                        disabled={!reply.trim() || sending}
-                        loading={sending}
-                      >
-                        发送回复
-                      </Button>
+                    <div className="flex items-center justify-between gap-3 px-3 pb-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 w-8 shrink-0 px-0"
+                          onClick={() => attachmentInputRef.current?.click()}
+                          disabled={sending || Boolean(pendingAttachment?.uploading)}
+                          aria-label="发送图片"
+                          title="发送图片（JPG / PNG / WebP，≤5MB）"
+                        >
+                          <ImagePlus className="h-4 w-4" aria-hidden="true" />
+                        </Button>
+                        <input
+                          ref={attachmentInputRef}
+                          type="file"
+                          accept="image/jpeg,image/png,image/webp"
+                          className="hidden"
+                          onChange={(event) => {
+                            handleAttachmentInput(event.target.files);
+                            event.target.value = "";
+                          }}
+                        />
+                        <span className="min-w-0 truncate text-xs text-ink-muted">
+                          {pendingAttachment?.uploading
+                            ? "图片上传中…"
+                            : detail.conversation.status === "HUMAN_ACTIVE"
+                              ? "Enter 发送 · Shift + Enter 换行"
+                              : "发送后将转为人工接待"}
+                        </span>
+                      </div>
+                      <div className="flex shrink-0 items-center gap-2">
+                        {reply.length > 0 && (
+                          <span className="text-xs tabular-nums text-ink-muted">
+                            {reply.length}/2000
+                          </span>
+                        )}
+                        <Button
+                          size="sm"
+                          leftIcon={<Send className="h-4 w-4" />}
+                          onClick={() => void sendReply()}
+                          disabled={
+                            (!reply.trim() && !pendingAttachment?.id) ||
+                            sending ||
+                            Boolean(pendingAttachment?.uploading) ||
+                            Boolean(pendingAttachment?.error)
+                          }
+                          loading={sending}
+                        >
+                          发送
+                        </Button>
+                      </div>
                     </div>
-                  </div>
+                  </PanelCard>
                 )}
               </div>
             </div>
@@ -1106,6 +1594,86 @@ function AdminCustomerServiceContent() {
           )}
         </PanelCard>
       </div>
+
+      <Modal
+        open={userCardOpen}
+        onClose={closeUserCard}
+        title="用户资料"
+        description="快速查看基础资料；完整详情可另开页面。"
+        variant="drawer"
+        footer={
+          userCardData ? (
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-xs text-ink-muted">只读快速查看</span>
+              <Button asChild variant="outline" size="sm">
+                <a
+                  href={`/admin/users?user=${encodeURIComponent(userCardData.user.id)}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  打开完整详情
+                </a>
+              </Button>
+            </div>
+          ) : undefined
+        }
+      >
+        {userCardLoading ? (
+          <div className="space-y-3">
+            <Skeleton className="h-44 w-full rounded-card" />
+            <div className="grid grid-cols-2 gap-2">
+              <Skeleton className="h-20 rounded-control" />
+              <Skeleton className="h-20 rounded-control" />
+            </div>
+          </div>
+        ) : userCardError || !userCardData ? (
+          <Empty
+            title="用户资料加载失败"
+            description="请检查网络后重试。"
+            action={
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => userCardUserId && void openUserCard(userCardUserId)}
+              >
+                重试
+              </Button>
+            }
+          />
+        ) : (
+          <div className="space-y-4">
+            <UserProfileCard
+              user={userCardData.user}
+              canRevealPhone={canReadSensitive}
+              revealedPhone={revealedPhone}
+              phoneRevealed={phoneRevealed}
+              revealingPhone={revealingPhone}
+              phoneRevealRemaining={phoneRevealRemaining}
+              onRevealPhone={() => void revealUserPhone()}
+              onHidePhone={hidePhone}
+              onCopyId={() => void copyUserCardId()}
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <div className="rounded-control bg-surface-subtle p-3 ring-1 ring-line-subtle">
+                <p className="text-xs text-ink-muted">积分余额</p>
+                <p className="mt-1 text-lg font-semibold tabular-nums text-ink">
+                  {userCardData.points.available.toLocaleString()}
+                </p>
+              </div>
+              <div className="rounded-control bg-surface-subtle p-3 ring-1 ring-line-subtle">
+                <p className="text-xs text-ink-muted">生日</p>
+                <p className="mt-1 text-lg font-semibold text-ink">
+                  {userCardData.user.birthday
+                    ? new Date(userCardData.user.birthday).toLocaleDateString("zh-CN", {
+                        timeZone: "UTC",
+                      })
+                    : "未设置"}
+                </p>
+              </div>
+            </div>
+          </div>
+        )}
+      </Modal>
     </PageStack>
   );
 }

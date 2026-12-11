@@ -1,34 +1,50 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { BreadcrumbJsonLd, CollectionPageJsonLd } from "@/components/seo/JsonLd";
+import { BlogJsonLd, BreadcrumbJsonLd, CollectionPageJsonLd } from "@/components/seo/JsonLd";
 import { JournalListContent } from "@/components/website/journal/JournalListContent";
-import { getJournalTopicBySlug, getJournalTopics } from "@/lib/articles";
+import { getJournalTopicBySlug } from "@/lib/articles";
+import { JOURNAL_MAX_PAGE, JOURNAL_PAGE_SIZE } from "@/config/journal";
 import { SITE_URL } from "@/lib/site-url";
+import { INDEXABLE_ROBOTS, NOINDEX_FOLLOW_ROBOTS } from "@/lib/seo-robots";
 
 export const revalidate = 60;
 
 type PageProps = {
   params: Promise<{ slug: string }>;
+  searchParams: Promise<{ page?: string | string[] }>;
 };
+
+function parsePage(value: string | string[] | undefined): number {
+  const raw = Array.isArray(value) ? value[0] : value;
+  const page = Number(raw);
+  if (!Number.isFinite(page) || page < 1) return 1;
+  return Math.min(Math.floor(page), JOURNAL_MAX_PAGE);
+}
 
 function toAbsoluteImage(url: string | null): string {
   if (!url) return `${SITE_URL}/images/og-image.png`;
   return url.startsWith("http") ? url : `${SITE_URL}${url}`;
 }
 
-export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+export async function generateMetadata({ params, searchParams }: PageProps): Promise<Metadata> {
   const { slug } = await params;
+  const { page: pageParam } = await searchParams;
+  const page = parsePage(pageParam);
   const topic = await getJournalTopicBySlug(slug);
 
   if (!topic) {
-    return { title: "专题未找到", robots: { index: false, follow: false } };
+    return { title: "专题未找到", robots: NOINDEX_FOLLOW_ROBOTS };
   }
 
-  const description =
+  const totalPages = Math.max(1, Math.ceil(topic.publishedCount / JOURNAL_PAGE_SIZE));
+  const rawDescription =
     topic.description ||
     topic.subtitle ||
     `${topic.title}——NIHPLOD 旎柏官方内容专题，收录 ${topic.publishedCount} 篇文章。`;
-  const pagePath = `/journal/topics/${topic.slug}`;
+  const description =
+    rawDescription.length > 160 ? `${rawDescription.slice(0, 160).trimEnd()}…` : rawDescription;
+  const pagePath =
+    page > 1 ? `/journal/topics/${topic.slug}?page=${page}` : `/journal/topics/${topic.slug}`;
   const imageUrl = toAbsoluteImage(topic.coverImage);
   const ogImage = topic.coverImage
     ? { url: imageUrl, alt: topic.coverImageAlt || topic.title }
@@ -70,15 +86,20 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
       description,
       images: [imageUrl],
     },
-    robots: topic.canIndex ? { index: true, follow: true } : { index: false, follow: true },
+    robots:
+      topic.canIndex && page === 1 && page <= totalPages ? INDEXABLE_ROBOTS : NOINDEX_FOLLOW_ROBOTS,
   };
 }
 
-export default async function JournalTopicPage({ params }: PageProps) {
+export default async function JournalTopicPage({ params, searchParams }: PageProps) {
   const { slug } = await params;
-  const [topic, topics] = await Promise.all([getJournalTopicBySlug(slug), getJournalTopics()]);
+  const { page: pageParam } = await searchParams;
+  const page = parsePage(pageParam);
+  const topic = await getJournalTopicBySlug(slug, page, JOURNAL_PAGE_SIZE);
 
   if (!topic) notFound();
+  const totalPages = Math.max(1, Math.ceil(topic.publishedCount / JOURNAL_PAGE_SIZE));
+  if (page > totalPages) notFound();
 
   const breadcrumbs = [
     { name: "首页", url: "/" },
@@ -88,6 +109,7 @@ export default async function JournalTopicPage({ params }: PageProps) {
 
   return (
     <>
+      <BlogJsonLd />
       <CollectionPageJsonLd
         name={topic.title}
         description={topic.description || topic.subtitle}
@@ -101,9 +123,8 @@ export default async function JournalTopicPage({ params }: PageProps) {
       <JournalListContent
         mode="topic"
         articles={topic.articles}
-        topics={topics}
         featuredTopics={[]}
-        pagination={{ page: 1, totalPages: 1, total: topic.articles.length }}
+        pagination={{ page, totalPages, total: topic.publishedCount }}
         topic={{
           title: topic.title,
           subtitle: topic.subtitle,

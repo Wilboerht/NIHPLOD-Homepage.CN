@@ -1,13 +1,17 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { screen } from "@testing-library/react";
+import { renderAdminPage } from "./test-helpers";
 
 const apiGetMock = vi.fn();
+const apiDeleteMock = vi.fn();
 const navigationState = vi.hoisted(() => ({ searchParams: new URLSearchParams() }));
 
 vi.mock("@/lib/api-client", () => ({
   apiGet: (...args: unknown[]) => apiGetMock(...args),
+  apiPost: vi.fn(),
+  apiDelete: (...args: unknown[]) => apiDeleteMock(...args),
   ApiError: class ApiError extends Error {},
 }));
 
@@ -72,7 +76,7 @@ describe("告警历史页", () => {
   });
 
   it("展示告警标题、类型、规则与明细，并调用新告警接口", async () => {
-    render(<AdminAlertsPage />);
+    renderAdminPage(<AdminAlertsPage />);
 
     expect(await screen.findByText("测肤子站健康告警")).toBeInTheDocument();
     // 类型标签同时出现在筛选下拉中，使用 findAll 断言页面内存在即可
@@ -93,7 +97,7 @@ describe("告警历史页", () => {
     navigationState.searchParams = new URLSearchParams(
       "view=notifications&page=2&type=ops&delivery=sent&startDate=2026-12-01&endDate=2026-12-07"
     );
-    render(<AdminAlertsPage />);
+    renderAdminPage(<AdminAlertsPage />);
 
     await screen.findByText("测肤子站健康告警");
     expect(apiGetMock).toHaveBeenCalledWith("/api/admin/alerts", {
@@ -114,7 +118,7 @@ describe("告警历史页", () => {
       ],
       pagination: { ...pagination, total: 2 },
     });
-    render(<AdminAlertsPage />);
+    renderAdminPage(<AdminAlertsPage />);
 
     expect((await screen.findAllByText("已入队重试")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("发送失败").length).toBeGreaterThan(0);
@@ -125,7 +129,7 @@ describe("告警历史页", () => {
       items: [],
       pagination: { ...pagination, total: 0 },
     });
-    render(<AdminAlertsPage />);
+    renderAdminPage(<AdminAlertsPage />);
 
     expect(await screen.findByText("暂无通知发送记录")).toBeInTheDocument();
   });
@@ -136,7 +140,7 @@ describe("告警历史页", () => {
       pagination,
       generatedAt: "2026-12-06T08:01:00.000Z",
     });
-    render(<AdminAlertsPage />);
+    renderAdminPage(<AdminAlertsPage />);
 
     expect(await screen.findByText(/已超过存储上限/)).toBeInTheDocument();
     const auditLink = screen.getByRole("link", { name: "查看相关审计明细" });
@@ -151,7 +155,7 @@ describe("告警历史页", () => {
       pagination,
       generatedAt: "2026-12-06T08:01:00.000Z",
     });
-    render(<AdminAlertsPage />);
+    renderAdminPage(<AdminAlertsPage />);
 
     expect(await screen.findByText(/仅对具备审计敏感权限/)).toBeInTheDocument();
   });
@@ -197,7 +201,7 @@ describe("告警历史页", () => {
       ],
       generatedAt: "2026-12-10T09:01:00.000Z",
     });
-    render(<AdminAlertsPage />);
+    renderAdminPage(<AdminAlertsPage />);
 
     expect(await screen.findByText("当前活跃告警")).toBeInTheDocument();
     expect(screen.getByText("状态变更记录")).toBeInTheDocument();
@@ -223,7 +227,7 @@ describe("告警历史页", () => {
       activeStates: [],
       generatedAt: "2026-12-10T09:01:00.000Z",
     });
-    render(<AdminAlertsPage />);
+    renderAdminPage(<AdminAlertsPage />);
 
     await screen.findByText("暂无告警事件");
     expect(apiGetMock).toHaveBeenCalledWith("/api/admin/alerts/events", {

@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 
 const apiGetMock = vi.fn();
+const apiPostMock = vi.fn();
 const routerReplaceMock = vi.fn();
 const searchParamsMock = vi.hoisted(() => ({ current: new URLSearchParams() }));
 
 vi.mock("@/lib/api-client", () => ({
   apiGet: (...args: unknown[]) => apiGetMock(...args),
   apiPatch: vi.fn(),
-  apiPost: vi.fn(),
+  apiPost: (...args: unknown[]) => apiPostMock(...args),
   ApiError: class ApiError extends Error {},
 }));
 
@@ -126,5 +127,69 @@ describe("客服工作台页面", () => {
     expect(await screen.findByText("你好，我想咨询屏障修护")).toBeInTheDocument();
     expect(screen.getByLabelText("回复内容")).toBeInTheDocument();
     expect(apiGetMock).toHaveBeenCalledWith("/api/admin/customer-service/conversations/c1");
+  });
+
+  it("Enter 发送回复，Shift+Enter 换行不发送", async () => {
+    render(<CustomerServicePage />);
+
+    fireEvent.click((await screen.findByText("张三")).closest("button")!);
+    const textarea = await screen.findByLabelText("回复内容");
+
+    fireEvent.change(textarea, { target: { value: "您好，稍等我看一下" } });
+    fireEvent.keyDown(textarea, { key: "Enter", shiftKey: true });
+    expect(apiPostMock).not.toHaveBeenCalled();
+
+    fireEvent.keyDown(textarea, { key: "Enter" });
+    await waitFor(() =>
+      expect(apiPostMock).toHaveBeenCalledWith(
+        "/api/admin/customer-service/conversations/c1/messages",
+        {
+          content: "您好，稍等我看一下",
+        }
+      )
+    );
+  });
+
+  it("渲染用户发送的图片附件", async () => {
+    apiGetMock.mockImplementation((url: string) => {
+      if (url.endsWith("/conversations")) {
+        return Promise.resolve({
+          items: [listItem],
+          pagination: { total: 1 },
+          counts: { unread: 0, handoff: 0 },
+        });
+      }
+      if (url.endsWith("/conversations/c1")) {
+        return Promise.resolve({
+          ...detail,
+          messages: [
+            {
+              id: "m-img",
+              senderType: "USER",
+              adminId: null,
+              content: "[图片]",
+              metadata: null,
+              attachments: [
+                {
+                  id: "att1",
+                  type: "image",
+                  url: "/api/advisor/chat/media/att1?exp=1&sig=x",
+                  width: 100,
+                  height: 80,
+                },
+              ],
+              createdAt: "2026-12-09T10:05:00.000Z",
+            },
+          ],
+        });
+      }
+      return Promise.reject(new Error(`unexpected url: ${url}`));
+    });
+
+    render(<CustomerServicePage />);
+    fireEvent.click((await screen.findByText("张三")).closest("button")!);
+
+    expect(await screen.findByAltText("客户发送的图片")).toBeInTheDocument();
+    expect(screen.queryByText("[图片]")).not.toBeInTheDocument();
   });
 });

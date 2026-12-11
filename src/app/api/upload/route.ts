@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyAuth } from "@/lib/auth";
+import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { apiConsole } from "@/lib/logger";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
@@ -12,6 +12,7 @@ import {
   validateFileBuffer,
   validateFolder,
 } from "@/lib/upload";
+import { registerArticleMediaAsset } from "@/lib/article-media-assets";
 
 // POST /api/upload - 上传图片
 // 强制动态渲染，禁止静态预渲染
@@ -49,6 +50,9 @@ export async function POST(request: NextRequest) {
         { status: 403 }
       );
     }
+
+    const rateLimitResponse = await checkAdminRateLimit(request, "admin-upload", admin.id);
+    if (rateLimitResponse) return rateLimitResponse;
 
     // 获取表单数据（有硬上限，chunked 请求也受控）
     const formData = await readFormDataBody(request, BODY_LIMITS.imageUpload);
@@ -115,7 +119,33 @@ export async function POST(request: NextRequest) {
     const result =
       mimeType === "application/pdf"
         ? await uploadFile(buffer, safeName || "upload", mimeType, "files", ["application/pdf"])
-        : await processAndSaveImage(buffer, safeName || "upload", folder);
+        : await processAndSaveImage(buffer, safeName || "upload", folder, {
+            // 品牌动态只使用原图 URL，不生成未被引用的缩略图/模糊图
+            generateThumbnail: folder !== "articles",
+            generateBlur: folder !== "articles",
+          });
+
+    if (folder === "articles" && mimeType !== "application/pdf") {
+      const imageResult = result as {
+        url: string;
+        filename?: string;
+        size?: number;
+        width?: number;
+        height?: number;
+        thumbnailUrl?: string;
+        format?: string;
+      };
+      await registerArticleMediaAsset({
+        url: imageResult.url,
+        filename: imageResult.filename,
+        contentType: imageResult.format ? `image/${imageResult.format}` : mimeType,
+        sizeBytes: imageResult.size,
+        width: imageResult.width,
+        height: imageResult.height,
+        derivedUrls: imageResult.thumbnailUrl ? [imageResult.thumbnailUrl] : [],
+        createdBy: admin.id,
+      });
+    }
 
     return NextResponse.json({
       success: true,

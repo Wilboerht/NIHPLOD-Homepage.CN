@@ -12,6 +12,9 @@ import { requireAdminStepUp } from "@/lib/admin-totp";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { sanitizeArticleHtml } from "@/lib/html-sanitize";
 import { findInvalidArticleImageUrl } from "@/lib/article-media";
+import { collectArticleImageRefs, syncArticleMediaUsage } from "@/lib/article-media-assets";
+import { buildArticleRevisionSnapshot, createArticleRevision } from "@/lib/article-revisions";
+import { purgeArticle, softDeleteArticle } from "@/lib/article-deletion";
 import {
   invalidateJournalCache,
   syncArticleCollections,
@@ -23,6 +26,13 @@ import { UpdateArticleSchema, hasMeaningfulContent } from "@/schemas/article";
 import { journalArticlePath, journalTopicPath } from "@/config/journal";
 
 export const dynamic = "force-dynamic";
+
+class StaleArticleError extends Error {
+  constructor() {
+    super("STALE_ARTICLE");
+    this.name = "StaleArticleError";
+  }
+}
 
 async function resolveCollections(collectionIds: string[]) {
   const uniqueIds = Array.from(new Set(collectionIds));
@@ -54,6 +64,8 @@ function serializeArticle(article: {
   authorName: string | null;
   published: boolean;
   publishedAt: Date | null;
+  publishedNotifiedAt?: Date | null;
+  deletedAt?: Date | null;
   featured: boolean;
   order: number;
   seoTitle: string | null;
@@ -66,6 +78,8 @@ function serializeArticle(article: {
     createdAt: article.createdAt.toISOString(),
     updatedAt: article.updatedAt.toISOString(),
     publishedAt: article.publishedAt?.toISOString() ?? null,
+    publishedNotifiedAt: article.publishedNotifiedAt?.toISOString() ?? null,
+    deletedAt: article.deletedAt?.toISOString() ?? null,
   };
 }
 
@@ -106,6 +120,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         authorName: true,
         published: true,
         publishedAt: true,
+        deletedAt: true,
         featured: true,
         order: true,
         seoTitle: true,
@@ -190,6 +205,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         authorName: true,
         published: true,
         publishedAt: true,
+        publishedNotifiedAt: true,
+        deletedAt: true,
         featured: true,
         order: true,
         seoTitle: true,
@@ -198,6 +215,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         updatedAt: true,
         collections: {
           select: { collectionId: true, collection: { select: { slug: true } } },
+        },
+        relatedProducts: {
+          orderBy: { order: "asc" },
+          select: { productId: true },
         },
       },
     });
@@ -208,6 +229,37 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         { status: 404 }
       );
     }
+    if (existing.deletedAt) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "ARTICLE_IN_RECYCLE_BIN", message: "文章在回收站中，请先恢复后再编辑" },
+        },
+        { status: 409 }
+      );
+    }
+
+    const expectedUpdatedAt = validated.expectedUpdatedAt
+      ? new Date(validated.expectedUpdatedAt)
+      : null;
+    if (expectedUpdatedAt && Number.isNaN(expectedUpdatedAt.getTime())) {
+      return NextResponse.json(
+        { success: false, error: { code: "VALIDATION_ERROR", message: "版本参数无效" } },
+        { status: 400 }
+      );
+    }
+    if (expectedUpdatedAt && expectedUpdatedAt.getTime() !== existing.updatedAt.getTime()) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "STALE_ARTICLE",
+            message: "文章已被其他人修改，请刷新页面后重试",
+          },
+        },
+        { status: 409 }
+      );
+    }
 
     const nextSlug = validated.slug ?? existing.slug;
     const slugChanged = nextSlug !== existing.slug;
@@ -215,11 +267,19 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (validated.slug !== undefined && slugChanged) {
       const slugConflict = await prisma.article.findFirst({
         where: { slug: nextSlug, id: { not: id } },
-        select: { id: true },
+        select: { id: true, deletedAt: true },
       });
       if (slugConflict) {
         return NextResponse.json(
-          { success: false, error: { code: "DUPLICATE_SLUG", message: "URL 别名已被使用" } },
+          {
+            success: false,
+            error: {
+              code: "DUPLICATE_SLUG",
+              message: slugConflict.deletedAt
+                ? "该 URL 属于回收站中的文章，请先恢复或彻底删除"
+                : "URL 别名已被使用",
+            },
+          },
           { status: 409 }
         );
       }
@@ -325,10 +385,31 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (validated.seoDescription !== undefined) {
       updateData.seoDescription = validated.seoDescription;
     }
+    const requestedPublishedAt =
+      validated.publishedAt !== undefined
+        ? validated.publishedAt
+          ? new Date(validated.publishedAt)
+          : null
+        : undefined;
+
     if (validated.published !== undefined) updateData.published = validated.published;
 
-    if (validated.published === true && !existing.published) {
-      updateData.publishedAt = existing.publishedAt ?? new Date();
+    if (!nextPublished) {
+      updateData.published = false;
+      updateData.publishedAt = null;
+      updateData.publishedNotifiedAt = null;
+    } else {
+      updateData.published = true;
+      const nextPublishedAt =
+        requestedPublishedAt !== undefined && requestedPublishedAt !== null
+          ? requestedPublishedAt
+          : (existing.publishedAt ?? new Date());
+      updateData.publishedAt = nextPublishedAt;
+      const publishTimeChanged =
+        !existing.publishedAt || existing.publishedAt.getTime() !== nextPublishedAt.getTime();
+      if (publishTimeChanged || !existing.published) {
+        updateData.publishedNotifiedAt = null;
+      }
     }
 
     if (validated.excerpt !== undefined) {
@@ -339,8 +420,27 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       updateData.excerpt = buildExcerptFromContent(finalContent, 150) || null;
     }
 
+    const hasRelatedUpdates =
+      validated.collectionIds !== undefined || validated.relatedProductIds !== undefined;
+    if (Object.keys(updateData).length === 0 && !slugChanged && !hasRelatedUpdates) {
+      return NextResponse.json({ success: true, data: serializeArticle(existing) });
+    }
+
     const updated = await prisma.$transaction(async (tx) => {
-      const article = await tx.article.update({ where: { id }, data: updateData });
+      await createArticleRevision(tx, {
+        articleId: id,
+        editorId: admin.id,
+        editorName: admin.name,
+        reason: "update",
+        snapshot: buildArticleRevisionSnapshot(existing),
+      });
+      // 条件更新：以读取到的 updatedAt 作为版本号，避免并发保存静默覆盖
+      const updateResult = await tx.article.updateMany({
+        where: { id, updatedAt: expectedUpdatedAt ?? existing.updatedAt },
+        data: updateData as Prisma.ArticleUpdateManyMutationInput,
+      });
+      if (updateResult.count === 0) throw new StaleArticleError();
+      const article = await tx.article.findUniqueOrThrow({ where: { id } });
 
       if (slugChanged) {
         await tx.articleSlugRedirect.upsert({
@@ -361,6 +461,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         await syncArticleProducts(tx, id, validated.relatedProductIds);
       }
 
+      await syncArticleMediaUsage(tx, id, collectArticleImageRefs(finalCoverImage, finalContent));
+
       return article;
     });
 
@@ -376,13 +478,19 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       topicSlugs,
     });
 
-    if (updated.published) {
+    const now = new Date();
+    const visibleNow =
+      updated.published && updated.publishedAt !== null && updated.publishedAt <= now;
+    if (visibleNow) {
       const qualifiedTopics = await getQualifiedTopicSlugsForArticle(updated.id);
       pushSearchEngines([
         "/journal",
         journalArticlePath(updated.slug),
         ...qualifiedTopics.map((slug) => journalTopicPath(slug)),
       ]);
+      await prisma.article
+        .update({ where: { id }, data: { publishedNotifiedAt: now } })
+        .catch((error) => apiConsole.error("[Article] 记录发布通知时间失败:", error));
     }
 
     createAuditLog({
@@ -394,6 +502,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         slugChanged,
         previousSlug: existing.slug,
         published: updated.published,
+        publishedAt: updated.publishedAt?.toISOString() ?? null,
         collectionIds: validated.collectionIds,
       },
       adminId: admin.id,
@@ -405,6 +514,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       data: serializeArticle(updated),
     });
   } catch (error) {
+    if (error instanceof StaleArticleError) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "STALE_ARTICLE", message: "文章已被其他人修改，请刷新页面后重试" },
+        },
+        { status: 409 }
+      );
+    }
     apiConsole.error("更新品牌动态文章失败:", error);
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -459,14 +577,10 @@ export async function DELETE(
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
 
+    const purge = request.nextUrl.searchParams.get("purge") === "1";
     const existing = await prisma.article.findUnique({
       where: { id },
-      select: {
-        id: true,
-        title: true,
-        slug: true,
-        collections: { select: { collection: { select: { slug: true } } } },
-      },
+      select: { id: true, title: true, slug: true, deletedAt: true },
     });
     if (!existing) {
       return NextResponse.json(
@@ -475,23 +589,46 @@ export async function DELETE(
       );
     }
 
-    await prisma.article.delete({ where: { id } });
+    if (purge && !existing.deletedAt) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "ARTICLE_NOT_IN_RECYCLE_BIN", message: "请先移入回收站后再彻底删除" },
+        },
+        { status: 400 }
+      );
+    }
 
-    invalidateJournalCache({
-      articleSlugs: [existing.slug],
-      topicSlugs: existing.collections.map((entry) => entry.collection.slug),
-    });
+    const result = purge
+      ? await purgeArticle(id)
+      : await softDeleteArticle(id, { editorId: admin.id, editorName: admin.name });
+    if (!result) {
+      return NextResponse.json(
+        { success: false, error: { code: "NOT_FOUND", message: "文章不存在" } },
+        { status: 404 }
+      );
+    }
+
+    pushSearchEngines(["/journal", ...result.topicSlugs.map((slug) => journalTopicPath(slug))]);
 
     createAuditLog({
       action: "delete_article",
       targetType: "article",
       targetId: id,
-      detail: { title: existing.title, slug: existing.slug },
+      detail: {
+        title: existing.title,
+        slug: existing.slug,
+        softDelete: !purge,
+        purged: purge,
+      },
       adminId: admin.id,
       request,
     }).catch((error) => apiConsole.error("[AuditLog] 审计写入失败:", error));
 
-    return NextResponse.json({ success: true, data: { message: "文章已删除" } });
+    return NextResponse.json({
+      success: true,
+      data: { message: purge ? "文章已彻底删除" : "文章已移入回收站" },
+    });
   } catch (error) {
     apiConsole.error("删除品牌动态文章失败:", error);
     return NextResponse.json(

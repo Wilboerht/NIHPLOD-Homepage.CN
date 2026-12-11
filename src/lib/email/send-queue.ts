@@ -4,7 +4,7 @@ import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
 import { createAuditLog } from "@/lib/audit";
 import {
-  deleteEmailAttachmentObject,
+  deleteEmailAttachmentObjectWithRetry,
   isDangerousEmailAttachment,
   readEmailAttachmentBuffer,
   sanitizeEmailAttachmentFilename,
@@ -49,15 +49,17 @@ function errorMessage(error: unknown): string {
 async function cleanupJobAttachments(
   jobId: string,
   attachments: { storageKey: string }[]
-): Promise<void> {
+): Promise<boolean> {
+  let cleaned = true;
   for (const attachment of attachments) {
-    try {
-      await deleteEmailAttachmentObject(attachment.storageKey);
-    } catch (error) {
-      apiConsole.warn("[EmailQueue] 队列附件删除失败:", error);
+    if (!(await deleteEmailAttachmentObjectWithRetry(attachment.storageKey))) {
+      cleaned = false;
+      apiConsole.warn("[EmailQueue] 队列附件删除失败:", attachment.storageKey);
     }
   }
+  if (!cleaned) return false;
   await prisma.emailSendJobAttachment.deleteMany({ where: { jobId } }).catch(() => undefined);
+  return true;
 }
 
 export async function enqueueEmailSendJob(input: {
@@ -138,7 +140,7 @@ export async function enqueueEmailSendJob(input: {
     return { jobId: job.id };
   } catch (error) {
     for (const attachment of stored) {
-      await deleteEmailAttachmentObject(attachment.storageKey).catch(() => undefined);
+      await deleteEmailAttachmentObjectWithRetry(attachment.storageKey).catch(() => undefined);
     }
     throw error;
   }
@@ -209,7 +211,6 @@ export async function processEmailSendJobs(limit = 3): Promise<EmailSendJobResul
           smtpHost: job.account.smtpHost,
           smtpPort: job.account.smtpPort,
           smtpSecure: job.account.smtpSecure,
-          signatureText: job.account.signatureText,
         },
         to: toStringArray(job.toAddresses),
         cc: toStringArray(job.ccAddresses),
@@ -338,12 +339,14 @@ export async function cleanupEmailSendJobs(days = 30): Promise<number> {
     take: 500,
   });
 
+  const removable: string[] = [];
   for (const job of jobs) {
-    await cleanupJobAttachments(job.id, job.attachments);
+    // 附件对象删除失败时保留任务，下一轮清理继续重试
+    if (await cleanupJobAttachments(job.id, job.attachments)) removable.push(job.id);
   }
-  if (jobs.length === 0) return 0;
+  if (removable.length === 0) return 0;
   const deleted = await prisma.emailSendJob.deleteMany({
-    where: { id: { in: jobs.map((job) => job.id) } },
+    where: { id: { in: removable } },
   });
   return deleted.count;
 }

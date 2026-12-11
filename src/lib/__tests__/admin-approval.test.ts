@@ -211,6 +211,13 @@ describe("createApprovalRequest", () => {
         title: "新的 Owner 审批申请",
       })
     );
+    const notification = notifyOperationalMock.mock.calls.at(-1)?.[0] as {
+      lines: string[];
+    };
+    const content = notification.lines.join("\n");
+    expect(content).toContain("审批单：approval-1");
+    expect(content).toContain("调整分值：+1000");
+    expect(content).toContain("/admin/approvals?approval=approval-1");
   });
 
   it("同用户同金额但备注不同（payloadHash 不同）时仍拒绝重复申请", async () => {

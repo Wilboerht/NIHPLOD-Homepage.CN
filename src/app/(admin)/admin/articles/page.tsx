@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
-import { Edit, Eye, EyeOff, Plus, ScanEye, Trash2 } from "lucide-react";
+import { Edit, Eye, EyeOff, Images, Plus, RotateCcw, ScanEye, Trash2 } from "lucide-react";
 import {
   AdminSearchInput,
   DataTable,
@@ -21,9 +21,10 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Select } from "@/components/ui/Select";
 import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
+import { MediaLibraryDialog } from "@/components/admin/MediaLibraryDialog";
 import { useToast } from "@/components/ui/Toast";
-import { apiDelete, apiGet, apiPatch, ApiError } from "@/lib/api-client";
-import { formatDate } from "@/lib/format";
+import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from "@/lib/api-client";
+import { formatDate, formatDateTime } from "@/lib/format";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
@@ -36,9 +37,37 @@ interface ArticleRow {
   excerpt: string | null;
   published: boolean;
   publishedAt: string | null;
+  deletedAt: string | null;
   featured: boolean;
   updatedAt: string;
   collections: { slug: string; title: string }[];
+}
+
+type ArticleStatus = "published" | "scheduled" | "draft" | "deleted";
+
+function articleStatus(article: ArticleRow): ArticleStatus {
+  if (article.deletedAt) return "deleted";
+  if (!article.published) return "draft";
+  if (article.publishedAt && new Date(article.publishedAt).getTime() > Date.now()) {
+    return "scheduled";
+  }
+  return "published";
+}
+
+function statusMeta(status: ArticleStatus): {
+  label: string;
+  variant: "default" | "success" | "warning" | "danger";
+} {
+  switch (status) {
+    case "published":
+      return { label: "已发布", variant: "success" };
+    case "scheduled":
+      return { label: "已定时", variant: "warning" };
+    case "deleted":
+      return { label: "已删除", variant: "danger" };
+    default:
+      return { label: "草稿", variant: "default" };
+  }
 }
 
 interface TopicOption {
@@ -50,7 +79,9 @@ interface TopicOption {
 const STATUS_TABS = [
   { value: "all", label: "全部" },
   { value: "published", label: "已发布" },
+  { value: "scheduled", label: "定时" },
   { value: "draft", label: "草稿" },
+  { value: "deleted", label: "回收站" },
 ] as const;
 
 export default function AdminArticlesPage() {
@@ -72,9 +103,14 @@ function AdminArticlesContent() {
 
   const [articles, setArticles] = useState<ArticleRow[]>([]);
   const [topics, setTopics] = useState<TopicOption[]>([]);
+  const [topicsError, setTopicsError] = useState(false);
   const [loading, setLoading] = useState(true);
   const [total, setTotal] = useState(0);
   const [loadError, setLoadError] = useState(false);
+  const [mediaOpen, setMediaOpen] = useState(false);
+  const [restoringId, setRestoringId] = useState<string | null>(null);
+  const [purgeTarget, setPurgeTarget] = useState<ArticleRow | null>(null);
+  const [purging, setPurging] = useState(false);
 
   const pageParam = Number(searchParams.get("page"));
   const page = Number.isFinite(pageParam) && pageParam >= 1 ? Math.floor(pageParam) : 1;
@@ -84,8 +120,13 @@ function AdminArticlesContent() {
       ? Math.min(100, Math.floor(pageSizeParam))
       : 10;
   const statusFilter = searchParams.get("status") || "all";
+  const recycleMode = statusFilter === "deleted";
   const topicFilter = searchParams.get("topic") || "";
   const searchParam = searchParams.get("search") || "";
+  const sortByParam = searchParams.get("sortBy") || "updatedAt";
+  const sortOrderParam = searchParams.get("sortOrder") === "asc" ? "asc" : "desc";
+  const activeFilterCount =
+    (statusFilter !== "all" ? 1 : 0) + (topicFilter ? 1 : 0) + (searchParam ? 1 : 0);
 
   const updateParams = useCallback(
     (updates: Record<string, string | null>) => {
@@ -112,7 +153,7 @@ function AdminArticlesContent() {
         if (!cancelled) setTopics(data.items ?? []);
       })
       .catch(() => {
-        // 筛选器加载失败不阻塞列表
+        if (!cancelled) setTopicsError(true);
       });
     return () => {
       cancelled = true;
@@ -130,8 +171,11 @@ function AdminArticlesContent() {
           page,
           pageSize,
           search: searchParam,
-          status: statusFilter === "all" ? undefined : statusFilter,
-          topic: topicFilter || undefined,
+          deleted: recycleMode ? "1" : undefined,
+          status: recycleMode || statusFilter === "all" ? undefined : statusFilter,
+          topic: recycleMode ? undefined : topicFilter || undefined,
+          sortBy: sortByParam,
+          sortOrder: sortOrderParam,
         }
       );
       if (!isLatest()) return;
@@ -149,7 +193,19 @@ function AdminArticlesContent() {
     } finally {
       if (isLatest()) setLoading(false);
     }
-  }, [page, pageSize, searchParam, statusFilter, topicFilter, router, showError, takeLatest]);
+  }, [
+    page,
+    pageSize,
+    searchParam,
+    statusFilter,
+    recycleMode,
+    topicFilter,
+    sortByParam,
+    sortOrderParam,
+    router,
+    showError,
+    takeLatest,
+  ]);
 
   useEffect(() => {
     deferInEffect(fetchArticles);
@@ -163,7 +219,8 @@ function AdminArticlesContent() {
     setPublishLoadingId(article.id);
     try {
       await apiPatch(`/api/admin/articles/${article.id}`, { published });
-      success(published ? "文章已发布" : "文章已下架");
+      const wasScheduled = articleStatus(article) === "scheduled";
+      success(published ? "文章已发布" : wasScheduled ? "已取消定时发布" : "文章已下架");
       fetchArticles();
       return true;
     } catch (error) {
@@ -198,7 +255,7 @@ function AdminArticlesContent() {
         if (!verified) return;
         await runDelete();
       }
-      success("文章已删除");
+      success("文章已移入回收站");
       setDeleteTarget(null);
       if (articles.length === 1 && page > 1) {
         updateParams({ page: String(page - 1) });
@@ -212,15 +269,61 @@ function AdminArticlesContent() {
     }
   };
 
+  const handleRestore = async (article: ArticleRow) => {
+    if (restoringId) return;
+    setRestoringId(article.id);
+    try {
+      await apiPost(`/api/admin/articles/${article.id}/restore`);
+      success("文章已恢复为草稿");
+      if (articles.length === 1 && page > 1) {
+        updateParams({ page: String(page - 1) });
+      } else {
+        fetchArticles();
+      }
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "恢复失败");
+    } finally {
+      setRestoringId(null);
+    }
+  };
+
+  const handlePurge = async () => {
+    if (!purgeTarget || purging) return;
+    setPurging(true);
+    try {
+      const runPurge = () => apiDelete(`/api/admin/articles/${purgeTarget.id}?purge=1`);
+      try {
+        await runPurge();
+      } catch (error) {
+        if (!isTotpRequired(error)) throw error;
+        const verified = await requireTotp(error instanceof ApiError ? error.code : undefined);
+        if (!verified) return;
+        await runPurge();
+      }
+      success("文章已彻底删除");
+      setPurgeTarget(null);
+      if (articles.length === 1 && page > 1) {
+        updateParams({ page: String(page - 1) });
+      } else {
+        fetchArticles();
+      }
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "彻底删除失败");
+    } finally {
+      setPurging(false);
+    }
+  };
+
   const columns: Column<ArticleRow>[] = [
     {
       key: "title",
       title: "文章",
       width: "360px",
+      sortable: true,
       render: (_, article) => (
         <div className="min-w-0">
           <Link
-            href={editHref(article.id)}
+            href={canWrite ? editHref(article.id) : `/admin/articles/${article.id}/preview`}
             className="block truncate font-medium text-ink transition-colors hover:text-brand-primary"
             title={article.title}
           >
@@ -253,11 +356,22 @@ function AdminArticlesContent() {
       title: "状态",
       width: "100px",
       align: "center",
-      render: (_, article) => (
-        <Badge variant={article.published ? "success" : "default"}>
-          {article.published ? "已发布" : "草稿"}
-        </Badge>
-      ),
+      sortable: true,
+      render: (_, article) => {
+        const meta = statusMeta(articleStatus(article));
+        return (
+          <Badge
+            variant={meta.variant}
+            title={
+              articleStatus(article) === "scheduled" && article.publishedAt
+                ? `定时发布：${formatDateTime(article.publishedAt)}`
+                : undefined
+            }
+          >
+            {meta.label}
+          </Badge>
+        );
+      },
     },
     {
       key: "featured",
@@ -282,6 +396,7 @@ function AdminArticlesContent() {
       key: "updatedAt",
       title: "更新时间",
       width: "144px",
+      sortable: true,
       render: (_, article) => (
         <span className="text-sm text-ink-muted">{formatDate(article.updatedAt)}</span>
       ),
@@ -291,48 +406,94 @@ function AdminArticlesContent() {
       title: "操作",
       width: "200px",
       align: "right",
-      render: (_, article) => (
-        <div className="flex items-center justify-end gap-1">
-          {canWrite && (
-            <Tooltip content={article.published ? "下架" : "发布"} side="top">
-              <IconButton
-                label={article.published ? `下架 ${article.title}` : `发布 ${article.title}`}
-                onClick={() => togglePublish(article)}
-                disabled={publishLoadingId !== null}
-              >
-                {article.published ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-              </IconButton>
-            </Tooltip>
-          )}
-          <Tooltip content="预览" side="top">
-            <IconButton
-              label={`预览 ${article.title}`}
-              href={`/admin/articles/${article.id}/preview`}
-              target="_blank"
-            >
-              <ScanEye className="h-4 w-4" />
-            </IconButton>
-          </Tooltip>
-          {canWrite && (
-            <Tooltip content="编辑" side="top">
-              <IconButton label={`编辑 ${article.title}`} href={editHref(article.id)}>
-                <Edit className="h-4 w-4" />
-              </IconButton>
-            </Tooltip>
-          )}
-          {canDelete && (
-            <Tooltip content="删除" side="top">
-              <IconButton
-                label={`删除 ${article.title}`}
-                variant="danger"
-                onClick={() => setDeleteTarget(article)}
-              >
-                <Trash2 className="h-4 w-4" />
-              </IconButton>
-            </Tooltip>
-          )}
-        </div>
-      ),
+      render: (_, article) => {
+        const deleted = Boolean(article.deletedAt);
+        const scheduled = articleStatus(article) === "scheduled";
+        return (
+          <div className="flex items-center justify-end gap-1">
+            {deleted ? (
+              <>
+                {canWrite && (
+                  <Tooltip content="恢复为草稿" side="top">
+                    <IconButton
+                      label={`恢复 ${article.title}`}
+                      disabled={restoringId !== null}
+                      onClick={() => void handleRestore(article)}
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                    </IconButton>
+                  </Tooltip>
+                )}
+                {canDelete && (
+                  <Tooltip content="彻底删除" side="top">
+                    <IconButton
+                      label={`彻底删除 ${article.title}`}
+                      variant="danger"
+                      onClick={() => setPurgeTarget(article)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </IconButton>
+                  </Tooltip>
+                )}
+              </>
+            ) : (
+              <>
+                {canWrite && (
+                  <Tooltip
+                    content={scheduled ? "取消定时" : article.published ? "下架" : "发布"}
+                    side="top"
+                  >
+                    <IconButton
+                      label={
+                        scheduled
+                          ? `取消定时发布 ${article.title}`
+                          : article.published
+                            ? `下架 ${article.title}`
+                            : `发布 ${article.title}`
+                      }
+                      onClick={() => togglePublish(article)}
+                      disabled={publishLoadingId !== null}
+                    >
+                      {article.published ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </IconButton>
+                  </Tooltip>
+                )}
+                <Tooltip content="预览" side="top">
+                  <IconButton
+                    label={`预览 ${article.title}`}
+                    href={`/admin/articles/${article.id}/preview`}
+                    target="_blank"
+                  >
+                    <ScanEye className="h-4 w-4" />
+                  </IconButton>
+                </Tooltip>
+                {canWrite && (
+                  <Tooltip content="编辑" side="top">
+                    <IconButton label={`编辑 ${article.title}`} href={editHref(article.id)}>
+                      <Edit className="h-4 w-4" />
+                    </IconButton>
+                  </Tooltip>
+                )}
+                {canDelete && (
+                  <Tooltip content="移入回收站" side="top">
+                    <IconButton
+                      label={`移入回收站 ${article.title}`}
+                      variant="danger"
+                      onClick={() => setDeleteTarget(article)}
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </IconButton>
+                  </Tooltip>
+                )}
+              </>
+            )}
+          </div>
+        );
+      },
     },
   ];
 
@@ -340,32 +501,47 @@ function AdminArticlesContent() {
     <PageStack>
       <PageHeader
         title="品牌动态文章"
-        description={`共 ${total} 篇文章`}
+        description={recycleMode ? `回收站共 ${total} 篇` : `共 ${total} 篇文章`}
         actions={
-          canWrite ? (
-            <Button asChild variant="outline" size="sm" leftIcon={<Plus className="h-4 w-4" />}>
-              <Link href={`/admin/articles/new?returnTo=${encodeURIComponent(returnTo)}`}>
-                新增文章
-              </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<Images className="h-4 w-4" />}
+              onClick={() => setMediaOpen(true)}
+            >
+              媒体库
             </Button>
-          ) : undefined
+            {canWrite && (
+              <Button asChild variant="outline" size="sm" leftIcon={<Plus className="h-4 w-4" />}>
+                <Link href={`/admin/articles/new?returnTo=${encodeURIComponent(returnTo)}`}>
+                  新增文章
+                </Link>
+              </Button>
+            )}
+          </div>
         }
       />
 
       <ListToolbar
+        activeCount={activeFilterCount}
+        onClear={() => updateParams({ status: null, topic: null, search: null })}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <div className="w-full shrink-0 sm:w-40">
-              <Select
-                aria-label="按专题筛选"
-                value={topicFilter}
-                onChange={(e) => updateParams({ topic: e.target.value || null })}
-                options={[
-                  { value: "", label: "全部专题" },
-                  ...topics.map((topic) => ({ value: topic.slug, label: topic.title })),
-                ]}
-              />
-            </div>
+            {topicsError && <span className="text-xs text-status-danger-fg">专题筛选加载失败</span>}
+            {!recycleMode && (
+              <div className="w-full shrink-0 sm:w-40">
+                <Select
+                  aria-label="按专题筛选"
+                  value={topicFilter}
+                  onChange={(e) => updateParams({ topic: e.target.value || null })}
+                  options={[
+                    { value: "", label: "全部专题" },
+                    ...topics.map((topic) => ({ value: topic.slug, label: topic.title })),
+                  ]}
+                />
+              </div>
+            )}
             <SegmentedControl
               ariaLabel="按发布状态筛选"
               value={statusFilter}
@@ -402,6 +578,11 @@ function AdminArticlesContent() {
           tableLayout="fixed"
           minWidth="1280px"
           emptyText="暂无文章"
+          isFiltered={activeFilterCount > 0}
+          onClearFilters={() => updateParams({ status: null, topic: null, search: null })}
+          sortBy={sortByParam}
+          sortOrder={sortOrderParam}
+          onSort={(key, order) => updateParams({ sortBy: key, sortOrder: order })}
           pagination={{
             page,
             pageSize,
@@ -410,71 +591,114 @@ function AdminArticlesContent() {
             onPageSizeChange: (size) => updateParams({ pageSize: String(size), page: "1" }),
           }}
           rowProps={() => ({ className: "hover:bg-surface-muted" })}
-          mobileCard={(article) => (
-            <div className="space-y-3">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <Link
-                    href={editHref(article.id)}
-                    className="truncate font-medium text-ink transition-colors hover:text-brand-primary"
-                  >
-                    {article.title}
-                  </Link>
-                  <Badge variant={article.published ? "success" : "default"}>
-                    {article.published ? "已发布" : "草稿"}
-                  </Badge>
-                  {article.featured && <Badge variant="secondary">精选</Badge>}
-                </div>
-                <p className="truncate text-xs text-ink-muted">/{article.slug}</p>
-                <p className="mt-1 text-xs text-ink-muted">
-                  {article.collections.map((topic) => topic.title).join("、") || "未归类"}
-                </p>
-              </div>
-              <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
-                <span className="text-xs text-ink-muted">
-                  {article.publishedAt
-                    ? `发布于 ${formatDate(article.publishedAt)}`
-                    : `更新于 ${formatDate(article.updatedAt)}`}
-                </span>
-                <div className="flex items-center justify-end gap-1">
-                  {canWrite && (
-                    <IconButton
-                      label={article.published ? "下架" : "发布"}
-                      onClick={() => togglePublish(article)}
-                      disabled={publishLoadingId !== null}
+          mobileCard={(article) => {
+            const deleted = Boolean(article.deletedAt);
+            const status = articleStatus(article);
+            const meta = statusMeta(status);
+            return (
+              <div className="space-y-3">
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Link
+                      href={
+                        !article.deletedAt && canWrite
+                          ? editHref(article.id)
+                          : `/admin/articles/${article.id}/preview`
+                      }
+                      className="block truncate font-medium text-ink transition-colors hover:text-brand-primary"
+                      title={article.title}
                     >
-                      {article.published ? (
-                        <EyeOff className="h-4 w-4" />
-                      ) : (
-                        <Eye className="h-4 w-4" />
-                      )}
-                    </IconButton>
-                  )}
-                  <IconButton
-                    label="预览"
-                    href={`/admin/articles/${article.id}/preview`}
-                    target="_blank"
-                  >
-                    <ScanEye className="h-4 w-4" />
-                  </IconButton>
-                  {canWrite && (
-                    <IconButton label="编辑" href={editHref(article.id)}>
-                      <Edit className="h-4 w-4" />
-                    </IconButton>
-                  )}
-                  {canDelete && (
-                    <IconButton
-                      label="删除"
-                      variant="danger"
-                      onClick={() => setDeleteTarget(article)}
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </IconButton>
-                  )}
+                      {article.title}
+                    </Link>
+                    <Badge variant={meta.variant}>{meta.label}</Badge>
+                    {article.featured && <Badge variant="secondary">精选</Badge>}
+                  </div>
+                  <p className="truncate text-xs text-ink-muted">/{article.slug}</p>
+                  <p className="mt-1 text-xs text-ink-muted">
+                    {article.collections.map((topic) => topic.title).join("、") || "未归类"}
+                  </p>
+                </div>
+                <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
+                  <span className="text-xs text-ink-muted">
+                    {deleted && article.deletedAt
+                      ? `删除于 ${formatDate(article.deletedAt)}`
+                      : status === "scheduled" && article.publishedAt
+                        ? `定时 ${formatDateTime(article.publishedAt)}`
+                        : status === "published" && article.publishedAt
+                          ? `发布于 ${formatDate(article.publishedAt)}`
+                          : `更新于 ${formatDate(article.updatedAt)}`}
+                  </span>
+                  <div className="flex items-center justify-end gap-1">
+                    {deleted ? (
+                      <>
+                        {canWrite && (
+                          <IconButton
+                            label="恢复"
+                            disabled={restoringId !== null}
+                            onClick={() => void handleRestore(article)}
+                          >
+                            <RotateCcw className="h-4 w-4" />
+                          </IconButton>
+                        )}
+                        {canDelete && (
+                          <IconButton
+                            label="彻底删除"
+                            variant="danger"
+                            onClick={() => setPurgeTarget(article)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </IconButton>
+                        )}
+                      </>
+                    ) : (
+                      <>
+                        {canWrite && (
+                          <IconButton
+                            label={
+                              status === "scheduled"
+                                ? "取消定时"
+                                : article.published
+                                  ? "下架"
+                                  : "发布"
+                            }
+                            onClick={() => togglePublish(article)}
+                            disabled={publishLoadingId !== null}
+                          >
+                            {article.published ? (
+                              <EyeOff className="h-4 w-4" />
+                            ) : (
+                              <Eye className="h-4 w-4" />
+                            )}
+                          </IconButton>
+                        )}
+                        <IconButton
+                          label="预览"
+                          href={`/admin/articles/${article.id}/preview`}
+                          target="_blank"
+                        >
+                          <ScanEye className="h-4 w-4" />
+                        </IconButton>
+                        {canWrite && (
+                          <IconButton label="编辑" href={editHref(article.id)}>
+                            <Edit className="h-4 w-4" />
+                          </IconButton>
+                        )}
+                        {canDelete && (
+                          <IconButton
+                            label="移入回收站"
+                            variant="danger"
+                            onClick={() => setDeleteTarget(article)}
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </IconButton>
+                        )}
+                      </>
+                    )}
+                  </div>
                 </div>
               </div>
-            </div>
-          )}
+            );
+          }}
         />
       )}
 
@@ -486,9 +710,19 @@ function AdminArticlesContent() {
           const ok = await performPublish(pendingUnpublish, false);
           if (ok) setPendingUnpublish(null);
         }}
-        title="下架文章"
-        description={`确定要下架「${pendingUnpublish?.title ?? ""}」吗？下架后文章 URL 将返回 404，并从 sitemap 移除。若只是修改内容，请使用编辑页保存。`}
-        confirmText="下架"
+        title={
+          pendingUnpublish && articleStatus(pendingUnpublish) === "scheduled"
+            ? "取消定时发布"
+            : "下架文章"
+        }
+        description={
+          pendingUnpublish && articleStatus(pendingUnpublish) === "scheduled"
+            ? `确定要取消「${pendingUnpublish.title}」的定时发布吗？取消后文章会回到草稿状态。`
+            : `确定要下架「${pendingUnpublish?.title ?? ""}」吗？下架后文章 URL 将返回 404，并从 sitemap 移除。若只是修改内容，请使用编辑页保存。`
+        }
+        confirmText={
+          pendingUnpublish && articleStatus(pendingUnpublish) === "scheduled" ? "取消定时" : "下架"
+        }
         loading={publishLoadingId === pendingUnpublish?.id}
         type="danger"
       />
@@ -497,12 +731,31 @@ function AdminArticlesContent() {
         open={!!deleteTarget}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDelete}
-        title="确认删除文章"
-        description={`确定要删除「${deleteTarget?.title ?? ""}」吗？删除后文章 URL 将返回 404，且无法恢复。建议优先使用下架。`}
-        confirmText="删除"
+        title="移入回收站"
+        description={`确定要把「${deleteTarget?.title ?? ""}」移入回收站吗？文章会立即从公开页面移除，可在回收站恢复；超过 30 天将自动彻底删除。`}
+        confirmText="移入回收站"
         loading={deleting}
         type="danger"
       />
+
+      <ConfirmDialog
+        open={!!purgeTarget}
+        onClose={() => setPurgeTarget(null)}
+        onConfirm={handlePurge}
+        title="彻底删除文章"
+        description={`确定要彻底删除「${purgeTarget?.title ?? ""}」吗？文章、版本历史与未使用的媒体将从数据库中删除，且无法恢复。`}
+        confirmText="彻底删除"
+        loading={purging}
+        type="danger"
+      />
+
+      <MediaLibraryDialog
+        open={mediaOpen}
+        onClose={() => setMediaOpen(false)}
+        canWrite={canWrite}
+        mode="manage"
+      />
+
       {totpModal}
     </PageStack>
   );

@@ -11,7 +11,7 @@ export interface SupportHandoffNotifyInput {
   handoffAt: Date;
 }
 
-/** 用户请求/触发转人工后通知综合群与运营群；无 PII 手机号。 */
+/** 用户请求/触发转人工后通知运营群；无 PII 手机号。 */
 export function notifySupportHandoff(input: SupportHandoffNotifyInput): void {
   const dedupeKey = `support-handoff:${input.conversationId}:${input.handoffAt.getTime()}`;
   notifyOperationalEvent({

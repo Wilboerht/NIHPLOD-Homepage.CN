@@ -6,10 +6,10 @@ import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
-import { renderEmailHtmlDocument } from "@/lib/email/render";
-import { setEmailMessageSeen } from "@/lib/email/imap-sync";
+import { setEmailMessageFlags } from "@/lib/email/imap-sync";
 import { canAccessEmailAccount } from "@/lib/email/access";
 import { isEmailAttachmentBlocked } from "@/lib/email/antivirus";
+import { hasRemoteImages } from "@/lib/email/html-images";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -82,18 +82,17 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       );
     }
 
-    const showRemoteImages = request.nextUrl.searchParams.get("images") === "1";
-    const renderedHtml = renderEmailHtmlDocument({
-      html: message.htmlBody,
-      text: message.textBody,
-      allowRemoteImages: showRemoteImages,
-      inlineAttachments: message.attachments
-        .filter((attachment) => !isEmailAttachmentBlocked(attachment.scanStatus))
-        .map((attachment) => ({
-          id: attachment.id,
-          contentId: attachment.contentId,
-        })),
-    });
+    const remoteImagesAvailable = hasRemoteImages(message.htmlBody);
+
+    const metadata = (message.metadata ?? {}) as {
+      bounce?: unknown;
+      skippedAttachments?: unknown;
+    };
+    const skippedAttachments = Array.isArray(metadata.skippedAttachments)
+      ? metadata.skippedAttachments
+          .filter((name): name is string => typeof name === "string")
+          .slice(0, 20)
+      : [];
 
     return NextResponse.json(
       {
@@ -115,9 +114,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
             isRead: message.isRead,
             isStarred: message.isStarred,
             isOutbound: message.isOutbound,
-            isBounce: Boolean((message.metadata as { bounce?: unknown } | null)?.bounce),
+            isBounce: Boolean(metadata.bounce),
+            skippedAttachments,
             inReplyTo: message.inReplyTo,
-            renderedHtml,
+            hasRemoteImages: remoteImagesAvailable,
             textBody: message.textBody,
           },
           attachments: message.attachments.map((attachment) => ({
@@ -202,17 +202,14 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       },
     });
 
-    if (
-      parsed.data.isRead !== undefined &&
-      existing.folder === "INBOX" &&
-      !existing.isOutbound &&
-      existing.uid
-    ) {
-      void setEmailMessageSeen({
+    if (existing.uid) {
+      // 已读/星标双向同步：本地立即生效，服务端 best-effort 回写；对账任务会再校准
+      void setEmailMessageFlags({
         accountId: existing.accountId,
         folder: existing.folder,
         uid: existing.uid,
-        seen: parsed.data.isRead,
+        ...(parsed.data.isRead !== undefined ? { seen: parsed.data.isRead } : {}),
+        ...(parsed.data.isStarred !== undefined ? { flagged: parsed.data.isStarred } : {}),
       });
     }
 

@@ -26,7 +26,7 @@ import {
   type AdminNavCountKey,
 } from "@/config/admin-nav";
 import { getAdminRoleLabel } from "@/lib/admin-display";
-import { ADMIN_SESSION_EXPIRED_EVENT, apiGet, apiPost } from "@/lib/api-client";
+import { ADMIN_SESSION_EXPIRED_EVENT, apiDelete, apiGet, apiPost } from "@/lib/api-client";
 import { buildAdvisorAdminLink } from "@/lib/advisor-admin-link";
 import { BA_URL, buildBaAdminLink } from "@/lib/ba-admin-link";
 import { ADVISOR_URL } from "@/lib/diary-utils";
@@ -187,8 +187,101 @@ export function AdminShell({
   const [loggingOut, setLoggingOut] = useState(false);
   const [navCounts, setNavCounts] = useState<NavCounts>(EMPTY_NAV_COUNTS);
   const [systemAlerts, setSystemAlerts] = useState<SystemAlert[]>([]);
+  const [dismissedAlertsCount, setDismissedAlertsCount] = useState(0);
+  const [dismissedSelfCount, setDismissedSelfCount] = useState(0);
+  const [dismissedGlobalCount, setDismissedGlobalCount] = useState(0);
   const [alertsUpdatedAt, setAlertsUpdatedAt] = useState<string | undefined>(undefined);
+  const [dismissingAlerts, setDismissingAlerts] = useState(false);
   const [navCountsVersion, setNavCountsVersion] = useState(0);
+
+  /** 忽略单个系统告警（按当前管理员隔离；计数继续增长时会重新出现）。 */
+  const dismissSystemAlert = useCallback(
+    async (alert: SystemAlert) => {
+      if (dismissingAlerts) return;
+      setDismissingAlerts(true);
+      try {
+        await apiPost("/api/admin/system-alerts/dismiss", { alertKey: alert.key });
+        setSystemAlerts((prev) => prev.filter((item) => item.key !== alert.key));
+        setDismissedAlertsCount((count) => count + 1);
+        setDismissedSelfCount((count) => count + 1);
+        toast.success(`已忽略「${alert.label}」告警`);
+      } catch (error) {
+        toast.error(error instanceof Error ? error.message : "忽略告警失败");
+      } finally {
+        setDismissingAlerts(false);
+      }
+    },
+    [dismissingAlerts, toast]
+  );
+
+  const dismissAllSystemAlerts = useCallback(async () => {
+    if (dismissingAlerts || systemAlerts.length === 0) return;
+    setDismissingAlerts(true);
+    try {
+      const alertCount = systemAlerts.length;
+      await apiPost("/api/admin/system-alerts/dismiss", { all: true });
+      setSystemAlerts([]);
+      setDismissedAlertsCount((count) => count + alertCount);
+      setDismissedSelfCount((count) => count + alertCount);
+      toast.success("已忽略全部系统告警");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "忽略告警失败");
+    } finally {
+      setDismissingAlerts(false);
+    }
+  }, [dismissingAlerts, systemAlerts.length, toast]);
+
+  /** 恢复全部已忽略的告警提醒（刷新 nav-counts 重新展示）。 */
+  const restoreAllSystemAlerts = useCallback(async () => {
+    if (dismissingAlerts) return;
+    setDismissingAlerts(true);
+    try {
+      await apiDelete("/api/admin/system-alerts/dismiss?all=1");
+      setDismissedAlertsCount((count) => Math.max(0, count - dismissedSelfCount));
+      setDismissedSelfCount(0);
+      setNavCountsVersion((version) => version + 1);
+      toast.success("已恢复全部告警提醒");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "恢复告警提醒失败");
+    } finally {
+      setDismissingAlerts(false);
+    }
+  }, [dismissedSelfCount, dismissingAlerts, toast]);
+
+  /** owner：全员忽略当前所有系统告警。 */
+  const dismissAllSystemAlertsGlobally = useCallback(async () => {
+    if (dismissingAlerts || systemAlerts.length === 0) return;
+    setDismissingAlerts(true);
+    try {
+      const alertCount = systemAlerts.length;
+      await apiPost("/api/admin/system-alerts/dismiss", { all: true, scope: "global" });
+      setSystemAlerts([]);
+      setDismissedAlertsCount((count) => count + alertCount);
+      setDismissedGlobalCount((count) => count + alertCount);
+      toast.success("已全员忽略全部系统告警");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "全员忽略失败");
+    } finally {
+      setDismissingAlerts(false);
+    }
+  }, [dismissingAlerts, systemAlerts.length, toast]);
+
+  /** owner：恢复被“全员忽略”隐藏的告警提醒。 */
+  const restoreGlobalAlerts = useCallback(async () => {
+    if (dismissingAlerts) return;
+    setDismissingAlerts(true);
+    try {
+      await apiDelete("/api/admin/system-alerts/dismiss?all=1&scope=global");
+      setDismissedAlertsCount((count) => Math.max(0, count - dismissedGlobalCount));
+      setDismissedGlobalCount(0);
+      setNavCountsVersion((version) => version + 1);
+      toast.success("已恢复全部告警的全员提醒");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "恢复全员提醒失败");
+    } finally {
+      setDismissingAlerts(false);
+    }
+  }, [dismissedGlobalCount, dismissingAlerts, toast]);
   const drawerTrapRef = useFocusTrap(drawerOpen);
 
   const permissionList = useMemo(
@@ -298,14 +391,36 @@ export function AdminShell({
     if (!canReadAny) return;
 
     let cancelled = false;
-    apiGet<NavCounts & { systemAlerts?: SystemAlert[]; generatedAt?: string }>(
-      "/api/admin/nav-counts"
-    )
+    apiGet<
+      NavCounts & {
+        systemAlerts?: SystemAlert[];
+        systemAlertsDismissed?: number;
+        systemAlertsDismissedSelf?: number;
+        systemAlertsDismissedGlobal?: number;
+        generatedAt?: string;
+      }
+    >("/api/admin/nav-counts")
       .then((data) => {
         if (cancelled) return;
-        const { systemAlerts: alerts, generatedAt, ...counts } = data;
+        const {
+          systemAlerts: alerts,
+          systemAlertsDismissed,
+          systemAlertsDismissedSelf,
+          systemAlertsDismissedGlobal,
+          generatedAt,
+          ...counts
+        } = data;
         setNavCounts({ ...EMPTY_NAV_COUNTS, ...counts });
         setSystemAlerts(Array.isArray(alerts) ? alerts : []);
+        setDismissedAlertsCount(
+          typeof systemAlertsDismissed === "number" ? systemAlertsDismissed : 0
+        );
+        setDismissedSelfCount(
+          typeof systemAlertsDismissedSelf === "number" ? systemAlertsDismissedSelf : 0
+        );
+        setDismissedGlobalCount(
+          typeof systemAlertsDismissedGlobal === "number" ? systemAlertsDismissedGlobal : 0
+        );
         setAlertsUpdatedAt(typeof generatedAt === "string" ? generatedAt : undefined);
       })
       .catch((error) => {
@@ -398,6 +513,17 @@ export function AdminShell({
           navCounts={navCounts}
           systemAlerts={systemAlerts}
           alertsUpdatedAt={alertsUpdatedAt}
+          onDismissAlert={(alert) => void dismissSystemAlert(alert)}
+          onDismissAllAlerts={() => void dismissAllSystemAlerts()}
+          onDismissAllGlobalAlerts={
+            role === "owner" ? () => void dismissAllSystemAlertsGlobally() : undefined
+          }
+          onRestoreAllAlerts={() => void restoreAllSystemAlerts()}
+          onRestoreAllGlobalAlerts={role === "owner" ? () => void restoreGlobalAlerts() : undefined}
+          dismissedAlertsCount={dismissedAlertsCount}
+          dismissedSelfCount={dismissedSelfCount}
+          dismissedGlobalCount={dismissedGlobalCount}
+          dismissingAlerts={dismissingAlerts}
           collapsed={collapsed}
           userName={name}
           userRole={role}
@@ -448,6 +574,17 @@ export function AdminShell({
             navCounts={navCounts}
             systemAlerts={systemAlerts}
             alertsUpdatedAt={alertsUpdatedAt}
+            onDismissAlert={(alert) => void dismissSystemAlert(alert)}
+            onDismissAllAlerts={() => void dismissAllSystemAlerts()}
+            onDismissAllGlobalAlerts={
+              role === "owner" ? () => void dismissAllSystemAlertsGlobally() : undefined
+            }
+            onRestoreAllAlerts={() => void restoreAllSystemAlerts()}
+            onRestoreAllGlobalAlerts={role === "owner" ? () => void restoreGlobalAlerts() : undefined}
+            dismissedAlertsCount={dismissedAlertsCount}
+            dismissedSelfCount={dismissedSelfCount}
+            dismissedGlobalCount={dismissedGlobalCount}
+            dismissingAlerts={dismissingAlerts}
             onNavigate={() => setDrawerOpen(false)}
             onClose={() => setDrawerOpen(false)}
             userName={name}
@@ -532,6 +669,19 @@ export function AdminShell({
                     align="end"
                     showHistoryLink={permissions?.has("audit:read") ?? false}
                     updatedAt={alertsUpdatedAt}
+                    onDismiss={(alert) => void dismissSystemAlert(alert)}
+                    onDismissAll={() => void dismissAllSystemAlerts()}
+                    onDismissAllGlobal={
+                      role === "owner" ? () => void dismissAllSystemAlertsGlobally() : undefined
+                    }
+                    onRestoreAll={() => void restoreAllSystemAlerts()}
+                    onRestoreAllGlobal={
+                      role === "owner" ? () => void restoreGlobalAlerts() : undefined
+                    }
+                    dismissedCount={dismissedAlertsCount}
+                    dismissedSelfCount={dismissedSelfCount}
+                    dismissedGlobalCount={dismissedGlobalCount}
+                    dismissing={dismissingAlerts}
                   />
                   <span aria-hidden="true" className="h-4 w-px bg-line" />
                 </>
@@ -581,6 +731,15 @@ interface SidebarContentProps {
   navCounts?: NavCounts;
   systemAlerts?: SystemAlert[];
   alertsUpdatedAt?: string;
+  onDismissAlert?: (alert: SystemAlert) => void;
+  onDismissAllAlerts?: () => void;
+  onDismissAllGlobalAlerts?: () => void;
+  onRestoreAllAlerts?: () => void;
+  onRestoreAllGlobalAlerts?: () => void;
+  dismissedAlertsCount?: number;
+  dismissedSelfCount?: number;
+  dismissedGlobalCount?: number;
+  dismissingAlerts?: boolean;
   /** 桌面端折叠为图标模式 */
   collapsed?: boolean;
   onNavigate?: () => void;
@@ -613,6 +772,15 @@ function SidebarContent({
   navCounts = EMPTY_NAV_COUNTS,
   systemAlerts = [],
   alertsUpdatedAt,
+  onDismissAlert,
+  onDismissAllAlerts,
+  onDismissAllGlobalAlerts,
+  onRestoreAllAlerts,
+  onRestoreAllGlobalAlerts,
+  dismissedAlertsCount = 0,
+  dismissedSelfCount = 0,
+  dismissedGlobalCount = 0,
+  dismissingAlerts = false,
   collapsed = false,
   onNavigate,
   onClose,
@@ -852,6 +1020,15 @@ function SidebarContent({
               showLabel={!collapsed}
               showHistoryLink={permissions?.includes("audit:read") ?? false}
               updatedAt={alertsUpdatedAt}
+              onDismiss={onDismissAlert}
+              onDismissAll={onDismissAllAlerts}
+              onDismissAllGlobal={onDismissAllGlobalAlerts}
+              onRestoreAll={onRestoreAllAlerts}
+              onRestoreAllGlobal={onRestoreAllGlobalAlerts}
+              dismissedCount={dismissedAlertsCount}
+              dismissedSelfCount={dismissedSelfCount}
+              dismissedGlobalCount={dismissedGlobalCount}
+              dismissing={dismissingAlerts}
             />
           </div>
         )}

@@ -50,7 +50,7 @@ describe("admin-alert", () => {
     expect(notifyMock).not.toHaveBeenCalled();
   });
 
-  it("cron 触发的定时任务失败发送综合管理群告警", async () => {
+  it("cron 触发的定时任务失败发送系统告警", async () => {
     notifyCronFailure("Test Task", "cron", "boom");
 
     expect(notifyMock).toHaveBeenCalledTimes(1);

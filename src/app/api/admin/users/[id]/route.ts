@@ -60,10 +60,6 @@ export async function GET(request: NextRequest, context: RouteContext) {
     if (rateLimitResponse) return rateLimitResponse;
 
     const canReadSensitive = hasAdminPermission(admin, "users:sensitive:read");
-    if (canReadSensitive) {
-      const stepUpResponse = await requireAdminStepUp(request, admin);
-      if (stepUpResponse) return stepUpResponse;
-    }
 
     const { id } = await context.params;
 
@@ -217,7 +213,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
     ]);
 
     // 查看用户详情（含积分/地址等敏感档案）记审计——同一管理员 5 分钟内重复查看合并为一条。
-    // 拥有 users:sensitive:read 且通过 step-up 时返回完整联系方式。
+    // 拥有 users:sensitive:read 时返回完整联系方式。
     const auditAction = canReadSensitive ? "user_detail_sensitive_view" : "user_detail_view";
     const recentView = await prisma.auditLog.findFirst({
       where: {
@@ -438,9 +434,6 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     const rateLimitResponse = await checkAdminRateLimit(request, "user:read");
     if (rateLimitResponse) return rateLimitResponse;
-
-    const stepUpResponse = await requireAdminStepUp(request, admin);
-    if (stepUpResponse) return stepUpResponse;
 
     const { id } = await context.params;
     if (!validateCUID(id)) {

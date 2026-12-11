@@ -1,6 +1,7 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveMiniprogramClientIds } from "@/lib/miniprogram-clients";
+import { serializeSupportChatAttachments } from "@/lib/support-chat-attachments";
 import type { UserOrOAuthAuthOptions } from "@/lib/auth";
 
 export const ADVISOR_CHANNEL = "ADVISOR";
@@ -40,8 +41,10 @@ export type SupportSender = (typeof SUPPORT_SENDER)[keyof typeof SUPPORT_SENDER]
 export const ADVISOR_WELCOME =
   "您好，我是您的专属护肤顾问。可以告诉我您的肤质、当前诉求，或直接问我护肤和产品搭配问题。";
 
-export const ADVISOR_HANDOFF_MESSAGE =
-  "已为您转接人工顾问，请稍候。AI 顾问已暂停回复。";
+export const ADVISOR_HANDOFF_MESSAGE = "已为您转接人工顾问，请稍候。AI 顾问已暂停回复。";
+
+export const ADVISOR_IMAGE_QUOTA_HANDOFF_MESSAGE =
+  "今日 AI 看图额度已用完，已为您转接人工顾问，请稍候。";
 
 const PROFILE_KEY_RE = /^[\w\u4e00-\u9fff（）()·-]{1,20}$/u;
 const STAGE_DATE_KEYS = new Set(["阶段开始", "随访时间"]);
@@ -52,9 +55,11 @@ export function hasAdvisorAccess(membershipLevel?: string | null): boolean {
 }
 
 export function isActiveSupportStatus(status: string): boolean {
-  return status === SUPPORT_STATUS.AI_ACTIVE ||
+  return (
+    status === SUPPORT_STATUS.AI_ACTIVE ||
     status === SUPPORT_STATUS.HUMAN_REQUESTED ||
-    status === SUPPORT_STATUS.HUMAN_ACTIVE;
+    status === SUPPORT_STATUS.HUMAN_ACTIVE
+  );
 }
 
 export function normalizeProfileValue(value: unknown): string | null {
@@ -83,7 +88,9 @@ export function sanitizeProfilePatch(input: unknown): Record<string, string> {
   return result;
 }
 
-export function readProfileData(value: Prisma.JsonValue | null | undefined): Record<string, string> {
+export function readProfileData(
+  value: Prisma.JsonValue | null | undefined
+): Record<string, string> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return {};
   const result: Record<string, string> = {};
   for (const [key, raw] of Object.entries(value as Record<string, unknown>)) {
@@ -137,6 +144,7 @@ export function serializeSupportMessage(message: {
     clientMessageId: message.clientMessageId,
     content: message.content,
     metadata: message.metadata ?? null,
+    attachments: serializeSupportChatAttachments(message.metadata),
     createdAt: message.createdAt.toISOString(),
   };
 }
@@ -244,10 +252,7 @@ export async function buildAdvisorHistory(conversationId: string) {
   });
   return rows.reverse().map((row) => ({
     role: row.senderType === SUPPORT_SENDER.USER ? ("user" as const) : ("assistant" as const),
-    content:
-      row.senderType === SUPPORT_SENDER.ADMIN
-        ? `【人工顾问】${row.content}`
-        : row.content,
+    content: row.senderType === SUPPORT_SENDER.ADMIN ? `【人工顾问】${row.content}` : row.content,
   }));
 }
 

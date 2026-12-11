@@ -86,4 +86,14 @@ describe("useUnsavedChanges", () => {
     fireEvent.click(await screen.findByRole("button", { name: "放弃修改" }));
     await waitFor(() => expect(screen.getByTestId("log")).toHaveTextContent("guard-close"));
   });
+
+  it("浏览器后退时先确认，取消后留在当前页", async () => {
+    renderConsumer(true);
+    fireEvent.popState(window);
+    expect(await screen.findByRole("alertdialog", { name: "离开当前页面？" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
+    await waitFor(() =>
+      expect(screen.queryByRole("alertdialog", { name: "离开当前页面？" })).not.toBeInTheDocument()
+    );
+  });
 });

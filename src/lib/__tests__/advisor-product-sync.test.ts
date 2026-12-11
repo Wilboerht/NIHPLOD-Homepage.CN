@@ -40,6 +40,7 @@ function productRow(overrides: Record<string, unknown> = {}) {
     origin: "法国",
     benefits: ["保湿", "修护"],
     published: true,
+    advisorAiEnabled: true,
     updatedAt: new Date("2026-10-27T00:00:00.000Z"),
     category: { name: "面霜" },
     images: [
@@ -101,6 +102,7 @@ describe("buildAdvisorProductSnapshot", () => {
     expect(item.purchaseLinks.map((link) => link.platformKey)).toEqual(["tmall", "xiaohongshu"]);
     expect(item.purchaseLinksTotal).toBe(3);
     expect(item.benefits).toEqual(["保湿", "修护"]);
+    expect(item.advisorAiEnabled).toBe(true);
   });
 
   it("图片最多 5 张，超过部分截断", async () => {
