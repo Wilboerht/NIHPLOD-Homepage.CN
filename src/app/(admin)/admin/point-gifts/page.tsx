@@ -6,7 +6,17 @@
  * - 兑换记录：查看与履约标记
  */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, Download, Gift, RefreshCw } from "lucide-react";
+import {
+  ArrowLeft,
+  ClipboardCheck,
+  Download,
+  Eye,
+  Gift,
+  PackageCheck,
+  RefreshCw,
+  Truck,
+  Undo2,
+} from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -25,6 +35,8 @@ import { formatDateTimeNumeric as formatDateTime } from "@/lib/format";
 import Link from "next/link";
 import {
   AdminSearchInput,
+  AdminTooltip,
+  IconButton,
   PageStack,
   RequirePermission,
   DataTable,
@@ -849,27 +861,36 @@ function AdminPointGiftsContent() {
   );
 
   const renderRedemptionActions = (redemption: RedemptionItem) => (
-    <div className="flex flex-wrap justify-end gap-2">
-      <Button variant="ghost" size="sm" onClick={() => setTimelineId(redemption.id)}>
-        详情
-      </Button>
+    <div className="flex flex-wrap items-center justify-end gap-1">
+      <AdminTooltip content="查看详情">
+        <IconButton
+          label={`查看 ${redemption.productName} 兑换详情`}
+          onClick={() => setTimelineId(redemption.id)}
+        >
+          <Eye className="h-4 w-4" />
+        </IconButton>
+      </AdminTooltip>
       {redemption.status === "PENDING" ? (
         <>
-          {canFulfill && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => openFulfillModal(redemption)}
-              disabled={redemption.protectionActive}
-              title={
-                redemption.protectionActive
-                  ? `履约保护期至 ${formatDateTime(redemption.fulfillableAt)}`
-                  : undefined
-              }
-            >
-              {redemption.protectionActive ? "保护期内" : "标记履约"}
-            </Button>
-          )}
+          {canFulfill &&
+            (redemption.protectionActive ? (
+              <IconButton
+                label="履约保护期内，暂不可标记履约"
+                disabled
+                title={`履约保护期至 ${formatDateTime(redemption.fulfillableAt)}`}
+              >
+                <PackageCheck className="h-4 w-4" />
+              </IconButton>
+            ) : (
+              <AdminTooltip content="标记履约">
+                <IconButton
+                  label={`标记履约 ${redemption.productName}`}
+                  onClick={() => openFulfillModal(redemption)}
+                >
+                  <PackageCheck className="h-4 w-4" />
+                </IconButton>
+              </AdminTooltip>
+            ))}
           {!isOwnerActor &&
             canRequestApproval &&
             redemption.points >= APPROVAL_THRESHOLDS.redemptionCancel && (
@@ -877,28 +898,36 @@ function AdminPointGiftsContent() {
                 policyKey="redemption.cancel"
                 initialValues={{ redemptionId: redemption.id }}
                 label="申请取消退分"
+                icon={<ClipboardCheck className="h-4 w-4" />}
+                tooltip="申请取消退分"
               />
             )}
           {canCancelRedemption &&
             (isOwnerActor || redemption.points < APPROVAL_THRESHOLDS.redemptionCancel) && (
-              <Button
-                variant="outline"
-                size="sm"
-                className="text-status-danger-fg hover:bg-status-danger-soft"
-                onClick={() => setCancelTarget(redemption)}
-              >
-                取消退分
-              </Button>
+              <AdminTooltip content="取消退分">
+                <IconButton
+                  label={`取消 ${redemption.productName} 并退还积分`}
+                  variant="danger"
+                  onClick={() => setCancelTarget(redemption)}
+                >
+                  <Undo2 className="h-4 w-4" />
+                </IconButton>
+              </AdminTooltip>
             )}
           {!canFulfill && !canCancelRedemption && !canRequestApproval && (
-            <span className="text-xs text-ink-muted">只读</span>
+            <span className="px-1 text-xs text-ink-muted">只读</span>
           )}
         </>
       ) : redemption.status === "FULFILLED" ? (
         canFulfill ? (
-          <Button variant="outline" size="sm" onClick={() => openFulfillModal(redemption)}>
-            {redemption.waybillNo ? "修改运单号" : "补录运单号"}
-          </Button>
+          <AdminTooltip content={redemption.waybillNo ? "修改运单号" : "补录运单号"}>
+            <IconButton
+              label={`${redemption.waybillNo ? "修改" : "补录"} ${redemption.productName} 运单号`}
+              onClick={() => openFulfillModal(redemption)}
+            >
+              <Truck className="h-4 w-4" />
+            </IconButton>
+          </AdminTooltip>
         ) : null
       ) : null}
     </div>
@@ -913,11 +942,6 @@ function AdminPointGiftsContent() {
             发货：{formatDateTime(redemption.fulfilledAt)}
           </p>
         )}
-      {redemption.status === "COMPLETED" && redemption.completedAt && (
-        <p className="mt-0.5 text-xs text-ink-muted">
-          完成：{formatDateTime(redemption.completedAt)}
-        </p>
-      )}
       {redemption.status === "CANCELLED" && redemption.cancelledAt && (
         <p className="mt-0.5 text-xs text-ink-muted">
           取消：{formatDateTime(redemption.cancelledAt)}
@@ -938,7 +962,7 @@ function AdminPointGiftsContent() {
     {
       key: "productName",
       title: "礼品 / 用户",
-      width: "24%",
+      width: "28%",
       render: (_value, redemption) => (
         <div className="min-w-0">
           <p className="truncate font-medium text-ink" title={redemption.productName}>
@@ -969,7 +993,7 @@ function AdminPointGiftsContent() {
     {
       key: "shipping",
       title: "收货信息",
-      width: "22%",
+      width: "24%",
       render: (_value, redemption) => renderRedemptionShipping(redemption),
     },
     {
@@ -977,11 +1001,21 @@ function AdminPointGiftsContent() {
       title: "状态",
       width: "8%",
       render: (_value, redemption) => (
-        <StatusBadge
-          domain="redemption"
-          status={redemption.status}
-          label={getStatusLabel("redemptionFulfillment", redemption.status)}
-        />
+        <div>
+          <StatusBadge
+            domain="redemption"
+            status={redemption.status}
+            label={getStatusLabel("redemptionFulfillment", redemption.status)}
+          />
+          {redemption.status === "PENDING" && redemption.protectionActive && (
+            <p
+              className="mt-1 text-xs text-ink-muted"
+              title={`履约保护期至 ${formatDateTime(redemption.fulfillableAt)}`}
+            >
+              保护期内
+            </p>
+          )}
+        </div>
       ),
     },
     {
@@ -995,7 +1029,7 @@ function AdminPointGiftsContent() {
     {
       key: "actions",
       title: "操作",
-      width: "20%",
+      width: "14%",
       align: "right",
       render: (_value, redemption) => renderRedemptionActions(redemption),
     },
@@ -1195,6 +1229,7 @@ function AdminPointGiftsContent() {
           loading={redemptionLoading}
           stickyFirstColumn
           tableLayout="fixed"
+          rowProps={() => ({ className: "[&>td]:align-top" })}
           error={redemptionsError ? "加载兑换记录失败" : null}
           onRetry={fetchRedemptions}
           rowKey="id"

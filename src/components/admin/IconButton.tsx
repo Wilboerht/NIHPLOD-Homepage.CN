@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { HTMLAttributes, ReactNode } from "react";
 import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/utils";
 
@@ -16,7 +16,10 @@ const sizeCls: Record<IconButtonSize, string> = {
   lg: "p-2 min-h-[44px] min-w-[44px]",
 };
 
-interface IconButtonProps {
+interface IconButtonProps extends Omit<
+  HTMLAttributes<HTMLElement>,
+  "children" | "onClick" | "title" | "className"
+> {
   /** 必填：图标按钮没有可见文字，靠 aria-label 传达用途 */
   label: string;
   /** 传 href 时渲染为链接（如"编辑"跳转） */
@@ -47,6 +50,7 @@ export function IconButton({
   disabled = false,
   loading = false,
   children,
+  ...rest
 }: IconButtonProps) {
   const inactive = disabled || loading;
   const cls = cn(
@@ -59,6 +63,7 @@ export function IconButton({
   if (href) {
     return (
       <Link
+        {...rest}
         href={href}
         target={target}
         rel={target === "_blank" ? "noopener noreferrer" : undefined}
@@ -82,6 +87,7 @@ export function IconButton({
   }
   return (
     <button
+      {...rest}
       type="button"
       onClick={onClick}
       disabled={inactive}
