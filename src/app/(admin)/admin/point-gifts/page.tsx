@@ -54,12 +54,25 @@ interface RedeemableProductItem {
   categoryName: string;
 }
 
+type RedemptionStatus =
+  | "PENDING"
+  | "FULFILLED"
+  | "COMPLETED"
+  | "CANCELLED"
+  | "AFTER_SALES_REQUESTED"
+  | "AFTER_SALES_APPROVED"
+  | "AFTER_SALES_REJECTED"
+  | "RETURNING"
+  | "RETURNED"
+  | "REFUNDED"
+  | "AFTER_SALES_CLOSED";
+
 interface RedemptionItem {
   id: string;
   productName: string;
   priceYuan: number;
   points: number;
-  status: "PENDING" | "FULFILLED" | "CANCELLED";
+  status: RedemptionStatus;
   recipient: string | null;
   phone: string | null;
   address: string | null;
@@ -69,12 +82,13 @@ interface RedemptionItem {
   fulfillableAt: string;
   protectionActive: boolean;
   fulfilledAt: string | null;
+  completedAt: string | null;
   cancelledAt: string | null;
   cancelNote: string | null;
   user: { id: string; phone: string; nickname: string | null; status: string };
 }
 
-type StatusTab = "PENDING" | "FULFILLED" | "CANCELLED" | "ALL";
+type StatusTab = "PENDING" | "FULFILLED" | "COMPLETED" | "CANCELLED" | "ALL";
 
 function redeemLimitLabel(
   item: Pick<RedeemableProductItem, "redeemLimitPerUser" | "redeemLimitWindowDays">
@@ -82,6 +96,20 @@ function redeemLimitLabel(
   if (item.redeemLimitPerUser === null) return "不限购";
   if (item.redeemLimitWindowDays === null) return `终身 ${item.redeemLimitPerUser} 件`;
   return `${item.redeemLimitWindowDays} 天 ${item.redeemLimitPerUser} 件`;
+}
+
+/** 移动端卡片的时间摘要：优先展示发货/取消等关键节点。 */
+function redemptionTimeSummary(redemption: RedemptionItem): string {
+  if (
+    (redemption.status === "FULFILLED" || redemption.status === "COMPLETED") &&
+    redemption.fulfilledAt
+  ) {
+    return `发货：${formatDateTime(redemption.fulfilledAt)}`;
+  }
+  if (redemption.status === "CANCELLED" && redemption.cancelledAt) {
+    return `取消：${formatDateTime(redemption.cancelledAt)}`;
+  }
+  return formatDateTime(redemption.createdAt);
 }
 
 function AdminPointGiftsContent() {
@@ -105,7 +133,9 @@ function AdminPointGiftsContent() {
     : "all";
   const page = getNumber("page", 1);
   const tabParam = get("tab", "PENDING");
-  const tab: StatusTab = ["PENDING", "FULFILLED", "CANCELLED", "ALL"].includes(tabParam)
+  const tab: StatusTab = ["PENDING", "FULFILLED", "COMPLETED", "CANCELLED", "ALL"].includes(
+    tabParam
+  )
     ? (tabParam as StatusTab)
     : "PENDING";
   const redemptionSearchParam = get("search");
@@ -880,9 +910,15 @@ function AdminPointGiftsContent() {
   const renderRedemptionTime = (redemption: RedemptionItem) => (
     <div>
       <p>{formatDateTime(redemption.createdAt)}</p>
-      {redemption.status === "FULFILLED" && redemption.fulfilledAt && (
+      {(redemption.status === "FULFILLED" || redemption.status === "COMPLETED") &&
+        redemption.fulfilledAt && (
+          <p className="mt-0.5 text-xs text-ink-muted">
+            发货：{formatDateTime(redemption.fulfilledAt)}
+          </p>
+        )}
+      {redemption.status === "COMPLETED" && redemption.completedAt && (
         <p className="mt-0.5 text-xs text-ink-muted">
-          履约：{formatDateTime(redemption.fulfilledAt)}
+          完成：{formatDateTime(redemption.completedAt)}
         </p>
       )}
       {redemption.status === "CANCELLED" && redemption.cancelledAt && (
@@ -903,41 +939,32 @@ function AdminPointGiftsContent() {
 
   const redemptionColumns: Column<RedemptionItem>[] = [
     {
-      key: "user",
-      title: "用户",
-      width: "150px",
-      render: (_value, redemption) => (
-        <div>
-          <p
-            className="truncate text-sm text-ink-secondary"
-            title={redemption.user.nickname ?? undefined}
-          >
-            {redemption.user.nickname || "未设置昵称"}
-          </p>
-          <p className="truncate text-xs text-ink-muted">{redemption.user.phone}</p>
-        </div>
-      ),
-    },
-    {
       key: "productName",
-      title: "产品",
-      width: "160px",
+      title: "礼品 / 用户",
+      width: "240px",
       render: (_value, redemption) => (
-        <span className="block truncate text-sm text-ink-secondary" title={redemption.productName}>
-          {redemption.productName}
-        </span>
+        <div className="min-w-0">
+          <p className="truncate font-medium text-ink" title={redemption.productName}>
+            {redemption.productName}
+          </p>
+          <p className="mt-0.5 truncate text-xs text-ink-muted">
+            {redemption.user.nickname || "未设置昵称"} · {redemption.user.phone}
+          </p>
+        </div>
       ),
     },
     {
       key: "points",
       title: "积分",
-      width: "120px",
+      width: "110px",
       numeric: true,
       render: (_value, redemption) => (
-        <div className="flex flex-col gap-0.5">
-          <span className="text-sm text-ink">{redemption.points.toLocaleString()} 分</span>
+        <div className="flex flex-col items-end gap-0.5">
+          <span className="text-sm font-medium tabular-nums text-ink">
+            {redemption.points.toLocaleString("zh-CN")}
+          </span>
           <span className="text-xs text-ink-muted">
-            参考价 ¥{redemption.priceYuan.toLocaleString()}
+            参考价 ¥{redemption.priceYuan.toLocaleString("zh-CN")}
           </span>
         </div>
       ),
@@ -1077,7 +1104,8 @@ function AdminPointGiftsContent() {
                   onChange={(e) => update({ tab: e.target.value })}
                   options={[
                     { value: "PENDING", label: `待履约 (${counts.PENDING ?? 0})` },
-                    { value: "FULFILLED", label: `已履约 (${counts.FULFILLED ?? 0})` },
+                    { value: "FULFILLED", label: `已发货 (${counts.FULFILLED ?? 0})` },
+                    { value: "COMPLETED", label: `已完成 (${counts.COMPLETED ?? 0})` },
                     { value: "CANCELLED", label: `已取消 (${counts.CANCELLED ?? 0})` },
                     {
                       value: "ALL",
@@ -1224,11 +1252,7 @@ function AdminPointGiftsContent() {
               <div className="text-xs text-ink-muted">{renderRedemptionShipping(redemption)}</div>
               <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
                 <span className="text-xs text-ink-muted">
-                  {redemption.status === "FULFILLED" && redemption.fulfilledAt
-                    ? `履约：${formatDateTime(redemption.fulfilledAt)}`
-                    : redemption.status === "CANCELLED" && redemption.cancelledAt
-                      ? `取消：${formatDateTime(redemption.cancelledAt)}`
-                      : formatDateTime(redemption.createdAt)}
+                  {redemptionTimeSummary(redemption)}
                   {redemption.status === "CANCELLED" && redemption.cancelNote && (
                     <span className="mt-0.5 block text-ink-muted">
                       原因：{redemption.cancelNote}
