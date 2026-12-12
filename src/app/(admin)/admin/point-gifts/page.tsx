@@ -829,10 +829,7 @@ function AdminPointGiftsContent() {
               <span className="ml-2 text-xs text-ink-muted">{redemption.phone}</span>
             )}
           </p>
-          <p
-            className="mt-0.5 max-w-[14rem] truncate text-xs text-ink-muted"
-            title={redemption.address}
-          >
+          <p className="mt-0.5 truncate text-xs text-ink-muted" title={redemption.address}>
             {redemption.address}
           </p>
         </>
@@ -841,7 +838,7 @@ function AdminPointGiftsContent() {
       )}
       {redemption.waybillNo && (
         <p
-          className="mt-0.5 max-w-[14rem] truncate text-xs font-medium text-ink-secondary"
+          className="mt-0.5 truncate text-xs font-medium text-ink-secondary"
           title={`运单号 ${redemption.waybillNo}${redemption.carrier === "SF" ? "（顺丰）" : ""}`}
         >
           运单号：{redemption.waybillNo}
@@ -852,7 +849,7 @@ function AdminPointGiftsContent() {
   );
 
   const renderRedemptionActions = (redemption: RedemptionItem) => (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap justify-end gap-2">
       <Button variant="ghost" size="sm" onClick={() => setTimelineId(redemption.id)}>
         详情
       </Button>
@@ -941,7 +938,7 @@ function AdminPointGiftsContent() {
     {
       key: "productName",
       title: "礼品 / 用户",
-      width: "240px",
+      width: "24%",
       render: (_value, redemption) => (
         <div className="min-w-0">
           <p className="truncate font-medium text-ink" title={redemption.productName}>
@@ -956,7 +953,7 @@ function AdminPointGiftsContent() {
     {
       key: "points",
       title: "积分",
-      width: "110px",
+      width: "10%",
       numeric: true,
       render: (_value, redemption) => (
         <div className="flex flex-col items-end gap-0.5">
@@ -972,13 +969,13 @@ function AdminPointGiftsContent() {
     {
       key: "shipping",
       title: "收货信息",
-      width: "260px",
+      width: "22%",
       render: (_value, redemption) => renderRedemptionShipping(redemption),
     },
     {
       key: "status",
       title: "状态",
-      width: "90px",
+      width: "8%",
       render: (_value, redemption) => (
         <StatusBadge
           domain="redemption"
@@ -990,7 +987,7 @@ function AdminPointGiftsContent() {
     {
       key: "createdAt",
       title: "兑换时间",
-      width: "180px",
+      width: "16%",
       render: (_value, redemption) => (
         <div className="text-sm text-ink-muted">{renderRedemptionTime(redemption)}</div>
       ),
@@ -998,7 +995,8 @@ function AdminPointGiftsContent() {
     {
       key: "actions",
       title: "操作",
-      width: "320px",
+      width: "20%",
+      align: "right",
       render: (_value, redemption) => renderRedemptionActions(redemption),
     },
   ];
@@ -1196,6 +1194,7 @@ function AdminPointGiftsContent() {
           data={redemptions}
           loading={redemptionLoading}
           stickyFirstColumn
+          tableLayout="fixed"
           error={redemptionsError ? "加载兑换记录失败" : null}
           onRetry={fetchRedemptions}
           rowKey="id"
