@@ -101,7 +101,10 @@ export function JournalArticleContent({ article, relatedArticles }: JournalArtic
         </div>
       )}
 
-      <div className="article-prose mt-8" dangerouslySetInnerHTML={{ __html: article.content }} />
+      <div
+        className="rich-text-content mt-8"
+        dangerouslySetInnerHTML={{ __html: article.content }}
+      />
 
       {article.tags.length > 0 && (
         <ul className="mt-8 flex flex-wrap gap-1.5 md:gap-2">

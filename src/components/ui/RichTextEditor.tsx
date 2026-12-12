@@ -3,25 +3,33 @@
 import { useEditor, EditorContent } from "@tiptap/react";
 import { BubbleMenu } from "@tiptap/react/menus";
 import StarterKit from "@tiptap/starter-kit";
-import Link from "@tiptap/extension-link";
 import Placeholder from "@tiptap/extension-placeholder";
 import TipTapImage from "@tiptap/extension-image";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { TableKit } from "@tiptap/extension-table";
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { Figcaption, Figure } from "./rich-text-figure";
 import {
   Bold,
-  Italic,
-  Strikethrough,
-  List,
-  ListOrdered,
-  Link as LinkIcon,
-  Unlink,
+  Columns2,
+  Columns3,
   Heading1,
   Heading2,
   Heading3,
   ImagePlus,
+  Italic,
+  Link as LinkIcon,
+  List,
+  ListOrdered,
   Quote,
-  Undo,
   Redo,
+  Rows2,
+  Rows3,
+  Strikethrough,
+  Table2,
+  Trash2,
+  Underline as UnderlineIcon,
+  Undo,
+  Unlink,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -33,14 +41,25 @@ interface RichTextEditorProps {
   placeholder?: string;
   className?: string;
   minHeight?: string;
-  /** 允许的标题级别；默认 [1,2]（保持旧表单行为），文章正文建议 [2,3] */
+  /** 工具栏暴露的标题级别；其余级别仍保留在 schema 中，避免旧内容被降级 */
   headingLevels?: (1 | 2 | 3)[];
   /** 是否允许插入正文图片 */
   enableImages?: boolean;
+  /** 是否允许插入与编辑表格（文章正文等需要保留表格的场景） */
+  enableTables?: boolean;
   /** 图片上传回调：返回可访问的图片 URL（失败时抛错） */
   onImageUpload?: (file: File) => Promise<string>;
   /** 图片上传状态变化（供父表单在保存前禁用提交） */
   onImageUploadingChange?: (uploading: boolean) => void;
+}
+
+/** 补全省略协议的链接；相对路径、锚点与 mailto/tel 保持不变 */
+function normalizeLinkUrl(raw: string): string {
+  const url = raw.trim();
+  if (!url) return "";
+  if (/^(?:[a-z][a-z0-9+.-]*:|\/|#|\?)/i.test(url)) return url;
+  if (/^[\w-]+(?:\.[\w-]+)+(?:[/:?#].*)?$/i.test(url)) return `https://${url}`;
+  return url;
 }
 
 // 工具栏按钮（模块级定义，避免渲染期创建组件导致子树状态重置）
@@ -63,8 +82,10 @@ function ToolbarButton({
       onClick={onClick}
       disabled={disabled}
       title={title}
+      aria-label={title}
+      aria-pressed={active}
       className={cn(
-        "rounded p-1.5 transition-colors",
+        "rounded p-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/40",
         active
           ? "bg-brand-primary/20 text-brand-primary"
           : "text-ink-muted hover:bg-surface-hover hover:text-brand-charcoal/80",
@@ -86,9 +107,11 @@ export function RichTextEditor({
   minHeight = "200px",
   headingLevels = [1, 2],
   enableImages = false,
+  enableTables = false,
   onImageUpload,
   onImageUploadingChange,
 }: RichTextEditorProps) {
+  const editorId = useId();
   const [isFocused, setIsFocused] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [showLinkInput, setShowLinkInput] = useState(false);
@@ -96,17 +119,26 @@ export function RichTextEditor({
   const [imageUploading, setImageUploading] = useState(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
 
+  const tableExtensions = useMemo(
+    () => (enableTables ? [TableKit.configure({ table: { resizable: false } })] : []),
+    [enableTables]
+  );
+
+  // 工具栏隐藏的标题级别（如 H4-H6）仍允许解析/保存，避免打开旧内容后降级丢失结构；
+  // 文章编辑器不含 H1，因此配置中也不注册 H1。
+  const schemaHeadingLevels = useMemo<Array<1 | 2 | 3 | 4 | 5 | 6>>(
+    () => (headingLevels.includes(1) ? [1, 2, 3, 4, 5, 6] : [2, 3, 4, 5, 6]),
+    [headingLevels]
+  );
+
   const editor = useEditor({
     extensions: [
       StarterKit.configure({
         heading: {
-          levels: headingLevels,
+          levels: schemaHeadingLevels,
         },
-      }),
-      Link.configure({
-        openOnClick: false,
-        HTMLAttributes: {
-          class: "text-brand-primary underline",
+        link: {
+          openOnClick: false,
         },
       }),
       Placeholder.configure({
@@ -117,55 +149,62 @@ export function RichTextEditor({
             TipTapImage.configure({
               allowBase64: false,
             }),
+            Figure,
+            Figcaption,
           ]
         : []),
+      ...tableExtensions,
     ],
     content: value,
     onUpdate: ({ editor }) => {
-      isInternalChange.current = true;
       onChange(editor.getHTML());
     },
     onFocus: () => setIsFocused(true),
     onBlur: () => setIsFocused(false),
     editorProps: {
       attributes: {
-        class: cn(
-          "prose prose-sm max-w-none focus:outline-none",
-          "prose-headings:font-semibold prose-headings:text-brand-charcoal",
-          "prose-p:text-brand-charcoal/80 prose-p:leading-relaxed",
-          "prose-strong:text-brand-charcoal",
-          "prose-ul:list-disc prose-ol:list-decimal",
-          "prose-li:text-brand-charcoal/80",
-          "prose-blockquote:border-l-brand-primary prose-blockquote:text-brand-charcoal/80",
-          "prose-a:text-brand-primary prose-a:underline"
-        ),
+        id: editorId,
+        class: "rich-text-content rich-text-editor",
+        role: "textbox",
+        "aria-multiline": "true",
+        "aria-label": label ?? placeholder,
       },
     },
+    // TipTap v3 默认不在事务（含纯选区变化）后重渲染；工具栏高亮依赖实时状态
+    shouldRerenderOnTransaction: true,
     immediatelyRender: false,
   });
 
-  const isInternalChange = useRef(false);
-
-  // 同步外部值 — 仅在外部变更时更新，避免覆盖编辑器内部状态
+  // 同步外部值：仅响应 prop 变化，且不触发 onUpdate，避免打开即判脏
+  const lastValueRef = useRef(value);
   useEffect(() => {
-    if (editor && value !== editor.getHTML() && !isInternalChange.current) {
-      editor.commands.setContent(value);
+    if (!editor) return;
+    if (value === lastValueRef.current) return;
+    lastValueRef.current = value;
+    if (value !== editor.getHTML()) {
+      editor.commands.setContent(value, { emitUpdate: false });
     }
-    isInternalChange.current = false;
   }, [value, editor]);
+
+  const applyLink = useCallback(
+    (rawUrl: string) => {
+      if (!editor) return;
+      const href = normalizeLinkUrl(rawUrl);
+      if (!href) {
+        editor.chain().focus().extendMarkRange("link").unsetLink().run();
+      } else {
+        editor.chain().focus().extendMarkRange("link").setLink({ href }).run();
+      }
+    },
+    [editor]
+  );
 
   // 设置链接
   const setLink = useCallback(() => {
-    if (!editor) return;
-
-    if (linkUrl === "") {
-      editor.chain().focus().extendMarkRange("link").unsetLink().run();
-    } else {
-      editor.chain().focus().extendMarkRange("link").setLink({ href: linkUrl }).run();
-    }
+    applyLink(linkUrl);
     setShowLinkInput(false);
     setLinkUrl("");
-  }, [editor, linkUrl]);
+  }, [applyLink, linkUrl]);
 
   const handleImageFile = useCallback(
     async (file: File | null) => {
@@ -192,7 +231,7 @@ export function RichTextEditor({
     return (
       <div className={cn("animate-pulse", className)}>
         {label && <div className="mb-1.5 h-5 w-20 rounded bg-brand-charcoal/10" />}
-        <div className="h-32 rounded-lg bg-brand-charcoal/10" />
+        <div className="rounded-lg bg-brand-charcoal/10" style={{ minHeight }} />
       </div>
     );
   }
@@ -200,7 +239,12 @@ export function RichTextEditor({
   return (
     <div className={className}>
       {label && (
-        <label className="mb-1.5 block text-sm font-medium text-brand-charcoal/80">{label}</label>
+        <label
+          htmlFor={editorId}
+          className="mb-1.5 block text-sm font-medium text-brand-charcoal/80"
+        >
+          {label}
+        </label>
       )}
 
       <div
@@ -211,7 +255,11 @@ export function RichTextEditor({
         )}
       >
         {/* 工具栏 */}
-        <div className="flex flex-wrap items-center gap-0.5 border-b border-line-strong bg-surface-muted px-2 py-1.5">
+        <div
+          role="toolbar"
+          aria-label="格式工具栏"
+          className="flex flex-wrap items-center gap-0.5 border-b border-line-strong bg-surface-muted px-2 py-1.5"
+        >
           {/* 标题 */}
           {headingLevels.includes(1) && (
             <ToolbarButton
@@ -257,6 +305,13 @@ export function RichTextEditor({
             title="斜体"
           >
             <Italic className="h-4 w-4" />
+          </ToolbarButton>
+          <ToolbarButton
+            onClick={() => editor.chain().focus().toggleUnderline().run()}
+            active={editor.isActive("underline")}
+            title="下划线"
+          >
+            <UnderlineIcon className="h-4 w-4" />
           </ToolbarButton>
           <ToolbarButton
             onClick={() => editor.chain().focus().toggleStrike().run()}
@@ -322,6 +377,7 @@ export function RichTextEditor({
               <div className="absolute left-0 top-full z-10 mt-1 flex gap-1 rounded-lg border border-line-strong bg-white p-2 shadow-popover">
                 <input
                   type="url"
+                  aria-label="链接地址"
                   placeholder="输入链接地址"
                   value={linkUrl}
                   onChange={(e) => setLinkUrl(e.target.value)}
@@ -367,6 +423,60 @@ export function RichTextEditor({
             </>
           )}
 
+          {enableTables && (
+            <>
+              <div className="mx-1 h-5 w-px bg-brand-charcoal/20" />
+              {!editor.isActive("table") && (
+                <ToolbarButton
+                  onClick={() =>
+                    editor
+                      .chain()
+                      .focus()
+                      .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+                      .run()
+                  }
+                  title="插入表格（3×3）"
+                >
+                  <Table2 className="h-4 w-4" />
+                </ToolbarButton>
+              )}
+              {editor.isActive("table") && (
+                <>
+                  <ToolbarButton
+                    onClick={() => editor.chain().focus().addRowAfter().run()}
+                    title="在下方插入行"
+                  >
+                    <Rows3 className="h-4 w-4" />
+                  </ToolbarButton>
+                  <ToolbarButton
+                    onClick={() => editor.chain().focus().addColumnAfter().run()}
+                    title="在右侧插入列"
+                  >
+                    <Columns3 className="h-4 w-4" />
+                  </ToolbarButton>
+                  <ToolbarButton
+                    onClick={() => editor.chain().focus().deleteRow().run()}
+                    title="删除当前行"
+                  >
+                    <Rows2 className="h-4 w-4" />
+                  </ToolbarButton>
+                  <ToolbarButton
+                    onClick={() => editor.chain().focus().deleteColumn().run()}
+                    title="删除当前列"
+                  >
+                    <Columns2 className="h-4 w-4" />
+                  </ToolbarButton>
+                  <ToolbarButton
+                    onClick={() => editor.chain().focus().deleteTable().run()}
+                    title="删除表格"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </ToolbarButton>
+                </>
+              )}
+            </>
+          )}
+
           <div className="mx-1 h-5 w-px bg-brand-charcoal/20" />
 
           {/* 撤销/重做 */}
@@ -387,12 +497,10 @@ export function RichTextEditor({
         </div>
 
         {/* 编辑区域 */}
-        <div className="relative" style={{ minHeight }}>
+        <div className="relative" style={{ "--rte-min-height": minHeight } as React.CSSProperties}>
           <EditorContent
             editor={editor}
             className={cn(
-              "h-full w-full p-4",
-              "[&_.ProseMirror]:min-h-[inherit] [&_.ProseMirror]:outline-none",
               "[&_.ProseMirror_p.is-editor-empty:first-child::before]:pointer-events-none",
               "[&_.ProseMirror_p.is-editor-empty:first-child::before]:float-left",
               "[&_.ProseMirror_p.is-editor-empty:first-child::before]:h-0",
@@ -401,8 +509,8 @@ export function RichTextEditor({
             )}
           />
 
-          {/* 浮动菜单 - 仅在编辑器获得焦点且有选中内容时显示 */}
-          {editor && isFocused && (
+          {/* 浮动菜单 - 可见性交给 TipTap 插件（需始终挂载，避免点击菜单时因 blur 卸载） */}
+          {editor && (
             <BubbleMenu
               editor={editor}
               className="flex gap-0.5 rounded-lg border border-line-strong bg-white p-1 shadow-popover"
@@ -422,15 +530,25 @@ export function RichTextEditor({
                 <Italic className="h-3.5 w-3.5" />
               </ToolbarButton>
               <ToolbarButton
+                onClick={() => editor.chain().focus().toggleUnderline().run()}
+                active={editor.isActive("underline")}
+                title="下划线"
+              >
+                <UnderlineIcon className="h-3.5 w-3.5" />
+              </ToolbarButton>
+              <ToolbarButton
+                onClick={() => editor.chain().focus().toggleStrike().run()}
+                active={editor.isActive("strike")}
+                title="删除线"
+              >
+                <Strikethrough className="h-3.5 w-3.5" />
+              </ToolbarButton>
+              <ToolbarButton
                 onClick={() => {
                   const previousUrl = editor.getAttributes("link").href;
                   const url = window.prompt("链接地址:", previousUrl);
                   if (url !== null) {
-                    if (url === "") {
-                      editor.chain().focus().unsetLink().run();
-                    } else {
-                      editor.chain().focus().setLink({ href: url }).run();
-                    }
+                    applyLink(url);
                   }
                 }}
                 active={editor.isActive("link")}

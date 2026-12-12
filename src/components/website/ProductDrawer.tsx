@@ -424,7 +424,7 @@ export function ProductDrawer({
                     {/* 描述 */}
                     <section className="mb-8">
                       <div
-                        className="text-justify text-[15px] leading-[1.8] text-brand-charcoal/70"
+                        className="rich-text-content text-justify text-[15px] leading-[1.8] text-brand-charcoal/70"
                         dangerouslySetInnerHTML={{
                           __html: sanitizeHtml(product.description),
                         }}
@@ -465,7 +465,7 @@ export function ProductDrawer({
                                 className="overflow-hidden"
                               >
                                 <div
-                                  className="pb-4 text-[15px] leading-[1.8] text-brand-charcoal/60"
+                                  className="rich-text-content pb-4 text-[15px] leading-[1.8] text-brand-charcoal/60"
                                   dangerouslySetInnerHTML={{
                                     __html: sanitizeHtml(product.ingredients),
                                   }}
@@ -503,7 +503,7 @@ export function ProductDrawer({
                                 className="overflow-hidden"
                               >
                                 <div
-                                  className="pb-4 text-[15px] leading-[1.8] text-brand-charcoal/60"
+                                  className="rich-text-content pb-4 text-[15px] leading-[1.8] text-brand-charcoal/60"
                                   dangerouslySetInnerHTML={{
                                     __html: sanitizeHtml(product.usage),
                                   }}
@@ -673,7 +673,7 @@ export function ProductDrawer({
                       hidden={activeTab !== "description"}
                     >
                       <div
-                        className="mb-4 text-[13px] leading-[1.8] text-brand-charcoal/70"
+                        className="rich-text-content mb-4 text-[13px] leading-[1.8] text-brand-charcoal/70"
                         dangerouslySetInnerHTML={{
                           __html: sanitizeHtml(product.description),
                         }}
@@ -688,7 +688,7 @@ export function ProductDrawer({
                         hidden={activeTab !== "ingredients"}
                       >
                         <div
-                          className="text-[13px] leading-[1.8] text-brand-charcoal/70"
+                          className="rich-text-content text-[13px] leading-[1.8] text-brand-charcoal/70"
                           dangerouslySetInnerHTML={{
                             __html: sanitizeHtml(product.ingredients),
                           }}
@@ -703,7 +703,7 @@ export function ProductDrawer({
                         hidden={activeTab !== "usage"}
                       >
                         <div
-                          className="text-[13px] leading-[1.8] text-brand-charcoal/70"
+                          className="rich-text-content text-[13px] leading-[1.8] text-brand-charcoal/70"
                           dangerouslySetInnerHTML={{ __html: sanitizeHtml(product.usage) }}
                         />
                       </div>

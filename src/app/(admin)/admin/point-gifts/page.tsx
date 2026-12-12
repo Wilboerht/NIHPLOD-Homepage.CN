@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
   ClipboardCheck,
+  Copy,
   Download,
   Eye,
   Gift,
@@ -381,6 +382,15 @@ function AdminPointGiftsContent() {
       showError(error instanceof Error ? error.message : "导出失败，请稍后重试");
     } finally {
       setExporting(false);
+    }
+  };
+
+  const handleCopyWaybill = async (waybillNo: string) => {
+    try {
+      await navigator.clipboard.writeText(waybillNo);
+      success("运单号已复制");
+    } catch {
+      showError("复制失败，请手动选择运单号");
     }
   };
 
@@ -846,19 +856,43 @@ function AdminPointGiftsContent() {
           </p>
         </>
       ) : (
-        <span className="text-xs text-ink-muted">未填写</span>
-      )}
-      {redemption.waybillNo && (
-        <p
-          className="mt-0.5 truncate text-xs font-medium text-ink-secondary"
-          title={`运单号 ${redemption.waybillNo}${redemption.carrier === "SF" ? "（顺丰）" : ""}`}
+        <span
+          className={
+            redemption.status === "PENDING"
+              ? "text-xs text-status-warning-strong"
+              : "text-xs text-ink-muted"
+          }
+          title={
+            redemption.status === "PENDING" ? "待履约订单缺少收货信息，请先联系用户补全" : undefined
+          }
         >
-          运单号：{redemption.waybillNo}
-          {redemption.carrier === "SF" ? "（顺丰）" : ""}
-        </p>
+          未填写
+        </span>
       )}
     </>
   );
+
+  const renderWaybill = (redemption: RedemptionItem) =>
+    redemption.waybillNo ? (
+      <div className="flex items-center gap-1">
+        <span
+          className="truncate font-mono text-xs text-ink-secondary"
+          title={`运单号 ${redemption.waybillNo}${redemption.carrier === "SF" ? "（顺丰）" : ""}`}
+        >
+          {redemption.waybillNo}
+        </span>
+        <AdminTooltip content="复制运单号">
+          <IconButton
+            label={`复制运单号 ${redemption.waybillNo}`}
+            onClick={() => void handleCopyWaybill(redemption.waybillNo!)}
+          >
+            <Copy className="h-3.5 w-3.5" />
+          </IconButton>
+        </AdminTooltip>
+      </div>
+    ) : (
+      <span className="text-xs text-ink-muted">-</span>
+    );
 
   const renderRedemptionActions = (redemption: RedemptionItem) => (
     <div className="flex flex-wrap items-center justify-end gap-1">
@@ -962,7 +996,7 @@ function AdminPointGiftsContent() {
     {
       key: "productName",
       title: "礼品 / 用户",
-      width: "28%",
+      width: "22%",
       render: (_value, redemption) => (
         <div className="min-w-0">
           <p className="truncate font-medium text-ink" title={redemption.productName}>
@@ -993,8 +1027,14 @@ function AdminPointGiftsContent() {
     {
       key: "shipping",
       title: "收货信息",
-      width: "24%",
+      width: "21%",
       render: (_value, redemption) => renderRedemptionShipping(redemption),
+    },
+    {
+      key: "waybillNo",
+      title: "运单号",
+      width: "13%",
+      render: (_value, redemption) => renderWaybill(redemption),
     },
     {
       key: "status",
@@ -1021,7 +1061,7 @@ function AdminPointGiftsContent() {
     {
       key: "createdAt",
       title: "兑换时间",
-      width: "16%",
+      width: "15%",
       render: (_value, redemption) => (
         <div className="text-sm text-ink-muted">{renderRedemptionTime(redemption)}</div>
       ),
@@ -1029,7 +1069,7 @@ function AdminPointGiftsContent() {
     {
       key: "actions",
       title: "操作",
-      width: "14%",
+      width: "11%",
       align: "right",
       render: (_value, redemption) => renderRedemptionActions(redemption),
     },
@@ -1112,24 +1152,27 @@ function AdminPointGiftsContent() {
 
       {/* 筛选栏：当前视图的搜索与筛选，与消费记录审核保持一致 */}
       <PanelCard padding="sm">
-        <div className="flex flex-col gap-3 md:flex-row md:items-center">
+        <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
           {view === "redemptions" ? (
             <>
-              <AdminSearchInput
-                value={redemptionSearchParam ?? ""}
-                onCommit={(next) => update({ search: next || null }, { replace: true })}
-                ariaLabel="搜索手机号、昵称或产品名"
-                placeholder="搜索手机号 / 昵称 / 产品名"
-                className="md:max-w-sm md:flex-1"
-              />
-              <DateRangeFilter
-                from={redemptionDateFrom}
-                to={redemptionDateTo}
-                onChange={({ from, to }) =>
-                  update({ dateFrom: from || null, dateTo: to || null, page: null })
-                }
-              />
-              <div className="w-full sm:w-40">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center md:min-w-0 md:flex-1">
+                <AdminSearchInput
+                  value={redemptionSearchParam ?? ""}
+                  onCommit={(next) => update({ search: next || null }, { replace: true })}
+                  ariaLabel="搜索手机号、昵称或产品名"
+                  placeholder="搜索手机号 / 昵称 / 产品名"
+                  className="w-full sm:w-64 lg:w-72"
+                />
+                <DateRangeFilter
+                  from={redemptionDateFrom}
+                  to={redemptionDateTo}
+                  onChange={({ from, to }) =>
+                    update({ dateFrom: from || null, dateTo: to || null, page: null })
+                  }
+                  className="sm:shrink-0"
+                />
+              </div>
+              <div className="w-full sm:w-40 md:shrink-0">
                 <Select
                   aria-label="按履约状态筛选"
                   value={tab}
@@ -1154,9 +1197,9 @@ function AdminPointGiftsContent() {
                 onCommit={(next) => updateProductQuery({ productSearch: next || null })}
                 ariaLabel="搜索产品名"
                 placeholder="搜索产品名..."
-                className="md:max-w-sm md:flex-1"
+                className="sm:w-64 lg:w-72"
               />
-              <div className="w-full sm:w-40">
+              <div className="w-full sm:w-40 md:shrink-0">
                 <Select
                   aria-label="按兑换状态筛选"
                   value={redeemableFilter}
@@ -1284,6 +1327,9 @@ function AdminPointGiftsContent() {
                 <span className="ml-2">参考价 ¥{redemption.priceYuan.toLocaleString()}</span>
               </p>
               <div className="text-xs text-ink-muted">{renderRedemptionShipping(redemption)}</div>
+              {redemption.waybillNo && (
+                <div className="text-xs text-ink-muted">{renderWaybill(redemption)}</div>
+              )}
               <div className="flex items-center justify-between gap-2 border-t border-line pt-2">
                 <span className="text-xs text-ink-muted">
                   {redemptionTimeSummary(redemption)}

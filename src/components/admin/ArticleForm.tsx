@@ -541,6 +541,7 @@ export function ArticleForm({ articleId, initialData }: ArticleFormProps) {
           minHeight="420px"
           headingLevels={[2, 3]}
           enableImages
+          enableTables
           onImageUpload={handleImageUpload}
           onImageUploadingChange={setEditorUploading}
         />

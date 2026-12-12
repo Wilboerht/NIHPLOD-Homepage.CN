@@ -690,7 +690,7 @@ export function ProductDetailContent({ product, faqs }: ProductDetailContentProp
                           <h2 className="sr-only">{tab.label}</h2>
                           {tabContent[tab.key] ? (
                             <div
-                              className="text-left text-[14px] font-light leading-[1.8] tracking-[0.02em] text-brand-charcoal/[0.85] [&_a]:text-brand-primary [&_a]:underline [&_a]:underline-offset-2 [&_li+_li]:mt-1 [&_ol]:my-3 [&_ol]:list-decimal [&_ol]:pl-[1.2em] [&_p+p]:mt-[1.15em] [&_strong]:font-medium [&_strong]:text-brand-charcoal [&_ul]:my-3 [&_ul]:list-disc [&_ul]:pl-[1.2em]"
+                              className="rich-text-content text-left"
                               dangerouslySetInnerHTML={{
                                 __html: sanitizeHtml(tabContent[tab.key]!),
                               }}

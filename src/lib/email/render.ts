@@ -71,6 +71,7 @@ const ALLOWED_ATTR = [
   "rowspan",
   "size",
   "src",
+  "start",
   "style",
   "target",
   "title",
@@ -106,11 +107,7 @@ function escapeHtml(value: string): string {
 }
 
 function normalizeContentId(value: string): string {
-  const stripped = value
-    .replace(/^cid:/i, "")
-    .replace(/^</, "")
-    .replace(/>$/, "")
-    .trim();
+  const stripped = value.replace(/^cid:/i, "").replace(/^</, "").replace(/>$/, "").trim();
   try {
     return decodeURIComponent(stripped).toLowerCase();
   } catch {
@@ -126,8 +123,7 @@ function buildInlineUrlMap(
     if (!attachment.contentId) continue;
     byContentId.set(
       normalizeContentId(attachment.contentId),
-      attachment.url ??
-        `/api/admin/email/attachments/${encodeURIComponent(attachment.id)}?inline=1`
+      attachment.url ?? `/api/admin/email/attachments/${encodeURIComponent(attachment.id)}?inline=1`
     );
   }
   return byContentId;
@@ -230,12 +226,7 @@ function applyStyleAndAttributePolicy(
     /\sstyle\s*=\s*("([^"]*)"|'([^']*)')/gi,
     (match, _raw, doubleQuoted, singleQuoted) => {
       const value: string = typeof doubleQuoted === "string" ? doubleQuoted : (singleQuoted ?? "");
-      const next = rewriteStyleUrls(
-        value,
-        allowRemoteImages,
-        proxyRemoteImages,
-        byContentId
-      );
+      const next = rewriteStyleUrls(value, allowRemoteImages, proxyRemoteImages, byContentId);
       return ` style="${next.replace(/"/g, "&quot;")}"`;
     }
   );

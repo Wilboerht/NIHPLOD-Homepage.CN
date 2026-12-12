@@ -13,7 +13,12 @@ const ALLOWED_TAGS = [
   "li",
   "strong",
   "em",
+  "s",
   "u",
+  "blockquote",
+  "hr",
+  "code",
+  "pre",
   "h1",
   "h2",
   "h3",
@@ -23,12 +28,9 @@ const ALLOWED_TAGS = [
   "a",
 ];
 
-// 品牌动态正文：在基础标签之外允许引用、分隔线、图片与表格；正文不再允许 H1（页面标题已占用）
+// 品牌动态正文：在基础标签之外允许图片、图注与表格；正文不再允许 H1（页面标题已占用）
 const ARTICLE_ALLOWED_TAGS = [
   ...ALLOWED_TAGS.filter((tag) => tag !== "h1"),
-  "s",
-  "blockquote",
-  "hr",
   "img",
   "figure",
   "figcaption",
@@ -41,7 +43,7 @@ const ARTICLE_ALLOWED_TAGS = [
 ];
 
 // a 标签只允许 href；文章图片额外允许 src/alt/width/height 等展示属性
-const ALLOWED_ATTR = ["href"];
+const ALLOWED_ATTR = ["href", "start"];
 const ARTICLE_ALLOWED_ATTR = [
   ...ALLOWED_ATTR,
   "title",
@@ -194,7 +196,7 @@ export function sanitizeHtml(html: string | null | undefined): string {
   return sanitizeWithConfig(html, ALLOWED_TAGS, ALLOWED_ATTR);
 }
 
-const EMAIL_COMPOSE_ALLOWED_TAGS = [...ALLOWED_TAGS, "s", "strike", "code", "pre", "blockquote"];
+const EMAIL_COMPOSE_ALLOWED_TAGS = [...ALLOWED_TAGS, "strike"];
 
 export function sanitizeEmailComposeHtml(html: string | null | undefined): string {
   if (!html) return "";
@@ -286,7 +288,7 @@ export function enhanceArticleImageSources(html: string | null | undefined): str
  * 富文本 HTML → 纯文本（保留段落与列表结构）
  *
  * 供纯文本消费方使用（如微信小程序的 <view> 渲染，不支持 HTML 标签）。
- * 输入已由 sanitizeHtml 消毒（标签集受限：p/br/ul/ol/li/strong/em/u/h/a），
+ * 输入已由 sanitizeHtml 消毒（标签集受限：p/br/ul/ol/li/strong/em/s/u/blockquote/hr/code/pre/h/a），
  * 此处按结构转换：块级闭合与 <br> → 换行；<li> → "• " 项目符号；
  * <a> 保留链接文字丢弃地址；并解码常见 HTML 实体、压缩多余空白。
  */

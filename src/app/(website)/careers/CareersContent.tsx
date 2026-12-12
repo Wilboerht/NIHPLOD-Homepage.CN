@@ -913,7 +913,7 @@ function JobModal({
               职位描述
             </h3>
             <div
-              className="prose max-w-none font-light text-brand-charcoal/80 [&_li]:text-[14px] [&_li]:leading-[1.9] [&_li]:tracking-[0.04em] md:[&_li]:text-[15px] [&_ol]:space-y-1 [&_p]:text-[14px] [&_p]:leading-[1.9] [&_p]:tracking-[0.04em] md:[&_p]:text-[15px]"
+              className="rich-text-content max-w-none font-light text-brand-charcoal/80 [&_li]:text-[14px] [&_li]:leading-[1.9] [&_li]:tracking-[0.04em] md:[&_li]:text-[15px] [&_ol]:space-y-1 [&_p]:text-[14px] [&_p]:leading-[1.9] [&_p]:tracking-[0.04em] md:[&_p]:text-[15px]"
               dangerouslySetInnerHTML={{
                 __html: sanitizeHtml(descriptionHtml),
               }}
@@ -927,7 +927,7 @@ function JobModal({
                 任职要求
               </h3>
               <div
-                className="prose max-w-none font-light text-brand-charcoal/80 [&_li]:text-[14px] [&_li]:leading-[1.9] [&_li]:tracking-[0.04em] md:[&_li]:text-[15px] [&_ol]:space-y-1 [&_p]:text-[14px] [&_p]:leading-[1.9] [&_p]:tracking-[0.04em] md:[&_p]:text-[15px]"
+                className="rich-text-content max-w-none font-light text-brand-charcoal/80 [&_li]:text-[14px] [&_li]:leading-[1.9] [&_li]:tracking-[0.04em] md:[&_li]:text-[15px] [&_ol]:space-y-1 [&_p]:text-[14px] [&_p]:leading-[1.9] [&_p]:tracking-[0.04em] md:[&_p]:text-[15px]"
                 dangerouslySetInnerHTML={{
                   __html: sanitizeHtml(requirementsHtml),
                 }}

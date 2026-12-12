@@ -204,6 +204,8 @@ const RULE_FILE_ALLOWLIST: Record<string, string[]> = {
   "hand-rolled-search": ["AdminSearchInput.tsx"],
   "hand-rolled-segmented": [
     "SegmentedControl.tsx",
+    // 富文本工具栏的格式开关按钮使用 aria-pressed 表达按下态，不属于分段筛选
+    "RichTextEditor.tsx",
     "spent-adjustments/page.tsx",
     "spent-adjustments/SpentOnBehalf.tsx",
     "legal/LegalVersionDiff.tsx",

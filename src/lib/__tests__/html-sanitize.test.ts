@@ -8,6 +8,7 @@ import {
   enhanceArticleImageSources,
   htmlToPlainText,
   sanitizeArticleHtml,
+  sanitizeHtml,
 } from "@/lib/html-sanitize";
 
 describe("htmlToPlainText", () => {
@@ -54,14 +55,46 @@ describe("htmlToPlainText", () => {
   });
 });
 
+describe("sanitizeHtml", () => {
+  it("保留编辑器可创建的删除线、引用、分隔线与代码块，仍拦截脚本", () => {
+    const sanitized = sanitizeHtml(
+      "<p><s>删除线</s><blockquote>引用</blockquote><hr><pre><code>const a = 1</code></pre><script>alert(1)</script></p>"
+    );
+    expect(sanitized).toContain("<s>删除线</s>");
+    expect(sanitized).toContain("<blockquote>引用</blockquote>");
+    expect(sanitized).toContain("<hr>");
+    expect(sanitized).toContain("<pre><code>const a = 1</code></pre>");
+    expect(sanitized).not.toContain("script");
+    expect(sanitized).not.toContain("alert(1)");
+  });
+
+  it("保留有序列表起始序号", () => {
+    const sanitized = sanitizeHtml('<ol start="3"><li>从三开始</li></ol>');
+    expect(sanitized).toContain('<ol start="3">');
+    expect(sanitized).toContain("<li>从三开始</li>");
+  });
+
+  it("继续移除事件处理器与 style/class", () => {
+    const sanitized = sanitizeHtml(
+      '<blockquote class="x" style="color:red" onclick="alert(1)">引用</blockquote>'
+    );
+    expect(sanitized).toContain("<blockquote>引用</blockquote>");
+    expect(sanitized).not.toContain("onclick");
+    expect(sanitized).not.toContain("style=");
+    expect(sanitized).not.toContain("class=");
+  });
+});
+
 describe("sanitizeArticleHtml", () => {
-  it("允许标题、引用、图片与表格", () => {
+  it("允许标题、引用、图片、图注与表格", () => {
     const html =
-      '<h2>小节</h2><blockquote>引用</blockquote><img src="/uploads/articles/a.webp" alt="图"><table><tbody><tr><td>1</td></tr></tbody></table>';
+      '<h2>小节</h2><blockquote>引用</blockquote><figure><img src="/uploads/articles/a.webp" alt="图"><figcaption>图注</figcaption></figure><table><tbody><tr><td>1</td></tr></tbody></table>';
     const sanitized = sanitizeArticleHtml(html);
     expect(sanitized).toContain("<h2>小节</h2>");
     expect(sanitized).toContain("<blockquote>引用</blockquote>");
     expect(sanitized).toContain('src="/uploads/articles/a.webp"');
+    expect(sanitized).toContain("<figure>");
+    expect(sanitized).toContain("<figcaption>图注</figcaption>");
     expect(sanitized).toContain("<table>");
   });
 
@@ -113,6 +146,18 @@ describe("sanitizeArticleHtml", () => {
     expect(sanitized).toContain("<h2>二级</h2>");
     expect(sanitized).toContain("<h3>三级</h3>");
     expect(sanitized).toContain("一级");
+  });
+
+  it("保留 TiPTap 输出表格的单元格结构（列宽等装饰属性被剥离）", () => {
+    const sanitized = sanitizeArticleHtml(
+      '<table style="min-width: 75px"><colgroup><col style="min-width: 25px"></colgroup><tbody><tr><th colspan="1" rowspan="1"><p>A</p></th></tr><tr><td><p>1</p></td></tr></tbody></table>'
+    );
+    expect(sanitized).toContain("<table>");
+    expect(sanitized).toContain("<th");
+    expect(sanitized).toContain("<td");
+    expect(sanitized).toContain('colspan="1"');
+    expect(sanitized).not.toContain("colgroup");
+    expect(sanitized).not.toContain("style=");
   });
 
   it("为站内正文图片补充响应式 srcset，外链图片不加", () => {

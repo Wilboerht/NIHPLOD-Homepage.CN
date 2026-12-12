@@ -135,7 +135,7 @@ export default async function ArticlePreviewPage({
             </p>
           )}
           {hasMeaningfulContent(content) ? (
-            <div className="article-prose mt-8" dangerouslySetInnerHTML={{ __html: content }} />
+            <div className="rich-text-content mt-8" dangerouslySetInnerHTML={{ __html: content }} />
           ) : (
             <p className="mt-8 text-sm text-ink-muted">正文为空。</p>
           )}
