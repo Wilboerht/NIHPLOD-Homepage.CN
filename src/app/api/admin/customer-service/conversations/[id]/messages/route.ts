@@ -7,14 +7,18 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import {
   ADVISOR_CHANNEL,
+  hasAdvisorHumanAccess,
   markConversationReadForAdminTx,
   SUPPORT_SENDER,
 } from "@/lib/advisor-support";
 import {
   claimSupportConversation,
   isSupportStateConflict,
+  SupportAdminCapacityError,
+  SupportQueueOrderError,
 } from "@/lib/support-conversation-state";
 import { createAuditLog } from "@/lib/audit";
+import { buildAdminProductCards } from "@/lib/advisor-admin-product-cards";
 import { apiConsole } from "@/lib/logger";
 import {
   buildSupportChatAttachmentMetadata,
@@ -28,15 +32,22 @@ const BodySchema = z
   .object({
     content: z.string().trim().max(2000).optional().default(""),
     attachmentId: z.string().trim().max(64).optional(),
+    productIds: z.array(z.string().trim().max(64)).max(3).optional().default([]),
     clientMessageId: z
       .string()
       .trim()
       .regex(/^[0-9A-Za-z_-]{8,128}$/)
       .optional(),
   })
-  .refine((value) => Boolean(value.content) || Boolean(value.attachmentId), {
-    message: "回复内容或图片至少填写一项",
-  });
+  .refine(
+    (value) =>
+      Boolean(value.content) ||
+      Boolean(value.attachmentId) ||
+      (value.productIds?.length ?? 0) > 0,
+    {
+      message: "回复内容、图片或产品卡片至少填写一项",
+    }
+  );
 
 class AttachmentBindingError extends Error {
   constructor() {
@@ -77,7 +88,14 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       );
     }
 
-    const { content, attachmentId, clientMessageId } = parsed.data;
+    const { content, attachmentId, productIds, clientMessageId } = parsed.data;
+    const uniqueProductIds = [...new Set(productIds)].slice(0, 3);
+    if (uniqueProductIds.some((id) => !validateCUID(id))) {
+      return NextResponse.json(
+        { success: false, error: { code: "INVALID_PRODUCT", message: "产品卡片标识无效" } },
+        { status: 400 }
+      );
+    }
     if (attachmentId && !isValidSupportChatAttachmentId(attachmentId)) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_ATTACHMENT", message: "图片标识无效" } },
@@ -94,12 +112,27 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         stateVersion: true,
         assignedAdminId: true,
         assignedAdminAt: true,
+        user: {
+          select: { membershipLevel: true },
+        },
       },
     });
     if (!conversation) {
       return NextResponse.json(
         { success: false, error: { code: "NOT_FOUND", message: "会话不存在" } },
         { status: 404 }
+      );
+    }
+    if (!hasAdvisorHumanAccess(conversation.user.membershipLevel)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "ADVISOR_HUMAN_MEMBER_REQUIRED",
+            message: "人工专属护肤顾问为钻石卡权益；请让用户继续使用 AI 顾问",
+          },
+        },
+        { status: 403 }
       );
     }
 
@@ -129,6 +162,20 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           },
         });
       }
+    }
+
+    const productCards =
+      uniqueProductIds.length > 0
+        ? await buildAdminProductCards(uniqueProductIds)
+        : null;
+    if (uniqueProductIds.length > 0 && !productCards) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "INVALID_PRODUCT", message: "产品不存在或未上架，无法发送卡片" },
+        },
+        { status: 400 }
+      );
     }
 
     let attachment: {
@@ -174,6 +221,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         }
       : null;
 
+    const metadata = {
+      ...(attachmentRef ? buildSupportChatAttachmentMetadata([attachmentRef]) : {}),
+      ...(productCards ? { productCards } : {}),
+    };
     const now = new Date();
     let message;
     try {
@@ -192,10 +243,10 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
             conversationId: conversation.id,
             senderType: SUPPORT_SENDER.ADMIN,
             adminId: admin.id,
-            content: content || "[图片]",
+            content: content || (attachmentRef ? "[图片]" : "为您推荐以下产品。"),
             ...(clientMessageId ? { clientMessageId } : {}),
-            ...(attachmentRef
-              ? { metadata: buildSupportChatAttachmentMetadata([attachmentRef]) }
+            ...(Object.keys(metadata).length > 0
+              ? { metadata: metadata as Prisma.InputJsonObject }
               : {}),
           },
         });
@@ -232,6 +283,21 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
             success: false,
             error: { code: "ATTACHMENT_CONFLICT", message: "图片已被使用，请重新上传" },
           },
+          { status: 409 }
+        );
+      }
+      if (error instanceof SupportAdminCapacityError) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: error.code, message: error.message, limit: error.limit },
+          },
+          { status: 409 }
+        );
+      }
+      if (error instanceof SupportQueueOrderError) {
+        return NextResponse.json(
+          { success: false, error: { code: error.code, message: error.message } },
           { status: 409 }
         );
       }

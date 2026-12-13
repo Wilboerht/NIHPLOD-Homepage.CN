@@ -58,6 +58,8 @@ export async function uploadToOSS(buffer: Buffer, objectName: string, type: stri
   try {
     const result = await ossClient.put(objectName, buffer, {
       mime: type,
+      // 文件名含时间戳 + UUID，内容不可变，允许浏览器/CDN 长期缓存
+      headers: { "Cache-Control": "public, max-age=31536000, immutable" },
     });
 
     return {
@@ -102,6 +104,33 @@ export async function deleteOSSFiles(urls: string[]) {
     apiConsole.error("Failed to delete OSS files:", e);
     throw e;
   }
+}
+
+/**
+ * 列举公开 bucket 对象（仅用于存储对账脚本；生产请确保 bucket 具备 ListObjects 权限）
+ */
+export async function listPublicOSSObjects(
+  prefix: string
+): Promise<{ name: string; lastModified: string | null }[]> {
+  if (!ossClient) return [];
+
+  const objects: { name: string; lastModified: string | null }[] = [];
+  let marker: string | undefined;
+  do {
+    const result = await ossClient.list(
+      {
+        prefix,
+        "max-keys": 1000,
+        ...(marker ? { marker } : {}),
+      },
+      {}
+    );
+    for (const object of result.objects ?? []) {
+      objects.push({ name: object.name, lastModified: object.lastModified ?? null });
+    }
+    marker = result.nextMarker;
+  } while (marker);
+  return objects;
 }
 
 // ============================================

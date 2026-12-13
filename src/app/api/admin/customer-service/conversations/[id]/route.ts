@@ -10,6 +10,7 @@ import {
   ADVISOR_CHANNEL,
   SUPPORT_SENDER,
   SUPPORT_STATUS,
+  hasAdvisorHumanAccess,
   listMessagesPage,
   markConversationReadForAdmin,
   markConversationReadForAdminTx,
@@ -141,6 +142,7 @@ export async function GET(
       now - conversation.aiGeneratingAt.getTime() < 120000;
 
     const canWrite = hasAdminPermission(admin, "support:conversations:write");
+    const canHumanReply = canWrite && hasAdvisorHumanAccess(conversation.user.membershipLevel);
     return NextResponse.json({
       success: true,
       data: {
@@ -179,7 +181,7 @@ export async function GET(
         },
         markedRead,
         actions: {
-          canReply: canWrite,
+          canReply: canHumanReply,
           canClose: canWrite && conversation.status !== SUPPORT_STATUS.CLOSED,
           canResumeAi: canWrite && conversation.status !== SUPPORT_STATUS.AI_ACTIVE,
         },

@@ -33,6 +33,7 @@ vi.mock("@/lib/advisor-support", () => ({
     CLOSED: "CLOSED",
   },
   listMessagesPage: mocks.listMessagesPage,
+  hasAdvisorHumanAccess: (level: string) => level === "DIAMOND",
   serializeSupportMessage: (message: {
     id: string;
     senderType: string;
@@ -86,7 +87,7 @@ function conversation() {
       avatar: null,
       phone: "13800138000",
       status: "ACTIVE",
-      membershipLevel: "SILVER",
+      membershipLevel: "DIAMOND",
     },
   };
 }
@@ -144,6 +145,17 @@ describe("GET /api/admin/customer-service/conversations/[id]", () => {
       canClose: true,
       canResumeAi: false,
     });
+  });
+
+  it("非钻石卡会话不允许人工回复", async () => {
+    const silver = conversation();
+    silver.user.membershipLevel = "SILVER";
+    mocks.findFirst.mockResolvedValue(silver);
+
+    const response = await GET(request(), context());
+    const body = await response.json();
+    expect(response.status).toBe(200);
+    expect(body.data.actions.canReply).toBe(false);
   });
 
   it("markRead=1 且存在未读时才标记已读", async () => {

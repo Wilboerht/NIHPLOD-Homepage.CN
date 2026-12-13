@@ -306,17 +306,29 @@ const tasks: ScheduledTask[] = [
   },
   {
     name: "Purge Orphan Avatar Uploads",
-    cronExpression: "40 4 * * *", // 每天清理超过 24 小时仍未写入资料的头像
+    cronExpression: "40 */6 * * *", // 每 6 小时清理超过 24 小时仍未写入资料的头像
     isCleanup: true,
     handler: async () => {
       try {
-        const result = await purgeOrphanAvatarUploads();
-        if (result.scanned > 0) {
+        // 分批循环，避免单次 100 条上限在异常上传堆积时长期追赶不上
+        const BATCH_SIZE = 500;
+        const MAX_BATCHES = 20;
+        let scanned = 0;
+        let purged = 0;
+        let failed = 0;
+        for (let batch = 0; batch < MAX_BATCHES; batch += 1) {
+          const result = await purgeOrphanAvatarUploads({ limit: BATCH_SIZE });
+          scanned += result.scanned;
+          purged += result.purged;
+          failed += result.failed;
+          if (result.scanned < BATCH_SIZE || result.failed > 0) break;
+        }
+        if (scanned > 0) {
           apiConsole.info(
-            `[Cron] 孤儿头像清理完成: 入队 ${result.purged} / 扫描 ${result.scanned}，失败 ${result.failed}`
+            `[Cron] 孤儿头像清理完成: 入队 ${purged} / 扫描 ${scanned}，失败 ${failed}`
           );
         }
-        if (result.failed > 0) throw new Error(`孤儿头像清理失败 ${result.failed} 条`);
+        if (failed > 0) throw new Error(`孤儿头像清理失败 ${failed} 条`);
         markCleanupOk("孤儿头像");
       } catch (error) {
         apiConsole.error("[Cron] 孤儿头像清理失败:", error);

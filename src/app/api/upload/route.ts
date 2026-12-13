@@ -68,6 +68,18 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // 头像文件由专用上传接口处理并登记 AvatarAsset，通用媒体上传禁止写入该目录，
+    // 避免产生无法被头像生命周期追踪的孤儿文件。
+    if (folder === "avatars") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "INVALID_FOLDER", message: "头像请使用头像上传接口" },
+        },
+        { status: 400 }
+      );
+    }
+
     if (!file) {
       return NextResponse.json(
         { success: false, error: { code: "NO_FILE", message: "请选择要上传的文件" } },

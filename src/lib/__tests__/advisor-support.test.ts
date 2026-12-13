@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   ADVISOR_HANDOFF_MESSAGE,
+  buildAdvisorHandoffMessage,
   hasAdvisorAccess,
   hasAdvisorHumanAccess,
   isAdvisorHandoffRequest,
@@ -11,6 +12,25 @@ describe("advisor support helpers", () => {
     expect(ADVISOR_HANDOFF_MESSAGE).toContain("转接人工顾问");
     expect(ADVISOR_HANDOFF_MESSAGE).not.toMatch(/\?{4,}/);
     expect(ADVISOR_HANDOFF_MESSAGE).not.toContain("\uFFFD");
+  });
+
+  it("非服务时间文案不声称已转接，并带服务时段", () => {
+    const service = { open: false, label: "工作日 10:30–18:00" };
+    for (const kind of ["request", "image", "failure"] as const) {
+      const text = buildAdvisorHandoffMessage(kind, service);
+      expect(text).toContain("已记录人工请求");
+      expect(text).toContain("工作日 10:30–18:00");
+      expect(text).not.toContain("已为您转接");
+      expect(text).not.toMatch(/\?{4,}/);
+      expect(text).not.toContain("\uFFFD");
+    }
+  });
+
+  it("服务时间内沿用原先的转接文案", () => {
+    const service = { open: true, label: "工作日 10:30–18:00" };
+    expect(buildAdvisorHandoffMessage("request", service)).toContain("已为您转接");
+    expect(buildAdvisorHandoffMessage("image", service)).toContain("已为您转接");
+    expect(buildAdvisorHandoffMessage("failure", service)).toContain("已为您转接");
   });
 
   it("allows silver and above only", () => {

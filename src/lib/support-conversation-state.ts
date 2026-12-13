@@ -1,5 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
-import { SUPPORT_STATUS, type SupportStatus } from "@/lib/advisor-support";
+import { ADVISOR_CHANNEL, SUPPORT_STATUS, type SupportStatus } from "@/lib/advisor-support";
 
 /**
  * 客服会话状态机。
@@ -18,6 +18,26 @@ export class SupportStateConflict extends Error {
   constructor(message = "会话状态已发生变化，请刷新后重试") {
     super(message);
     this.name = "SupportStateConflict";
+  }
+}
+
+export class SupportAdminCapacityError extends Error {
+  readonly code = "SUPPORT_ADMIN_CAPACITY";
+  readonly limit: number;
+
+  constructor(limit: number) {
+    super(`当前客服同时接待人数已达上限（${limit}），请先结束或恢复 AI 一个会话`);
+    this.name = "SupportAdminCapacityError";
+    this.limit = limit;
+  }
+}
+
+export class SupportQueueOrderError extends Error {
+  readonly code = "SUPPORT_QUEUE_ORDER";
+
+  constructor() {
+    super("请先接待更早的排队用户，当前会话暂不可接待");
+    this.name = "SupportQueueOrderError";
   }
 }
 
@@ -81,6 +101,15 @@ export async function transitionSupportConversation(
 
 const CLAIM_LEASE_MS = 15 * 60 * 1000;
 
+export function getSupportAdminActiveLimit(): number {
+  const value = Number(process.env.ADVISOR_ADMIN_ACTIVE_LIMIT);
+  return Number.isInteger(value) && value >= 1 && value <= 50 ? value : 5;
+}
+
+function strictQueueOrder(): boolean {
+  return process.env.ADVISOR_QUEUE_STRICT_FIFO !== "false";
+}
+
 export interface ClaimSupportConversationInput {
   conversationId: string;
   adminId: string;
@@ -98,6 +127,43 @@ export async function claimSupportConversation(
 ): Promise<TransitionedConversation> {
   const now = input.now ?? new Date();
   const staleBefore = new Date(now.getTime() - CLAIM_LEASE_MS);
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`support-admin:${input.adminId}`}))`;
+
+  const current = await tx.supportConversation.findUnique({
+    where: { id: input.conversationId },
+    select: { status: true, assignedAdminId: true, handoffRequestedAt: true },
+  });
+  if (!current) throw new SupportStateConflict("会话不存在或已关闭");
+  if (
+    current.status === SUPPORT_STATUS.HUMAN_REQUESTED &&
+    !current.assignedAdminId &&
+    current.handoffRequestedAt &&
+    strictQueueOrder()
+  ) {
+    const older = await tx.supportConversation.findFirst({
+      where: {
+        channel: ADVISOR_CHANNEL,
+        status: SUPPORT_STATUS.HUMAN_REQUESTED,
+        assignedAdminId: null,
+        id: { not: input.conversationId },
+        handoffRequestedAt: { lt: current.handoffRequestedAt },
+      },
+      select: { id: true },
+    });
+    if (older) throw new SupportQueueOrderError();
+  }
+
+  const activeCount = await tx.supportConversation.count({
+    where: {
+      channel: ADVISOR_CHANNEL,
+      status: SUPPORT_STATUS.HUMAN_ACTIVE,
+      assignedAdminId: input.adminId,
+      id: { not: input.conversationId },
+    },
+  });
+  const limit = getSupportAdminActiveLimit();
+  if (activeCount >= limit) throw new SupportAdminCapacityError(limit);
+
   const updated = await tx.supportConversation.updateMany({
     where: {
       id: input.conversationId,

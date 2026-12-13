@@ -67,7 +67,8 @@
 
 ### Skeletons
 
-- 加载态统一使用 `PageSkeleton / StatsSkeleton / CardListSkeleton / DetailSkeleton`，底层是 `Skeleton`；表格行骨架由 `DataTable` 内部渲染。
+- 加载态统一使用 `PageSkeleton / StatsSkeleton / CardListSkeleton / DetailSkeleton / SheetDetailSkeleton`，底层是 `Skeleton`；表格行骨架由 `DataTable` 内部渲染。
+- `SheetDetailSkeleton` 用于 `drawerStyle="sheet"` 详情的首屏加载（标题条 + 摘要块 + 主内容块，对齐 Co-data 达人详情）；子分区各自加载时使用同一套 `Skeleton`（不覆盖底色/圆角），并带 `aria-busy`。
 - 禁止页面手写 `animate-pulse` 骨架；表格列表由 `DataTable` 自动渲染行骨架。
 
 ### TableCheckbox / StaticTable

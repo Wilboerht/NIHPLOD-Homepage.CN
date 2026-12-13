@@ -113,7 +113,7 @@ function DocumentItem({
             ? `v${status.version}`
             : "无版本号"}
         {status.grantedAt ? (
-          <span className="ml-2 text-ink-faint">{formatDateTime(status.grantedAt)}</span>
+          <span className="ml-2 text-ink-muted">{formatDateTime(status.grantedAt)}</span>
         ) : null}
       </div>
     </div>
@@ -129,7 +129,7 @@ function ProjectCard({ project }: { project: ConsentProjectStatus }) {
   return (
     <section className="space-y-3 border-t border-line pt-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="flex items-center gap-2 text-sm font-medium text-ink">
+        <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
           <ShieldCheck className="h-4 w-4 text-ink-faint" />
           {project.label}
         </h3>
@@ -148,10 +148,10 @@ function ProjectCard({ project }: { project: ConsentProjectStatus }) {
       )}
 
       {project.note ? (
-        <p className="mt-3 text-xs leading-relaxed text-ink-muted">{project.note}</p>
+        <p className="text-xs leading-relaxed text-ink-muted">{project.note}</p>
       ) : null}
 
-      <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-faint">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
         <span>最近更新：{formatDateTime(project.lastUpdatedAt)}</span>
         {project.state === "degraded" ? (
           <span className="text-status-danger-fg">上游服务暂时不可用</span>
@@ -159,11 +159,11 @@ function ProjectCard({ project }: { project: ConsentProjectStatus }) {
       </div>
 
       {project.events.length > 0 ? (
-        <details className="mt-3 rounded-control border border-line bg-surface-subtle">
-          <summary className="cursor-pointer list-none px-3 py-2 text-xs text-ink-muted">
+        <details className="border-t border-line pt-3">
+          <summary className="cursor-pointer list-none text-xs text-ink-muted">
             查看最近授权记录（{project.events.length}）
           </summary>
-          <ul className="space-y-1 border-t border-line px-3 py-2">
+          <ul className="mt-2 space-y-1.5">
             {project.events.map((event, index) => (
               <li
                 key={`${event.occurredAt}-${event.document}-${event.action}-${index}`}
@@ -188,20 +188,21 @@ function ProjectCard({ project }: { project: ConsentProjectStatus }) {
 
 function PanelSkeleton() {
   return (
-    <div className="space-y-4">
-      <section className="border-b border-line pb-4">
+    <div className="space-y-4" aria-busy="true" aria-live="polite">
+      <span className="sr-only">加载中</span>
+      <section>
         <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
             <div key={index} className="space-y-2">
-              <Skeleton className="h-3 w-16 rounded bg-surface-hover" />
-              <Skeleton className="h-6 w-20 rounded bg-surface-hover" />
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-6 w-20" />
             </div>
           ))}
         </div>
       </section>
       {Array.from({ length: 3 }).map((_, index) => (
-        <section key={index} className="border-b border-line pb-4 last:border-b-0 last:pb-0">
-          <Skeleton className="h-32 rounded-control bg-surface-muted" />
+        <section key={index} className="border-t border-line pt-4">
+          <Skeleton className="h-32 rounded-control" />
         </section>
       ))}
     </div>
@@ -258,37 +259,37 @@ export function UserConsentPanel({ userId }: { userId: string }) {
   return (
     <div className="space-y-4">
       <section className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-sm font-medium text-ink">授权总览</h3>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap gap-x-6 gap-y-2 text-sm text-ink">
+            <span>
+              当前版本：隐私 <strong>v{overview.currentVersions.main.privacy}</strong>
+              {" / "}
+              条款 <strong>v{overview.currentVersions.main.terms}</strong>
+              {overview.currentVersions.skin
+                ? `；测肤 v${overview.currentVersions.skin.privacy}`
+                : ""}
+            </span>
+            <span className="text-xs text-ink-muted">
+              当前版本已同意 {overview.summary.current} 项
+              {overview.summary.outdated > 0 ? `，旧版 ${overview.summary.outdated} 项` : ""}
+              {overview.summary.missing > 0 ? `，未同意 ${overview.summary.missing} 项` : ""}
+              {overview.summary.notLinked > 0 ? `，未关联 ${overview.summary.notLinked} 项` : ""}
+            </span>
+          </div>
           <Button
             variant="ghost"
             size="sm"
             onClick={() => void load()}
             loading={loading}
             leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
+            className="shrink-0"
           >
             刷新
           </Button>
         </div>
-        <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-ink">
-          <span>
-            当前版本：隐私 <strong>v{overview.currentVersions.main.privacy}</strong>
-            {" / "}
-            条款 <strong>v{overview.currentVersions.main.terms}</strong>
-            {overview.currentVersions.skin
-              ? `；测肤 v${overview.currentVersions.skin.privacy}`
-              : ""}
-          </span>
-          <span className="text-xs text-ink-muted">
-            当前版本已同意 {overview.summary.current} 项
-            {overview.summary.outdated > 0 ? `，旧版 ${overview.summary.outdated} 项` : ""}
-            {overview.summary.missing > 0 ? `，未同意 ${overview.summary.missing} 项` : ""}
-            {overview.summary.notLinked > 0 ? `，未关联 ${overview.summary.notLinked} 项` : ""}
-          </span>
-        </div>
 
         {overview.warnings.length > 0 ? (
-          <Alert tone="warning" density="sm" className="mt-3" bodyClassName="space-y-1.5">
+          <Alert tone="warning" density="sm" bodyClassName="space-y-1.5">
             {overview.warnings.map((warning) => (
               <div
                 key={warning}
@@ -300,7 +301,7 @@ export function UserConsentPanel({ userId }: { userId: string }) {
             ))}
           </Alert>
         ) : (
-          <p className="mt-3 text-xs text-ink-muted">未发现当前版本授权缺口。</p>
+          <p className="text-xs text-ink-muted">未发现当前版本授权缺口。</p>
         )}
       </section>
 

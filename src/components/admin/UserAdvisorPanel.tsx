@@ -22,7 +22,6 @@ import { Alert } from "./Alert";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Empty } from "@/components/ui/Empty";
 import { useToast } from "@/components/ui/Toast";
-import { StatStrip } from "@/components/admin/StatStrip";
 import { AdvisorReports } from "@/components/admin/users/AdvisorReports";
 import { UserDiaryAdminPanel } from "@/components/admin/UserDiaryAdminPanel";
 import type { AdvisorOverviewPayload, AdvisorUserOverview } from "@/types/advisor-user";
@@ -68,20 +67,21 @@ function requestOverview(userId: string): Promise<AdvisorOverviewPayload> {
 
 function PanelSkeleton() {
   return (
-    <div className="space-y-4">
-      <section className="border-b border-line pb-4">
-        <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+    <div className="space-y-4" aria-busy="true" aria-live="polite">
+      <span className="sr-only">加载中</span>
+      <section>
+        <div className="grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
           {Array.from({ length: 4 }).map((_, index) => (
-            <div key={index} className="space-y-2">
-              <Skeleton className="h-3 w-16 rounded bg-surface-hover" />
-              <Skeleton className="h-6 w-20 rounded bg-surface-hover" />
+            <div key={index} className="space-y-2 bg-surface p-3">
+              <Skeleton className="h-3 w-16" />
+              <Skeleton className="h-6 w-20" />
             </div>
           ))}
         </div>
       </section>
       <section className="space-y-3">
         {Array.from({ length: 4 }).map((_, index) => (
-          <Skeleton key={index} className="h-10 rounded-control bg-surface-muted" />
+          <Skeleton key={index} className="h-10 rounded-control" />
         ))}
       </section>
     </div>
@@ -118,9 +118,9 @@ function OverviewContent({
 
   return (
     <div className="space-y-4">
-      <section className="border-b border-line pb-4">
-        <StatStrip
-          items={[
+      <section>
+        <dl className="grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
+          {[
             {
               label: "子站账号",
               value: (
@@ -145,24 +145,30 @@ function OverviewContent({
               value: usage.todayCheckedIn ? "已打卡" : "未打卡",
               description: usage.todayCheckedIn ? "已完成手动打卡" : "尚无手动打卡",
             },
-          ]}
-        />
+          ].map((item) => (
+            <div key={item.label} className="space-y-1 bg-surface p-3">
+              <dt className="text-xs text-ink-muted">{item.label}</dt>
+              <dd className="text-sm font-semibold tabular-nums text-ink">{item.value}</dd>
+              <dd className="text-xs text-ink-muted">{item.description}</dd>
+            </div>
+          ))}
+        </dl>
       </section>
 
-      <section className="space-y-3 border-b border-line pb-4">
-        <h3 className="text-sm font-medium text-ink">账号与配额</h3>
-        <dl className="grid gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
+      <section className="space-y-3">
+        <h3 className="text-sm font-semibold text-ink">账号与配额</h3>
+        <dl className="grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-xs text-ink-muted">子站首次登录</dt>
-            <dd className="mt-1 text-ink">{formatDateTime(account.createdAt)}</dd>
+            <dd className="mt-0.5 text-ink">{formatDateTime(account.createdAt)}</dd>
           </div>
           <div>
             <dt className="text-xs text-ink-muted">最后活跃</dt>
-            <dd className="mt-1 text-ink">{formatDateTime(account.lastActiveAt)}</dd>
+            <dd className="mt-0.5 text-ink">{formatDateTime(account.lastActiveAt)}</dd>
           </div>
           <div>
             <dt className="text-xs text-ink-muted">累计测肤</dt>
-            <dd className="mt-1 text-ink">
+            <dd className="mt-0.5 text-ink">
               {counts.sessions} 次
               <span className="ml-2 text-xs text-ink-muted">
                 完成 {counts.completedSessions} 次
@@ -171,36 +177,36 @@ function OverviewContent({
           </div>
           <div>
             <dt className="text-xs text-ink-muted">日记记录</dt>
-            <dd className="mt-1 text-ink">{counts.diaryEntries} 条</dd>
+            <dd className="mt-0.5 text-ink">{counts.diaryEntries} 条</dd>
           </div>
         </dl>
-        <Alert tone={customLimit ? "warning" : "neutral"} density="sm" className="mt-4">
+        <Alert tone={customLimit ? "warning" : "neutral"} density="sm">
           {customLimit
             ? `管理员已自定义每日测肤上限为 ${account.dailyTestLimit} 次（该设置会解除终身次数限制）`
             : `每日上限与会员等级默认配额一致（${dailyLimitText}），未做单独自定义`}
         </Alert>
-        {actions && <div className="mt-4 border-t border-line pt-4">{actions}</div>}
+        {actions && <div className="border-t border-line pt-4">{actions}</div>}
       </section>
 
       {canReadReport ? (
         <AdvisorReports userId={userId} />
       ) : (
-        <div className="rounded-control bg-surface-subtle px-3 py-2.5 text-xs text-ink-muted">
+        <p className="text-xs text-ink-muted">
           需要完整报告权限（advisor:report:read）才能查看报告正文；当前仅展示账号、配额和摘要。
-        </div>
+        </p>
       )}
 
-      <details className="rounded-control bg-surface-subtle">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2.5 text-sm text-ink">
+      <details className="border-t border-line pt-4">
+        <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-ink">
           <span className="inline-flex items-center gap-2">
             <CalendarDays className="h-4 w-4 text-ink-faint" />
             最近护肤日记
           </span>
-          <span className="text-xs text-ink-faint">
+          <span className="text-xs font-normal text-ink-muted">
             {overview.recentDiary.length > 0 ? `${overview.recentDiary.length} 条` : "暂无"}
           </span>
         </summary>
-        <div className="border-t border-line px-3 py-2">
+        <div className="mt-3">
           {overview.recentDiary.length === 0 ? (
             <p className="py-2 text-xs text-ink-muted">暂无护肤日记</p>
           ) : (
@@ -218,12 +224,9 @@ function OverviewContent({
                   </div>
                   <div className="flex flex-wrap items-center gap-1">
                     {entry.tags.map((tag) => (
-                      <span
-                        key={tag}
-                        className="rounded-full bg-surface-muted px-2 py-0.5 text-xs text-ink-secondary"
-                      >
+                      <Badge key={tag} variant="secondary" size="sm">
                         {tag}
-                      </span>
+                      </Badge>
                     ))}
                   </div>
                 </div>
@@ -234,7 +237,7 @@ function OverviewContent({
       </details>
 
       {canOpenAdvisor && (
-        <div className="flex items-center justify-between gap-3 rounded-card border border-line bg-surface-subtle px-3 py-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-3 border border-line bg-surface-subtle px-3 py-2.5">
           <p className="text-xs text-ink-muted">
             需要调整配额、查看推荐规则或子站其他后台功能时，前往测肤子站。
           </p>
@@ -472,7 +475,7 @@ export function UserAdvisorPanel({ userId, mainStatus }: { userId: string; mainS
                   );
                 }}
                 aria-label="每日测肤上限"
-                className="w-24 rounded-control border border-line-strong px-2 py-1.5 text-center text-sm tabular-nums focus:border-brand-primary focus:outline-none focus:ring-3 focus:ring-brand-primary/20"
+                className="h-8 w-24 rounded-control border border-line-strong bg-surface px-2 text-center text-sm tabular-nums focus:border-brand-primary focus:outline-none focus:ring-3 focus:ring-brand-primary/20"
               />
               <Button size="sm" onClick={saveLimit} loading={savingLimit}>
                 保存
@@ -488,7 +491,7 @@ export function UserAdvisorPanel({ userId, mainStatus }: { userId: string; mainS
             </div>
           ) : (
             <div className="flex items-center gap-3">
-              <span className="font-mono text-xl font-semibold tabular-nums text-ink">
+              <span className="font-mono text-base font-semibold tabular-nums text-ink">
                 {account.dailyTestLimit}
               </span>
               <Button size="sm" variant="outline" onClick={startEditLimit}>
@@ -537,7 +540,7 @@ export function UserAdvisorPanel({ userId, mainStatus }: { userId: string; mainS
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2">
           <Activity className="h-4 w-4 text-ink-muted" />
-          <h3 className="text-sm font-medium text-ink">测肤子站（smart.nihplod.cn）</h3>
+          <h3 className="text-sm font-semibold text-ink">测肤子站（smart.nihplod.cn）</h3>
         </div>
         <Button size="sm" variant="ghost" onClick={reload}>
           刷新

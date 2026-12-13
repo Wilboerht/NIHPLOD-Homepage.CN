@@ -119,9 +119,9 @@ function Section({
   children: ReactNode;
 }) {
   return (
-    <section className="border-t border-line pt-4 first:border-t-0 first:pt-0">
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium text-ink">{title}</h3>
+    <section className="space-y-3 border-t border-line pt-4 first:border-t-0 first:pt-0">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-sm font-semibold text-ink">{title}</h3>
         {extra}
       </div>
       {children}
@@ -131,8 +131,8 @@ function Section({
 
 function Field({ label, value }: { label: string; value: ReactNode }) {
   return (
-    <div className="grid grid-cols-[7rem_1fr] gap-2 py-1.5 text-xs">
-      <dt className="text-ink-muted">{label}</dt>
+    <div className="grid grid-cols-[7rem_1fr] gap-2 py-1.5 text-sm">
+      <dt className="text-xs text-ink-muted">{label}</dt>
       <dd className="min-w-0 text-ink">{value || "—"}</dd>
     </div>
   );
@@ -217,7 +217,7 @@ export function AdvisorReportDetailView({
         </Button>
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-sm font-medium text-ink">完整测肤报告</h2>
+            <h2 className="text-sm font-semibold text-ink">完整测肤报告</h2>
             <Badge variant={isV1 ? "secondary" : "success"} size="sm">
               {versionLabel(result.reportVersion)}
             </Badge>
@@ -237,7 +237,7 @@ export function AdvisorReportDetailView({
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
         {[
           {
             label: "综合评分",
@@ -248,23 +248,21 @@ export function AdvisorReportDetailView({
           { label: "肤质", value: summary.skinTypeLabel || "—", tone: "" },
           { label: "派系", value: detail.personaLabel || "—", tone: "" },
         ].map((item) => (
-          <div key={item.label} className="rounded-control border border-line px-3 py-2">
+          <div key={item.label} className="space-y-1 bg-surface p-3">
             <p className="text-xs text-ink-muted">{item.label}</p>
-            <p className={`mt-0.5 text-base font-semibold tabular-nums ${item.tone}`}>
-              {item.value}
-            </p>
+            <p className={`font-semibold tabular-nums ${item.tone}`}>{item.value}</p>
           </div>
         ))}
       </div>
 
       <Section title="报告概览">
-        <div className="space-y-3 text-xs leading-relaxed text-ink/80">
+        <div className="space-y-3 text-sm leading-relaxed text-ink-secondary">
           <p>{consultant?.overview || result.analysis.summary}</p>
           {result.analysis.details.length > 0 && (
             <ul className="space-y-1">
               {result.analysis.details.map((item) => (
                 <li key={item} className="flex items-start gap-1.5">
-                  <span className="mt-1.5 h-1 w-1 shrink-0 rounded-full bg-brand-charcoal/35" />
+                  <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-ink-faint" />
                   <span>{item}</span>
                 </li>
               ))}
@@ -294,19 +292,19 @@ export function AdvisorReportDetailView({
       {consultant?.issues && consultant.issues.length > 0 && (
         <Section
           title="顾问诊断"
-          extra={<span className="text-xs text-ink-faint">展开查看完整推理</span>}
+          extra={<span className="text-xs text-ink-muted">展开查看完整推理</span>}
         >
           <div className="space-y-2">
             {consultant.issues.map((issue, index) => (
               <details
                 key={`${issue.title}-${index}`}
-                className="rounded-control border border-line bg-surface"
+                className="group border-t border-line pt-2 first:border-t-0 first:pt-0"
               >
-                <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-xs">
+                <summary className="flex cursor-pointer list-none items-center gap-2 py-1.5 text-sm">
                   <span className="font-mono text-xs text-ink-faint">
                     {String(index + 1).padStart(2, "0")}
                   </span>
-                  <span className="font-medium text-ink">{issue.title}</span>
+                  <span className="min-w-0 font-medium text-ink">{issue.title}</span>
                   <Badge
                     variant={
                       issue.severity === "severe"
@@ -320,7 +318,7 @@ export function AdvisorReportDetailView({
                     {SEVERITY_LABELS[issue.severity] || issue.severity}
                   </Badge>
                 </summary>
-                <div className="space-y-3 border-t border-line-subtle px-3 py-3 text-xs leading-relaxed text-ink/80">
+                <div className="mt-2 space-y-2 text-sm leading-relaxed text-ink-secondary">
                   <p>
                     <span className="font-medium text-ink">我看到的：</span>
                     {issue.observation}
@@ -397,7 +395,7 @@ export function AdvisorReportDetailView({
 
       {faceAnalysis && (
         <Section title="面部分析">
-          <div className="space-y-3 text-xs text-ink/80">
+          <div className="space-y-3 text-sm text-ink-secondary">
             <dl className="grid gap-x-6 sm:grid-cols-2">
               <Field
                 label="面部评分"
@@ -428,10 +426,10 @@ export function AdvisorReportDetailView({
 
             {faceAnalysis.skinConditions && faceAnalysis.skinConditions.length > 0 && (
               <div>
-                <p className="mb-1 font-medium text-ink">肌肤问题</p>
-                <div className="divide-y divide-line-subtle rounded-control border border-line">
+                <p className="mb-2 text-sm font-semibold text-ink">肌肤问题</p>
+                <div className="divide-y divide-line-subtle border-y border-line">
                   {faceAnalysis.skinConditions.map((condition, index) => (
-                    <div key={`${condition.condition}-${index}`} className="px-3 py-2">
+                    <div key={`${condition.condition}-${index}`} className="py-2">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="font-medium text-ink">{condition.condition}</span>
                         {condition.severity && (
@@ -448,10 +446,12 @@ export function AdvisorReportDetailView({
                             {SEVERITY_LABELS[condition.severity]}
                           </Badge>
                         )}
-                        {condition.area && <span className="text-ink-muted">{condition.area}</span>}
+                        {condition.area && (
+                          <span className="text-xs text-ink-muted">{condition.area}</span>
+                        )}
                       </div>
                       {condition.description && (
-                        <p className="mt-0.5 text-ink-muted">{condition.description}</p>
+                        <p className="mt-1 text-ink-muted">{condition.description}</p>
                       )}
                     </div>
                   ))}
@@ -461,14 +461,14 @@ export function AdvisorReportDetailView({
 
             {faceAnalysis.zoneAnalysis && (
               <div>
-                <p className="mb-1 font-medium text-ink">区域观察</p>
-                <div className="grid gap-2 sm:grid-cols-2">
+                <p className="mb-2 text-sm font-semibold text-ink">区域观察</p>
+                <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
                   {Object.entries(ZONE_LABELS).map(([key, label]) => {
                     const zone =
                       faceAnalysis.zoneAnalysis?.[key as keyof typeof faceAnalysis.zoneAnalysis];
                     if (!zone || (!zone.condition && !zone.advice)) return null;
                     return (
-                      <div key={key} className="rounded-control border border-line px-3 py-2">
+                      <div key={key} className="min-w-0">
                         <p className="font-medium text-ink">{label}</p>
                         {zone.condition && (
                           <p className="mt-0.5 text-ink-secondary">{zone.condition}</p>
@@ -483,7 +483,7 @@ export function AdvisorReportDetailView({
 
             {faceAnalysis.labAnalysis && (
               <div>
-                <p className="mb-1 font-medium text-ink">实验室指标</p>
+                <p className="mb-2 text-sm font-semibold text-ink">实验室指标</p>
                 <dl className="grid gap-x-6 sm:grid-cols-2">
                   {faceAnalysis.labAnalysis.glogau && (
                     <Field
@@ -527,7 +527,7 @@ export function AdvisorReportDetailView({
         <Questionnaire data={summary.questionnaire} />
       </Section>
 
-      <p className="border-t border-line pt-3 text-xs text-ink-faint">
+      <p className="border-t border-line pt-3 text-xs text-ink-muted">
         报告完成于 {formatDateTime(detail.completedAt)}
         {detail.expiresAt ? ` · 有效期至 ${formatDay(detail.expiresAt)}` : ""}
       </p>
@@ -617,12 +617,13 @@ export function AdvisorReports({ userId }: { userId: string }) {
   if (detailOpen) {
     return (
       <>
-        <div className="rounded-card border border-line bg-surface p-3 sm:p-4">
+        <div className="space-y-4">
           {detailLoading ? (
-            <div className="space-y-3">
-              <Skeleton className="h-8 w-40 rounded bg-surface-hover" />
-              <Skeleton className="h-24 rounded-control bg-surface-muted" />
-              <Skeleton className="h-40 rounded-control bg-surface-muted" />
+            <div className="space-y-3" aria-busy="true" aria-live="polite">
+              <span className="sr-only">加载报告</span>
+              <Skeleton className="h-8 w-2/5" />
+              <Skeleton className="h-24 rounded-control" />
+              <Skeleton className="h-40 rounded-control" />
             </div>
           ) : detailError ? (
             <div className="flex items-center justify-between gap-3">
@@ -642,10 +643,10 @@ export function AdvisorReports({ userId }: { userId: string }) {
 
   return (
     <>
-      <div className="rounded-card border border-line bg-surface">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-3 py-2.5 sm:px-4">
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-sm font-medium text-ink">测肤报告</h3>
+            <h3 className="text-sm font-semibold text-ink">测肤报告</h3>
             <p className="mt-0.5 text-xs text-ink-muted">
               {payload ? `共 ${payload.pagination.total} 份可查看报告` : "已完成报告"}
             </p>
@@ -661,13 +662,14 @@ export function AdvisorReports({ userId }: { userId: string }) {
         </div>
 
         {loading ? (
-          <div className="space-y-2 p-3 sm:p-4">
+          <div className="space-y-2" aria-busy="true" aria-live="polite">
+            <span className="sr-only">加载报告列表</span>
             {Array.from({ length: 4 }).map((_, index) => (
-              <Skeleton key={index} className="h-9 rounded-control bg-surface-muted" />
+              <Skeleton key={index} className="h-9 rounded-control" />
             ))}
           </div>
         ) : error ? (
-          <div className="flex flex-col items-center gap-3 px-4 py-6 text-center">
+          <div className="flex flex-col items-center gap-3 py-6 text-center">
             <AlertTriangle className="h-6 w-6 text-status-warning-fg" />
             <p className="text-xs text-ink-muted">{error}</p>
             <Button size="sm" variant="outline" onClick={() => loadList(page)}>
@@ -675,7 +677,7 @@ export function AdvisorReports({ userId }: { userId: string }) {
             </Button>
           </div>
         ) : !payload || payload.reports.length === 0 ? (
-          <p className="px-4 py-6 text-center text-xs text-ink-muted">暂无已完成测肤报告。</p>
+          <p className="py-6 text-center text-xs text-ink-muted">暂无已完成测肤报告。</p>
         ) : (
           <>
             <div>
@@ -736,7 +738,7 @@ export function AdvisorReports({ userId }: { userId: string }) {
             </div>
 
             {payload.pagination.totalPages > 1 && (
-              <div className="flex items-center justify-end gap-2 border-t border-line px-3 py-2 sm:px-4">
+              <div className="flex items-center justify-end gap-2 border-t border-line pt-2">
                 <Button
                   size="sm"
                   variant="ghost"
@@ -760,7 +762,7 @@ export function AdvisorReports({ userId }: { userId: string }) {
             )}
           </>
         )}
-      </div>
+      </section>
       {totpModal}
     </>
   );

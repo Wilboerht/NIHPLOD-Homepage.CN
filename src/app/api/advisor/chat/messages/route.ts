@@ -4,11 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { withUserOrOAuthAuth } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
 import { requestAdvisorChat } from "@/lib/advisor-internal";
+import { sanitizeAdvisorProductCards } from "@/lib/advisor-product-cards";
 import {
-  ADVISOR_AI_FAILURE_HANDOFF_MESSAGE,
-  ADVISOR_HANDOFF_MESSAGE,
-  ADVISOR_IMAGE_QUOTA_HANDOFF_MESSAGE,
   advisorAuthOptions,
+  buildAdvisorHandoffMessage,
   buildAdvisorHistoryUpTo,
   getOrCreateAdvisorConversation,
   hasAdvisorAccess,
@@ -37,6 +36,7 @@ import {
   ADVISOR_AI_CONSENT_VERSION,
   hasAdvisorAiConsent,
 } from "@/lib/advisor-consent";
+import { getAdvisorHumanServiceInfo } from "@/lib/advisor-service-hours";
 import { notifySupportHandoff } from "@/lib/support-notify";
 import {
   buildSupportChatAttachmentMetadata,
@@ -174,6 +174,7 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
   }
 
   const humanAdvisorAccess = hasAdvisorHumanAccess(user.membershipLevel);
+  const humanService = getAdvisorHumanServiceInfo();
 
   const limit = await rateLimit(`advisor-chat:${user.id}`, "chat-user");
   if (!limit.success) {
@@ -463,7 +464,19 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       getSupportChatImageQuota(user.id),
     ]);
     return {
-      conversation: current,
+      access: {
+        allowed: true,
+        membershipLevel: user.membershipLevel,
+        humanAdvisor: humanAdvisorAccess,
+        humanService,
+      },
+      conversation: {
+        id: current.id,
+        status: current.status,
+        latestReportId: current.latestReportId,
+        lastMessageAt: current.lastMessageAt.toISOString(),
+        handoffRequestedAt: current.handoffRequestedAt?.toISOString() ?? null,
+      },
       messages: messages.map(serializeSupportMessage),
       imageQuota,
       ...extra,
@@ -503,7 +516,7 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
         data: {
           conversationId: conversation.id,
           senderType: SUPPORT_SENDER.SYSTEM,
-          content: ADVISOR_IMAGE_QUOTA_HANDOFF_MESSAGE,
+          content: buildAdvisorHandoffMessage("image", humanService),
         },
       });
       return {
@@ -560,7 +573,7 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           data: {
             conversationId: conversation.id,
             senderType: SUPPORT_SENDER.SYSTEM,
-            content: ADVISOR_AI_FAILURE_HANDOFF_MESSAGE,
+            content: buildAdvisorHandoffMessage("failure", humanService),
           },
         });
         return next;
@@ -624,7 +637,7 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           data: {
             conversationId: conversation.id,
             senderType: SUPPORT_SENDER.SYSTEM,
-            content: ADVISOR_HANDOFF_MESSAGE,
+            content: buildAdvisorHandoffMessage("request", humanService),
           },
         });
         return next;
@@ -758,6 +771,11 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
         profile: profileData,
         reportSessionId: reportId,
         imageDataUrl,
+        membershipLevel: user.membershipLevel,
+        humanAdvisor: humanAdvisorAccess,
+        humanService,
+        serverTime: new Date().toISOString(),
+        weekday: humanService.weekday,
       },
       { timeoutMs: imageDataUrl ? 90000 : 60000 }
     );
@@ -803,6 +821,10 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       });
     }
 
+    const productCards = sanitizeAdvisorProductCards(aiResult.data.productCards, {
+      allowedProductIds: aiResult.data.productContext?.productIds ?? [],
+      catalogVersion: aiResult.data.productContext?.catalogVersion ?? null,
+    });
     const reply = aiResult.data.reply?.trim();
     if (!reply) {
       const failureHandoff = await handoffForAiFailure();
@@ -838,7 +860,9 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       : undefined;
     const nextReportId = aiResult.data.reportUsed
       ? (aiResult.data.reportSessionId ?? reportId ?? null)
-      : current.latestReportId;
+      : aiResult.data.reportExpired
+        ? null
+        : current.latestReportId;
 
     let aiMessage: Awaited<ReturnType<typeof prisma.supportMessage.create>> | null = null;
     try {
@@ -855,6 +879,9 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
               reportUsed: Boolean(aiResult.data.reportUsed),
               promptVersion: aiResult.data.promptVersion ?? null,
               productContext: aiResult.data.productContext ?? null,
+              productCards: productCards
+                ? (productCards as unknown as Prisma.InputJsonValue)
+                : null,
             },
           },
         });

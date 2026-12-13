@@ -12,7 +12,7 @@ import type { UploadResult } from "@/lib/upload";
 import { cleanupAvatarUpload } from "@/lib/avatar-assets";
 import { isSocialAvatarHost, isSocialAvatarUrl } from "@/lib/avatar-url";
 import { apiConsole } from "@/lib/logger";
-import { processAndSaveImage, validateFileBuffer } from "@/lib/upload";
+import { processAndSaveAvatar, validateFileBuffer } from "@/lib/upload";
 
 export { isSocialAvatarUrl };
 
@@ -71,7 +71,7 @@ export async function mirrorSocialAvatarForLogin(
     const typeCheck = await validateFileBuffer(buffer);
     if (!typeCheck.valid || !ALLOWED_IMAGE_TYPES.has(typeCheck.detectedType ?? "")) return null;
 
-    return await processAndSaveImage(buffer, `${label}-avatar`, "avatars");
+    return await processAndSaveAvatar(buffer, `${label}-avatar`);
   } catch (error) {
     apiConsole.warn(
       `[SocialAvatar] ${label} 头像镜像失败，回退默认头像:`,

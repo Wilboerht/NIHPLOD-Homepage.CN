@@ -15,7 +15,13 @@ export { Alert, type AlertTone } from "./Alert";
 export { StatusBadge } from "./StatusBadge";
 export { Empty } from "@/components/ui/Empty";
 export { DescriptionList, DescriptionItem } from "./DescriptionList";
-export { PageSkeleton, StatsSkeleton, CardListSkeleton, DetailSkeleton } from "./Skeletons";
+export {
+  PageSkeleton,
+  StatsSkeleton,
+  CardListSkeleton,
+  DetailSkeleton,
+  SheetDetailSkeleton,
+} from "./Skeletons";
 export { FormField, fieldLabelCls } from "./FormField";
 export { TableCheckbox } from "./TableCheckbox";
 export { SegmentedControl, type SegmentedOption } from "./SegmentedControl";

@@ -11,7 +11,9 @@ import {
   Loader2,
   Lock,
   MoreHorizontal,
+  PackagePlus,
   RefreshCw,
+  Search,
   Send,
   UserRound,
   X,
@@ -32,6 +34,8 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Dropdown } from "@/components/ui/Dropdown";
 import { Empty } from "@/components/ui/Empty";
+import { Input } from "@/components/ui/Input";
+import { Modal } from "@/components/ui/Modal";
 import { Pagination } from "@/components/ui/Pagination";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -70,6 +74,25 @@ interface ConversationItem {
   } | null;
 }
 
+interface ProductCardView {
+  id: string;
+  name: string;
+  category: string;
+  price: string;
+  image: string;
+  capacity?: string;
+  benefits: string[];
+}
+
+interface AdminProductSearchItem {
+  id: string;
+  name: string;
+  price: string;
+  capacity: string | null;
+  category: string;
+  image: string | null;
+}
+
 interface ConversationMessage {
   id: string;
   senderType: string;
@@ -77,6 +100,11 @@ interface ConversationMessage {
   adminName?: string | null;
   content: string;
   metadata: Record<string, unknown> | null;
+  productCards?: {
+    version: number;
+    catalogVersion: string;
+    items: ProductCardView[];
+  } | null;
   attachments?: {
     id: string;
     type: "image";
@@ -297,6 +325,13 @@ function AdminCustomerServiceContent() {
   const [sending, setSending] = useState(false);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [pendingAttachment, setPendingAttachment] = useState<PendingChatAttachment | null>(null);
+  const [selectedProducts, setSelectedProducts] = useState<ProductCardView[]>([]);
+  const [productPickerOpen, setProductPickerOpen] = useState(false);
+  const [productSearch, setProductSearch] = useState("");
+  const [productResults, setProductResults] = useState<AdminProductSearchItem[]>([]);
+  const [productLoading, setProductLoading] = useState(false);
+  const [productError, setProductError] = useState("");
+  const productSearchSeqRef = useRef(0);
 
   const [profile, setProfile] = useState<AdvisorProfilePayload | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
@@ -329,6 +364,7 @@ function AdminCustomerServiceContent() {
     conversationId: string;
     content: string;
     attachmentId: string | null;
+    productIds: string[];
     clientMessageId: string;
   } | null>(null);
   const renewingAttachmentsRef = useRef<Set<string>>(new Set());
@@ -344,6 +380,14 @@ function AdminCustomerServiceContent() {
     if (attachmentInputRef.current) attachmentInputRef.current.value = "";
   }, []);
 
+  const clearSelectedProducts = useCallback(() => {
+    setSelectedProducts([]);
+    setProductPickerOpen(false);
+    setProductSearch("");
+    setProductResults([]);
+    setProductError("");
+  }, []);
+
   useEffect(() => {
     return () => {
       if (pendingAttachmentUrlRef.current) {
@@ -352,6 +396,33 @@ function AdminCustomerServiceContent() {
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!productPickerOpen) return;
+    const seq = ++productSearchSeqRef.current;
+    const timer = window.setTimeout(() => {
+      if (seq !== productSearchSeqRef.current) return;
+      setProductLoading(true);
+      setProductError("");
+      apiGet<{ products: AdminProductSearchItem[] }>("/api/admin/customer-service/products", {
+        q: productSearch.trim() || undefined,
+        limit: 12,
+      })
+        .then((data) => {
+          if (seq !== productSearchSeqRef.current) return;
+          setProductResults(data.products ?? []);
+        })
+        .catch((error) => {
+          if (seq !== productSearchSeqRef.current) return;
+          setProductResults([]);
+          setProductError(error instanceof Error ? error.message : "搜索产品失败");
+        })
+        .finally(() => {
+          if (seq === productSearchSeqRef.current) setProductLoading(false);
+        });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [productPickerOpen, productSearch]);
 
   const refreshNavCounts = useCallback(() => {
     window.dispatchEvent(new CustomEvent("admin:nav-counts-refresh"));
@@ -629,6 +700,7 @@ function AdminCustomerServiceContent() {
       }
       prevSelectedIdRef.current = selectedId;
       clearPendingAttachment();
+      clearSelectedProducts();
       const draft = selectedId ? (draftsRef.current[selectedId] ?? "") : "";
       replyRef.current = draft;
       setReply(draft);
@@ -654,7 +726,7 @@ function AdminCustomerServiceContent() {
       setProfileError("");
       void fetchDetail(selectedId, { markRead });
     });
-  }, [selectedId, fetchDetail, clearPendingAttachment]);
+  }, [selectedId, fetchDetail, clearPendingAttachment, clearSelectedProducts]);
 
   // 列表低频轮询（15s）；详情高频轮询（8s）；仅页面可见时请求
   useEffect(() => {
@@ -795,15 +867,49 @@ function AdminCustomerServiceContent() {
     [counts.handoff]
   );
 
+  const addProductCard = (item: AdminProductSearchItem) => {
+    if (!item.image) {
+      showError("该产品缺少图片，无法生成卡片");
+      return;
+    }
+    if (selectedProducts.length >= 3) {
+      showError("最多添加 3 个产品卡片");
+      return;
+    }
+    if (selectedProducts.some((product) => product.id === item.id)) {
+      setProductPickerOpen(false);
+      return;
+    }
+    const image = item.image;
+    setSelectedProducts((current) => [
+      ...current,
+      {
+        id: item.id,
+        name: item.name,
+        category: item.category,
+        price: item.price,
+        image,
+        ...(item.capacity ? { capacity: item.capacity } : {}),
+        benefits: [],
+      },
+    ]);
+    setProductPickerOpen(false);
+  };
+
   const sendReply = async () => {
     if (!detail || sending) return;
+    if (!detail.actions.canReply) {
+      showError("人工专属护肤顾问为钻石卡权益，当前会话不可人工回复");
+      return;
+    }
     const attachmentId = pendingAttachment?.id ?? null;
     if (pendingAttachment && !attachmentId) {
       showError(pendingAttachment.error ? "图片上传失败，请重试或移除" : "图片仍在上传，请稍候");
       return;
     }
     const content = reply.trim();
-    if (!content && !attachmentId) return;
+    const productIds = selectedProducts.map((product) => product.id);
+    if (!content && !attachmentId && productIds.length === 0) return;
     const conversationId = detail.conversation.id;
 
     const failed = failedSendRef.current;
@@ -811,29 +917,41 @@ function AdminCustomerServiceContent() {
       failed &&
       failed.conversationId === conversationId &&
       failed.content === content &&
-      failed.attachmentId === attachmentId;
+      failed.attachmentId === attachmentId &&
+      failed.productIds.join(",") === productIds.join(",");
     const clientMessageId = reuseClientId
       ? failed.clientMessageId
       : `c_admin_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
 
     setSending(true);
     try {
-      const payload: { content?: string; attachmentId?: string; clientMessageId: string } = {
-        clientMessageId,
-      };
+      const payload: {
+        content?: string;
+        attachmentId?: string;
+        productIds?: string[];
+        clientMessageId: string;
+      } = { clientMessageId };
       if (content) payload.content = content;
       if (attachmentId) payload.attachmentId = attachmentId;
+      if (productIds.length > 0) payload.productIds = productIds;
       await apiPost(
         `/api/admin/customer-service/conversations/${conversationId}/messages`,
         payload
       );
       failedSendRef.current = null;
       delete draftsRef.current[conversationId];
-      success(attachmentId ? "已发送" : "已回复");
+      success(
+        productIds.length > 0
+          ? "产品卡片已发送"
+          : attachmentId
+            ? "已发送"
+            : "已回复"
+      );
       if (selectedIdRef.current === conversationId) {
         replyRef.current = "";
         setReply("");
         clearPendingAttachment();
+        clearSelectedProducts();
         try {
           await fetchDetail(conversationId, { silent: true });
           // 发送后回到底部，避免用户此前上翻时新消息提示指向自己刚发出的消息
@@ -855,6 +973,7 @@ function AdminCustomerServiceContent() {
         conversationId,
         content,
         attachmentId,
+        productIds,
         clientMessageId,
       };
       showError(error instanceof Error ? error.message : "回复失败");
@@ -1423,6 +1542,31 @@ function AdminCustomerServiceContent() {
                                     </p>
                                   </div>
                                 )}
+                                {message.productCards?.items?.length ? (
+                                  <div className="mt-2 w-full space-y-1.5">
+                                    {message.productCards.items.map((product) => (
+                                      <div
+                                        key={product.id}
+                                        className="flex items-center gap-2 rounded-control border border-line bg-surface px-2.5 py-2"
+                                      >
+                                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                                        <img
+                                          src={product.image}
+                                          alt=""
+                                          className="h-10 w-10 shrink-0 rounded-control object-cover"
+                                        />
+                                        <span className="min-w-0 flex-1">
+                                          <span className="block truncate text-xs font-medium text-ink">
+                                            {product.name}
+                                          </span>
+                                          <span className="block text-[11px] text-ink-muted">
+                                            {product.category} · ¥{product.price}
+                                          </span>
+                                        </span>
+                                      </div>
+                                    ))}
+                                  </div>
+                                ) : null}
                               </div>
                             </div>
                           )}
@@ -1449,6 +1593,10 @@ function AdminCustomerServiceContent() {
               <div className="shrink-0 border-t border-line p-3 sm:p-4">
                 {!canWrite ? (
                   <p className="text-xs text-ink-muted">当前账号没有客服会话回复权限。</p>
+                ) : !detail.actions.canReply ? (
+                  <p className="text-xs text-ink-muted">
+                    当前会话不可人工回复：人工专属护肤顾问为钻石卡权益。
+                  </p>
                 ) : (
                   <PanelCard
                     padding="none"
@@ -1495,6 +1643,31 @@ function AdminCustomerServiceContent() {
                         >
                           <X className="h-4 w-4" aria-hidden="true" />
                         </button>
+                      </div>
+                    )}
+                    {selectedProducts.length > 0 && (
+                      <div className="flex flex-wrap gap-2 border-b border-line-subtle px-3 py-2.5">
+                        {selectedProducts.map((product) => (
+                          <span
+                            key={product.id}
+                            className="inline-flex max-w-full items-center gap-2 rounded-full bg-brand-primary/8 px-2.5 py-1 text-xs text-ink"
+                          >
+                            <span className="max-w-52 truncate">{product.name}</span>
+                            <span className="tabular-nums text-ink-muted">¥{product.price}</span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setSelectedProducts((current) =>
+                                  current.filter((item) => item.id !== product.id)
+                                )
+                              }
+                              className="rounded-full p-0.5 text-ink-muted hover:bg-surface-hover hover:text-ink"
+                              aria-label={`移除${product.name}`}
+                            >
+                              <X className="h-3 w-3" aria-hidden="true" />
+                            </button>
+                          </span>
+                        ))}
                       </div>
                     )}
                     <Textarea
@@ -1547,6 +1720,18 @@ function AdminCustomerServiceContent() {
                             event.target.value = "";
                           }}
                         />
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="h-8 w-8 shrink-0 px-0"
+                          onClick={() => setProductPickerOpen(true)}
+                          disabled={sending || selectedProducts.length >= 3}
+                          aria-label="添加产品卡片"
+                          title="添加产品卡片（最多 3 个）"
+                        >
+                          <PackagePlus className="h-4 w-4" aria-hidden="true" />
+                        </Button>
                         <span className="min-w-0 truncate text-xs text-ink-muted">
                           {pendingAttachment?.uploading
                             ? "图片上传中…"
@@ -1566,7 +1751,9 @@ function AdminCustomerServiceContent() {
                           leftIcon={<Send className="h-4 w-4" />}
                           onClick={() => void sendReply()}
                           disabled={
-                            (!reply.trim() && !pendingAttachment?.id) ||
+                            (!reply.trim() &&
+                              !pendingAttachment?.id &&
+                              selectedProducts.length === 0) ||
                             sending ||
                             Boolean(pendingAttachment?.uploading) ||
                             Boolean(pendingAttachment?.error)
@@ -1603,6 +1790,83 @@ function AdminCustomerServiceContent() {
           void fetchList({ silent: true });
         }}
       />
+
+      <Modal
+        open={productPickerOpen}
+        onClose={() => setProductPickerOpen(false)}
+        title="添加产品卡片"
+        description="最多选择 3 个已上架产品，发送后用户会收到可点击的产品卡。"
+        size="md"
+        footer={
+          <div className="flex justify-end">
+            <Button variant="ghost" onClick={() => setProductPickerOpen(false)}>
+              关闭
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <Input
+            label="搜索产品"
+            value={productSearch}
+            onChange={(event) => setProductSearch(event.target.value)}
+            placeholder="产品名称、英文名或 slug"
+            autoFocus
+          />
+          {productError ? (
+            <p className="text-sm text-status-danger-fg">{productError}</p>
+          ) : productLoading ? (
+            <div className="flex items-center justify-center py-10">
+              <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" />
+            </div>
+          ) : productResults.length === 0 ? (
+            <p className="py-8 text-center text-sm text-ink-muted">没有找到已上架产品</p>
+          ) : (
+            <div className="max-h-[55vh] space-y-1 overflow-y-auto pr-1">
+              {productResults.map((item) => {
+                const selected = selectedProducts.some((product) => product.id === item.id);
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => addProductCard(item)}
+                    disabled={selected || selectedProducts.length >= 3}
+                    className="flex w-full items-center gap-3 rounded-control border border-line px-3 py-2.5 text-left transition-colors hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {item.image ? (
+                      // eslint-disable-next-line @next/next/no-img-element
+                      <img
+                        src={item.image}
+                        alt=""
+                        className="h-12 w-12 shrink-0 rounded-control object-cover"
+                      />
+                    ) : (
+                      <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-control bg-surface-muted">
+                        <Search className="h-4 w-4 text-ink-muted" aria-hidden="true" />
+                      </span>
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-sm font-medium text-ink">
+                        {item.name}
+                      </span>
+                      <span className="mt-0.5 block text-xs text-ink-muted">
+                        {item.category}
+                        {item.capacity ? ` · ${item.capacity}` : ""}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-sm tabular-nums text-ink">
+                      ¥{item.price}
+                    </span>
+                    <span className="shrink-0 text-xs text-brand-primary">
+                      {selected ? "已添加" : "添加"}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </Modal>
     </PageStack>
   );
 }

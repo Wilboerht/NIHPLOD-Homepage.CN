@@ -90,6 +90,17 @@ describe("头像上传对象", () => {
     expect(mockDeleteUploadedFile).toHaveBeenCalledWith("thumbnail");
   });
 
+  it("补偿删除失败时进入媒体删除重试队列", async () => {
+    mockDeleteUploadedFile.mockRejectedValueOnce(new Error("io failed"));
+
+    const ok = await cleanupAvatarUpload({ url: "https://cdn.example.com/avatars/a.webp" });
+
+    expect(ok).toBe(false);
+    expect(mockMediaTaskCreateMany).toHaveBeenCalledWith({
+      data: [{ objectKey: "https://cdn.example.com/avatars/a.webp" }],
+    });
+  });
+
   it("OAuth 未绑定上传登记主图、派生图，且不提前标记已绑定", async () => {
     await registerPendingAvatarUpload("user-1", {
       url: "/uploads/avatars/new.webp",
@@ -162,6 +173,24 @@ describe("头像替换", () => {
       where: { id: { in: ["pending"] } },
       data: { attachedAt: expect.any(Date) },
     });
+  });
+
+  it("OSS 域名别名按对象路径视为同一头像，不误删", async () => {
+    const asset = {
+      id: "oss",
+      objectKey: "https://cdn.example.com/avatars/a.webp",
+      derivedUrls: [],
+      attachedAt: new Date("2026-01-01"),
+    };
+    const tx = replacementTx(asset.objectKey, [asset]);
+
+    await prepareAvatarReplacement(tx as never, {
+      userId: "user-1",
+      nextAvatar: "https://bucket.oss-cn-hangzhou.aliyuncs.com/avatars/a.webp",
+    });
+
+    expect(mockEnqueueMediaDeletions).toHaveBeenCalledWith(tx, []);
+    expect(tx.avatarAsset.deleteMany).not.toHaveBeenCalled();
   });
 
   it("未登记在当前用户名下的历史头像不会被删除（防跨用户 IDOR）", async () => {

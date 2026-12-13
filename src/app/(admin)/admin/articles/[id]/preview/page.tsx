@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import Image from "next/image";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import prisma from "@/lib/prisma";
 import { getCurrentAdmin } from "@/lib/auth";
@@ -9,6 +9,7 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCUID } from "@/lib/validation";
 import { sanitizeArticleHtml } from "@/lib/html-sanitize";
 import { hasMeaningfulContent } from "@/schemas/article";
+import { AdminAccessDenied } from "@/components/admin/AdminAccessDenied";
 import { PanelCard } from "@/components/admin/PanelCard";
 
 export const dynamic = "force-dynamic";
@@ -36,10 +37,21 @@ export default async function ArticlePreviewPage({
 }) {
   const { id } = await params;
   const { returnTo: returnToParam } = await searchParams;
+
+  // Next.js 的 layout 门禁不会在客户端跳转时重新执行，也不阻止子段
+  // 出现在 RSC Payload 中；本页是管理端少数直接查询数据库的页面，
+  // 必须在查询前自行校验会话与权限（fail-closed），不能只依赖 layout。
+  const admin = await getCurrentAdmin();
+  if (!admin) {
+    redirect("/admin-login?reauth=1");
+  }
+  if (!hasAdminPermission(admin, "articles:read")) {
+    return <AdminAccessDenied permissions={["articles:read"]} mode="all" />;
+  }
+
   if (!validateCUID(id)) notFound();
 
-  const admin = await getCurrentAdmin();
-  const canWrite = admin ? hasAdminPermission(admin, "articles:write") : false;
+  const canWrite = hasAdminPermission(admin, "articles:write");
   const returnTo = returnToParam?.startsWith("/admin/articles") ? returnToParam : "";
   const editHref = `/admin/articles/${id}/edit${returnTo ? `?returnTo=${encodeURIComponent(returnTo)}` : ""}`;
   const listHref = returnTo || "/admin/articles";

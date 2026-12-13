@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { Clock, Copy, Eye, EyeOff, Smartphone } from "lucide-react";
-import { StatusBadge, IconButton, AdminTooltip as Tooltip } from "@/components/admin";
+import { StatusBadge, IconButton, AdminTooltip as Tooltip, Alert } from "@/components/admin";
 import { Badge } from "@/components/ui/Badge";
 import { Spinner } from "@/components/ui/Spinner";
 import { UserAvatar } from "@/components/admin/UserAvatar";
@@ -55,9 +55,9 @@ export function UserProfileCard({
   return (
     <section className="rounded-surface border border-line bg-surface p-4 shadow-panel">
       <div className="flex items-start gap-3">
-        <UserAvatar src={user.avatar} name={user.nickname} size="lg" />
+        <UserAvatar src={user.avatar} name={user.nickname} size="md" />
         <div className="min-w-0 flex-1">
-          <h2 className="break-words text-lg font-semibold leading-tight tracking-tight text-ink">
+          <h2 className="break-words text-base font-medium leading-snug text-ink">
             {user.nickname || "未设置昵称"}
           </h2>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
@@ -70,12 +70,12 @@ export function UserProfileCard({
       </div>
 
       {deletionActive && (
-        <div className="mt-3 rounded-control border border-status-warning-line bg-status-warning-soft px-3 py-2 text-xs leading-relaxed text-status-warning-strong">
+        <Alert tone="warning" density="sm" className="mt-3">
           注销申请中
           {user.accountDeletion?.scheduledAt
             ? ` · 计划 ${formatDateTime(user.accountDeletion.scheduledAt)} 执行`
             : ""}
-        </div>
+        </Alert>
       )}
 
       <div className="mt-4 space-y-1 border-t border-line-subtle pt-3">
@@ -84,11 +84,7 @@ export function UserProfileCard({
           <span className="min-w-0 flex-1 break-all font-mono text-ink">
             {revealedPhone || user.phone || "未绑定手机号"}
           </span>
-          {user.phoneVerified && (
-            <Badge variant="success" className="shrink-0 px-1.5 py-0 text-[10px]">
-              已验证
-            </Badge>
-          )}
+          {user.phoneVerified && <Badge variant="success">已验证</Badge>}
           {canRevealPhone && user.phone && user.phone.includes("*") && !phoneRevealed && (
             <Tooltip content="显示完整号码" side="top">
               <IconButton label="显示完整号码" onClick={onRevealPhone} disabled={revealingPhone}>
@@ -107,7 +103,7 @@ export function UserProfileCard({
                   <EyeOff className="h-3.5 w-3.5" />
                 </IconButton>
               </Tooltip>
-              <span className="inline-flex shrink-0 items-center gap-1 text-[11px] text-ink-muted">
+              <span className="inline-flex shrink-0 items-center gap-1 text-xs text-ink-muted">
                 <Clock className="h-3 w-3" aria-hidden="true" />
                 {Math.floor(phoneRevealRemaining / 60)}:
                 {String(phoneRevealRemaining % 60).padStart(2, "0")}
@@ -129,9 +125,7 @@ export function UserProfileCard({
         </div>
       </div>
 
-      {actions && (
-        <div className="mt-3 border-t border-line-subtle pt-3">{actions}</div>
-      )}
+      {actions && <div className="mt-3 border-t border-line-subtle pt-3">{actions}</div>}
     </section>
   );
 }

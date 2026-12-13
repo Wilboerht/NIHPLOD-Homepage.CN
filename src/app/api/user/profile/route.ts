@@ -16,7 +16,7 @@ import {
   NICKNAME_INVALID_CHARS_MESSAGE,
 } from "@/lib/nickname-policy";
 import { auditNicknameBlocked, auditNicknameChange } from "@/lib/nickname-audit";
-import { processAndSaveImage, validateUploadServer, validateFileBuffer } from "@/lib/upload";
+import { processAndSaveAvatar, validateUploadServer, validateFileBuffer } from "@/lib/upload";
 import { rateLimit } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import {
@@ -32,6 +32,10 @@ import { cleanupAvatarUpload, prepareAvatarReplacement } from "@/lib/avatar-asse
 
 // 用户资料缓存标签（静态标签，资料更新时统一失效）
 const USER_PROFILE_TAG = "user-profile";
+
+/** 头像上传限制：与前端、OAuth 端点保持一致 */
+const MAX_AVATAR_SIZE = 5 * 1024 * 1024;
+const ALLOWED_AVATAR_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 function legalConsentRequiredResponse() {
   return NextResponse.json(
@@ -403,7 +407,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 5. 验证文件
+    // 5. 验证文件（头像统一 5MB，与前端/OAuth 端点一致）
+    if (file.size > MAX_AVATAR_SIZE) {
+      return NextResponse.json(
+        { success: false, error: { code: "FILE_TOO_LARGE", message: "图片大小不能超过 5MB" } },
+        { status: 413 }
+      );
+    }
     const validation = validateUploadServer(file.type, file.size);
     if (!validation.valid) {
       return NextResponse.json(
@@ -427,12 +437,12 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 6.2 头像场景仅接受图片（通用上传白名单含 PDF，此处收紧）
-    if (!fileTypeResult.detectedType?.startsWith("image/")) {
+    // 6.2 头像场景仅接受 JPG/PNG/WebP（拒绝 SVG/GIF/PDF 等）
+    if (!ALLOWED_AVATAR_TYPES.has(fileTypeResult.detectedType ?? "")) {
       return NextResponse.json(
         {
           success: false,
-          error: { code: "INVALID_FILE", message: "头像仅支持图片格式（JPG/PNG/WebP/GIF）" },
+          error: { code: "INVALID_FILE", message: "头像仅支持 JPG / PNG / WebP 图片" },
         },
         { status: 400 }
       );
@@ -446,8 +456,8 @@ export async function POST(request: NextRequest) {
       .replace(/_{2,}/g, "_")
       .substring(0, 200);
 
-    // 使用统一上传逻辑 (自动根据策略选择 OSS 或本地)
-    const result = await processAndSaveImage(buffer, safeName || "avatar", "avatars");
+    // 使用头像专用管线（512px / q80 / 无派生文件）
+    const result = await processAndSaveAvatar(buffer, safeName || "avatar");
 
     // 7. 同事务登记新头像、更新资料并把旧头像纳入可靠删除队列
     const { updatedUser, previousAvatar } = await prisma

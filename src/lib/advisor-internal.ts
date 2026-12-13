@@ -18,6 +18,7 @@
 import { createSignedInternalRequestHeaders, canonicalizeQuery } from "@/lib/internal-api";
 import { getClientIP } from "@/lib/client-ip";
 import { apiConsole } from "@/lib/logger";
+import type { AdvisorProductCardsPayload } from "@/lib/advisor-product-cards";
 
 /**
  * 默认超时（毫秒）：跨公网调用（经 Cloudflare）时 5 秒可能不足，
@@ -213,12 +214,22 @@ export interface AdvisorChatPayload {
   reportSessionId?: string | null;
   /** 当前用户消息附带的一张图片（data:image/webp|jpeg|png;base64,...） */
   imageDataUrl?: string | null;
+  membershipLevel: string;
+  humanAdvisor: boolean;
+  humanService: {
+    open: boolean;
+    label: string;
+    nextOpenLabel: string;
+  };
+  serverTime: string;
+  weekday: string;
 }
 
 export interface AdvisorChatResult {
   reply: string;
   profilePatch?: Record<string, string>;
   reportUsed?: boolean;
+  reportExpired?: boolean;
   reportSessionId?: string | null;
   promptVersion?: string;
   productContext?: {
@@ -226,6 +237,7 @@ export interface AdvisorChatResult {
     catalogVersion: string;
     count: number;
   } | null;
+  productCards?: AdvisorProductCardsPayload | null;
   usage?: {
     provider?: string;
     model?: string;
@@ -247,6 +259,11 @@ export async function requestAdvisorChat(
       messages: payload.messages,
       profile: payload.profile,
       reportSessionId: payload.reportSessionId ?? null,
+      membershipLevel: payload.membershipLevel,
+      humanAdvisor: payload.humanAdvisor,
+      humanService: payload.humanService,
+      serverTime: payload.serverTime,
+      weekday: payload.weekday,
       ...(payload.imageDataUrl ? { image: payload.imageDataUrl } : {}),
     },
     signQuery: true,

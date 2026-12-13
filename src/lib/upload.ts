@@ -1,5 +1,6 @@
 import sharp from "sharp";
 import { existsSync, mkdirSync, unlinkSync } from "fs";
+import { writeFile } from "fs/promises";
 import { join, resolve } from "path";
 import { randomUUID } from "crypto";
 import { fileTypeFromBuffer } from "file-type";
@@ -98,6 +99,18 @@ export const imageSizes = {
 
 export type ImageSizeKey = keyof typeof imageSizes;
 
+/**
+ * 头像专用处理参数：
+ * - 头像展示尺寸远小于通用图片（最大 80–96px 逻辑像素），512px 已覆盖 3x DPR 与子站使用；
+ * - 不再生成缩略图/模糊占位符（头像渲染未使用，纯占额外存储与 CPU）。
+ */
+export const avatarProcessing = {
+  maxSize: 512,
+  quality: 80,
+  /** 头像无需超高像素原图，限制解码像素数以防压缩炸弹耗尽内存 */
+  inputPixelLimit: 40_000_000,
+} as const;
+
 // 上传结果类型
 export interface UploadResult {
   url: string;
@@ -182,6 +195,7 @@ function generateFilename(): string {
  */
 export async function generateBlurDataURL(buffer: Buffer): Promise<string> {
   const blurBuffer = await sharp(buffer)
+    .rotate()
     .resize(10, 10, { fit: "inside" })
     .blur(2)
     .webp({ quality: 20 })
@@ -206,31 +220,16 @@ export async function generateSizedImage(
   const config = imageSizes[size];
   const filename = generateFilename();
 
-  const image = sharp(buffer);
-  const metadata = await image.metadata();
-
-  // 计算缩放尺寸，保持宽高比
-  let width = metadata.width || config.width;
-  let height = metadata.height || config.height;
-  const aspectRatio = width / height;
-
-  if (width > config.width) {
-    width = config.width;
-    height = Math.round(width / aspectRatio);
-  }
-
-  if (height > config.height) {
-    height = config.height;
-    width = Math.round(height * aspectRatio);
-  }
-
-  const processedBuffer = await image
-    .resize(width, height, {
+  const { data: processedBuffer, info } = await sharp(buffer)
+    .rotate()
+    .resize({
+      width: config.width,
+      height: config.height,
       fit: "inside",
       withoutEnlargement: true,
     })
     .webp({ quality: config.quality })
-    .toBuffer();
+    .toBuffer({ resolveWithObject: true });
 
   let url: string;
 
@@ -243,11 +242,11 @@ export async function generateSizedImage(
     // 优先级 2: 本地存储
     const uploadDir = ensureUploadDir(`${folder}/${size}`);
     const filepath = join(uploadDir, filename);
-    await sharp(processedBuffer).toFile(filepath);
+    await writeFile(filepath, processedBuffer);
     url = `/uploads/${folder}/${size}/${filename}`;
   }
 
-  return { url, width, height };
+  return { url, width: info.width, height: info.height };
 }
 
 /**
@@ -261,6 +260,10 @@ export async function processAndSaveImage(
   options: {
     generateThumbnail?: boolean;
     generateBlur?: boolean;
+    maxWidth?: number;
+    maxHeight?: number;
+    quality?: number;
+    inputPixelLimit?: number;
   } = {}
 ): Promise<UploadResult> {
   const folderCheck = validateFolder(folder);
@@ -268,38 +271,33 @@ export async function processAndSaveImage(
     throw new Error(folderCheck.error);
   }
 
-  const { generateThumbnail = true, generateBlur = true } = options;
+  const {
+    generateThumbnail = true,
+    generateBlur = true,
+    maxWidth = uploadConfig.maxWidth,
+    maxHeight = uploadConfig.maxHeight,
+    quality = uploadConfig.quality,
+    inputPixelLimit,
+  } = options;
   const createdUrls: string[] = [];
 
   try {
     const filename = generateFilename();
 
-    // 使用 sharp 处理图片
-    const image = sharp(buffer);
-    const metadata = await image.metadata();
-
-    // 计算缩放尺寸
-    let width = metadata.width || 0;
-    let height = metadata.height || 0;
-
-    if (width > uploadConfig.maxWidth) {
-      height = Math.round((uploadConfig.maxWidth / width) * height);
-      width = uploadConfig.maxWidth;
-    }
-
-    if (height > uploadConfig.maxHeight) {
-      width = Math.round((uploadConfig.maxHeight / height) * width);
-      height = uploadConfig.maxHeight;
-    }
-
-    // 处理图片：调整大小、转换格式、压缩
-    const processedImage = await image
-      .resize(width, height, {
+    // 处理图片：自动应用 EXIF 方向（手机竖拍照片），限制在给定画幅内，转 WebP 压缩
+    const image = inputPixelLimit
+      ? sharp(buffer, { limitInputPixels: inputPixelLimit })
+      : sharp(buffer);
+    const { data: processedImage, info } = await image
+      .rotate()
+      .resize({
+        width: maxWidth,
+        height: maxHeight,
         fit: "inside",
         withoutEnlargement: true,
       })
-      .webp({ quality: uploadConfig.quality })
-      .toBuffer();
+      .webp({ quality })
+      .toBuffer({ resolveWithObject: true });
 
     let url: string;
 
@@ -309,10 +307,10 @@ export async function processAndSaveImage(
       const result = await uploadToOSS(processedImage, objectName, "image/webp");
       url = result.url;
     } else {
-      // 优先级 2: 本地存储
+      // 优先级 2: 本地存储（直接写已编码 buffer，避免二次解码/编码）
       const uploadDir = ensureUploadDir(folder);
       const filepath = join(uploadDir, filename);
-      await sharp(processedImage).toFile(filepath);
+      await writeFile(filepath, processedImage);
       url = `/uploads/${folder}/${filename}`;
     }
     createdUrls.push(url);
@@ -336,8 +334,8 @@ export async function processAndSaveImage(
       filename,
       originalName,
       size: processedImage.length,
-      width,
-      height,
+      width: info.width,
+      height: info.height,
       format: "webp",
       blurDataURL,
       thumbnailUrl,
@@ -355,28 +353,33 @@ export async function processAndSaveImage(
 }
 
 /**
+ * 头像上传专用：512px 上限、q80、不生成缩略图/模糊占位符。
+ * 头像渲染会直接使用该主图（无需额外派生文件），显著节省存储与带宽。
+ */
+export async function processAndSaveAvatar(
+  buffer: Buffer,
+  originalName: string
+): Promise<UploadResult> {
+  return processAndSaveImage(buffer, originalName, "avatars", {
+    generateThumbnail: false,
+    generateBlur: false,
+    maxWidth: avatarProcessing.maxSize,
+    maxHeight: avatarProcessing.maxSize,
+    quality: avatarProcessing.quality,
+    inputPixelLimit: avatarProcessing.inputPixelLimit,
+  });
+}
+
+/**
  * 仅处理图片（缩放 + 转 WebP），不落盘。
  * 供需要自定义存储目标的调用方使用（如私有 bucket 直传）。
  */
 export async function processImageToWebp(buffer: Buffer): Promise<Buffer> {
-  const image = sharp(buffer);
-  const metadata = await image.metadata();
-
-  let width = metadata.width || 0;
-  let height = metadata.height || 0;
-
-  if (width > uploadConfig.maxWidth) {
-    height = Math.round((uploadConfig.maxWidth / width) * height);
-    width = uploadConfig.maxWidth;
-  }
-
-  if (height > uploadConfig.maxHeight) {
-    width = Math.round((uploadConfig.maxHeight / height) * width);
-    height = uploadConfig.maxHeight;
-  }
-
-  return image
-    .resize(width, height, {
+  return sharp(buffer)
+    .rotate()
+    .resize({
+      width: uploadConfig.maxWidth,
+      height: uploadConfig.maxHeight,
       fit: "inside",
       withoutEnlargement: true,
     })

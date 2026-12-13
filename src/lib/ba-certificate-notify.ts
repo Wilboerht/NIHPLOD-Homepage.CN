@@ -16,6 +16,10 @@ import type {
 import { prisma } from "./prisma";
 import { hasAdminPermission } from "./admin-permissions";
 import { notifyOperationalEvent, notifyWithCooldown } from "./alert-notify";
+import {
+  buildBaCertificatePendingReviewMessage,
+  isBaCertificateAlertEnabled,
+} from "./ba-certificate-message";
 import { getStatusLabel } from "./admin-status";
 import { getUtc8DateKey } from "./timezone";
 import { SITE_URL } from "./site-url";
@@ -81,12 +85,6 @@ export interface BaCertificateAlertResult {
   error?: string;
 }
 
-function enabled(): boolean {
-  const raw = process.env.BA_CERTIFICATE_ALERT_ENABLED;
-  if (raw === undefined || raw === "") return true;
-  return !["false", "0", "off", "no"].includes(raw.trim().toLowerCase());
-}
-
 function safe(value: string | null | undefined): string {
   // 结构化字段不转义 Markdown，避免把日期/证书编号中的 - 转成 \-
   return (
@@ -140,7 +138,7 @@ export function notifyBaCertificateIssued(
   data: Partial<BaCertificateListItem> | null | undefined,
   idempotencyKey: string
 ): void {
-  if (!enabled()) return;
+  if (!isBaCertificateAlertEnabled()) return;
   const certNumber = data?.certNumber?.trim();
   if (!certNumber) return;
 
@@ -171,28 +169,27 @@ export function notifyBaCertificatePendingReview(
   idempotencyKey: string,
   submitter?: string | null
 ): void {
-  if (!enabled()) return;
+  if (!isBaCertificateAlertEnabled()) return;
   const certNumber = data?.certNumber?.trim();
   if (!certNumber) return;
 
-  const statusLabel = data?.displayStatus
-    ? getStatusLabel("baCertificate", data.displayStatus)
-    : "待审核";
-  const lines = [
-    `- 证书编号：${safe(certNumber)}`,
-    `- 企业/店铺：${safe(data?.companyName)} / ${safe(data?.shopName)}`,
-    `- 有效期：${safe(data?.startDate)} ~ ${safe(data?.endDate)}`,
-    ...(submitter ? [`- 提交人：${safe(submitter)}`] : []),
-    `- 当前状态：${safe(statusLabel)}`,
-    `- 管理端：${adminLink(data as BaCertificateListItem)}`,
-  ];
+  const message = buildBaCertificatePendingReviewMessage({
+    certNumber,
+    companyName: data?.companyName,
+    shopName: data?.shopName,
+    startDate: data?.startDate,
+    endDate: data?.endDate,
+    displayStatus: data?.displayStatus,
+    submittedBy: submitter,
+  });
+  if (!message) return;
 
   notifyOperationalEvent({
     eventKey: "ba.certificate.pending_review",
     idempotencyKey: `ba-certificate-pending-review:${certNumber}:${idempotencyKey}`,
     type: "ops",
-    title: "BA 证书待审核",
-    lines,
+    title: message.title,
+    lines: message.lines,
     ruleKey: `ba-certificate-pending-review:${certNumber}`,
   });
 }
@@ -231,7 +228,7 @@ async function fetchAllCertificates(): Promise<
 }
 
 export async function scanBaCertificateAlerts(now = new Date()): Promise<BaCertificateAlertResult> {
-  if (!enabled()) {
+  if (!isBaCertificateAlertEnabled()) {
     return { enabled: false, checked: 0, alerted: false };
   }
 

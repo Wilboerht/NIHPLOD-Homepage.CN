@@ -56,7 +56,7 @@ vi.mock("next/cache", () => ({
 }));
 
 vi.mock("@/lib/upload", () => ({
-  processAndSaveImage: vi.fn(),
+  processAndSaveAvatar: vi.fn(),
   validateUploadServer: vi.fn(),
   validateFileBuffer: vi.fn(),
 }));
@@ -88,13 +88,13 @@ import { PUT, POST } from "@/app/api/user/profile/route";
 import { verifyUserAuth } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
 import { isSpentProofMultipartTooLarge } from "@/lib/spent-adjustment-files";
-import { processAndSaveImage, validateFileBuffer, validateUploadServer } from "@/lib/upload";
+import { processAndSaveAvatar, validateFileBuffer, validateUploadServer } from "@/lib/upload";
 
 const mockRevalidateTag = revalidateTag as ReturnType<typeof vi.fn>;
 const mockVerifyUserAuth = verifyUserAuth as ReturnType<typeof vi.fn>;
 const mockRateLimit = rateLimit as ReturnType<typeof vi.fn>;
 const mockMultipartTooLarge = isSpentProofMultipartTooLarge as ReturnType<typeof vi.fn>;
-const mockProcessAndSaveImage = processAndSaveImage as ReturnType<typeof vi.fn>;
+const mockProcessAndSaveAvatar = processAndSaveAvatar as ReturnType<typeof vi.fn>;
 const mockValidateFileBuffer = validateFileBuffer as ReturnType<typeof vi.fn>;
 const mockValidateUploadServer = validateUploadServer as ReturnType<typeof vi.fn>;
 
@@ -301,7 +301,7 @@ describe("POST /api/user/profile - 头像上传加固", () => {
     mockValidateFileBuffer.mockResolvedValue({ valid: true, detectedType: "image/jpeg" });
     mockPrepareAvatarReplacement.mockResolvedValue({ previousAvatar: null });
     mockCleanupAvatarUpload.mockResolvedValue(true);
-    mockProcessAndSaveImage.mockResolvedValue({
+    mockProcessAndSaveAvatar.mockResolvedValue({
       url: "/uploads/avatars/new.webp",
       thumbnailUrl: "/uploads/avatars/thumbnail/new.webp",
     });
@@ -374,6 +374,33 @@ describe("POST /api/user/profile - 头像上传加固", () => {
         thumbnailUrl: "/uploads/avatars/thumbnail/new.webp",
       })
     );
+  });
+
+  it("超过 5MB 的头像直接返回 413，不进入处理管线", async () => {
+    const form = new FormData();
+    form.append(
+      "file",
+      new File([new Uint8Array(5 * 1024 * 1024 + 1)], "avatar.jpg", { type: "image/jpeg" })
+    );
+    const req = new NextRequest(new URL("/api/user/profile", "http://localhost:3000"), {
+      method: "POST",
+      body: form,
+    });
+
+    const res = await POST(req);
+
+    expect(res.status).toBe(413);
+    expect(mockProcessAndSaveAvatar).not.toHaveBeenCalled();
+  });
+
+  it("真实类型为 GIF 的头像返回 400（仅允许 JPG/PNG/WebP）", async () => {
+    mockValidateFileBuffer.mockResolvedValue({ valid: true, detectedType: "image/gif" });
+
+    const res = await POST(uploadRequest());
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("INVALID_FILE");
+    expect(mockProcessAndSaveAvatar).not.toHaveBeenCalled();
   });
 });
 

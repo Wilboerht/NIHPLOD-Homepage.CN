@@ -1,11 +1,49 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { getOSSPublicDomain } from "@/lib/ali-oss";
 import { deleteUploadedFile } from "@/lib/upload";
 import { deleteSupportChatImageObject } from "@/lib/support-chat-media";
 import { notifyWithCooldown } from "@/lib/alert-notify";
 
 export function mediaDeletionData(objectKey: string) {
   return { objectKey, nextRetryAt: new Date() };
+}
+
+/** 归一化存储路径，用于判断头像引用（兼容 /uploads 相对路径与完整 URL） */
+function storagePathOf(objectKey: string): string {
+  if (objectKey.startsWith("/")) return objectKey;
+  try {
+    return new URL(objectKey).pathname || objectKey;
+  } catch {
+    return objectKey;
+  }
+}
+
+/** 头像 URL 可能出现的等价形式（本地相对/站点绝对、OSS objectName/公网 URL） */
+function avatarReferenceVariants(objectKey: string): string[] {
+  const variants = new Set<string>([objectKey]);
+  const path = storagePathOf(objectKey);
+  variants.add(path);
+  if (path.startsWith("/uploads/")) {
+    const bases = [
+      process.env.NEXT_PUBLIC_APP_URL,
+      process.env.NEXT_PUBLIC_BASE_URL,
+      process.env.NEXT_PUBLIC_WWW_URL,
+    ];
+    for (const base of bases) {
+      if (!base) continue;
+      try {
+        variants.add(new URL(path, base).href);
+      } catch {
+        // 忽略非法配置
+      }
+    }
+  } else if (path.startsWith("/avatars/")) {
+    const objectName = path.replace(/^\/+/, "");
+    variants.add(objectName);
+    variants.add(`${getOSSPublicDomain()}/${objectName}`);
+  }
+  return [...variants];
 }
 
 export async function processMediaDeletionTasks(limit = 50): Promise<number> {
@@ -51,7 +89,17 @@ export async function processMediaDeletionTasks(limit = 50): Promise<number> {
           select: { assetId: true },
         }),
       ]);
-      if (productImage || articleAsset || articleUsage) {
+      // 头像对象：仍有用户头像引用同一路径（相对/绝对、CDN 别名）时放弃删除，
+      // 避免账户合并、管理员复用同一 URL 等场景误删仍在展示的头像。
+      let avatarReferenced = false;
+      if (/(^|\/)avatars\//.test(task.objectKey)) {
+        const user = await prisma.user.findFirst({
+          where: { avatar: { in: avatarReferenceVariants(task.objectKey) } },
+          select: { id: true },
+        });
+        avatarReferenced = Boolean(user);
+      }
+      if (productImage || articleAsset || articleUsage || avatarReferenced) {
         await prisma.mediaDeletionTask.delete({ where: { id: task.id } });
         continue;
       }

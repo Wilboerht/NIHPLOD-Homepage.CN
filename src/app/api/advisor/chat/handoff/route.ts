@@ -3,8 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { withUserOrOAuthAuth } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
 import {
-  ADVISOR_HANDOFF_MESSAGE,
   advisorAuthOptions,
+  buildAdvisorHandoffMessage,
+  getAdvisorQueuePosition,
   getOrCreateAdvisorConversation,
   hasAdvisorAccess,
   hasAdvisorHumanAccess,
@@ -13,6 +14,7 @@ import {
   SUPPORT_SENDER,
   SUPPORT_STATUS,
 } from "@/lib/advisor-support";
+import { getAdvisorHumanServiceInfo } from "@/lib/advisor-service-hours";
 import { notifySupportHandoff } from "@/lib/support-notify";
 import {
   isSupportStateConflict,
@@ -60,6 +62,7 @@ export const POST = withUserOrOAuthAuth(
       );
     }
 
+    const humanService = getAdvisorHumanServiceInfo();
     let reportSessionId: string | null = null;
     try {
       const body = (await request.json()) as Record<string, unknown> | null;
@@ -88,6 +91,8 @@ export const POST = withUserOrOAuthAuth(
         data: {
           status: conversation.status,
           handoffRequestedAt: conversation.handoffRequestedAt?.toISOString() ?? null,
+          queuePosition: await getAdvisorQueuePosition(conversation),
+          humanService,
         },
       });
     }
@@ -112,7 +117,7 @@ export const POST = withUserOrOAuthAuth(
           data: {
             conversationId: conversation.id,
             senderType: SUPPORT_SENDER.SYSTEM,
-            content: ADVISOR_HANDOFF_MESSAGE,
+            content: buildAdvisorHandoffMessage("request", humanService),
           },
         });
         return next;
@@ -127,6 +132,8 @@ export const POST = withUserOrOAuthAuth(
         data: {
           status: current.status,
           handoffRequestedAt: current.handoffRequestedAt?.toISOString() ?? null,
+          queuePosition: await getAdvisorQueuePosition(current),
+          humanService,
         },
       });
     }
@@ -144,6 +151,12 @@ export const POST = withUserOrOAuthAuth(
       data: {
         status: updated.status,
         handoffRequestedAt: now.toISOString(),
+        queuePosition: await getAdvisorQueuePosition({
+          id: updated.id,
+          status: updated.status,
+          handoffRequestedAt: now,
+        }),
+        humanService,
       },
     });
   },

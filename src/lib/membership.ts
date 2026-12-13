@@ -162,7 +162,7 @@ export const LEVEL_DEFAULT_BENEFITS: Record<MembershipLevel, LevelDefaultBenefit
       { icon: "", title: "不限次测肤", desc: "测肤次数不限，每日上限 10 次" },
       { icon: "", title: "档案永久保留", desc: "肌肤档案终身保留" },
       { icon: "", title: "专属 AI 护肤顾问", desc: "提供专属 AI 护肤顾问服务" },
-      { icon: "", title: "人工专属护肤顾问", desc: "钻石卡可转接人工专属护肤顾问（服务时间内）" },
+      { icon: "", title: "人工专属护肤顾问", desc: "钻石卡可转接人工专属护肤顾问（工作日 10:30–18:00）" },
       { icon: "", title: "积分兑礼", desc: "消费 1 元 = 1 积分，兑礼 1:1.5" },
       { icon: "", title: "生日礼遇", desc: "生日当天赠 200 积分" },
     ],

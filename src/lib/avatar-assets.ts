@@ -22,21 +22,49 @@ function normalizeLocalAvatarUrl(url: string): string {
   }
 }
 
+/**
+ * 头像对象归一化键：
+ * - 本地 /uploads/... 与站内绝对 URL 统一为路径；
+ * - OSS/CDN 绝对 URL 统一为对象路径，避免同一对象因域名别名被判定为不同头像。
+ */
+function normalizeAvatarKey(url: string): string {
+  if (url.startsWith("/")) return url;
+  try {
+    const parsed = new URL(url);
+    return parsed.pathname || url;
+  } catch {
+    return url;
+  }
+}
+
 function sameAvatarUrl(left: string, right: string): boolean {
-  return normalizeLocalAvatarUrl(left) === normalizeLocalAvatarUrl(right);
+  return normalizeAvatarKey(left) === normalizeAvatarKey(right);
 }
 
 export async function cleanupAvatarUpload(upload: AvatarUploadRefs): Promise<boolean> {
-  let succeeded = true;
+  const failedKeys: string[] = [];
   for (const objectKey of getAvatarObjectKeys(upload)) {
     try {
-      await deleteUploadedFile(objectKey);
+      const deleted = await deleteUploadedFile(objectKey);
+      if (!deleted && !objectKey.startsWith("/uploads/")) {
+        // OSS / 未知对象删除失败：进入重试队列，避免仅写日志后永久残留
+        failedKeys.push(objectKey);
+      }
     } catch (error) {
-      succeeded = false;
+      failedKeys.push(objectKey);
       apiConsole.error(`[AvatarAsset] 补偿删除失败: ${objectKey}`, error);
     }
   }
-  return succeeded;
+  if (failedKeys.length > 0) {
+    try {
+      await prisma.mediaDeletionTask.createMany({
+        data: [...new Set(failedKeys)].map((objectKey) => mediaDeletionData(objectKey)),
+      });
+    } catch (queueError) {
+      apiConsole.error("[AvatarAsset] 补偿删除入队失败:", queueError);
+    }
+  }
+  return failedKeys.length === 0;
 }
 
 export async function registerPendingAvatarUpload(
@@ -96,7 +124,7 @@ export async function prepareAvatarReplacement(
   // 只删除登记在当前用户名下的 AvatarAsset。
   // 旧头像若不在 AvatarAsset 中（历史遗留或用户把头像 URL 指向他人头像），
   // 不得凭 URL 形状直接删除，避免跨用户对象删除（IDOR）。
-  // 历史遗留头像会由孤儿清理/人工运营处理，安全优先。
+  // 历史遗留头像可运行 npm run avatars:reconcile 补登记并清理（默认 dry-run）。
   await enqueueMediaDeletions(tx, deletionKeys);
   if (obsolete.length > 0) {
     await tx.avatarAsset.deleteMany({ where: { id: { in: obsolete.map((asset) => asset.id) } } });

@@ -2,12 +2,7 @@
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
 import { AlertTriangle, ExternalLink, Lock, RefreshCw, Sparkles } from "lucide-react";
-import {
-  Alert,
-  DescriptionItem,
-  DescriptionList,
-  Empty,
-} from "@/components/admin";
+import { Alert, DescriptionItem, DescriptionList, Empty } from "@/components/admin";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -15,10 +10,7 @@ import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { apiGet, ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
-import {
-  groupAdvisorProfile,
-  type AdvisorProfileField,
-} from "@/lib/advisor-profile-fields";
+import { groupAdvisorProfile, type AdvisorProfileField } from "@/lib/advisor-profile-fields";
 import type { AdminAdvisorProfilePayload } from "@/types/advisor-profile";
 
 interface UserAdvisorProfilePanelProps {
@@ -32,10 +24,11 @@ function requestProfile(userId: string): Promise<AdminAdvisorProfilePayload> {
 
 function ProfileSkeleton() {
   return (
-    <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+    <div className="space-y-4" aria-busy="true" aria-live="polite">
+      <span className="sr-only">加载中</span>
+      <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
         {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="space-y-2 rounded-control bg-surface-subtle p-3">
+          <div key={index} className="space-y-2">
             <Skeleton className="h-3 w-16" />
             <Skeleton className="h-6 w-24" />
           </div>
@@ -49,9 +42,9 @@ function ProfileSkeleton() {
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="min-w-0 rounded-control bg-surface p-3 ring-1 ring-line-subtle">
+    <div className="min-w-0">
       <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className="mt-1 break-words text-sm text-ink">{children}</dd>
+      <dd className="mt-0.5 break-words text-sm text-ink">{children}</dd>
     </div>
   );
 }
@@ -66,9 +59,9 @@ function ProfileSection({
   children: ReactNode;
 }) {
   return (
-    <section className="space-y-2 border-t border-line pt-4 first:border-t-0 first:pt-0">
+    <section className="space-y-3 border-t border-line pt-4 first:border-t-0 first:pt-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-medium text-ink">{title}</h3>
+        <h3 className="text-sm font-semibold text-ink">{title}</h3>
         {meta}
       </div>
       {children}
@@ -113,10 +106,7 @@ function ConsentLabel({ consent }: { consent: AdminAdvisorProfilePayload["consen
   );
 }
 
-export function UserAdvisorProfilePanel({
-  userId,
-  canReadReport,
-}: UserAdvisorProfilePanelProps) {
+export function UserAdvisorProfilePanel({ userId, canReadReport }: UserAdvisorProfilePanelProps) {
   const { requireTotp, totpModal } = useTotpConfirm();
   const takeLatest = useLatestRequest();
   const [payload, setPayload] = useState<AdminAdvisorProfilePayload | null>(null);
@@ -212,7 +202,7 @@ export function UserAdvisorProfilePanel({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <Lock className="h-4 w-4 text-ink-muted" />
-            <h3 className="text-sm font-medium text-ink">护肤顾问画像</h3>
+            <h3 className="text-sm font-semibold text-ink">护肤顾问画像</h3>
             <Badge variant="warning" size="sm">
               敏感
             </Badge>
@@ -231,16 +221,14 @@ export function UserAdvisorProfilePanel({
         </Button>
       </div>
 
-      <dl className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
         <Fact label="最后更新">
           {payload.updatedAt ? formatDateTime(payload.updatedAt) : "暂无"}
         </Fact>
         <Fact label="AI 处理同意">
           <ConsentLabel consent={payload.consent} />
         </Fact>
-        <Fact label="当前阶段">
-          {currentStage?.value || "暂无"}
-        </Fact>
+        <Fact label="当前阶段">{currentStage?.value || "暂无"}</Fact>
         <Fact label="最新报告">
           {payload.lastReportId ? (
             canReadReport ? (
@@ -273,7 +261,7 @@ export function UserAdvisorProfilePanel({
           {groups.sensitive.length > 0 && (
             <ProfileSection
               title="敏感健康信息"
-              meta={<span className="text-xs text-ink-faint">{groups.sensitive.length} 项</span>}
+              meta={<span className="text-xs text-ink-muted">{groups.sensitive.length} 项</span>}
             >
               <Alert tone="warning" density="sm">
                 仅授权管理员可见，请勿在外部沟通中复制或传播。
@@ -285,7 +273,7 @@ export function UserAdvisorProfilePanel({
           {groups.basic.length > 0 && (
             <ProfileSection
               title="基础护肤档案"
-              meta={<span className="text-xs text-ink-faint">{groups.basic.length} 项</span>}
+              meta={<span className="text-xs text-ink-muted">{groups.basic.length} 项</span>}
             >
               <ProfileFields fields={groups.basic} />
             </ProfileSection>
@@ -294,29 +282,29 @@ export function UserAdvisorProfilePanel({
           {groups.stage.length > 0 && (
             <ProfileSection
               title="护理阶段与方案"
-              meta={<span className="text-xs text-ink-faint">{groups.stage.length} 项</span>}
+              meta={<span className="text-xs text-ink-muted">{groups.stage.length} 项</span>}
             >
               <ProfileFields fields={groups.stage} />
             </ProfileSection>
           )}
 
           {payload.lastPlan && (
-            <details className="rounded-control border border-line bg-surface-subtle">
-              <summary className="cursor-pointer list-none px-3 py-2.5 text-sm text-ink">
+            <details className="border-t border-line pt-4">
+              <summary className="cursor-pointer list-none text-sm font-semibold text-ink">
                 上次方案
               </summary>
-              <p className="whitespace-pre-wrap break-words border-t border-line px-3 py-3 text-sm leading-relaxed text-ink-secondary">
+              <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink-secondary">
                 {payload.lastPlan}
               </p>
             </details>
           )}
 
           {groups.other.length > 0 && (
-            <details className="rounded-control border border-line bg-surface-subtle">
-              <summary className="cursor-pointer list-none px-3 py-2.5 text-sm text-ink">
+            <details className="border-t border-line pt-4">
+              <summary className="cursor-pointer list-none text-sm font-semibold text-ink">
                 其他记录 · {groups.other.length} 项
               </summary>
-              <div className="border-t border-line px-3 py-3">
+              <div className="mt-3">
                 <ProfileFields fields={groups.other} />
               </div>
             </details>
@@ -324,7 +312,7 @@ export function UserAdvisorProfilePanel({
         </div>
       )}
 
-      <p className="text-xs text-ink-faint">
+      <p className="text-xs text-ink-muted">
         画像仅保存在主站，不包含聊天消息正文；如需查看会话，请前往客服工作台。
       </p>
       {totpModal}

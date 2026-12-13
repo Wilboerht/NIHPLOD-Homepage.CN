@@ -2,6 +2,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveMiniprogramClientIds } from "@/lib/miniprogram-clients";
 import { serializeSupportChatAttachments } from "@/lib/support-chat-attachments";
+import { serializeAdvisorProductCards } from "@/lib/advisor-product-cards";
 import type { UserOrOAuthAuthOptions } from "@/lib/auth";
 
 export const ADVISOR_CHANNEL = "ADVISOR";
@@ -51,6 +52,32 @@ export const ADVISOR_IMAGE_QUOTA_HANDOFF_MESSAGE =
 export const ADVISOR_AI_FAILURE_HANDOFF_MESSAGE =
   "AI 顾问暂时无法回复，已为您转接人工顾问，请稍候。";
 
+export type AdvisorHandoffKind = "request" | "image" | "failure";
+
+export interface AdvisorHumanServiceCopy {
+  open: boolean;
+  label: string;
+}
+
+export function buildAdvisorHandoffMessage(
+  kind: AdvisorHandoffKind,
+  service: AdvisorHumanServiceCopy
+): string {
+  if (service.open) {
+    if (kind === "image") return ADVISOR_IMAGE_QUOTA_HANDOFF_MESSAGE;
+    if (kind === "failure") return ADVISOR_AI_FAILURE_HANDOFF_MESSAGE;
+    return ADVISOR_HANDOFF_MESSAGE;
+  }
+
+  if (kind === "image") {
+    return `今日 AI 看图额度已用完，已记录人工请求；人工服务时间为${service.label}，将在下个服务时段处理。`;
+  }
+  if (kind === "failure") {
+    return `AI 顾问暂时无法回复，已记录人工请求；人工服务时间为${service.label}，将在下个服务时段处理。`;
+  }
+  return `已记录人工请求；人工服务时间为${service.label}，将在下个服务时段处理，您可以继续留言。`;
+}
+
 const PROFILE_KEY_RE = /^[\w\u4e00-\u9fff（）()·-]{1,20}$/u;
 const STAGE_DATE_KEYS = new Set(["阶段开始", "随访时间"]);
 const MAX_PROFILE_PATCH_ENTRIES = 32;
@@ -61,6 +88,26 @@ export function hasAdvisorAccess(membershipLevel?: string | null): boolean {
 
 export function hasAdvisorHumanAccess(membershipLevel?: string | null): boolean {
   return ADVISOR_HUMAN_MEMBER_LEVELS.has(membershipLevel ?? "");
+}
+
+export async function getAdvisorQueuePosition(conversation: {
+  id: string;
+  status: string;
+  handoffRequestedAt: Date | null;
+}): Promise<number | null> {
+  if (conversation.status !== SUPPORT_STATUS.HUMAN_REQUESTED || !conversation.handoffRequestedAt) {
+    return null;
+  }
+  const ahead = await prisma.supportConversation.count({
+    where: {
+      channel: ADVISOR_CHANNEL,
+      status: SUPPORT_STATUS.HUMAN_REQUESTED,
+      assignedAdminId: null,
+      id: { not: conversation.id },
+      handoffRequestedAt: { lt: conversation.handoffRequestedAt },
+    },
+  });
+  return ahead + 1;
 }
 
 export function isActiveSupportStatus(status: string): boolean {
@@ -181,7 +228,7 @@ export function serializeSupportMessage(message: {
     senderType: message.senderType,
     clientMessageId: message.clientMessageId,
     content: message.content,
-    metadata: message.metadata ?? null,
+    productCards: serializeAdvisorProductCards(message.metadata),
     attachments: serializeSupportChatAttachments(message.metadata),
     createdAt: message.createdAt.toISOString(),
   };

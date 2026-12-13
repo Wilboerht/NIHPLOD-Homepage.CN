@@ -35,6 +35,7 @@ vi.mock("@/lib/admin-permissions", () => ({
 }));
 vi.mock("@/lib/advisor-support", () => ({
   ADVISOR_CHANNEL: "ADVISOR",
+  hasAdvisorHumanAccess: (level: string) => level === "DIAMOND",
   markConversationReadForAdminTx: vi.fn().mockResolvedValue(0),
   SUPPORT_SENDER: { ADMIN: "ADMIN", USER: "USER", SYSTEM: "SYSTEM" },
   SUPPORT_STATUS: {
@@ -89,7 +90,11 @@ describe("POST /api/admin/customer-service/conversations/[id]/messages", () => {
       jti: "jti-1",
     });
     mocks.hasPermission.mockReturnValue(true);
-    mocks.findFirst.mockResolvedValue({ id: CONVERSATION_ID, status: "AI_ACTIVE" });
+    mocks.findFirst.mockResolvedValue({
+      id: CONVERSATION_ID,
+      status: "AI_ACTIVE",
+      user: { membershipLevel: "DIAMOND" },
+    });
     mocks.createMessage.mockResolvedValue({
       id: "message-1",
       senderType: "ADMIN",
@@ -128,6 +133,19 @@ describe("POST /api/admin/customer-service/conversations/[id]/messages", () => {
   it("rejects empty content", async () => {
     const response = await POST(request("   "), context());
     expect(response.status).toBe(400);
+    expect(mocks.createMessage).not.toHaveBeenCalled();
+  });
+
+  it("拒绝非钻石卡会话的人工接管", async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: CONVERSATION_ID,
+      status: "AI_ACTIVE",
+      user: { membershipLevel: "GOLD" },
+    });
+    const response = await POST(request(), context());
+    const body = await response.json();
+    expect(response.status).toBe(403);
+    expect(body.error.code).toBe("ADVISOR_HUMAN_MEMBER_REQUIRED");
     expect(mocks.createMessage).not.toHaveBeenCalled();
   });
 

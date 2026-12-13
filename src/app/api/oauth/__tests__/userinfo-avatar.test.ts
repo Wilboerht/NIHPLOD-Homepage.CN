@@ -33,8 +33,12 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 const mockUserFindUnique = vi.fn();
+const mockAvatarAssetCount = vi.fn();
 vi.mock("@/lib/prisma", () => ({
-  prisma: { user: { findUnique: (...args: unknown[]) => mockUserFindUnique(...args) } },
+  prisma: {
+    user: { findUnique: (...args: unknown[]) => mockUserFindUnique(...args) },
+    avatarAsset: { count: (...args: unknown[]) => mockAvatarAssetCount(...args) },
+  },
 }));
 
 vi.mock("@/lib/oauth-cors", () => ({
@@ -42,10 +46,10 @@ vi.mock("@/lib/oauth-cors", () => ({
 }));
 
 const mockValidateFileBuffer = vi.fn();
-const mockProcessAndSaveImage = vi.fn();
+const mockProcessAndSaveAvatar = vi.fn();
 vi.mock("@/lib/upload", () => ({
   validateFileBuffer: (...args: unknown[]) => mockValidateFileBuffer(...args),
-  processAndSaveImage: (...args: unknown[]) => mockProcessAndSaveImage(...args),
+  processAndSaveAvatar: (...args: unknown[]) => mockProcessAndSaveAvatar(...args),
 }));
 
 const mockRegisterPendingAvatarUpload = vi.fn();
@@ -90,8 +94,9 @@ describe("POST /api/oauth/userinfo/avatar", () => {
     mockIsBlacklisted.mockReturnValue(false);
     mockVerifyOAuthAccessToken.mockResolvedValue(null);
     mockUserFindUnique.mockResolvedValue({ status: "ACTIVE" });
+    mockAvatarAssetCount.mockResolvedValue(0);
     mockValidateFileBuffer.mockResolvedValue({ valid: true, detectedType: "image/jpeg" });
-    mockProcessAndSaveImage.mockResolvedValue({
+    mockProcessAndSaveAvatar.mockResolvedValue({
       url: "https://cdn.example.com/avatars/a.webp",
       filename: "a.webp",
       size: 100,
@@ -117,7 +122,7 @@ describe("POST /api/oauth/userinfo/avatar", () => {
     expect(res.status).toBe(403);
     const body = await res.json();
     expect(body.error).toBe("insufficient_scope");
-    expect(mockProcessAndSaveImage).not.toHaveBeenCalled();
+    expect(mockProcessAndSaveAvatar).not.toHaveBeenCalled();
   });
 
   it("M2M token 返回 403 且不进入上传流程", async () => {
@@ -128,7 +133,7 @@ describe("POST /api/oauth/userinfo/avatar", () => {
     });
     const res = await POST(uploadRequest());
     expect(res.status).toBe(403);
-    expect(mockProcessAndSaveImage).not.toHaveBeenCalled();
+    expect(mockProcessAndSaveAvatar).not.toHaveBeenCalled();
   });
 
   it("账户非 ACTIVE 返回 403 account_disabled", async () => {
@@ -155,20 +160,20 @@ describe("POST /api/oauth/userinfo/avatar", () => {
     expect(res.status).toBe(400);
     const body = await res.json();
     expect(body.error.code).toBe("INVALID_FILE_TYPE");
-    expect(mockProcessAndSaveImage).not.toHaveBeenCalled();
+    expect(mockProcessAndSaveAvatar).not.toHaveBeenCalled();
   });
 
   it("文件超过 5MB 返回 413", async () => {
     authedToken();
     const res = await POST(uploadRequest({ size: 5 * 1024 * 1024 + 1 }));
     expect(res.status).toBe(413);
-    expect(mockProcessAndSaveImage).not.toHaveBeenCalled();
+    expect(mockProcessAndSaveAvatar).not.toHaveBeenCalled();
   });
 
   it("上传成功返回绝对 URL（本地存储相对路径自动补全）", async () => {
     authedToken();
     process.env.NEXT_PUBLIC_APP_URL = "https://nihplod.cn";
-    mockProcessAndSaveImage.mockResolvedValue({
+    mockProcessAndSaveAvatar.mockResolvedValue({
       url: "/uploads/avatars/a.webp",
       filename: "a.webp",
       size: 100,
@@ -178,11 +183,7 @@ describe("POST /api/oauth/userinfo/avatar", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
     expect(body.data.url).toBe("https://nihplod.cn/uploads/avatars/a.webp");
-    expect(mockProcessAndSaveImage).toHaveBeenCalledWith(
-      expect.any(Buffer),
-      "avatar-user-1",
-      "avatars"
-    );
+    expect(mockProcessAndSaveAvatar).toHaveBeenCalledWith(expect.any(Buffer), "avatar-user-1");
     expect(mockRegisterPendingAvatarUpload).toHaveBeenCalledWith(
       "user-1",
       expect.objectContaining({ url: "/uploads/avatars/a.webp" })
@@ -199,5 +200,17 @@ describe("POST /api/oauth/userinfo/avatar", () => {
     expect(mockCleanupAvatarUpload).toHaveBeenCalledWith(
       expect.objectContaining({ url: "https://cdn.example.com/avatars/a.webp" })
     );
+  });
+
+  it("待确认上传过多时返回 429，防止堆积孤儿文件", async () => {
+    authedToken();
+    mockAvatarAssetCount.mockResolvedValue(20);
+
+    const res = await POST(uploadRequest());
+
+    expect(res.status).toBe(429);
+    const body = await res.json();
+    expect(body.error).toBe("too_many_pending_uploads");
+    expect(mockProcessAndSaveAvatar).not.toHaveBeenCalled();
   });
 });

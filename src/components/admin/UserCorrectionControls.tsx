@@ -1,6 +1,9 @@
 "use client";
 
 import { useState } from "react";
+import { Alert } from "@/components/admin/Alert";
+import { UserAvatar } from "@/components/admin/UserAvatar";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -121,12 +124,19 @@ function ProfileCorrectionModal({
           value={birthday}
           onChange={(e) => setBirthday(e.target.value)}
         />
-        <Input
-          label="头像 URL"
-          value={avatar}
-          onChange={(e) => setAvatar(e.target.value)}
-          placeholder="仅允许官网或自有 OSS 地址"
-        />
+        <div className="flex items-end gap-3 sm:col-span-2">
+          <div className="mb-1.5 shrink-0">
+            <UserAvatar src={avatar} name={nickname} size="md" />
+          </div>
+          <div className="min-w-0 flex-1">
+            <Input
+              label="头像 URL"
+              value={avatar}
+              onChange={(e) => setAvatar(e.target.value)}
+              placeholder="仅允许官网或自有 OSS 地址"
+            />
+          </div>
+        </div>
         <div className="sm:col-span-2">
           <Textarea
             label="操作原因/工单号"
@@ -136,7 +146,7 @@ function ProfileCorrectionModal({
           />
         </div>
       </div>
-      <div className="mt-5 flex justify-end gap-2">
+      <div className="mt-4 flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           取消
         </Button>
@@ -197,16 +207,15 @@ export function AddressCorrectionPanel({
   };
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-3">
-        <p className="text-xs text-ink-muted">共 {addresses.length} 条收货地址</p>
+      <div className="flex items-center justify-end pb-3">
         <Button size="sm" disabled={!canReadSensitive} onClick={() => setEditing(null)}>
           新增地址
         </Button>
       </div>
       {!canReadSensitive && (
-        <p className="pb-3 text-xs text-status-warning-strong">
+        <Alert tone="warning" density="sm" className="mb-3">
           地址纠错需要完整手机号与地址查看权限，请先完成敏感信息访问验证。
-        </p>
+        </Alert>
       )}
       {addresses.length === 0 ? (
         <Empty
@@ -216,23 +225,14 @@ export function AddressCorrectionPanel({
           className="py-8"
         />
       ) : (
-        <div className="grid gap-2 sm:grid-cols-2">
+        <div className="divide-y divide-line border-y border-line">
           {addresses.map((address) => (
-            <div
-              key={address.id}
-              className="flex min-w-0 flex-col rounded-control border border-line p-3"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <p className="text-sm font-medium text-ink">{address.recipient}</p>
-                    <span className="text-xs text-ink-muted">{address.phone}</span>
-                    {address.isDefault && (
-                      <span className="rounded bg-brand-primary/10 px-1.5 py-0.5 text-xs text-brand-primary">
-                        默认
-                      </span>
-                    )}
-                  </div>
+            <div key={address.id} className="py-3">
+              <div className="flex flex-wrap items-start justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <p className="text-sm font-medium text-ink">{address.recipient}</p>
+                  <span className="text-xs text-ink-muted">{address.phone}</span>
+                  {address.isDefault && <Badge variant="primary">默认</Badge>}
                 </div>
                 <div className="flex shrink-0 gap-1">
                   <Button
@@ -254,7 +254,7 @@ export function AddressCorrectionPanel({
                   </Button>
                 </div>
               </div>
-              <p className="mt-2 text-xs leading-5 text-ink-secondary">
+              <p className="mt-1 text-sm leading-5 text-ink-secondary">
                 {address.region} {address.detail}
               </p>
             </div>
@@ -387,7 +387,7 @@ function AddressFormModal({
           />
         </div>
       </div>
-      <div className="mt-5 flex justify-end gap-2">
+      <div className="mt-4 flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           取消
         </Button>
@@ -547,7 +547,7 @@ function RecipientModal({
           />
         </div>
       </div>
-      <div className="mt-5 flex justify-end gap-2">
+      <div className="mt-4 flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           取消
         </Button>
@@ -619,7 +619,7 @@ function AfterSalesRequestModal({
           onChange={(e) => setTicketReason(e.target.value)}
         />
       </div>
-      <div className="mt-5 flex justify-end gap-2">
+      <div className="mt-4 flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           取消
         </Button>
@@ -684,7 +684,7 @@ function ReturnShipmentModal({
           onChange={(e) => setReason(e.target.value)}
         />
       </div>
-      <div className="mt-5 flex justify-end gap-2">
+      <div className="mt-4 flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           取消
         </Button>

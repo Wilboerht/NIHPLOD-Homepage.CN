@@ -7,7 +7,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/upload", () => ({
   validateFileBuffer: mocks.validate,
-  processAndSaveImage: mocks.save,
+  processAndSaveAvatar: mocks.save,
 }));
 vi.mock("@/lib/avatar-assets", () => ({ cleanupAvatarUpload: vi.fn() }));
 vi.mock("@/lib/logger", () => ({

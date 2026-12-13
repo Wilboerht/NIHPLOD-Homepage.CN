@@ -16,7 +16,6 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { useRouter } from "next/navigation";
 import { apiGet } from "@/lib/api-client";
 import type { AdminPermission } from "@/lib/admin-permissions";
 
@@ -48,7 +47,6 @@ export interface AdminSessionValue {
 const AdminSessionContext = createContext<AdminSessionValue | null>(null);
 
 export function AdminSessionProvider({ children }: { children: ReactNode }) {
-  const router = useRouter();
   const [id, setId] = useState<string | undefined>(undefined);
   const [role, setRole] = useState<string | undefined>(undefined);
   const [name, setName] = useState<string | undefined>(undefined);
@@ -77,8 +75,9 @@ export function AdminSessionProvider({ children }: { children: ReactNode }) {
         if (status === 401) {
           // 管理员账号被删除/禁用、改密/改角色导致 tokenVersion 失效，或会话过期。
           // reauth=1 让 middleware 放行登录页，避免与 /admin 的失效重定向死循环。
+          // 用整页 replace 而不是客户端跳转：清空 Router Cache，避免后退回到旧管理页。
           setRedirecting(true);
-          router.push("/admin-login?reauth=1");
+          window.location.replace("/admin-login?reauth=1");
           return;
         }
         setError(true);
@@ -89,7 +88,7 @@ export function AdminSessionProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [router, reloadKey]);
+  }, [reloadKey]);
 
   const refresh = useCallback(() => {
     setLoading(true);

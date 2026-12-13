@@ -5,6 +5,7 @@ import { rateLimit } from "@/lib/ratelimit";
 import {
   ADVISOR_CHANNEL,
   advisorAuthOptions,
+  getAdvisorQueuePosition,
   getOrCreateAdvisorConversation,
   hasAdvisorAccess,
   hasAdvisorHumanAccess,
@@ -20,6 +21,7 @@ import {
   getAdvisorAiConsent,
 } from "@/lib/advisor-consent";
 import { getSupportChatImageQuota } from "@/lib/support-chat-quota";
+import { getAdvisorHumanServiceInfo } from "@/lib/advisor-service-hours";
 
 export const dynamic = "force-dynamic";
 
@@ -72,6 +74,7 @@ export const GET = withUserOrOAuthAuth(async (_request: NextRequest, payload) =>
   }
 
   const conversation = await getOrCreateAdvisorConversation(user.id);
+  const queuePosition = await getAdvisorQueuePosition(conversation);
   const [page, profile, consent, imageQuota] = await Promise.all([
     listMessagesPage(conversation.id, { limit: 50 }),
     prisma.advisorProfile.findUnique({ where: { userId: user.id } }),
@@ -90,6 +93,7 @@ export const GET = withUserOrOAuthAuth(async (_request: NextRequest, payload) =>
         allowed: true,
         membershipLevel: user.membershipLevel,
         humanAdvisor: hasAdvisorHumanAccess(user.membershipLevel),
+        humanService: getAdvisorHumanServiceInfo(),
       },
       user: {
         id: user.id,
@@ -103,6 +107,7 @@ export const GET = withUserOrOAuthAuth(async (_request: NextRequest, payload) =>
         latestReportId: conversation.latestReportId,
         lastMessageAt: conversation.lastMessageAt.toISOString(),
         handoffRequestedAt: conversation.handoffRequestedAt?.toISOString() ?? null,
+        queuePosition,
       },
       consent: {
         required: !aiConsentGranted,

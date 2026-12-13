@@ -200,7 +200,7 @@ export function MediaLibraryDialog({
                     >
                       {item.filename || item.url}
                     </p>
-                    <p className="text-[11px] text-ink-muted">
+                    <p className="text-xs text-ink-muted">
                       {item.width && item.height ? `${item.width}×${item.height} · ` : ""}
                       {formatSize(item.sizeBytes)} · {formatDate(item.createdAt)}
                     </p>

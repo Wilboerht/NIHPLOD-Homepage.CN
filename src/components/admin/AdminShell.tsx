@@ -339,12 +339,22 @@ export function AdminShell({
   // 任意管理端请求返回 401 时统一跳转登录页
   useEffect(() => {
     const handler = () => {
-      router.push("/admin-login?reauth=1");
-      router.refresh();
+      // 整页 replace：清空 Router Cache，避免后退回到已失效的管理页
+      window.location.replace("/admin-login?reauth=1");
     };
     window.addEventListener(ADMIN_SESSION_EXPIRED_EVENT, handler);
     return () => window.removeEventListener(ADMIN_SESSION_EXPIRED_EVENT, handler);
-  }, [router]);
+  }, []);
+
+  // 浏览器 BFCache 可能在登出/会话失效后直接恢复管理页旧 DOM。
+  // pageshow.persisted 时强制整页重载，让 proxy 与服务端门禁重新校验会话。
+  useEffect(() => {
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) window.location.reload();
+    };
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, []);
 
   // 注销重试、消费审核等操作完成后，页面可通知侧边栏重新拉取待处理数量
   useEffect(() => {
@@ -468,8 +478,9 @@ export function AdminShell({
       if (result?.revocationFailed) {
         toast.error(result.message || "本地已登出，但服务端会话撤销未完成");
       }
-      router.push("/admin-login?reauth=1");
-      router.refresh();
+      // 用 replace 做整页导航：避免登出后历史栈仍保留管理页，
+      // 同时清空客户端 Router Cache 与组件内存状态。
+      window.location.replace("/admin-login?reauth=1");
     } catch (error) {
       apiConsole.error("登出失败:", error);
       toast.error("退出登录失败，请重试");

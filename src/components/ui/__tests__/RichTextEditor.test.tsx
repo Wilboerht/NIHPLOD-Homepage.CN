@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { sanitizeArticleHtml } from "@/lib/html-sanitize";
 import { RichTextEditor } from "../RichTextEditor";
@@ -119,6 +119,75 @@ describe("RichTextEditor", () => {
     unmount();
     warn.mockRestore();
     open.mockRestore();
+  });
+
+  it("图片上传后通过内联输入填写替代文本再插入", async () => {
+    const onImageUpload = vi.fn().mockResolvedValue("/uploads/articles/new.webp");
+    const onUploadingChange = vi.fn();
+    const { onChange } = renderEditor({
+      value: "<p>正文</p>",
+      enableImages: true,
+      onImageUpload,
+      onImageUploadingChange: onUploadingChange,
+    });
+    const editorRoot = await screen.findByRole("textbox");
+
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement;
+    const file = new File(["image"], "a.png", { type: "image/png" });
+    fireEvent.change(fileInput, { target: { files: [file] } });
+
+    await waitFor(() => expect(onImageUpload).toHaveBeenCalledWith(file));
+    const altInput = await screen.findByLabelText("图片替代文本（可留空）");
+    expect(onUploadingChange).toHaveBeenCalledWith(true);
+
+    fireEvent.change(altInput, { target: { value: "产品图" } });
+    fireEvent.click(screen.getByRole("button", { name: "插入" }));
+
+    await waitFor(() => expect(editorRoot.querySelector("img")).toBeTruthy());
+    expect(editorRoot.querySelector("img")?.getAttribute("alt")).toBe("产品图");
+    expect(onUploadingChange).toHaveBeenLastCalledWith(false);
+    const html = onChange.mock.calls.at(-1)?.[0] as string;
+    expect(html).toContain('alt="产品图"');
+  });
+
+  it("选中图片后可添加与移除图注", async () => {
+    renderEditor({
+      value: '<img src="/uploads/articles/a.webp" alt="图">',
+      enableImages: true,
+    });
+    const editorRoot = await screen.findByRole("textbox");
+    const image = editorRoot.querySelector("img");
+    expect(image).toBeTruthy();
+
+    fireEvent.click(image!);
+
+    const addCaption = await screen.findByRole("button", { name: "添加图注" });
+    fireEvent.click(addCaption);
+    await waitFor(() => expect(editorRoot.querySelector("figure")).toBeTruthy());
+    expect(editorRoot.querySelector("figcaption")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "移除图注" }));
+    await waitFor(() => expect(editorRoot.querySelector("figure")).toBeNull());
+    expect(editorRoot.querySelector("img")).toBeTruthy();
+  });
+
+  it("链接弹层支持点击外部与 Esc 关闭", async () => {
+    renderEditor({ value: "<p>正文</p>" });
+    await screen.findByRole("textbox");
+
+    fireEvent.click(screen.getByRole("button", { name: "添加链接" }));
+    expect(await screen.findByLabelText("链接地址")).toBeInTheDocument();
+
+    act(() => {
+      document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
+    });
+    await waitFor(() => expect(screen.queryByLabelText("链接地址")).toBeNull());
+
+    fireEvent.click(screen.getByRole("button", { name: "添加链接" }));
+    expect(await screen.findByLabelText("链接地址")).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: "Escape" });
+    await waitFor(() => expect(screen.queryByLabelText("链接地址")).toBeNull());
   });
 
   it("工具栏隐藏的标题级别仍保留已有内容", async () => {

@@ -38,9 +38,9 @@ export function UserAccountSecurityTools({
   const [dialog, setDialog] = useState<"phone" | "identity" | "merge" | null>(null);
   return (
     <div className="space-y-3">
-      <div className="rounded-control bg-surface-subtle px-3 py-3">
+      <div className="border border-line bg-surface-subtle px-3 py-2.5">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <p className="max-w-xl text-xs leading-5 text-ink-muted">
+          <p className="max-w-xl text-sm text-ink-muted">
             手机号换绑和账户合并会先预检；非 owner 提交后必须由另一位 owner
             审批。合并会停用源账户，目标账户密码不变。
           </p>
@@ -254,9 +254,9 @@ function IdentityBindModal({
   return (
     <Modal open onClose={onClose} title="绑定外部身份" size="md" closeOnBackdrop={false}>
       <div className="space-y-4">
-        <p className="text-xs text-status-warning-strong">
+        <Alert tone="warning" density="sm">
           仅用于核验过身份归属的客服纠错。若标识已经属于另一账户，系统会拒绝，不能覆盖。
-        </p>
+        </Alert>
         <Select
           label="平台"
           value={provider}
@@ -508,21 +508,23 @@ function DeviceAdminList({
     }
   };
   return (
-    <div className="overflow-hidden rounded-control border border-line">
-      <div className="flex items-center justify-between gap-2 border-b border-line bg-surface-subtle px-3 py-1.5">
-        <p className="text-sm font-medium">活跃设备</p>
+    <div className="space-y-3">
+      <div className="flex items-center justify-between gap-2">
+        <p className="text-sm font-semibold text-ink">活跃设备</p>
         <Button size="sm" variant="ghost" loading={loading} onClick={() => void load()}>
           {devices ? "刷新设备" : "查看设备"}
         </Button>
       </div>
       {devices && (
-        <div className="divide-y divide-line">
-          {devices.length === 0 && <p className="px-3 py-4 text-xs text-ink-muted">暂无活跃设备</p>}
+        <div className="divide-y divide-line border-y border-line">
+          {devices.length === 0 && (
+            <p className="py-4 text-center text-xs text-ink-muted">暂无活跃设备</p>
+          )}
           {devices.map((device) => (
-            <div key={device.id} className="flex flex-wrap items-center gap-2 px-3 py-2 text-xs">
-              <span className="font-medium text-ink">{device.deviceName}</span>
-              <span className="text-ink-muted">{device.ipAddress}</span>
-              <span className="text-ink-muted">
+            <div key={device.id} className="flex flex-wrap items-center gap-2 py-2.5">
+              <span className="text-sm font-medium text-ink">{device.deviceName}</span>
+              <span className="text-xs text-ink-muted">{device.ipAddress}</span>
+              <span className="text-xs text-ink-muted">
                 最近活跃 {new Date(device.lastActiveAt).toLocaleString("zh-CN")}
               </span>
               <Button

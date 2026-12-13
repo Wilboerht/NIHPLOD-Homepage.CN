@@ -2,7 +2,7 @@
 
 ## 能力
 
-- 会员权益：REGULAR 无顾问；SILVER / GOLD 仅 AI 顾问；DIAMOND 额外拥有“人工专属护肤顾问”转人工权益。
+- 会员权益：REGULAR 无顾问；SILVER / GOLD 仅 AI 顾问；DIAMOND 额外拥有“人工专属护肤顾问”转人工权益（工作日 10:30–18:00；非服务时间可留言，下个服务时段处理）。
 - 用户 / 客服均可发送图片：JPG / PNG / WebP，单条 1 张，≤5MB，服务端压缩为 WebP（最长边 1600px）。
 - AI 看图：用户图片在 `AI_ACTIVE` / `CLOSED` 且额度未用尽时，主站把图片 data URL 传给 AI 服务
   `POST /api/internal/advisor/chat`；AI 成功回复后消耗 1 次额度。
@@ -15,6 +15,9 @@
 - 文本容量：`ADVISOR_CHAT_TEXT_DAILY_LIMIT`（默认 300 条/天）、
   `ADVISOR_CHAT_MAX_MESSAGES`（默认 5000 条/会话）；只限制进入 AI 的消息，转人工不受限。
 - AI 失败/超时/文本日限额：`ADVISOR_CHAT_AUTO_HANDOFF_ON_AI_FAILURE`（默认 true）自动转人工并通知。
+- 产品卡片：AI 仅在商品上下文真正注入且通过 `[商品: ID]` 或正文产品名选中后生成；客服也可以在管理端搜索已上架产品并手动发送卡片（每消息最多 3 个）。卡片数据由服务端回查安全字段，主站再次校验产品 ID、图片、价格和购买平台后落库；用户端不解析模型原始文本。
+- 人工排队：`ADVISOR_ADMIN_ACTIVE_LIMIT`（默认 5）限制每客服并行接待；`ADVISOR_QUEUE_STRICT_FIFO`（默认 true）要求按转人工时间接待；用户端返回 `queuePosition`。
+- 人工服务时间：`ADVISOR_HUMAN_SERVICE_START/END/WEEKDAYS/TIMEZONE`，并支持 `ADVISOR_HUMAN_SERVICE_HOLIDAYS` 与 `ADVISOR_HUMAN_SERVICE_WORKDAY_OVERRIDES`（逗号分隔 YYYY-MM-DD）。
 
 ## 存储
 
@@ -68,6 +71,10 @@
 2. 建议在 `.env` 确认/设置：
    ```bash
    ADVISOR_CHAT_AUTO_HANDOFF_ON_AI_FAILURE=true
+   ADVISOR_HUMAN_SERVICE_START=10:30
+   ADVISOR_HUMAN_SERVICE_END=18:00
+   ADVISOR_HUMAN_SERVICE_WEEKDAYS=1-5
+   ADVISOR_HUMAN_SERVICE_TIMEZONE=Asia/Shanghai
    ADVISOR_CHAT_TEXT_DAILY_LIMIT=300
    ADVISOR_CHAT_MAX_MESSAGES=5000
    ADVISOR_CHAT_IMAGE_TOTAL_COUNT=500

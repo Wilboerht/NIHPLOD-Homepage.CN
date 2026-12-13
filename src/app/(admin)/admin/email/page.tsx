@@ -885,16 +885,16 @@ function AdminEmailContent() {
                 已显示 {Math.min(items.length, total)} / 共 {total} 封
               </span>
               <span className="hidden items-center gap-1.5 text-xs text-ink-muted xl:flex">
-                <kbd className="rounded border border-line bg-surface-muted px-1 font-mono text-[10px] leading-4">
+                <kbd className="rounded border border-line bg-surface-muted px-1 font-mono text-xs leading-4">
                   j
                 </kbd>
-                <kbd className="rounded border border-line bg-surface-muted px-1 font-mono text-[10px] leading-4">
+                <kbd className="rounded border border-line bg-surface-muted px-1 font-mono text-xs leading-4">
                   k
                 </kbd>
                 <span>切换</span>
                 {canWrite && (
                   <>
-                    <kbd className="ml-1 rounded border border-line bg-surface-muted px-1 font-mono text-[10px] leading-4">
+                    <kbd className="ml-1 rounded border border-line bg-surface-muted px-1 font-mono text-xs leading-4">
                       r
                     </kbd>
                     <span>回复</span>

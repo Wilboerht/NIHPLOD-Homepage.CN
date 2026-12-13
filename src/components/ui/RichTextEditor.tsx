@@ -6,10 +6,19 @@ import StarterKit from "@tiptap/starter-kit";
 import Placeholder from "@tiptap/extension-placeholder";
 import TipTapImage from "@tiptap/extension-image";
 import { TableKit } from "@tiptap/extension-table";
+import { NodeSelection } from "@tiptap/pm/state";
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
-import { Figcaption, Figure } from "./rich-text-figure";
+import {
+  Figcaption,
+  Figure,
+  getActiveFigure,
+  removeFigureCaption,
+  wrapSelectedImageInFigure,
+} from "./rich-text-figure";
 import {
   Bold,
+  Captions,
+  CaptionsOff,
   Columns2,
   Columns3,
   Heading1,
@@ -112,12 +121,17 @@ export function RichTextEditor({
   onImageUploadingChange,
 }: RichTextEditorProps) {
   const editorId = useId();
+  const altInputId = useId();
   const [isFocused, setIsFocused] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
   const [showLinkInput, setShowLinkInput] = useState(false);
   const [imageError, setImageError] = useState<string | null>(null);
   const [imageUploading, setImageUploading] = useState(false);
+  const [pendingImage, setPendingImage] = useState<string | null>(null);
+  const [pendingImageAlt, setPendingImageAlt] = useState("");
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const altInputRef = useRef<HTMLInputElement>(null);
+  const linkPopoverRef = useRef<HTMLDivElement>(null);
 
   const tableExtensions = useMemo(
     () => (enableTables ? [TableKit.configure({ table: { resizable: false } })] : []),
@@ -186,6 +200,27 @@ export function RichTextEditor({
     }
   }, [value, editor]);
 
+  // 链接弹层：点击外部或按 Esc 关闭，避免长期停留遮挡编辑区
+  useEffect(() => {
+    if (!showLinkInput) return;
+    const close = () => {
+      setShowLinkInput(false);
+      setLinkUrl("");
+    };
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!linkPopoverRef.current?.contains(event.target as Node)) close();
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") close();
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [showLinkInput]);
+
   const applyLink = useCallback(
     (rawUrl: string) => {
       if (!editor) return;
@@ -208,24 +243,43 @@ export function RichTextEditor({
 
   const handleImageFile = useCallback(
     async (file: File | null) => {
-      if (!file || !editor || !onImageUpload || imageUploading) return;
+      if (!file || !editor || !onImageUpload || imageUploading || pendingImage) return;
       setImageError(null);
       setImageUploading(true);
       onImageUploadingChange?.(true);
       try {
         const src = await onImageUpload(file);
-        const alt = window.prompt("请输入图片替代文本（用于 SEO 与无障碍，可留空）", "") ?? "";
-        editor.chain().focus().setImage({ src, alt: alt.trim() }).run();
+        setPendingImage(src);
+        setPendingImageAlt("");
       } catch (error) {
         setImageError(error instanceof Error ? error.message : "图片上传失败，请重试");
+        onImageUploadingChange?.(false);
       } finally {
         setImageUploading(false);
-        onImageUploadingChange?.(false);
         if (imageInputRef.current) imageInputRef.current.value = "";
       }
     },
-    [editor, onImageUpload, imageUploading, onImageUploadingChange]
+    [editor, onImageUpload, imageUploading, pendingImage, onImageUploadingChange]
   );
+
+  const confirmPendingImage = useCallback(() => {
+    if (!editor || !pendingImage) return;
+    editor.chain().focus().setImage({ src: pendingImage, alt: pendingImageAlt.trim() }).run();
+    setPendingImage(null);
+    setPendingImageAlt("");
+    onImageUploadingChange?.(false);
+  }, [editor, pendingImage, pendingImageAlt, onImageUploadingChange]);
+
+  const cancelPendingImage = useCallback(() => {
+    if (!pendingImage) return;
+    setPendingImage(null);
+    setPendingImageAlt("");
+    onImageUploadingChange?.(false);
+  }, [pendingImage, onImageUploadingChange]);
+
+  useEffect(() => {
+    if (pendingImage) altInputRef.current?.focus();
+  }, [pendingImage]);
 
   if (!editor) {
     return (
@@ -235,6 +289,15 @@ export function RichTextEditor({
       </div>
     );
   }
+
+  const imageSelected =
+    editor.state.selection instanceof NodeSelection &&
+    editor.state.selection.node.type.name === "image";
+  const activeFigure = getActiveFigure(editor);
+  let figureHasCaption = false;
+  activeFigure?.node.forEach((child) => {
+    if (child.type.name === "figcaption") figureHasCaption = true;
+  });
 
   return (
     <div className={className}>
@@ -351,11 +414,13 @@ export function RichTextEditor({
           </ToolbarButton>
 
           {/* 链接 */}
-          <div className="relative">
+          <div className="relative" ref={linkPopoverRef}>
             <ToolbarButton
               onClick={() => {
                 if (editor.isActive("link")) {
                   editor.chain().focus().unsetLink().run();
+                  setShowLinkInput(false);
+                  setLinkUrl("");
                 } else {
                   setShowLinkInput(!showLinkInput);
                   const previousUrl = editor.getAttributes("link").href;
@@ -408,8 +473,14 @@ export function RichTextEditor({
               <div className="mx-1 h-5 w-px bg-brand-charcoal/20" />
               <ToolbarButton
                 onClick={() => imageInputRef.current?.click()}
-                disabled={imageUploading}
-                title={imageUploading ? "图片上传中..." : "插入图片"}
+                disabled={imageUploading || Boolean(pendingImage)}
+                title={
+                  imageUploading
+                    ? "图片上传中..."
+                    : pendingImage
+                      ? "请先完成当前图片填写"
+                      : "插入图片"
+                }
               >
                 <ImagePlus className="h-4 w-4" />
               </ToolbarButton>
@@ -421,6 +492,17 @@ export function RichTextEditor({
                 onChange={(e) => void handleImageFile(e.target.files?.[0] ?? null)}
               />
             </>
+          )}
+
+          {enableImages && !activeFigure && imageSelected && (
+            <ToolbarButton onClick={() => wrapSelectedImageInFigure(editor)} title="添加图注">
+              <Captions className="h-4 w-4" />
+            </ToolbarButton>
+          )}
+          {enableImages && activeFigure && figureHasCaption && (
+            <ToolbarButton onClick={() => removeFigureCaption(editor)} title="移除图注">
+              <CaptionsOff className="h-4 w-4" />
+            </ToolbarButton>
           )}
 
           {enableTables && (
@@ -495,6 +577,48 @@ export function RichTextEditor({
             <Redo className="h-4 w-4" />
           </ToolbarButton>
         </div>
+
+        {/* 图片替代文本（上传完成后、插入前填写） */}
+        {pendingImage && (
+          <div className="flex flex-wrap items-center gap-2 border-b border-line-strong bg-surface-muted px-2 py-1.5">
+            <label htmlFor={altInputId} className="text-xs text-ink-muted">
+              图片替代文本（可留空）
+            </label>
+            <input
+              ref={altInputRef}
+              id={altInputId}
+              type="text"
+              value={pendingImageAlt}
+              onChange={(event) => setPendingImageAlt(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  confirmPendingImage();
+                }
+                if (event.key === "Escape") {
+                  event.preventDefault();
+                  cancelPendingImage();
+                }
+              }}
+              className="min-w-0 flex-1 rounded border border-line-strong px-2 py-1 text-xs focus:border-brand-primary focus:outline-none"
+              placeholder="用于 SEO 与无障碍，可留空"
+            />
+            <button
+              type="button"
+              onClick={confirmPendingImage}
+              className="rounded bg-brand-primary px-2 py-1 text-xs text-white hover:bg-brand-primary/90"
+            >
+              插入
+            </button>
+            <button
+              type="button"
+              onClick={cancelPendingImage}
+              className="rounded border border-line-strong px-2 py-1 text-xs text-ink-secondary hover:bg-surface-hover"
+            >
+              取消
+            </button>
+          </div>
+        )}
 
         {/* 编辑区域 */}
         <div className="relative" style={{ "--rte-min-height": minHeight } as React.CSSProperties}>

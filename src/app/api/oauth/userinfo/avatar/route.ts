@@ -2,9 +2,9 @@
  * OAuth 2.0 用户头像上传端点
  * POST /api/oauth/userinfo/avatar - 上传头像图片（multipart/form-data，字段名 file）
  *
- * 要求 scope 含 profile:write（与资料修改同权限）。图片经服务端压缩（sharp）后
- * 存入公开存储（OSS / 本地），返回绝对 URL；调用方随后 PATCH（或 PUT）
- * /api/oauth/userinfo 将 avatar 更新为该 URL。
+ * 要求 scope 含 profile:write（与资料修改同权限）。图片经服务端压缩（sharp，512px/q80，
+ * 不生成缩略图等派生文件）后存入公开存储（OSS / 本地），返回绝对 URL；调用方随后 PATCH
+ * （或 PUT）/api/oauth/userinfo 将 avatar 更新为该 URL。
  *
  * 为什么需要本端点：/api/oss/sign 与 /api/upload 仅认主站会话/管理员凭证，
  * 微信小程序（OAuth Bearer，且 wx.uploadFile 无法携带签名流程）没有可用的上传通道。
@@ -16,10 +16,11 @@ import { getOAuthCorsHeaders } from "@/lib/oauth-cors";
 import { scheduleSsoEvent } from "@/lib/sso-audit";
 import { authenticateOAuthResourceRequest, isM2mPayload } from "@/lib/oauth-resource-auth";
 import { guardOAuthUserActive } from "@/lib/oauth-user-guard";
+import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import { isBodyTooLargeError, payloadTooLargeResponse, readFormDataBody } from "@/lib/request-body";
-import { processAndSaveImage, validateFileBuffer } from "@/lib/upload";
+import { processAndSaveAvatar, validateFileBuffer } from "@/lib/upload";
 import { apiConsole } from "@/lib/logger";
 import { cleanupAvatarUpload, registerPendingAvatarUpload } from "@/lib/avatar-assets";
 import { getIssuer } from "@/lib/oauth-constants";
@@ -27,6 +28,8 @@ import { getIssuer } from "@/lib/oauth-constants";
 export const dynamic = "force-dynamic";
 
 const MAX_AVATAR_SIZE = 5 * 1024 * 1024; // 5MB
+/** 同一用户最多保留的“已上传但未写入资料”的头像数，防止只传不绑耗尽存储 */
+const MAX_PENDING_AVATAR_UPLOADS = 20;
 /** 头像允许的图片真实类型（validateFileBuffer 输出） */
 const ALLOWED_DETECTED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
@@ -81,6 +84,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // 待确认上传上限：防止客户端只上传不 PATCH，堆积孤儿文件
+    const pendingUploads = await prisma.avatarAsset.count({
+      where: { userId: payload.id, attachedAt: null },
+    });
+    if (pendingUploads >= MAX_PENDING_AVATAR_UPLOADS) {
+      return resJson(
+        {
+          error: "too_many_pending_uploads",
+          error_description: "待确认的头像上传过多，请稍后再试",
+        },
+        429
+      );
+    }
+
     // 解析 multipart 前按 Content-Length 粗筛，避免超大请求体完整缓冲进内存
     const contentLength = Number(request.headers.get("content-length") || 0);
     if (contentLength > MAX_AVATAR_SIZE + 512 * 1024) {
@@ -119,8 +136,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 服务端压缩处理（sharp）后存入公开存储
-    const result = await processAndSaveImage(buffer, `avatar-${payload.id}`, "avatars");
+    // 服务端压缩处理（sharp）后存入公开存储（512px、q80、无派生文件）
+    const result = await processAndSaveAvatar(buffer, `avatar-${payload.id}`);
 
     // 本地存储模式返回相对路径（/uploads/...）：补全为绝对地址，
     // 以满足小程序 <image> 直接加载；getIssuer 统一回退链，避免环境变量缺失时返回相对路径

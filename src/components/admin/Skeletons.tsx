@@ -76,6 +76,21 @@ export function CardListSkeleton({ count = 4, className }: BaseSkeletonProps & {
   );
 }
 
+/**
+ * Sheet 详情抽屉骨架：对齐 Co-data 达人详情（标题条 + 摘要块 + 主内容块）。
+ * 抽屉外壳与标题由调用方渲染，这里只负责内容区。
+ */
+export function SheetDetailSkeleton({ className }: BaseSkeletonProps) {
+  return (
+    <div className={cn("space-y-3", className)} aria-busy="true" aria-live="polite">
+      <span className="sr-only">加载中</span>
+      <Skeleton className="h-8 w-1/2" />
+      <Skeleton className="h-24 w-full" />
+      <Skeleton className="h-40 w-full" />
+    </div>
+  );
+}
+
 /** 详情抽屉骨架：摘要区 + 分区导航 + 字段 */
 export function DetailSkeleton({
   tabs = 6,

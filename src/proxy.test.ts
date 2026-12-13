@@ -218,6 +218,66 @@ describe("proxy", () => {
     expect(res.headers.get(`x-middleware-request-${ADMIN_PAGE_PATH_HEADER}`)).toBeNull();
   });
 
+  it("百分号编码的 /admin 路径未登录仍重定向登录页（防止 %61 绕过）", async () => {
+    const res = await proxy(new NextRequest("https://nihplod.cn/%61dmin/users"));
+
+    expect(res.status).toBe(307);
+    const location = res.headers.get("location");
+    expect(location).toContain("/admin-login");
+    expect(new URL(location!).searchParams.get("redirect")).toBe("/admin/users");
+  });
+
+  it("编码斜杠 /admin%2Fusers 未登录同样重定向登录页", async () => {
+    const res = await proxy(new NextRequest("https://nihplod.cn/admin%2Fusers"));
+
+    expect(res.status).toBe(307);
+    const location = res.headers.get("location");
+    expect(location).toContain("/admin-login");
+    expect(new URL(location!).searchParams.get("redirect")).toBe("/admin/users");
+  });
+
+  it("未登录 GET 编码的 /api/admin 路径返回 401（解码后命中敏感 API）", async () => {
+    const res = await proxy(new NextRequest("https://nihplod.cn/api/%61dmin/users"));
+
+    expect(res.status).toBe(401);
+    const body = await res.json();
+    expect(body.error.code).toBe("UNAUTHORIZED");
+  });
+
+  it("编码管理员写接口未携带 CSRF 时返回 403", async () => {
+    const res = await proxy(
+      new NextRequest("https://nihplod.cn/api/%61dmin/users", { method: "POST" })
+    );
+
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body.error.code).toBe("CSRF_INVALID");
+  });
+
+  it("已登录管理员请求编码 /admin 路径时写入解码后的真实路径头，覆盖伪造值", async () => {
+    const token = await createAdminToken();
+    const req = new NextRequest("https://nihplod.cn/%61dmin/users", {
+      headers: { [ADMIN_PAGE_PATH_HEADER]: "/admin/settings/totp" },
+    });
+    req.cookies.set("__Host-admin_token", token);
+
+    const res = await proxy(req);
+
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(res.headers.get(`x-middleware-request-${ADMIN_PAGE_PATH_HEADER}`)).toBe("/admin/users");
+  });
+
+  it("非管理端页面会移除客户端伪造的管理页面路径头", async () => {
+    const req = new NextRequest("https://nihplod.cn/journal", {
+      headers: { [ADMIN_PAGE_PATH_HEADER]: "/admin/settings/totp" },
+    });
+
+    const res = await proxy(req);
+
+    expect(res.headers.get("x-middleware-next")).toBe("1");
+    expect(res.headers.get(`x-middleware-request-${ADMIN_PAGE_PATH_HEADER}`)).toBeNull();
+  });
+
   it("登出端点即使没有有效 token 也放行到 route，由 route 清理 Cookie", async () => {
     const csrf = "a".repeat(64);
     const req = new NextRequest("https://nihplod.cn/api/admin/logout", {

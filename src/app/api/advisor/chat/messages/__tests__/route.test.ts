@@ -76,6 +76,7 @@ vi.mock("@/lib/advisor-support", () => ({
   ADVISOR_HANDOFF_MESSAGE: "已转人工",
   ADVISOR_IMAGE_QUOTA_HANDOFF_MESSAGE: "AI 看图额度已用完",
   advisorAuthOptions: () => ({}),
+  buildAdvisorHandoffMessage: (kind: string) => `handoff:${kind}`,
   buildAdvisorHistory: vi.fn(),
   buildAdvisorHistoryUpTo: vi.fn().mockResolvedValue([]),
   getOrCreateAdvisorConversation: (...args: unknown[]) => mockGetConversation(...args),
@@ -333,6 +334,13 @@ describe("advisor messages POST", () => {
     expect(mockRequestAdvisorChat).toHaveBeenCalledWith(
       expect.objectContaining({
         imageDataUrl: expect.stringContaining("data:image/webp;base64,"),
+        membershipLevel: "SILVER",
+        humanAdvisor: false,
+        humanService: expect.objectContaining({
+          open: expect.any(Boolean),
+          label: expect.any(String),
+        }),
+        serverTime: expect.any(String),
       }),
       expect.objectContaining({ timeoutMs: 90000 })
     );

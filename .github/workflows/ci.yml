@@ -48,6 +48,7 @@ jobs:
       - run: npm run format:check:admin
       - run: npm run check:admin-tokens -- --strict
       - run: npm run check:admin-cuid
+      - run: npm run check:admin-page-auth
       - run: npm run check:c-end-isolation
       - run: npm test
       - run: npm run check:audit-coverage

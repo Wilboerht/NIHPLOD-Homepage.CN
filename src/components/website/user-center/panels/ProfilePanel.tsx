@@ -332,10 +332,8 @@ export function ProfilePanel() {
   };
 
   /**
-   * 头像上传 - 智能降级方案：
-   * 1. 首选请求服务端 /api/upload/avatar 获取 OSS 签名并直传。
-   * 2. 如果服务端返回 "NO_OSS" 标志，则触发前端降级：
-   *    将图片压缩至 200x200 以内的 Base64，直接存入数据库。
+   * 头像上传：浏览器端先压缩（>1MB 时），再走服务端统一处理
+   * （/api/user/profile → sharp 512px WebP），减少移动端上传流量与等待时间。
    */
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -358,12 +356,24 @@ export function ProfilePanel() {
     setUploadingAvatar(true);
 
     try {
-      /**
-       * 方案：统一由服务器端处理上传 (支持 OSS 或本地存储)
-       * 这消除了客户端压缩的负担，并允许后端统一处理 WebP 格式化
-       */
+      let uploadFile: File | Blob = file;
+      if (file.size > 1024 * 1024) {
+        try {
+          const { default: imageCompression } = await import("browser-image-compression");
+          uploadFile = await imageCompression(file, {
+            maxSizeMB: 0.5,
+            maxWidthOrHeight: 1024,
+            useWebWorker: true,
+            initialQuality: 0.8,
+          });
+        } catch (compressError) {
+          // 压缩失败不阻断上传，服务端仍会做最终压缩
+          console.warn("头像压缩失败，回退原图上传:", compressError);
+        }
+      }
+
       const formData = new FormData();
-      formData.append("file", file);
+      formData.append("file", uploadFile);
 
       await apiPost("/api/user/profile", formData);
 

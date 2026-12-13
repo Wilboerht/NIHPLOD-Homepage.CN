@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { Suspense, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { LogOut, ShieldAlert } from "lucide-react";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { apiPost } from "@/lib/api-client";
@@ -20,7 +20,6 @@ function buildReasonText(site: string): Record<string, string> {
 }
 
 function AdminSsoDeniedContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const toast = useToast();
   const reason = searchParams.get("reason") || "forbidden";
@@ -35,8 +34,8 @@ function AdminSsoDeniedContent() {
     setLoggingOut(true);
     try {
       await apiPost("/api/admin/logout");
-      router.push("/admin-login?reauth=1");
-      router.refresh();
+      // 整页 replace：清空客户端缓存，避免后退恢复旧管理页
+      window.location.replace("/admin-login?reauth=1");
     } catch (error) {
       apiConsole.error("登出失败:", error);
       toast.error("退出失败，请稍后重试");

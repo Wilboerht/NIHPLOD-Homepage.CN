@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/advisor-support", () => ({
+  ADVISOR_CHANNEL: "ADVISOR",
   SUPPORT_STATUS: {
     AI_ACTIVE: "AI_ACTIVE",
     HUMAN_REQUESTED: "HUMAN_REQUESTED",
@@ -12,19 +13,26 @@ vi.mock("@/lib/advisor-support", () => ({
 import {
   claimSupportConversation,
   isSupportStateConflict,
+  SupportAdminCapacityError,
+  SupportQueueOrderError,
   transitionSupportConversation,
 } from "@/lib/support-conversation-state";
 
 const tx = {
+  $queryRaw: vi.fn(),
   supportConversation: {
     updateMany: vi.fn(),
+    findUnique: vi.fn(),
+    findFirst: vi.fn(),
     findUniqueOrThrow: vi.fn(),
+    count: vi.fn(),
   },
 };
 
 describe("support conversation state", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    tx.$queryRaw.mockResolvedValue([]);
     tx.supportConversation.findUniqueOrThrow.mockResolvedValue({
       id: "c1",
       status: "AI_ACTIVE",
@@ -32,6 +40,13 @@ describe("support conversation state", () => {
       assignedAdminId: null,
       assignedAdminAt: null,
     });
+    tx.supportConversation.findUnique.mockResolvedValue({
+      status: "AI_ACTIVE",
+      assignedAdminId: null,
+      handoffRequestedAt: null,
+    });
+    tx.supportConversation.findFirst.mockResolvedValue(null);
+    tx.supportConversation.count.mockResolvedValue(0);
   });
 
   it("transitions with status + stateVersion CAS and increments version", async () => {
@@ -98,6 +113,33 @@ describe("support conversation state", () => {
         }),
       })
     );
+  });
+
+  it("rejects claim when admin active limit is reached", async () => {
+    tx.supportConversation.count.mockResolvedValue(5);
+
+    await expect(
+      claimSupportConversation(tx as never, {
+        conversationId: "c1",
+        adminId: "admin-1",
+      })
+    ).rejects.toBeInstanceOf(SupportAdminCapacityError);
+  });
+
+  it("rejects claiming a newer waiting conversation when an older one exists", async () => {
+    tx.supportConversation.findUnique.mockResolvedValue({
+      status: "HUMAN_REQUESTED",
+      assignedAdminId: null,
+      handoffRequestedAt: new Date("2026-12-11T10:00:00Z"),
+    });
+    tx.supportConversation.findFirst.mockResolvedValue({ id: "older" });
+
+    await expect(
+      claimSupportConversation(tx as never, {
+        conversationId: "c1",
+        adminId: "admin-1",
+      })
+    ).rejects.toBeInstanceOf(SupportQueueOrderError);
   });
 
   it("does not claim a conversation held by another active admin", async () => {

@@ -80,12 +80,17 @@ const ALLOWED_AVATAR_HOSTS = (() => {
  * 校验头像地址是否合法（仅对非空值调用）：
  * - 站内相对路径（/images/**、/uploads/**）直接放行（本地存储模式）
  * - 绝对地址仅允许 https + 官网域 / 自有 OSS 域
+ * - 仅开发环境额外允许 http 回环地址（mini-program 本地联调时上传接口返回 http 绝对 URL）
  */
 export function isAllowedAvatarUrl(raw: string): boolean {
   if (isInternalAvatarPath(raw)) return true;
   try {
     const url = new URL(raw);
-    if (url.protocol !== "https:") return false;
+    const isDevLoopback =
+      process.env.NODE_ENV !== "production" &&
+      url.protocol === "http:" &&
+      ["localhost", "127.0.0.1", "::1", "[::1]"].includes(url.hostname.toLowerCase());
+    if (url.protocol !== "https:" && !isDevLoopback) return false;
     return ALLOWED_AVATAR_HOSTS.has(url.host.toLowerCase());
   } catch {
     return false;

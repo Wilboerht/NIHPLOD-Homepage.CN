@@ -283,9 +283,12 @@ function buildCspHeader(nonce: string, pathname: string): string {
  */
 function applyCspNonce(request: NextRequest, response: NextResponse): NextResponse {
   const { pathname } = request.nextUrl;
+  // Next 在生产环境会解码后再匹配路由（如 /%61dmin 也会命中 /admin），
+  // 所有路径判定都必须使用解码后的路径，否则可被编码路径绕过。
+  const matchPathname = safeDecodePathname(pathname);
   const method = request.method;
 
-  if (isStaticPath(pathname) || isApiPath(pathname)) {
+  if (isStaticPath(matchPathname) || isApiPath(matchPathname)) {
     return response;
   }
   if (method !== "GET" && method !== "HEAD") {
@@ -298,7 +301,7 @@ function applyCspNonce(request: NextRequest, response: NextResponse): NextRespon
   // （此前实现无条件返回 NextResponse.next()，导致未登录访问 /admin/** 的重定向被丢弃）
   if (response.headers.get("x-middleware-next") !== "1") {
     response.headers.set("x-nonce", nonce);
-    response.headers.set("Content-Security-Policy", buildCspHeader(nonce, pathname));
+    response.headers.set("Content-Security-Policy", buildCspHeader(nonce, matchPathname));
     return response;
   }
 
@@ -306,15 +309,17 @@ function applyCspNonce(request: NextRequest, response: NextResponse): NextRespon
   requestHeaders.set("x-nonce", nonce);
 
   // 服务端 /admin layout 依赖真实 pathname 做页面级权限校验。
-  // 这里覆盖同名请求头，防止客户端伪造路径绕过服务端门禁。
-  if (matchesPath(pathname, PROTECTED_PATHS)) {
-    requestHeaders.set(ADMIN_PAGE_PATH_HEADER, pathname);
+  // 无论是否管理端路径，都先删除客户端自带的同名头（编码路径不会命中
+  // PROTECTED_PATHS，若不删除会把伪造值透传给服务端），再写入真实路径。
+  requestHeaders.delete(ADMIN_PAGE_PATH_HEADER);
+  if (matchesPath(matchPathname, PROTECTED_PATHS)) {
+    requestHeaders.set(ADMIN_PAGE_PATH_HEADER, matchPathname);
   }
 
   // 必须同时改写 request 头，服务端组件才能通过 headers() 读取 nonce
   const rewritten = NextResponse.next({ request: { headers: requestHeaders } });
   rewritten.headers.set("x-nonce", nonce);
-  rewritten.headers.set("Content-Security-Policy", buildCspHeader(nonce, pathname));
+  rewritten.headers.set("Content-Security-Policy", buildCspHeader(nonce, matchPathname));
 
   return rewritten;
 }
@@ -325,6 +330,10 @@ export async function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
   const method = request.method;
+  // Next 在生产环境路由匹配前会解码百分号编码（见 router-utils/filesystem.js
+  // 的 decoded fallback），因此鉴权判定必须基于解码后的路径，
+  // 否则 /%61dmin/**、/admin%2F** 等变体会绕过管理端拦截。
+  const matchPathname = safeDecodePathname(pathname);
 
   // 产品昵称 308 重定向：直接落到具体产品页。
   // 放在最前面，避免非 ASCII 路径进入 next.config 的 redirect 匹配（实测不可靠）。
@@ -352,10 +361,10 @@ export async function proxy(request: NextRequest) {
   // 历史公开简历目录永久下线：即使迁移脚本尚未删除旧文件，也不能再通过公网访问。
   // 注意：已在 CDN/浏览器缓存的旧响应需按 docs/resume-storage.md 主动刷新缓存。
   if (
-    pathname === "/uploads/resumes" ||
-    pathname.startsWith("/uploads/resumes/") ||
-    pathname === "/uploads/spent-adjustments" ||
-    pathname.startsWith("/uploads/spent-adjustments/")
+    matchPathname === "/uploads/resumes" ||
+    matchPathname.startsWith("/uploads/resumes/") ||
+    matchPathname === "/uploads/spent-adjustments" ||
+    matchPathname.startsWith("/uploads/spent-adjustments/")
   ) {
     return new NextResponse("Gone", {
       status: 410,
@@ -367,15 +376,15 @@ export async function proxy(request: NextRequest) {
   }
 
   // 对静态资源直接放行，不附加 CSP 或认证逻辑
-  if (isStaticPath(pathname)) {
+  if (isStaticPath(matchPathname)) {
     return NextResponse.next();
   }
 
   // 请求体大小前置检查（Content-Length 快速拒绝）。
   // chunked 请求没有 Content-Length，由 route 层的 request-body helper 兜底。
-  if (pathname.startsWith("/api/") && hasRequestBody(method)) {
+  if (matchPathname.startsWith("/api/") && hasRequestBody(method)) {
     const contentLength = Number(request.headers.get("content-length") || 0);
-    const limit = getBodyLimitForPath(pathname);
+    const limit = getBodyLimitForPath(matchPathname);
     if (Number.isFinite(contentLength) && contentLength > limit) {
       return NextResponse.json(
         {
@@ -400,9 +409,9 @@ export async function proxy(request: NextRequest) {
 
   // 管理端写操作统一 CSRF 前置校验（登录端点自行校验 Origin + CSRF）
   if (
-    pathname.startsWith("/api/admin/") &&
-    pathname !== "/api/admin/login" &&
-    !ADMIN_SSO_API_PATHS.has(pathname) &&
+    matchPathname.startsWith("/api/admin/") &&
+    matchPathname !== "/api/admin/login" &&
+    !ADMIN_SSO_API_PATHS.has(matchPathname) &&
     !CSRF_SAFE_METHODS.has(method)
   ) {
     if (!hasValidCsrf(request)) {
@@ -423,7 +432,7 @@ export async function proxy(request: NextRequest) {
   // 1.1 已登录用户访问登录页 → 重定向到后台
   // reauth=1 例外：服务端已判定当前 token 失效（改密/改角色/删除/禁用），
   // 必须允许登录页渲染，否则会与 /admin 的失效重定向形成无限循环。
-  if (matchesPath(pathname, PUBLIC_ADMIN_PATHS)) {
+  if (matchesPath(matchPathname, PUBLIC_ADMIN_PATHS)) {
     const reauth = request.nextUrl.searchParams.get("reauth") === "1";
     if (!reauth && token && (await checkAuth())) {
       return NextResponse.redirect(new URL("/admin", request.url));
@@ -432,12 +441,13 @@ export async function proxy(request: NextRequest) {
   }
 
   // 1.2 未登录访问后台 → 重定向到登录页
-  if (matchesPath(pathname, PROTECTED_PATHS)) {
+  if (matchesPath(matchPathname, PROTECTED_PATHS)) {
     if (!token || !(await checkAuth())) {
       const loginUrl = new URL("/admin-login", request.url);
       // 保留 query：管理员 SSO authorize 的 client_id/state/PKCE 都在 query 上，
       // 只传 pathname 会导致登录后被重定向到缺少参数的 authorize 端点。
-      loginUrl.searchParams.set("redirect", pathname + request.nextUrl.search);
+      // 使用解码后的路径，保证编码变体登录后也能回到正确页面。
+      loginUrl.searchParams.set("redirect", matchPathname + request.nextUrl.search);
       return applyCspNonce(request, NextResponse.redirect(loginUrl));
     }
     return applyCspNonce(request, NextResponse.next());
@@ -445,23 +455,23 @@ export async function proxy(request: NextRequest) {
 
   // ================= 2. API 路由保护 =================
 
-  if (!pathname.startsWith("/api")) {
+  if (!matchPathname.startsWith("/api")) {
     return applyCspNonce(request, NextResponse.next());
   }
 
   // 2.1 显式公开的 API → 放行
-  if (matchesPath(pathname, PUBLIC_API_PREFIXES)) {
+  if (matchesPath(matchPathname, PUBLIC_API_PREFIXES)) {
     // OAuth 路径的 CORS 由各 route handler 自行处理（getOAuthCorsHeaders 白名单校验）
     return NextResponse.next();
   }
 
   // 2.1b 专用密钥自鉴权端点（CRON_SECRET 等）→ 直通，由路由校验
-  if (matchesPath(pathname, SECRET_API_PREFIXES)) {
+  if (matchesPath(matchPathname, SECRET_API_PREFIXES)) {
     return NextResponse.next();
   }
 
   // 2.2 敏感 API → 全方法严查
-  if (matchesPath(pathname, SENSITIVE_API_PREFIXES)) {
+  if (matchesPath(matchPathname, SENSITIVE_API_PREFIXES)) {
     if (!token || !(await checkAuth())) {
       return NextResponse.json(
         { success: false, error: { code: "UNAUTHORIZED", message: "未授权管理员访问" } },

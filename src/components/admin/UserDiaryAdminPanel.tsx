@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { PanelCard } from "@/components/admin/PanelCard";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -89,11 +88,14 @@ export function UserDiaryAdminPanel({
     }
   };
   return (
-    <PanelCard
-      padding="none"
-      title="测肤日记代办"
-      description="按日期补录、纠错或删除；当日首次手动打卡仍按原规则发分。"
-      action={
+    <section className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h3 className="text-sm font-semibold text-ink">测肤日记代办</h3>
+          <p className="mt-0.5 text-xs text-ink-muted">
+            按日期补录、纠错或删除；当日首次手动打卡仍按原规则发分。
+          </p>
+        </div>
         <div className="flex gap-2">
           <Button size="sm" variant="ghost" loading={loading} onClick={() => void load()}>
             {entries ? "刷新" : "查看日记"}
@@ -104,15 +106,14 @@ export function UserDiaryAdminPanel({
             </Button>
           )}
         </div>
-      }
-    >
+      </div>
       {entries && (
-        <div className="divide-y divide-line border-t border-line">
+        <div className="divide-y divide-line border-y border-line">
           {entries.length === 0 && (
-            <p className="px-4 py-6 text-center text-xs text-ink-muted">暂无日记</p>
+            <p className="py-6 text-center text-xs text-ink-muted">暂无日记</p>
           )}
           {entries.map((entry) => (
-            <div key={entry.id} className="flex flex-wrap items-start gap-3 px-4 py-3 text-sm">
+            <div key={entry.id} className="flex flex-wrap items-start gap-3 py-3 text-sm">
               <span className="shrink-0 font-mono text-xs">{entry.date.slice(0, 10)}</span>
               <span className="shrink-0">
                 {stateOptions.find((item) => item.value === entry.skinState)?.label ||
@@ -185,7 +186,7 @@ export function UserDiaryAdminPanel({
         </Modal>
       )}
       {totpModal}
-    </PanelCard>
+    </section>
   );
 }
 
@@ -272,7 +273,7 @@ function DiaryEditModal({
           onChange={(e) => setReason(e.target.value)}
         />
       </div>
-      <div className="mt-5 flex justify-end gap-2">
+      <div className="mt-4 flex justify-end gap-2">
         <Button variant="outline" onClick={onClose}>
           取消
         </Button>
