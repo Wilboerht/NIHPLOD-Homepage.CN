@@ -1961,24 +1961,32 @@ export function UserDetailDrawer({
                           </span>
                         </DescriptionItem>
                         <DescriptionItem label="银卡激活时间">
-                          {detailUser.silverActivatedAt
-                            ? formatDate(detailUser.silverActivatedAt)
-                            : "—"}
+                          {detailUser.silverActivatedAt ? (
+                            formatDate(detailUser.silverActivatedAt)
+                          ) : (
+                            <span className="text-ink-muted">未激活</span>
+                          )}
                         </DescriptionItem>
                         <DescriptionItem label="金卡激活时间">
-                          {detailUser.goldActivatedAt
-                            ? formatDate(detailUser.goldActivatedAt)
-                            : "—"}
+                          {detailUser.goldActivatedAt ? (
+                            formatDate(detailUser.goldActivatedAt)
+                          ) : (
+                            <span className="text-ink-muted">未激活</span>
+                          )}
                         </DescriptionItem>
                         <DescriptionItem label="钻石卡激活时间">
-                          {detailUser.diamondActivatedAt
-                            ? formatDate(detailUser.diamondActivatedAt)
-                            : "—"}
+                          {detailUser.diamondActivatedAt ? (
+                            formatDate(detailUser.diamondActivatedAt)
+                          ) : (
+                            <span className="text-ink-muted">未激活</span>
+                          )}
                         </DescriptionItem>
                         <DescriptionItem label="最近等级变更">
-                          {detailLevelChanges[0]
-                            ? formatDate(detailLevelChanges[0].createdAt)
-                            : "—"}
+                          {detailLevelChanges[0] ? (
+                            formatDate(detailLevelChanges[0].createdAt)
+                          ) : (
+                            <span className="text-ink-muted">无变更</span>
+                          )}
                         </DescriptionItem>
                       </DescriptionList>
                       <div className="mt-3 space-y-2 border-t border-line pt-3">
@@ -2041,11 +2049,9 @@ export function UserDetailDrawer({
 
                     <DetailSection title="等级变更轨迹" bodyClassName="p-0">
                       {detailLevelChanges.length === 0 ? (
-                        <Empty
-                          title="暂无等级变更记录"
-                          description="注册即为当前等级"
-                          className="py-8"
-                        />
+                        <p className="py-4 text-center text-xs text-ink-muted">
+                          暂无等级变更记录 · 注册即为当前等级
+                        </p>
                       ) : (
                         <div className="divide-y divide-line">
                           {detailLevelChanges.map((c) => (
@@ -2083,7 +2089,9 @@ export function UserDetailDrawer({
                       title="消费补录记录"
                       meta={
                         detailAdjustmentTotal > 0
-                          ? `共 ${detailAdjustmentTotal} 条，展示最近 ${detailAdjustments.length} 条`
+                          ? detailAdjustmentTotal > detailAdjustments.length
+                            ? `共 ${detailAdjustmentTotal} 条，展示最近 ${detailAdjustments.length} 条`
+                            : `共 ${detailAdjustmentTotal} 条`
                           : undefined
                       }
                       action={
@@ -2109,19 +2117,25 @@ export function UserDetailDrawer({
                               data-event-key={`spent:${a.id}`}
                               className={cn(
                                 "py-3",
-                                highlightedEventKey === `spent:${a.id}` && "bg-surface-subtle"
+                                highlightedEventKey === `spent:${a.id}` &&
+                                  "-mx-2 rounded-control bg-surface-subtle px-2"
                               )}
                             >
                               <div className="flex items-center justify-between gap-3">
                                 <div className="flex min-w-0 items-center gap-2">
-                                  <p className="truncate font-mono text-sm text-ink">{a.orderNo}</p>
+                                  <p
+                                    className="truncate font-mono text-sm text-ink"
+                                    title={a.orderNo}
+                                  >
+                                    {a.orderNo}
+                                  </p>
                                   <span className="shrink-0 text-xs text-ink-muted">
                                     {SPENT_CHANNEL_LABELS[
                                       a.channel as keyof typeof SPENT_CHANNEL_LABELS
                                     ] ?? a.channel}
                                   </span>
                                   {a.source === "ADMIN" && (
-                                    <Badge variant="warning">
+                                    <Badge variant="warning" size="sm">
                                       {SPENT_SOURCE_LABELS.ADMIN}
                                       {a.createdByAdminName ? ` · ${a.createdByAdminName}` : ""}
                                     </Badge>
