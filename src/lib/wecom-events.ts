@@ -100,7 +100,7 @@ export const WECOM_EVENTS = [
     description: "BA 证书签发成功",
     category: "ba",
     type: "ops",
-    defaultTargets: ["ops"],
+    defaultTargets: ["main", "ops"],
   },
   {
     key: "ba.certificate.activated",
@@ -108,7 +108,7 @@ export const WECOM_EVENTS = [
     description: "证书在生效日提醒",
     category: "ba",
     type: "ops",
-    defaultTargets: ["ops"],
+    defaultTargets: ["main", "ops"],
   },
   {
     key: "ba.certificate.expiry",
@@ -116,7 +116,7 @@ export const WECOM_EVENTS = [
     description: "30/7/1 天到期与近期已过期汇总",
     category: "ba",
     type: "ops",
-    defaultTargets: ["ops"],
+    defaultTargets: ["main", "ops"],
   },
   {
     key: "ba.certificate.scan_failed",

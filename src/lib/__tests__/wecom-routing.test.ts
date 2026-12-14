@@ -122,6 +122,18 @@ describe("wecom routing", () => {
     expect(resolution.suppressed).toBe(false);
   });
 
+  it("BA 证书核发/生效/到期默认投递综合管理群与运营群", async () => {
+    for (const key of [
+      "ba.certificate.issued",
+      "ba.certificate.activated",
+      "ba.certificate.expiry",
+    ] as const) {
+      const resolution = await resolveWecomEventTargets(key, "ops");
+      expect(resolution.targets.map((target) => target.id)).toEqual(["main", "ops"]);
+      expect(resolution.suppressed).toBe(false);
+    }
+  });
+
   it("矩阵和解析结果保持一致", async () => {
     const matrix = buildWecomRoutingMatrix([
       {

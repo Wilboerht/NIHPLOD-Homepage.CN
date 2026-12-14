@@ -8,17 +8,9 @@ import { after } from "next/server";
 import { revalidateTag } from "next/cache";
 import { prisma } from "./prisma";
 import { apiConsole } from "@/lib/logger";
+import type { SsoEventType } from "./sso-events";
 
-export type SsoEventType =
-  | "authorize"
-  | "token"
-  | "introspect"
-  | "userinfo"
-  | "backchannel_logout"
-  | "profile_webhook"
-  | "logout"
-  | "consent"
-  | "status_change";
+export type { SsoEventType } from "./sso-events";
 
 export interface SsoEventContext {
   event: SsoEventType;

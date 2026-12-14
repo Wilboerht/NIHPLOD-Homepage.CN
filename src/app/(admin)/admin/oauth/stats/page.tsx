@@ -1,14 +1,14 @@
 "use client";
-import { Skeleton } from "@/components/ui/Skeleton";
 
 /**
  * SSO 统计概览页
  * /admin/oauth/stats
  *
- * 展示活跃客户端/会话/刷新令牌、事件量趋势、授权成功率、事件类型分布
- * 仅 owner 角色可访问（API 层强制校验）
+ * 单页承载：运行 KPI、近 7 日成功/失败趋势、本月事件分布、
+ * Client 维度运行状况与最近失败事件。
+ * 仅 sso:read 可访问（API 层强制校验），创建 Client 入口另需 sso:clients:write。
  */
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -21,23 +21,51 @@ import {
   ShieldCheck,
   Zap,
 } from "lucide-react";
+import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Empty } from "@/components/ui/Empty";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { DistributionCard } from "@/components/admin/charts/DistributionCard";
 import { apiGet } from "@/lib/api-client";
 import type { AdminDistribution } from "@/lib/admin-stats-data";
-import { DistributionCard } from "@/components/admin/charts/DistributionCard";
+import { formatMonthDayTime } from "@/lib/format";
+import { formatSsoEvent } from "@/lib/sso-events";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useLatestRequest } from "@/hooks/useLatestRequest";
 import {
   AdminHubTabs,
+  Alert,
   ErrorState,
   PageHeader,
   PageStack,
   PanelCard,
   RequirePermission,
   StatStrip,
+  StaticTable,
+  TrendPanel,
   type StatStripItem,
+  type TrendSeries,
 } from "@/components/admin";
+
+interface OAuthStatsClient {
+  clientId: string;
+  clientName: string | null;
+  eventsThisMonth: number;
+  authorizeTotal: number;
+  authorizeFailed: number;
+  successRate: number | null;
+  activeSessions: number;
+  lastEventAt: string | null;
+}
+
+interface OAuthStatsFailure {
+  id: string;
+  event: string;
+  clientId: string | null;
+  clientName: string | null;
+  createdAt: string;
+}
 
 interface OAuthStats {
   activeClients: number;
@@ -49,22 +77,29 @@ interface OAuthStats {
     thisMonth: number;
   };
   successRate: number | null;
+  authorize: {
+    total: number;
+    failed: number;
+  };
+  failedEventsThisMonth: number;
   eventsByType: Record<string, number>;
+  generatedAt: string;
+  monthStart: string;
+  daily: { day: string; success: number; failed: number }[];
+  clients: OAuthStatsClient[];
+  recentFailures: OAuthStatsFailure[];
 }
 
-const EVENT_LABELS: Record<string, string> = {
-  authorize: "授权请求",
-  token: "令牌签发",
-  introspect: "令牌校验",
-  logout: "登出",
-  userinfo: "用户信息",
-  backchannel_logout: "回登通知",
-  consent: "授权确认",
-  status_change: "状态变更",
-  profile_webhook: "资料变更推送",
-};
-
 const formatCount = (value: number) => value.toLocaleString("zh-CN");
+
+function auditHref(params: Record<string, string | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value) search.set(key, value);
+  }
+  const qs = search.toString();
+  return qs ? `/admin/oauth/audit?${qs}` : "/admin/oauth/audit";
+}
 
 export default function OAuthStatsPage() {
   return (
@@ -77,106 +112,136 @@ export default function OAuthStatsPage() {
 function OAuthStatsContent() {
   const { can } = useAdminPermissions();
   const canReadClients = can("sso:clients:read");
+  const canWriteClients = can("sso:clients:write");
   const [stats, setStats] = useState<OAuthStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const takeLatest = useLatestRequest();
 
-  const fetchStats = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await apiGet<OAuthStats>("/api/admin/oauth/stats");
-      setStats(data);
-      setError("");
-    } catch {
-      setError("统计信息加载失败，请重试");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const fetchStats = useCallback(
+    async (refresh = false) => {
+      const isLatest = takeLatest();
+      setLoading(true);
+      try {
+        const data = await apiGet<OAuthStats>(
+          `/api/admin/oauth/stats${refresh ? "?refresh=1" : ""}`
+        );
+        if (!isLatest()) return;
+        setStats(data);
+        setError("");
+      } catch {
+        if (!isLatest()) return;
+        setError("统计信息加载失败，请重试");
+      } finally {
+        if (isLatest()) setLoading(false);
+      }
+    },
+    [takeLatest]
+  );
 
   useEffect(() => {
-    deferInEffect(fetchStats);
+    deferInEffect(() => fetchStats(false));
   }, [fetchStats]);
 
-  const eventTotal = stats
-    ? Object.values(stats.eventsByType).reduce((sum, count) => sum + count, 0)
-    : 0;
+  const initialLoading = loading && !stats;
+  const monthStart = stats?.monthStart ?? "";
+
+  const eventEntries = Object.entries(stats?.eventsByType ?? {})
+    .filter(([, count]) => count > 0)
+    .sort((a, b) => b[1] - a[1]);
+  const eventTotal = eventEntries.reduce((sum, [, count]) => sum + count, 0);
   const eventDistribution: AdminDistribution | null =
     stats && eventTotal > 0
       ? {
           key: "oauth-events",
           title: "本月事件类型分布",
+          description: "点击柱条查看对应事件审计",
           total: eventTotal,
-          items: Object.entries(stats.eventsByType)
-            .filter(([, count]) => count > 0)
-            .sort((a, b) => b[1] - a[1])
-            .map(([type, count]) => ({
-              key: type,
-              label: EVENT_LABELS[type] || type,
-              count,
-            })),
+          items: eventEntries.map(([type, count]) => ({
+            key: type,
+            label: formatSsoEvent(type),
+            count,
+            href: auditHref({ event: type, startDate: monthStart }),
+          })),
         }
       : null;
+
   const isEmpty =
     !!stats &&
     stats.activeClients === 0 &&
     stats.activeSessions === 0 &&
     stats.activeRefreshTokens === 0 &&
-    stats.events.thisMonth === 0;
+    stats.events.thisMonth === 0 &&
+    stats.daily.every((point) => point.success === 0 && point.failed === 0);
+
+  const trendDays = stats?.daily.map((point) => point.day) ?? [];
+  const trendSeries: TrendSeries[] = stats
+    ? [
+        { key: "success", label: "成功", values: stats.daily.map((point) => point.success) },
+        { key: "failed", label: "失败", values: stats.daily.map((point) => point.failed) },
+      ]
+    : [];
 
   const valueSkeleton = <Skeleton className="h-6 w-12" />;
+  const authorizeDescription = stats
+    ? stats.authorize.total > 0
+      ? `失败 ${formatCount(stats.authorize.failed)} / 共 ${formatCount(stats.authorize.total)} 次`
+      : "本月暂无授权请求"
+    : undefined;
+
   const overviewItems: StatStripItem[] = [
     {
       label: "活跃 Client",
-      value: loading ? valueSkeleton : formatCount(stats?.activeClients ?? 0),
+      value: initialLoading ? valueSkeleton : formatCount(stats?.activeClients ?? 0),
       icon: <Boxes className="h-3.5 w-3.5" />,
       href: canReadClients ? "/admin/oauth-clients" : undefined,
     },
     {
       label: "活跃会话",
-      value: loading ? valueSkeleton : formatCount(stats?.activeSessions ?? 0),
+      value: initialLoading ? valueSkeleton : formatCount(stats?.activeSessions ?? 0),
       icon: <Activity className="h-3.5 w-3.5" />,
       href: "/admin/oauth/sessions",
     },
     {
       label: "活跃刷新令牌",
-      value: loading ? valueSkeleton : formatCount(stats?.activeRefreshTokens ?? 0),
+      value: initialLoading ? valueSkeleton : formatCount(stats?.activeRefreshTokens ?? 0),
       icon: <KeyRound className="h-3.5 w-3.5" />,
       href: "/admin/oauth/sessions",
     },
     {
       label: "本月授权成功率",
-      value: loading
+      value: initialLoading
         ? valueSkeleton
         : stats
           ? stats.successRate === null
             ? "—"
             : `${stats.successRate}%`
           : "—",
-      description: stats
-        ? stats.successRate === null
-          ? "本月暂无授权事件"
-          : "本月 authorize 成功占比"
-        : undefined,
+      description: authorizeDescription,
       icon: <ShieldCheck className="h-3.5 w-3.5" />,
-      href: "/admin/oauth/audit",
+      href: stats
+        ? auditHref({
+            event: "authorize",
+            success: stats.authorize.failed > 0 ? "false" : undefined,
+            startDate: monthStart,
+          })
+        : undefined,
     },
-  ];
-  const trendItems: StatStripItem[] = [
     {
       label: "今日事件",
-      value: loading ? valueSkeleton : formatCount(stats?.events.today ?? 0),
+      value: initialLoading ? valueSkeleton : formatCount(stats?.events.today ?? 0),
       icon: <Zap className="h-3.5 w-3.5" />,
     },
     {
       label: "本周事件",
-      value: loading ? valueSkeleton : formatCount(stats?.events.thisWeek ?? 0),
+      value: initialLoading ? valueSkeleton : formatCount(stats?.events.thisWeek ?? 0),
       icon: <CalendarDays className="h-3.5 w-3.5" />,
     },
     {
       label: "本月事件",
-      value: loading ? valueSkeleton : formatCount(stats?.events.thisMonth ?? 0),
+      value: initialLoading ? valueSkeleton : formatCount(stats?.events.thisMonth ?? 0),
       icon: <CalendarRange className="h-3.5 w-3.5" />,
+      href: stats ? auditHref({ startDate: monthStart }) : undefined,
     },
   ];
 
@@ -184,72 +249,306 @@ function OAuthStatsContent() {
     <PageStack className="gap-4">
       <PageHeader
         title="SSO 统计概览"
-        description="子项目接入与授权情况总览"
+        description="子项目接入、授权与失败情况总览"
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            leftIcon={<RefreshCw className="h-4 w-4" />}
-            onClick={fetchStats}
-            loading={loading}
-          >
-            刷新
-          </Button>
+          <>
+            {stats && (
+              <span className="text-xs tabular-nums text-ink-muted">
+                数据截至 {formatMonthDayTime(stats.generatedAt)}
+              </span>
+            )}
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+              onClick={() => fetchStats(true)}
+              loading={loading}
+            >
+              刷新
+            </Button>
+          </>
         }
       />
 
       <AdminHubTabs section="sso" />
 
-      {error ? (
+      {error && !stats ? (
         <ErrorState
           title="统计加载失败"
           description={error}
           action={
-            <Button variant="outline" size="sm" onClick={fetchStats}>
+            <Button variant="outline" size="sm" onClick={() => fetchStats(true)}>
               重试
             </Button>
           }
         />
       ) : (
         <>
-          <PanelCard padding="sm" title="运行概览">
-            <StatStrip items={overviewItems} />
-          </PanelCard>
+          {error && stats && (
+            <Alert
+              tone="danger"
+              density="sm"
+              title="刷新失败"
+              action={
+                <Button variant="outline" size="sm" onClick={() => fetchStats(true)}>
+                  重试
+                </Button>
+              }
+            >
+              当前展示上一次成功加载的数据。
+            </Alert>
+          )}
 
-          <PanelCard padding="sm" title="事件趋势">
-            <StatStrip items={trendItems} />
-          </PanelCard>
-
-          {loading ? (
-            <PanelCard title="本月事件类型分布">
-              <div className="space-y-3">
-                {[0, 1, 2, 3].map((index) => (
-                  <Skeleton key={index} className="h-6 rounded bg-surface-muted" />
-                ))}
-              </div>
-            </PanelCard>
-          ) : isEmpty && !eventDistribution ? (
+          {!initialLoading && isEmpty ? (
             <PanelCard>
               <Empty
                 title="还没有任何 SSO 数据"
-                description="创建第一个 Client 开始接入 SSO"
+                description={
+                  canWriteClients
+                    ? "创建第一个 Client 开始接入 SSO"
+                    : "创建 Client 后可在此查看接入与授权情况"
+                }
                 action={
-                  <Button asChild size="sm" leftIcon={<Plus className="h-4 w-4" />}>
-                    <Link href="/admin/oauth-clients/wizard">创建 Client</Link>
-                  </Button>
+                  canWriteClients ? (
+                    <Button asChild size="sm" leftIcon={<Plus className="h-4 w-4" />}>
+                      <Link href="/admin/oauth-clients/wizard">创建 Client</Link>
+                    </Button>
+                  ) : undefined
                 }
                 className="py-8"
               />
             </PanelCard>
-          ) : eventDistribution ? (
-            <DistributionCard distribution={eventDistribution} />
           ) : (
-            <PanelCard title="本月事件类型分布">
-              <Empty title="本月暂无 SSO 事件" className="py-8" />
-            </PanelCard>
+            <>
+              <PanelCard padding="sm" title="运行概览">
+                <StatStrip items={overviewItems} layout="responsive" />
+              </PanelCard>
+
+              <div className="grid gap-4 xl:grid-cols-12">
+                <div className="min-w-0 xl:col-span-7">
+                  {initialLoading ? (
+                    <PanelCard title="近 7 日趋势">
+                      <div className="grid gap-5 sm:grid-cols-2">
+                        {[0, 1].map((index) => (
+                          <div key={index} className="space-y-2">
+                            <Skeleton className="h-4 w-24" />
+                            <Skeleton className="h-24 w-full" />
+                          </div>
+                        ))}
+                      </div>
+                    </PanelCard>
+                  ) : (
+                    <TrendPanel days={trendDays} series={trendSeries} />
+                  )}
+                </div>
+                <div className="min-w-0 xl:col-span-5">
+                  {initialLoading ? (
+                    <PanelCard title="本月事件类型分布">
+                      <div className="space-y-3">
+                        {[0, 1, 2, 3, 4].map((index) => (
+                          <Skeleton key={index} className="h-6 w-full" />
+                        ))}
+                      </div>
+                    </PanelCard>
+                  ) : eventDistribution ? (
+                    <DistributionCard distribution={eventDistribution} />
+                  ) : (
+                    <PanelCard title="本月事件类型分布">
+                      <Empty variant="plain" title="本月暂无 SSO 事件" className="py-8" />
+                    </PanelCard>
+                  )}
+                </div>
+              </div>
+
+              {initialLoading ? (
+                <PanelCard title="Client 运行状况">
+                  <div className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+                    <div className="space-y-3">
+                      {[0, 1, 2, 3, 4, 5].map((index) => (
+                        <Skeleton key={index} className="h-8 w-full" />
+                      ))}
+                    </div>
+                    <div className="space-y-3">
+                      {[0, 1, 2, 3].map((index) => (
+                        <Skeleton key={index} className="h-10 w-full" />
+                      ))}
+                    </div>
+                  </div>
+                </PanelCard>
+              ) : stats ? (
+                <ClientHealthPanel
+                  clients={stats.clients}
+                  recentFailures={stats.recentFailures}
+                  failedEventsThisMonth={stats.failedEventsThisMonth}
+                  monthStart={monthStart}
+                  canReadClients={canReadClients}
+                />
+              ) : null}
+            </>
           )}
         </>
       )}
     </PageStack>
+  );
+}
+
+function ClientHealthPanel({
+  clients,
+  recentFailures,
+  failedEventsThisMonth,
+  monthStart,
+  canReadClients,
+}: {
+  clients: OAuthStatsClient[];
+  recentFailures: OAuthStatsFailure[];
+  failedEventsThisMonth: number;
+  monthStart: string;
+  canReadClients: boolean;
+}) {
+  const visibleClients = clients.slice(0, 8);
+
+  return (
+    <PanelCard
+      title="Client 运行状况"
+      description="按本月事件量排序，失败事件取自本月审计"
+      action={
+        canReadClients ? (
+          <Link href="/admin/oauth-clients" className="text-xs text-brand-primary hover:underline">
+            管理 Client
+          </Link>
+        ) : undefined
+      }
+    >
+      <div className="grid gap-5 xl:grid-cols-[minmax(0,1.65fr)_minmax(0,1fr)]">
+        <section className="min-w-0">
+          {visibleClients.length === 0 ? (
+            <Empty variant="plain" title="暂无 Client 活动" className="py-8" />
+          ) : (
+            <StaticTable ariaLabel="Client 运行情况" minWidth="520px">
+              <thead>
+                <tr>
+                  <th scope="col" className="text-left">
+                    Client
+                  </th>
+                  <th scope="col" className="text-right">
+                    本月事件
+                  </th>
+                  <th scope="col" className="text-right">
+                    授权成功率
+                  </th>
+                  <th scope="col" className="text-right">
+                    活跃会话
+                  </th>
+                  <th scope="col" className="text-right">
+                    最近活动
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {visibleClients.map((client) => (
+                  <tr key={client.clientId}>
+                    <th scope="row" className="text-left font-normal">
+                      <Link
+                        href={auditHref({ clientId: client.clientId, startDate: monthStart })}
+                        className="block max-w-[14rem] truncate text-ink hover:text-brand-primary hover:underline"
+                        title={client.clientName || client.clientId}
+                      >
+                        {client.clientName || client.clientId}
+                      </Link>
+                      {client.clientName && (
+                        <p className="max-w-[14rem] truncate font-mono text-xs text-ink-muted">
+                          {client.clientId}
+                        </p>
+                      )}
+                    </th>
+                    <td className="text-right tabular-nums">
+                      {formatCount(client.eventsThisMonth)}
+                    </td>
+                    <td className="text-right">
+                      {client.successRate === null ? (
+                        <span className="text-ink-muted">—</span>
+                      ) : (
+                        <>
+                          <p className="tabular-nums">{client.successRate}%</p>
+                          {client.authorizeFailed > 0 ? (
+                            <p className="text-xs tabular-nums text-status-danger-fg">
+                              失败 {formatCount(client.authorizeFailed)} /{" "}
+                              {formatCount(client.authorizeTotal)}
+                            </p>
+                          ) : (
+                            <p className="text-xs tabular-nums text-ink-muted">
+                              {formatCount(client.authorizeTotal)} 次授权
+                            </p>
+                          )}
+                        </>
+                      )}
+                    </td>
+                    <td className="text-right tabular-nums">
+                      {formatCount(client.activeSessions)}
+                    </td>
+                    <td className="text-right text-xs tabular-nums text-ink-muted">
+                      {client.lastEventAt ? formatMonthDayTime(client.lastEventAt) : "—"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </StaticTable>
+          )}
+          {clients.length > visibleClients.length && (
+            <p className="mt-2 text-xs text-ink-muted">
+              仅显示前 {visibleClients.length} 个，共 {clients.length} 个有活动的 Client。
+            </p>
+          )}
+        </section>
+
+        <section className="min-w-0 border-t border-line pt-4 xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-medium text-ink">最近失败</h3>
+            <span className="text-xs tabular-nums text-ink-muted">
+              本月 {formatCount(failedEventsThisMonth)} 次
+            </span>
+          </div>
+
+          {recentFailures.length === 0 ? (
+            <p className="py-6 text-sm text-ink-muted">本月暂无失败事件</p>
+          ) : (
+            <ul className="divide-y divide-line-subtle">
+              {recentFailures.map((failure) => (
+                <li key={failure.id}>
+                  <Link
+                    href={auditHref({
+                      success: "false",
+                      startDate: monthStart,
+                      event: failure.event,
+                      clientId: failure.clientId ?? undefined,
+                    })}
+                    className="group flex items-start justify-between gap-3 rounded-control py-2 transition-colors hover:bg-surface-subtle"
+                  >
+                    <p className="flex min-w-0 items-center gap-1.5">
+                      <Badge variant="danger">{formatSsoEvent(failure.event)}</Badge>
+                      <span className="truncate text-sm text-ink group-hover:text-brand-primary">
+                        {failure.clientName || failure.clientId || "未知 Client"}
+                      </span>
+                    </p>
+                    <span className="shrink-0 text-xs tabular-nums text-ink-muted">
+                      {formatMonthDayTime(failure.createdAt)}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {failedEventsThisMonth > 0 && (
+            <Link
+              href={auditHref({ success: "false", startDate: monthStart })}
+              className="mt-3 inline-block text-xs text-brand-primary hover:underline"
+            >
+              查看本月全部失败事件
+            </Link>
+          )}
+        </section>
+      </div>
+    </PanelCard>
   );
 }

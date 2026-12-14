@@ -11,6 +11,7 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { prisma } from "@/lib/prisma";
 import { createAuditLog, createAuditLogStrict } from "@/lib/audit";
 import { escapeCSV } from "@/lib/sso-audit";
+import { SSO_EVENT_TYPES } from "@/lib/sso-events";
 import { maskIdentifier, maskIp, maskPhone } from "@/lib/mask-phone";
 import { maskAuditDetail, redactSensitiveAuditDetail } from "@/lib/audit-sanitize";
 import { apiConsole } from "@/lib/logger";
@@ -39,18 +40,8 @@ function parseUtc8Boundary(value: string, isEnd: boolean): Date | null {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-// 与 src/lib/sso-audit.ts 的 SsoEventType 保持一致（实际产生的事件全集）
-const EVENT_TYPES = [
-  "authorize",
-  "token",
-  "introspect",
-  "userinfo",
-  "backchannel_logout",
-  "profile_webhook",
-  "logout",
-  "consent",
-  "status_change",
-];
+// 与 src/lib/sso-events.ts 的事件全集保持一致
+const EVENT_TYPES: string[] = SSO_EVENT_TYPES;
 
 export async function GET(request: NextRequest) {
   try {

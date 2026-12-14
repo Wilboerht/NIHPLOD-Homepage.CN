@@ -37,6 +37,7 @@ import {
 } from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { PanelCard } from "@/components/admin/PanelCard";
+import { CustomerServiceKpiModal } from "@/components/admin/customer-service/CustomerServiceKpiModal";
 import { UserDetailDrawer } from "@/components/admin/users/UserDetailDrawer";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -381,6 +382,7 @@ function AdminCustomerServiceContent() {
   const [listError, setListError] = useState(false);
   const [listStale, setListStale] = useState(false);
   const [streamConnected, setStreamConnected] = useState(false);
+  const [kpiOpen, setKpiOpen] = useState(false);
   const [tagEditorOpen, setTagEditorOpen] = useState(false);
   const [tagDraft, setTagDraft] = useState<string[]>([]);
   const [tagInput, setTagInput] = useState("");
@@ -1574,7 +1576,7 @@ function AdminCustomerServiceContent() {
               variant="outline"
               size="sm"
               leftIcon={<BarChart3 className="h-4 w-4" />}
-              onClick={() => router.push("/admin/customer-service/kpi")}
+              onClick={() => setKpiOpen(true)}
             >
               数据看板
             </Button>
@@ -2035,13 +2037,15 @@ function AdminCustomerServiceContent() {
 
               {profile && (
                 <PanelCard
-                  tone="muted"
                   padding="sm"
                   className="mx-4 mt-4"
                   title={
                     <span className="inline-flex items-center gap-2">
                       <Lock className="h-4 w-4 text-ink-muted" />
                       顾问画像
+                      <Badge variant="warning" size="sm">
+                        敏感
+                      </Badge>
                     </span>
                   }
                   action={
@@ -2507,6 +2511,8 @@ function AdminCustomerServiceContent() {
           )}
         </PanelCard>
       </div>
+
+      <CustomerServiceKpiModal open={kpiOpen} onClose={() => setKpiOpen(false)} />
 
       <UserDetailDrawer
         open={!!userDetailUserId}

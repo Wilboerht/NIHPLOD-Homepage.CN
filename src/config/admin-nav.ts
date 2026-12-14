@@ -3,7 +3,6 @@
  */
 import {
   BadgeCheck,
-  BarChart3,
   Bell,
   Briefcase,
   FolderTree,
@@ -138,12 +137,6 @@ export const adminNavGroups: NavGroup[] = [
         icon: Headphones,
         permission: "support:conversations:read",
         countKeys: ["supportConversations"],
-      },
-      {
-        title: "客服数据",
-        href: "/admin/customer-service/kpi",
-        icon: BarChart3,
-        permission: "support:conversations:read",
       },
     ],
   },
@@ -307,7 +300,7 @@ export function isNavItemActive(
  * 获取当前路径对应的导航项
  */
 function getActiveNavItem(pathname: string): NavItem | undefined {
-  // 精确路径优先，避免 /admin/customer-service/kpi 被父级 /admin/customer-service 抢占。
+  // 精确路径优先，避免子页面被父级导航抢占激活。
   return (
     adminNavItems.find((item) => item.href === pathname) ??
     adminNavItems.find((item) => isNavItemActive(item, pathname))

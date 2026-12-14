@@ -12,6 +12,7 @@ import { apiGet, ApiError } from "@/lib/api-client";
 import { downloadFromUrl } from "@/lib/client-download";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { formatDateTimeSeconds as formatDate } from "@/lib/format";
+import { SSO_EVENT_OPTIONS, formatSsoEvent, getSsoEventBadgeVariant } from "@/lib/sso-events";
 import {
   AdminSearchInput,
   RequirePermission,
@@ -44,60 +45,11 @@ interface AuditResponse {
   pagination: { page: number; pageSize: number; total: number };
 }
 
-// 与服务端白名单及实际产生的事件全集（src/lib/sso-audit.ts SsoEventType）保持一致
-const EVENT_TYPE_OPTIONS = [
-  { value: "", label: "全部事件" },
-  { value: "authorize", label: "授权请求" },
-  { value: "token", label: "Token 签发" },
-  { value: "introspect", label: "Token 验证" },
-  { value: "userinfo", label: "用户信息" },
-  { value: "consent", label: "授权确认/撤销" },
-  { value: "status_change", label: "状态变更" },
-  { value: "logout", label: "登出" },
-  { value: "backchannel_logout", label: "Backchannel 登出" },
-  { value: "profile_webhook", label: "资料变更推送" },
-];
-
 const SUCCESS_OPTIONS = [
   { value: "", label: "全部结果" },
   { value: "true", label: "成功" },
   { value: "false", label: "失败" },
 ];
-
-const formatEventType = (type: string): string => {
-  const map: Record<string, string> = {
-    authorize: "授权请求",
-    token: "Token 签发",
-    introspect: "Token 验证",
-    userinfo: "用户信息",
-    consent: "授权确认/撤销",
-    status_change: "状态变更",
-    logout: "登出",
-    backchannel_logout: "Backchannel 登出",
-    profile_webhook: "资料变更推送",
-  };
-  return map[type] || type;
-};
-
-const getEventBadgeVariant = (
-  type: string
-): "primary" | "secondary" | "success" | "warning" | "danger" | "outline" => {
-  const map: Record<
-    string,
-    "primary" | "secondary" | "success" | "warning" | "danger" | "outline"
-  > = {
-    authorize: "primary",
-    token: "success",
-    introspect: "secondary",
-    userinfo: "secondary",
-    consent: "danger",
-    status_change: "warning",
-    logout: "outline",
-    backchannel_logout: "outline",
-    profile_webhook: "outline",
-  };
-  return map[type] || "secondary";
-};
 
 function OAuthAuditPage() {
   const searchParams = useSearchParams();
@@ -213,7 +165,7 @@ function OAuthAuditPage() {
       title: "事件类型",
       width: "130px",
       render: (_value, entry) => (
-        <Badge variant={getEventBadgeVariant(entry.event)}>{formatEventType(entry.event)}</Badge>
+        <Badge variant={getSsoEventBadgeVariant(entry.event)}>{formatSsoEvent(entry.event)}</Badge>
       ),
     },
     {
@@ -324,7 +276,7 @@ function OAuthAuditPage() {
             <div className="w-full sm:w-40">
               <Select
                 aria-label="按事件类型筛选"
-                options={EVENT_TYPE_OPTIONS}
+                options={SSO_EVENT_OPTIONS}
                 value={eventType}
                 onChange={(e) => {
                   setEventType(e.target.value);
@@ -420,8 +372,8 @@ function OAuthAuditPage() {
         mobileCard={(entry) => (
           <div>
             <div className="flex items-start justify-between gap-3">
-              <Badge variant={getEventBadgeVariant(entry.event)}>
-                {formatEventType(entry.event)}
+              <Badge variant={getSsoEventBadgeVariant(entry.event)}>
+                {formatSsoEvent(entry.event)}
               </Badge>
               <Badge variant={entry.success ? "success" : "danger"}>
                 {entry.success ? "成功" : "失败"}
