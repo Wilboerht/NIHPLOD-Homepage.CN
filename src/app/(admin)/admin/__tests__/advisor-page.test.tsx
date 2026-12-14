@@ -158,7 +158,7 @@ describe("测肤子站概览页", () => {
       "href",
       expect.stringContaining("/api/admin/auth/sso/start")
     );
-    expect(screen.getByRole("link", { name: "报告质量" })).toHaveAttribute(
+    expect(screen.getByRole("link", { name: "质量分析" })).toHaveAttribute(
       "href",
       expect.stringContaining("report-quality")
     );

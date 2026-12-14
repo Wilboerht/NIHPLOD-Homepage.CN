@@ -510,7 +510,28 @@ export function AdvisorAnalyticsSummary({
       <SectionHeading
         title="数据分析摘要"
         size="md"
-        description="统计口径以测肤子站为准；环比仅展示 ±1% 及以上的显著变化。"
+        description={
+          <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+            <span>统计口径以测肤子站为准；环比仅展示 ±1% 及以上的显著变化。</span>
+            {(analytics?.generatedAt || refreshing) && (
+              <time
+                dateTime={analytics?.generatedAt}
+                title={
+                  analytics?.generatedAt
+                    ? `更新 ${formatMonthDayTime(analytics.generatedAt)}`
+                    : undefined
+                }
+                className="text-xs text-ink-muted"
+              >
+                ·{" "}
+                {analytics?.generatedAt
+                  ? `更新 ${formatRelativeTime(analytics.generatedAt)}`
+                  : "更新中"}
+                {refreshing ? " · 刷新中…" : ""}
+              </time>
+            )}
+          </span>
+        }
         action={
           <div className="flex flex-wrap items-center justify-end gap-2">
             <div className="w-28">
@@ -564,22 +585,6 @@ export function AdvisorAnalyticsSummary({
                   </ul>
                 </div>
               </details>
-            )}
-            {(analytics?.generatedAt || refreshing) && (
-              <time
-                dateTime={analytics?.generatedAt}
-                title={
-                  analytics?.generatedAt
-                    ? `更新 ${formatMonthDayTime(analytics.generatedAt)}`
-                    : undefined
-                }
-                className="text-xs text-ink-muted"
-              >
-                {analytics?.generatedAt
-                  ? `更新 ${formatRelativeTime(analytics.generatedAt)}`
-                  : "更新中"}
-                {refreshing ? " · 刷新中…" : ""}
-              </time>
             )}
             <Button
               size="sm"

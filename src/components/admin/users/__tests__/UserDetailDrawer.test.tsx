@@ -84,7 +84,17 @@ const detail = {
     redemptions: [],
     redemptionTotal: 0,
   },
-  addresses: [],
+  addresses: [
+    {
+      id: "addr-1",
+      recipient: "张三",
+      phone: "13800008000",
+      region: "上海市徐汇区",
+      detail: "天钥桥路 325 号 A 栋 908 室",
+      isDefault: true,
+      createdAt: "2026-10-01T00:00:00.000Z",
+    },
+  ],
   spentAdjustments: { items: [], total: 0 },
   levelChanges: [
     {
@@ -142,8 +152,6 @@ describe("UserDetailDrawer", () => {
     expect(screen.getByText("账号年龄")).toBeInTheDocument();
     expect(screen.getByText("手机号")).toBeInTheDocument();
     expect(screen.getByText("用户 ID")).toBeInTheDocument();
-    expect(screen.getByText(/累计消费 ¥6,000/)).toBeInTheDocument();
-    expect(screen.getByText(/最近登录/)).toBeInTheDocument();
     expect(screen.queryByText("收货地址")).not.toBeInTheDocument();
     expect(screen.getAllByRole("tablist", { name: "用户详情分区" })).toHaveLength(2);
     expect(screen.getAllByRole("tab", { name: "账户与安全" })).toHaveLength(2);
@@ -158,6 +166,12 @@ describe("UserDetailDrawer", () => {
     fireEvent.click(screen.getAllByRole("tab", { name: "账户与安全" })[0]);
     expect(await screen.findByText("收货地址")).toBeInTheDocument();
     expect(screen.getByText("第三方平台绑定")).toBeInTheDocument();
+    expect(screen.getByText("138 0000 8000")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "新增地址" })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "新增地址" }));
+    expect(await screen.findByText("新增收货地址")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "取消" }));
 
     fireEvent.click(screen.getAllByRole("tab", { name: "积分与兑换" })[0]);
     expect(await screen.findByText("积分流水")).toBeInTheDocument();

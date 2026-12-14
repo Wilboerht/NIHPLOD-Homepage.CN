@@ -37,8 +37,6 @@ interface UserProfileCardProps {
   onCopyPhone: () => void;
   /** 快捷操作区（调整积分、重置密码等），随身份卡常驻侧栏 */
   actions?: ReactNode;
-  /** 名称下方的关键上下文摘要（注册时长、累计消费、最近登录等） */
-  summary?: string;
   /** 桌面端分区导航，移动端隐藏在页签条中 */
   navigation?: ReactNode;
 }
@@ -55,7 +53,6 @@ export function UserProfileCard({
   onCopyId,
   onCopyPhone,
   actions,
-  summary,
   navigation,
 }: UserProfileCardProps) {
   const deletionActive =
@@ -86,7 +83,6 @@ export function UserProfileCard({
               )}
             </div>
           )}
-          {summary && <p className="mt-2 text-xs leading-relaxed text-ink-muted">{summary}</p>}
         </div>
       </div>
 
@@ -104,39 +100,37 @@ export function UserProfileCard({
           <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
           <div className="min-w-0">
             <p className="text-[11px] leading-4 text-ink-muted">手机号</p>
-            <button
-              type="button"
-              onClick={canCopyPhone ? onCopyPhone : undefined}
-              disabled={!canCopyPhone}
-              title={canCopyPhone ? "点击复制手机号" : undefined}
-              className={cn(
-                "block max-w-full break-all text-left font-mono text-sm text-ink transition-colors",
-                canCopyPhone && "hover:text-brand-primary"
-              )}
-            >
-              {phoneDisplay}
-            </button>
-            {(user.phone || phoneRevealed) && (
-              <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                {user.phone ? (
-                  user.phoneVerified ? (
-                    <Badge variant="success">已验证</Badge>
-                  ) : (
-                    <Badge variant="warning">未验证</Badge>
-                  )
-                ) : null}
-                {phoneRevealed && (
-                  <span
-                    className="inline-flex shrink-0 items-center gap-1 text-xs tabular-nums text-ink-muted"
-                    aria-live="polite"
-                  >
-                    <Clock className="h-3 w-3" aria-hidden="true" />
-                    {Math.floor(phoneRevealRemaining / 60)}:
-                    {String(phoneRevealRemaining % 60).padStart(2, "0")}
-                  </span>
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <button
+                type="button"
+                onClick={canCopyPhone ? onCopyPhone : undefined}
+                disabled={!canCopyPhone}
+                title={canCopyPhone ? "点击复制手机号" : undefined}
+                className={cn(
+                  "block max-w-full break-all text-left font-mono text-sm text-ink transition-colors",
+                  canCopyPhone && "hover:text-brand-primary"
                 )}
-              </div>
-            )}
+              >
+                {phoneDisplay}
+              </button>
+              {user.phone ? (
+                user.phoneVerified ? (
+                  <Badge variant="success">已验证</Badge>
+                ) : (
+                  <Badge variant="warning">未验证</Badge>
+                )
+              ) : null}
+              {phoneRevealed && (
+                <span
+                  className="inline-flex shrink-0 items-center gap-1 text-xs tabular-nums text-ink-muted"
+                  aria-live="polite"
+                >
+                  <Clock className="h-3 w-3" aria-hidden="true" />
+                  {Math.floor(phoneRevealRemaining / 60)}:
+                  {String(phoneRevealRemaining % 60).padStart(2, "0")}
+                </span>
+              )}
+            </div>
           </div>
           <div className="flex items-center gap-1">
             {canRevealPhone && phoneMasked && !phoneRevealed && (

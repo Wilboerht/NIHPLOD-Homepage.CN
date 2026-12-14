@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { LockKeyhole, RefreshCw, Send, ShieldAlert } from "lucide-react";
+import Link from "next/link";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { ChevronDown, LockKeyhole, RefreshCw, Send, ShieldAlert } from "lucide-react";
 import { Alert } from "@/components/admin/Alert";
 import {
   AdminHubTabs,
+  AdminSearchInput,
   DataTable,
   ListToolbar,
   PageHeader,
@@ -15,6 +18,7 @@ import {
 } from "@/components/admin";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
@@ -23,6 +27,7 @@ import { Switch } from "@/components/ui/Switch";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { useToast } from "@/components/ui/Toast";
 import { deferInEffect } from "@/hooks/deferInEffect";
+import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useFreshTotpConfirm } from "@/hooks/useFreshTotpConfirm";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
@@ -91,8 +96,18 @@ function sortTargets(targets: WecomEventTargetState[]): WecomEventTargetState[] 
 
 function hasCriticalMain(event: WecomEventState): boolean {
   return (
-    event.critical &&
-    event.targets.some((target) => target.target === "main" && target.allowed)
+    event.critical && event.targets.some((target) => target.target === "main" && target.allowed)
+  );
+}
+
+function hasAbnormalRoute(event: WecomEventState): boolean {
+  return event.targets.some(
+    (target) =>
+      target.allowed &&
+      (!target.configured ||
+        !target.enabled ||
+        target.source === "muted" ||
+        target.source === "override")
   );
 }
 
@@ -122,12 +137,24 @@ function RoutingSkeleton() {
 function NotificationRoutingContent() {
   const toast = useToast();
   const takeLatest = useLatestRequest();
+  const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
+  const { can } = useAdminPermissions();
+  const canReadAudit = can("audit:read");
   const { requireTotp, totpModal } = useTotpConfirm();
   const { requireFreshTotp, freshTotpModal } = useFreshTotpConfirm();
   const [data, setData] = useState<RoutingData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
-  const [category, setCategory] = useState<"" | WecomEventCategory>("");
+  const categoryParam = searchParams.get("category") ?? "";
+  const category: "" | WecomEventCategory = WECOM_EVENT_CATEGORIES.some(
+    (entry) => entry.key === categoryParam
+  )
+    ? (categoryParam as WecomEventCategory)
+    : "";
+  const q = searchParams.get("q")?.trim() ?? "";
+  const abnormalOnly = searchParams.get("abnormal") === "1";
   const [actingKey, setActingKey] = useState("");
   const [muteDialog, setMuteDialog] = useState<MuteDialogState | null>(null);
   const [muteReason, setMuteReason] = useState("");
@@ -155,10 +182,29 @@ function NotificationRoutingContent() {
     deferInEffect(() => void load());
   }, [load]);
 
+  const updateParams = (updates: Record<string, string | null>) => {
+    const params = new URLSearchParams(searchParams.toString());
+    Object.entries(updates).forEach(([key, value]) => {
+      if (!value) params.delete(key);
+      else params.set(key, value);
+    });
+    const query = params.toString();
+    router.replace(`${pathname}${query ? `?${query}` : ""}`, { scroll: false });
+  };
+
+  const activeFilterCount = Number(Boolean(q)) + Number(Boolean(category)) + Number(abnormalOnly);
+
   const visibleEvents = useMemo(() => {
-    const events = data?.events ?? [];
-    return category ? events.filter((event) => event.category === category) : events;
-  }, [category, data?.events]);
+    const needle = q.toLocaleLowerCase("zh-CN");
+    return (data?.events ?? []).filter((event) => {
+      if (category && event.category !== category) return false;
+      if (abnormalOnly && !hasAbnormalRoute(event)) return false;
+      if (!needle) return true;
+      return [event.label, event.key, event.description ?? ""].some((value) =>
+        value.toLocaleLowerCase("zh-CN").includes(needle)
+      );
+    });
+  }, [abnormalOnly, category, data?.events, q]);
 
   const updateRoute = async (
     event: WecomEventState,
@@ -277,7 +323,7 @@ function NotificationRoutingContent() {
           <Button
             variant="ghost"
             size="sm"
-            disabled={!target.allowed || !data?.capabilities.canManageCritical || acting}
+            disabled={disabled || !data?.capabilities.canManageCritical}
             onClick={() => void handleToggle(event, target)}
           >
             {target.source === "muted" ? "恢复" : "临时静音"}
@@ -324,7 +370,9 @@ function NotificationRoutingContent() {
         </div>
         <p className="mt-0.5 truncate font-mono text-xs text-ink-muted">{event.key}</p>
         {event.description && (
-          <p className="mt-0.5 truncate text-xs text-ink-muted">{event.description}</p>
+          <p className="mt-0.5 truncate text-xs text-ink-muted" title={event.description}>
+            {event.description}
+          </p>
         )}
       </div>
     ),
@@ -360,15 +408,22 @@ function NotificationRoutingContent() {
         title="通知路由"
         description="控制每类企业微信事件投递到综合管理群、运营群、招聘群或技术告警群；Webhook 地址继续保存在环境变量，页面不读取、不展示、不编辑。"
         actions={
-          <Button
-            variant="outline"
-            size="sm"
-            leftIcon={<RefreshCw className="h-4 w-4" />}
-            loading={loading}
-            onClick={() => void load()}
-          >
-            刷新
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+              loading={loading}
+              onClick={() => void load()}
+            >
+              刷新
+            </Button>
+            {canReadAudit && (
+              <Button asChild variant="outline" size="sm">
+                <Link href="/admin/audit-logs?action=wecom_route_update">路由变更审计</Link>
+              </Button>
+            )}
+          </div>
         }
       />
 
@@ -411,30 +466,33 @@ function NotificationRoutingContent() {
             </div>
             <p className="max-w-2xl text-xs text-ink-muted">
               综合管理群的 critical 变更仅 owner 可操作；仍需投递综合管理群的 critical
-              审批事件只允许临时静音，最长 24 小时。系统告警与安全审计默认进入技术告警群，例行审计摘要默认仅站内。
+              审批事件只允许临时静音，最长 24
+              小时。系统告警与安全审计默认进入技术告警群，例行审计摘要默认仅站内。
             </p>
           </div>
           <div className="flex flex-col gap-2 lg:items-end">
-            <span className="text-sm font-medium text-ink">测试发送</span>
-            <div className="flex flex-wrap items-center gap-2">
-              {(data?.targets ?? []).map((target) => (
-                <Button
-                  key={target.id}
-                  variant="outline"
-                  size="sm"
-                  leftIcon={<Send className="h-4 w-4" />}
-                  disabled={
-                    !data?.capabilities.canWrite ||
-                    !target.configured ||
-                    (target.id === "main" && !data?.capabilities.canTestMain)
-                  }
-                  loading={testTarget === target.id}
-                  onClick={() => void handleTestSend(target)}
-                >
-                  {target.label}
-                </Button>
-              ))}
-            </div>
+            <Dropdown
+              align="end"
+              menuAriaLabel="选择测试发送目标"
+              triggerAriaLabel="测试发送通知"
+              trigger={
+                <span className="inline-flex h-8 items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-sm font-medium text-ink/80 transition-colors hover:bg-surface-muted max-sm:min-h-11">
+                  <Send className="h-4 w-4" aria-hidden="true" />
+                  {testTarget ? "测试发送中…" : "测试发送"}
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                </span>
+              }
+              items={(data?.targets ?? []).map((target) => ({
+                label: target.label,
+                icon: <Send className="h-3.5 w-3.5" />,
+                disabled:
+                  !data?.capabilities.canWrite ||
+                  !target.configured ||
+                  (target.id === "main" && !data?.capabilities.canTestMain) ||
+                  Boolean(testTarget),
+                onClick: () => void handleTestSend(target),
+              }))}
+            />
             {!data?.capabilities.canWrite && (
               <span className="text-xs text-ink-muted">当前账号无通知修改权限，仅可查看。</span>
             )}
@@ -444,13 +502,22 @@ function NotificationRoutingContent() {
 
       <ListToolbar
         actions={<span className="text-xs text-ink-muted">共 {visibleEvents.length} 个事件</span>}
+        activeCount={activeFilterCount}
+        onClear={() => updateParams({ q: null, category: null, abnormal: null })}
       >
+        <AdminSearchInput
+          value={q}
+          onCommit={(next) => updateParams({ q: next || null })}
+          ariaLabel="搜索通知事件"
+          placeholder="搜索事件名称 / key / 描述"
+          className="min-w-[220px] flex-1"
+        />
         <div className="w-full sm:w-44">
           <Select
             size="sm"
             aria-label="筛选事件分类"
             value={category}
-            onChange={(event) => setCategory(event.target.value as "" | WecomEventCategory)}
+            onChange={(event) => updateParams({ category: event.target.value || null })}
             options={[
               { value: "", label: "全部分类" },
               ...WECOM_EVENT_CATEGORIES.map((entry) => ({
@@ -460,6 +527,11 @@ function NotificationRoutingContent() {
             ]}
           />
         </div>
+        <Switch
+          label="仅异常"
+          checked={abnormalOnly}
+          onChange={(checked) => updateParams({ abnormal: checked ? "1" : null })}
+        />
       </ListToolbar>
 
       <PanelCard padding="none">
@@ -470,10 +542,11 @@ function NotificationRoutingContent() {
           density="compact"
           tableLayout="fixed"
           minWidth="880px"
+          stickyFirstColumn
           ariaLabel="通知路由事件"
           emptyText="暂无通知事件"
-          isFiltered={Boolean(category)}
-          onClearFilters={() => setCategory("")}
+          isFiltered={activeFilterCount > 0}
+          onClearFilters={() => updateParams({ q: null, category: null, abnormal: null })}
           mobileCard={(event) => (
             <div className="space-y-3">
               <div className="min-w-0">
@@ -495,7 +568,9 @@ function NotificationRoutingContent() {
                 </div>
                 <p className="truncate font-mono text-xs text-ink-muted">{event.key}</p>
                 {event.description && (
-                  <p className="truncate text-xs text-ink-muted">{event.description}</p>
+                  <p className="truncate text-xs text-ink-muted" title={event.description}>
+                    {event.description}
+                  </p>
                 )}
               </div>
               <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 sm:grid-cols-4">
@@ -519,12 +594,20 @@ function NotificationRoutingContent() {
               仅展示最近入队/失败记录；成功即时发送请到「事务通知」与「告警历史」查看。
             </p>
           </div>
-          <div className="flex flex-wrap gap-1">
+          <div className="flex flex-wrap items-center gap-2">
             {Object.entries(data?.recentOutbox.counts ?? {}).map(([status, count]) => (
               <Badge key={status} variant="secondary" size="sm">
                 {getStatusLabel("notification", status)}：{count}
               </Badge>
             ))}
+            <Button asChild variant="ghost" size="sm">
+              <Link href="/admin/notification-outbox">查看全部队列</Link>
+            </Button>
+            {canReadAudit && (
+              <Button asChild variant="ghost" size="sm">
+                <Link href="/admin/alerts">告警历史</Link>
+              </Button>
+            )}
           </div>
         </div>
         {(data?.recentOutbox.items.length ?? 0) === 0 ? (
@@ -562,7 +645,12 @@ function NotificationRoutingContent() {
         closeGuard={() => !muteSubmitting}
         footer={
           <div className="flex flex-wrap justify-end gap-3">
-            <Button variant="outline" size="sm" onClick={() => setMuteDialog(null)}>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={muteSubmitting}
+              onClick={() => setMuteDialog(null)}
+            >
               取消
             </Button>
             <Button

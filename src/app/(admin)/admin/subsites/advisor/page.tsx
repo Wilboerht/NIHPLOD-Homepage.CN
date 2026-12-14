@@ -67,10 +67,14 @@ function OverviewSection({
   dashboard,
   autoRefreshControl,
   canOpenAdvisor,
+  lastSuccessAt,
+  lastFailureAt,
 }: {
   dashboard: AdvisorSubsiteDashboard;
   autoRefreshControl?: ReactNode;
   canOpenAdvisor: boolean;
+  lastSuccessAt: string | null;
+  lastFailureAt: string | null;
 }) {
   const { overview, health } = dashboard;
   const skinTotal = dashboard.skinTypeDistribution.reduce((sum, item) => sum + item.value, 0);
@@ -92,13 +96,15 @@ function OverviewSection({
       ? new Date(dashboard.generatedAt).getTime() - new Date(overview.productSyncedAt).getTime()
       : null;
   const productSyncStale = productSyncAge != null && productSyncAge > 24 * 60 * 60 * 1000;
+  const productSyncLabel = overview.productSyncedAt
+    ? formatRelativeTime(overview.productSyncedAt)
+    : null;
   const productDescription =
-    [
-      overview.aiProducts == null ? null : `AI 可用 ${overview.aiProducts}`,
-      overview.productSyncedAt ? `同步 ${formatRelativeTime(overview.productSyncedAt)}` : null,
-    ]
-      .filter(Boolean)
-      .join(" · ") || "已同步产品";
+    overview.aiProducts == null
+      ? productSyncLabel
+        ? `同步 ${productSyncLabel}`
+        : "已同步产品"
+      : `AI 可用 ${overview.aiProducts}${productSyncLabel ? ` · ${productSyncLabel}` : ""}`;
   const advisorHref = (path: string) => (canOpenAdvisor ? buildAdvisorAdminLink(path) : undefined);
 
   return (
@@ -111,24 +117,28 @@ function OverviewSection({
               value: testedUsers.toLocaleString("zh-CN"),
               description: `累计注册 ${overview.totalUsers.toLocaleString("zh-CN")}`,
               href: advisorHref("/admin/users"),
+              newTab: canOpenAdvisor,
             },
             {
               label: "累计测肤",
               value: overview.totalSessions.toLocaleString("zh-CN"),
               description: `已完成 ${overview.completedSessions.toLocaleString("zh-CN")}`,
               href: advisorHref("/admin/funnel"),
+              newTab: canOpenAdvisor,
             },
             {
               label: "今日测肤",
               value: overview.todaySessions.toLocaleString("zh-CN"),
               description: `今日完成 ${overview.todayCompletions.toLocaleString("zh-CN")}`,
               href: advisorHref("/admin/funnel"),
+              newTab: canOpenAdvisor,
             },
             {
               label: "完成率",
               value: `${overview.completionRate}%`,
               description: "累计完成占比",
               href: advisorHref("/admin/funnel"),
+              newTab: canOpenAdvisor,
             },
             {
               label: "产品库",
@@ -136,11 +146,24 @@ function OverviewSection({
               description: productDescription,
               tone: productSyncStale ? "warning" : "default",
               href: advisorHref("/admin/products"),
+              newTab: canOpenAdvisor,
             },
           ]}
         />
-        <div className="mt-3 border-t border-line pt-3">
-          <AdvisorHealthStrip health={health} />
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line pt-3">
+          <div className="min-w-0 flex-1">
+            <AdvisorHealthStrip health={health} />
+          </div>
+          <span
+            className="shrink-0 text-xs text-ink-muted"
+            title={[lastSuccessAt, lastFailureAt]
+              .filter((value): value is string => Boolean(value))
+              .map((value) => formatMonthDayTime(value))
+              .join(" / ")}
+          >
+            {lastSuccessAt ? `更新 ${formatRelativeTime(lastSuccessAt)}` : "尚未更新"}
+            {lastFailureAt ? ` · 失败 ${formatRelativeTime(lastFailureAt)}` : ""}
+          </span>
         </div>
       </PanelCard>
 
@@ -241,7 +264,7 @@ function PageFrame({
                 size="sm"
                 leftIcon={<FileText className="h-4 w-4" />}
               >
-                <Link href="/admin/subsites/advisor/reports">报告列表</Link>
+                <Link href="/admin/subsites/advisor/reports">报告查询</Link>
               </Button>
             )}
             {canOpenAdvisor && (
@@ -529,6 +552,8 @@ export default function AdvisorSubsitePage() {
       <OverviewSection
         dashboard={payload.dashboard}
         canOpenAdvisor={canOpenAdvisor}
+        lastSuccessAt={lastSuccessAt}
+        lastFailureAt={lastFailureAt}
         autoRefreshControl={
           <AdvisorAutoRefresh
             enabled={autoRefresh}
@@ -538,6 +563,7 @@ export default function AdvisorSubsitePage() {
             refreshing={refreshing}
             lastSuccessAt={lastSuccessAt}
             lastFailureAt={lastFailureAt}
+            showMeta={false}
           />
         }
       />

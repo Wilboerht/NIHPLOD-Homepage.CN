@@ -6,6 +6,8 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 const apiGetMock = vi.fn();
 const apiPatchMock = vi.fn();
 const apiPostMock = vi.fn();
+const routerReplaceMock = vi.fn();
+const searchParamsMock = vi.hoisted(() => ({ current: new URLSearchParams() }));
 
 vi.mock("@/lib/api-client", () => ({
   apiGet: (...args: unknown[]) => apiGetMock(...args),
@@ -51,6 +53,8 @@ vi.mock("@/components/ui/Toast", () => ({
 }));
 vi.mock("next/navigation", () => ({
   usePathname: () => "/admin/notification-routing",
+  useRouter: () => ({ replace: routerReplaceMock }),
+  useSearchParams: () => searchParamsMock.current,
 }));
 
 import NotificationRoutingPage from "../notification-routing/page";
@@ -151,6 +155,7 @@ const routingData = {
 describe("通知路由页面", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    searchParamsMock.current = new URLSearchParams();
     canMock.mockReturnValue(true);
     apiGetMock.mockResolvedValue(routingData);
     apiPatchMock.mockResolvedValue({ success: true });
@@ -204,7 +209,35 @@ describe("通知路由页面", () => {
 
     render(<NotificationRoutingPage />);
 
-    const mainTestButton = await screen.findByRole("button", { name: "综合管理群" });
-    await waitFor(() => expect(mainTestButton).toBeDisabled());
+    const testTrigger = await screen.findByRole("button", { name: "测试发送通知" });
+    fireEvent.pointerDown(testTrigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    const mainTestItem = await screen.findByRole("menuitem", { name: "综合管理群" });
+    expect(mainTestItem).toHaveAttribute("data-disabled");
+  });
+
+  it("分类、搜索和仅异常筛选写入 URL", async () => {
+    render(<NotificationRoutingPage />);
+    await screen.findByRole("table", { name: "通知路由事件" });
+
+    fireEvent.change(screen.getByLabelText("筛选事件分类"), {
+      target: { value: "system" },
+    });
+    expect(routerReplaceMock).toHaveBeenCalledWith("/admin/notification-routing?category=system", {
+      scroll: false,
+    });
+
+    fireEvent.change(screen.getByLabelText("搜索通知事件"), {
+      target: { value: "cron" },
+    });
+    await waitFor(() =>
+      expect(routerReplaceMock).toHaveBeenCalledWith(expect.stringContaining("q=cron"), {
+        scroll: false,
+      })
+    );
+
+    fireEvent.click(screen.getByRole("switch", { name: "仅异常" }));
+    expect(routerReplaceMock).toHaveBeenCalledWith(expect.stringContaining("abnormal=1"), {
+      scroll: false,
+    });
   });
 });

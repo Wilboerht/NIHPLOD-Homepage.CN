@@ -13,6 +13,7 @@ import { Switch } from "@/components/ui/Switch";
 import { Empty } from "@/components/ui/Empty";
 import { useToast } from "@/components/ui/Toast";
 import { apiDelete, apiPatch, apiPost, getApiErrorMessage } from "@/lib/api-client";
+import { formatPhoneDisplay } from "@/lib/format";
 import { createClientRequestId } from "@/lib/request-id";
 
 export type SupportStepUpRunner = <T>(run: () => Promise<T>) => Promise<T | null>;
@@ -173,12 +174,17 @@ export function AddressCorrectionPanel({
   canReadSensitive,
   runWithStepUp,
   onChanged,
+  createOpen,
+  onCreateOpenChange,
 }: {
   userId: string;
   addresses: AdminAddressItem[];
   canReadSensitive: boolean;
   runWithStepUp: SupportStepUpRunner;
   onChanged: () => void | Promise<void>;
+  /** 新增地址表单开关（由分区标题行的入口控制） */
+  createOpen: boolean;
+  onCreateOpenChange: (open: boolean) => void;
 }) {
   const toast = useToast();
   const [editing, setEditing] = useState<AdminAddressItem | null | undefined>(undefined);
@@ -207,11 +213,6 @@ export function AddressCorrectionPanel({
   };
   return (
     <>
-      <div className="flex items-center justify-end pb-3">
-        <Button size="sm" disabled={!canReadSensitive} onClick={() => setEditing(null)}>
-          新增地址
-        </Button>
-      </div>
       {!canReadSensitive && (
         <Alert tone="warning" density="sm" className="mb-3">
           地址纠错需要完整手机号与地址查看权限，请先完成敏感信息访问验证。
@@ -225,13 +226,18 @@ export function AddressCorrectionPanel({
           className="py-8"
         />
       ) : (
-        <div className="divide-y divide-line border-y border-line">
+        <div className="space-y-2">
           {addresses.map((address) => (
-            <div key={address.id} className="py-3">
+            <div
+              key={address.id}
+              className="rounded-control border border-line bg-surface-subtle px-3 py-2.5"
+            >
               <div className="flex flex-wrap items-start justify-between gap-2">
                 <div className="flex min-w-0 flex-wrap items-center gap-2">
                   <p className="text-sm font-medium text-ink">{address.recipient}</p>
-                  <span className="text-xs text-ink-muted">{address.phone}</span>
+                  <span className="text-xs text-ink-muted">
+                    {formatPhoneDisplay(address.phone)}
+                  </span>
                   {address.isDefault && <Badge variant="primary">默认</Badge>}
                 </div>
                 <div className="flex shrink-0 gap-1">
@@ -254,12 +260,21 @@ export function AddressCorrectionPanel({
                   </Button>
                 </div>
               </div>
-              <p className="mt-1 text-sm leading-5 text-ink-secondary">
+              <p className="mt-1 break-words text-sm leading-5 text-ink-secondary">
                 {address.region} {address.detail}
               </p>
             </div>
           ))}
         </div>
+      )}
+      {createOpen && (
+        <AddressFormModal
+          userId={userId}
+          address={null}
+          onClose={() => onCreateOpenChange(false)}
+          runWithStepUp={runWithStepUp}
+          onChanged={onChanged}
+        />
       )}
       {editing !== undefined && (
         <AddressFormModal

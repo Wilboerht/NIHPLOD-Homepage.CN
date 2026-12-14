@@ -1,20 +1,22 @@
 "use client";
 import { Skeleton } from "@/components/ui/Skeleton";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { deferInEffect } from "@/hooks/deferInEffect";
-import { AlertTriangle, RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertTriangle, ChevronRight, RefreshCw, ShieldCheck } from "lucide-react";
 import { apiGet, ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "./Alert";
+import { IconButton } from "./IconButton";
 import { Empty } from "@/components/ui/Empty";
 import type {
   ConsentDocumentKey,
   ConsentDocumentState,
   ConsentDocumentStatus,
   ConsentOverallState,
+  ConsentProjectKey,
   ConsentProjectStatus,
   UserConsentOverview,
 } from "@/types/user-consent";
@@ -106,14 +108,23 @@ function DocumentItem({
           {DOCUMENT_STATE_LABELS[status.state]}
         </Badge>
       </div>
-      <div className="mt-1.5 text-xs text-ink">
-        {status.documentVersion != null
-          ? `v${status.documentVersion} · ${status.version ?? "-"}`
-          : status.version
-            ? `v${status.version}`
-            : "无版本号"}
-        {status.grantedAt ? (
-          <span className="ml-2 text-ink-muted">{formatDateTime(status.grantedAt)}</span>
+      <div className="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs">
+        <span className="text-ink">
+          {status.documentVersion != null ? (
+            <>
+              版本 v{status.documentVersion}
+              {status.version ? <span className="text-ink-muted"> · {status.version}</span> : null}
+            </>
+          ) : status.version ? (
+            <>版本 {status.version}</>
+          ) : (
+            "无版本号"
+          )}
+        </span>
+        {status.state === "revoked" && status.revokedAt ? (
+          <span className="text-ink-muted">撤回于 {formatDateTime(status.revokedAt)}</span>
+        ) : status.grantedAt ? (
+          <span className="text-ink-muted">同意于 {formatDateTime(status.grantedAt)}</span>
         ) : null}
       </div>
     </div>
@@ -127,7 +138,10 @@ function ProjectCard({ project }: { project: ConsentProjectStatus }) {
   });
 
   return (
-    <section className="space-y-3 border-t border-line pt-4">
+    <section
+      id={`consent-project-${project.key}`}
+      className="scroll-mt-4 space-y-3 border-t border-line pt-4"
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="flex items-center gap-2 text-sm font-semibold text-ink">
           <ShieldCheck className="h-4 w-4 text-ink-faint" />
@@ -159,8 +173,12 @@ function ProjectCard({ project }: { project: ConsentProjectStatus }) {
       </div>
 
       {project.events.length > 0 ? (
-        <details className="border-t border-line pt-3">
-          <summary className="cursor-pointer list-none text-xs text-ink-muted">
+        <details className="group border-t border-line pt-3">
+          <summary className="flex cursor-pointer list-none items-center gap-1 text-xs text-ink-muted hover:text-ink">
+            <ChevronRight
+              className="h-3.5 w-3.5 transition-transform group-open:rotate-90"
+              aria-hidden="true"
+            />
             查看最近授权记录（{project.events.length}）
           </summary>
           <ul className="mt-2 space-y-1.5">
@@ -231,6 +249,29 @@ export function UserConsentPanel({ userId }: { userId: string }) {
     deferInEffect(load);
   }, [load]);
 
+  const warningGroups = useMemo(() => {
+    const groups: { label: string; items: string[] }[] = [];
+    for (const warning of overview?.warnings ?? []) {
+      const separator = warning.indexOf("：");
+      const label = separator > 0 ? warning.slice(0, separator) : "";
+      const text = separator > 0 ? warning.slice(separator + 1) : warning;
+      const existing = groups.find((group) => group.label === label);
+      if (existing) {
+        existing.items.push(text);
+      } else {
+        groups.push({ label, items: [text] });
+      }
+    }
+    return groups;
+  }, [overview]);
+
+  const scrollToProject = (key: ConsentProjectKey) => {
+    document.getElementById(`consent-project-${key}`)?.scrollIntoView({
+      behavior: "smooth",
+      block: "start",
+    });
+  };
+
   if (loading && !overview) return <PanelSkeleton />;
 
   if (error) {
@@ -259,46 +300,100 @@ export function UserConsentPanel({ userId }: { userId: string }) {
   return (
     <div className="space-y-4">
       <section className="space-y-3">
-        <div className="flex flex-wrap items-start justify-between gap-2">
-          <div className="flex min-w-0 flex-wrap gap-x-6 gap-y-2 text-sm text-ink">
-            <span>
+        <div className="flex items-start justify-between gap-2">
+          <div className="min-w-0 space-y-2">
+            <p className="text-sm text-ink">
               当前版本：隐私 <strong>v{overview.currentVersions.main.privacy}</strong>
               {" / "}
               条款 <strong>v{overview.currentVersions.main.terms}</strong>
               {overview.currentVersions.skin
                 ? `；测肤 v${overview.currentVersions.skin.privacy}`
                 : ""}
-            </span>
-            <span className="text-xs text-ink-muted">
-              当前版本已同意 {overview.summary.current} 项
-              {overview.summary.outdated > 0 ? `，旧版 ${overview.summary.outdated} 项` : ""}
-              {overview.summary.missing > 0 ? `，未同意 ${overview.summary.missing} 项` : ""}
-              {overview.summary.notLinked > 0 ? `，未关联 ${overview.summary.notLinked} 项` : ""}
-            </span>
+            </p>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Badge variant="success" size="sm">
+                已同意 {overview.summary.current}
+              </Badge>
+              {overview.summary.outdated > 0 && (
+                <Badge variant="warning" size="sm">
+                  旧版 {overview.summary.outdated}
+                </Badge>
+              )}
+              {overview.summary.missing > 0 && (
+                <Badge variant="neutral" size="sm">
+                  未同意 {overview.summary.missing}
+                </Badge>
+              )}
+              {overview.summary.revoked > 0 && (
+                <Badge variant="danger" size="sm">
+                  已撤回 {overview.summary.revoked}
+                </Badge>
+              )}
+              {overview.summary.notLinked > 0 && (
+                <Badge variant="outline" size="sm">
+                  未关联 {overview.summary.notLinked}
+                </Badge>
+              )}
+              {overview.summary.degraded > 0 && (
+                <Badge variant="danger" size="sm">
+                  查询失败 {overview.summary.degraded}
+                </Badge>
+              )}
+              <span className="text-xs text-ink-muted">
+                数据截至 {formatDateTime(overview.fetchedAt)}
+              </span>
+            </div>
           </div>
-          <Button
-            variant="ghost"
-            size="sm"
+          <IconButton
+            label="刷新授权状态"
             onClick={() => void load()}
             loading={loading}
-            leftIcon={<RefreshCw className="h-3.5 w-3.5" />}
             className="shrink-0"
           >
-            刷新
-          </Button>
+            <RefreshCw className="h-4 w-4" />
+          </IconButton>
         </div>
 
         {overview.warnings.length > 0 ? (
           <Alert tone="warning" density="sm" bodyClassName="space-y-1.5">
-            {overview.warnings.map((warning) => (
-              <div
-                key={warning}
-                className="flex items-start gap-2 text-xs text-status-warning-strong"
-              >
-                <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                <span>{warning}</span>
-              </div>
-            ))}
+            {warningGroups.map((group) => {
+              const target = group.label
+                ? overview.projects.find((project) => project.label === group.label)
+                : undefined;
+              const body = (
+                <>
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {group.label ? <span className="font-medium">{group.label}</span> : null}
+                    {group.label ? "：" : ""}
+                    {group.items.join("、")}
+                  </span>
+                </>
+              );
+              const groupKey = `${group.label}:${group.items.join("|")}`;
+              return target ? (
+                <button
+                  key={groupKey}
+                  type="button"
+                  onClick={() => scrollToProject(target.key)}
+                  title="点击定位到对应授权分组"
+                  className="flex w-full items-start gap-2 rounded-control text-left text-xs text-status-warning-strong transition-colors hover:text-ink focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-inset focus-visible:ring-brand-primary/40"
+                >
+                  {body}
+                  <ChevronRight
+                    className="ml-auto mt-0.5 h-3.5 w-3.5 shrink-0 opacity-60"
+                    aria-hidden="true"
+                  />
+                </button>
+              ) : (
+                <div
+                  key={groupKey}
+                  className="flex items-start gap-2 text-xs text-status-warning-strong"
+                >
+                  {body}
+                </div>
+              );
+            })}
           </Alert>
         ) : (
           <p className="text-xs text-ink-muted">未发现当前版本授权缺口。</p>

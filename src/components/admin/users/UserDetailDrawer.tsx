@@ -18,6 +18,7 @@ import {
   Copy,
   Gift,
   History,
+  Info,
   KeyRound,
   Lock,
   MoreHorizontal,
@@ -90,7 +91,7 @@ import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from "@/lib/api-client";
 import type { ApprovalPolicyKey } from "@/lib/admin-approval-policy";
 import { getStatusLabel } from "@/lib/admin-status";
-import { formatDate as formatDateOnly, formatDateTime } from "@/lib/format";
+import { formatDate as formatDateOnly, formatDateTime, formatPhoneDisplay } from "@/lib/format";
 import { LEVEL_THRESHOLDS } from "@/lib/membership";
 import { apiConsole } from "@/lib/logger";
 import { createClientRequestId } from "@/lib/request-id";
@@ -100,6 +101,28 @@ import { cn } from "@/lib/utils";
 const formatDate = formatDateTime;
 const MEMBERSHIP_LEVEL_ORDER = ["REGULAR", "SILVER", "GOLD", "DIAMOND"] as const;
 type MembershipLevelKey = (typeof MEMBERSHIP_LEVEL_ORDER)[number];
+
+/** 等级进度条上的固定刻度（按钻石卡门槛折算位置） */
+const LEVEL_MILESTONES = [
+  {
+    level: "SILVER",
+    label: "银卡",
+    threshold: LEVEL_THRESHOLDS.SILVER,
+    align: "-translate-x-1/2",
+  },
+  {
+    level: "GOLD",
+    label: "金卡",
+    threshold: LEVEL_THRESHOLDS.GOLD,
+    align: "-translate-x-1/2",
+  },
+  {
+    level: "DIAMOND",
+    label: "钻石卡",
+    threshold: LEVEL_THRESHOLDS.DIAMOND,
+    align: "-translate-x-full",
+  },
+] as const;
 
 /** 最近动态保留短日期，但跨年时补全年份，避免历史记录产生歧义。 */
 function formatActivityTime(value: string): string {
@@ -134,7 +157,8 @@ function getLevelProgress(level: string | null, totalSpent: number | null) {
     spent,
     target,
     gap: target == null ? 0 : Math.max(0, target - spent),
-    percent: target == null ? 100 : Math.min(100, Math.round((spent / target) * 100)),
+    // 进度按完整等级旅程（0 → 钻石卡门槛）折算，和下方里程碑刻度共用同一比例尺
+    percent: Math.min(100, Math.round((spent / LEVEL_THRESHOLDS.DIAMOND) * 100)),
   };
 }
 
@@ -389,6 +413,9 @@ export function UserDetailDrawer({
   const [tempPassword, setTempPassword] = useState<string | null>(null);
   const [tempPasswordSaved, setTempPasswordSaved] = useState(false);
 
+  // 收货地址：新增表单与账号分区共用同一开关，便于把入口放进分区标题行
+  const [addressCreateOpen, setAddressCreateOpen] = useState(false);
+
   // 权限（导航与按钮按权限点收敛，服务端为最终权威）
   const { can: canAdmin, role } = useAdminPermissions();
   const isOwnerActor = role === "owner";
@@ -605,6 +632,7 @@ export function UserDetailDrawer({
     setDetailLevelChanges([]);
     setDetailLoginAttempts([]);
     setRevealedPhone("");
+    setAddressCreateOpen(false);
     hidePhone();
   };
 
@@ -1098,12 +1126,6 @@ export function UserDetailDrawer({
   const levelProgress = detailUser
     ? getLevelProgress(detailUser.membershipLevel, detailUser.totalSpent)
     : null;
-  const lastLoginAt = detailLoginAttempts.find((attempt) => attempt.success)?.createdAt ?? null;
-  const profileSummary = detailUser
-    ? `注册 ${formatAccountAge(detailUser.createdAt)} · 累计消费 ¥${(
-        detailUser.totalSpent ?? 0
-      ).toLocaleString()} · 最近登录 ${lastLoginAt ? formatActivityTime(lastLoginAt) : "—"}`
-    : undefined;
 
   const renderDetailTab = (tab: (typeof DETAIL_TABS)[number], variant: "rail" | "mobile") => {
     const Icon = tab.icon;
@@ -1255,7 +1277,6 @@ export function UserDetailDrawer({
                 onHidePhone={hidePhone}
                 onCopyId={() => void copyText(detailUser.id, "用户 ID")}
                 onCopyPhone={() => void copyText(revealedPhone || detailUser.phone || "", "手机号")}
-                summary={profileSummary}
                 actions={detailActions}
                 navigation={detailNavigation}
               />
@@ -1585,6 +1606,21 @@ export function UserDetailDrawer({
                     <DetailSection
                       title="收货地址"
                       meta={detailAddresses.length > 0 ? `${detailAddresses.length} 条` : undefined}
+                      action={
+                        canWriteUsers && detailUser.status !== "DELETED" ? (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            disabled={!canRevealPhone}
+                            title={
+                              !canRevealPhone ? "地址纠错需要完整手机号与地址查看权限" : undefined
+                            }
+                            onClick={() => setAddressCreateOpen(true)}
+                          >
+                            新增地址
+                          </Button>
+                        ) : undefined
+                      }
                     >
                       {detailUser.status === "DELETED" ? (
                         <Empty title="已注销账户地址不可修改" className="py-8" />
@@ -1595,19 +1631,26 @@ export function UserDetailDrawer({
                           canReadSensitive={canRevealPhone}
                           runWithStepUp={runWithStepUp}
                           onChanged={() => refreshDetail()}
+                          createOpen={addressCreateOpen}
+                          onCreateOpenChange={setAddressCreateOpen}
                         />
                       ) : detailAddresses.length === 0 ? (
                         <Empty title="暂无收货地址" className="py-8" />
                       ) : (
-                        <div className="divide-y divide-line border-y border-line">
+                        <div className="space-y-2">
                           {detailAddresses.map((a) => (
-                            <div key={a.id} className="py-3">
+                            <div
+                              key={a.id}
+                              className="rounded-control border border-line bg-surface-subtle px-3 py-2.5"
+                            >
                               <div className="flex flex-wrap items-center gap-2">
                                 <p className="text-sm font-medium text-ink">{a.recipient}</p>
-                                <span className="text-xs text-ink-muted">{a.phone}</span>
+                                <span className="text-xs text-ink-muted">
+                                  {formatPhoneDisplay(a.phone)}
+                                </span>
                                 {a.isDefault && <Badge variant="primary">默认</Badge>}
                               </div>
-                              <p className="mt-1 text-sm leading-5 text-ink-secondary">
+                              <p className="mt-1 break-words text-sm leading-5 text-ink-secondary">
                                 {a.region} {a.detail}
                               </p>
                             </div>
@@ -1944,17 +1987,30 @@ export function UserDetailDrawer({
                             : "—"}
                         </DescriptionItem>
                       </DescriptionList>
-                      <div className="mt-3 space-y-1.5 border-t border-line pt-3">
+                      <div className="mt-3 space-y-2 border-t border-line pt-3">
                         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                          <span className="text-ink-muted">等级进度</span>
-                          <span className="text-ink-secondary">
-                            {levelProgress?.next
-                              ? `距${getStatusLabel("membershipLevel", levelProgress.next)}还差 ¥${levelProgress.gap.toLocaleString()}`
-                              : "已是最高等级"}
+                          <span className="inline-flex items-center gap-1 text-ink-muted">
+                            等级进度
+                            <Tooltip
+                              content="激活时间为首次达到该等级的时间；等级按累计消费实时判定，可升可降。"
+                              side="top"
+                            >
+                              <span
+                                tabIndex={0}
+                                role="img"
+                                aria-label="等级进度说明"
+                                className="inline-flex cursor-help items-center rounded-full text-ink-faint transition-colors hover:text-ink-muted focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40"
+                              >
+                                <Info className="h-3.5 w-3.5" aria-hidden="true" />
+                              </span>
+                            </Tooltip>
+                          </span>
+                          <span className="tabular-nums text-ink-secondary">
+                            {levelProgress?.percent ?? 0}%
                           </span>
                         </div>
                         <div
-                          className="h-1.5 overflow-hidden rounded-full bg-surface-muted"
+                          className="h-2 overflow-hidden rounded-full bg-surface-muted"
                           role="progressbar"
                           aria-label="会员等级进度"
                           aria-valuemin={0}
@@ -1962,19 +2018,52 @@ export function UserDetailDrawer({
                           aria-valuenow={levelProgress?.percent ?? 0}
                         >
                           <div
-                            className="h-full rounded-full bg-brand-primary"
+                            className={cn(
+                              "h-full rounded-full",
+                              levelProgress?.current === "GOLD"
+                                ? "bg-status-warning-fg"
+                                : "bg-brand-primary"
+                            )}
                             style={{ width: `${levelProgress?.percent ?? 0}%` }}
                           />
                         </div>
-                        <p className="text-xs tabular-nums text-ink-muted">
-                          {levelProgress?.target
-                            ? `累计消费 ¥${levelProgress.spent.toLocaleString()} / ¥${levelProgress.target.toLocaleString()}`
-                            : `累计消费 ¥${(levelProgress?.spent ?? 0).toLocaleString()}`}
-                        </p>
+                        <div className="relative mt-1 h-4">
+                          {LEVEL_MILESTONES.map((milestone) => (
+                            <span
+                              key={milestone.level}
+                              className={cn(
+                                "absolute top-0 whitespace-nowrap text-[11px] tabular-nums",
+                                milestone.align,
+                                levelProgress?.current === milestone.level
+                                  ? "font-medium text-ink"
+                                  : "text-ink-faint"
+                              )}
+                              style={{
+                                left: `${(milestone.threshold / LEVEL_THRESHOLDS.DIAMOND) * 100}%`,
+                              }}
+                            >
+                              {milestone.label} ¥{milestone.threshold.toLocaleString()}
+                            </span>
+                          ))}
+                        </div>
+                        {levelProgress?.next ? (
+                          <p className="text-xs">
+                            <span className="inline-flex items-center rounded-full bg-status-warning-soft px-2 py-0.5 text-status-warning-strong">
+                              {levelProgress.gap > 0
+                                ? `再消费 ¥${levelProgress.gap.toLocaleString()} 升至${getStatusLabel(
+                                    "membershipLevel",
+                                    levelProgress.next
+                                  )}`
+                                : `已满足${getStatusLabel(
+                                    "membershipLevel",
+                                    levelProgress.next
+                                  )}升级条件`}
+                            </span>
+                          </p>
+                        ) : (
+                          <p className="text-xs text-ink-muted">已达最高等级</p>
+                        )}
                       </div>
-                      <p className="mt-3 border-t border-line pt-3 text-xs text-ink-muted">
-                        激活时间为首次达到该等级的时间（等级按累计消费实时判定，可升可降）
-                      </p>
                     </DetailSection>
 
                     <DetailSection title="等级变更轨迹" bodyClassName="p-0">

@@ -11,6 +11,8 @@ export interface StatStripItem {
   tone?: "default" | "danger" | "warning" | "primary";
   /** 可选下钻链接：整项可点击 */
   href?: string;
+  /** 子站链接建议新标签打开，避免丢失主站上下文 */
+  newTab?: boolean;
 }
 
 interface StatStripProps {
@@ -53,6 +55,8 @@ export function StatStrip({ items, className, layout = "strip" }: StatStripProps
           {item.href && (
             <Link
               href={item.href}
+              target={item.newTab ? "_blank" : undefined}
+              rel={item.newTab ? "noopener noreferrer" : undefined}
               aria-label={`${item.label}：查看详情`}
               className="absolute inset-0 z-10 rounded-control focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40"
             />

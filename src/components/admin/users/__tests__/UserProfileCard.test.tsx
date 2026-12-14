@@ -82,14 +82,6 @@ describe("UserProfileCard", () => {
     expect(screen.getByText("已验证")).toBeInTheDocument();
   });
 
-  it("展示名称下方的关键上下文摘要", () => {
-    render(
-      <UserProfileCard {...baseProps} summary="注册 3 个月 · 累计消费 ¥8,481 · 最近登录 12/12" />
-    );
-
-    expect(screen.getByText(/累计消费 ¥8,481/)).toBeInTheDocument();
-  });
-
   it("非正常状态展示状态徽章", () => {
     render(
       <UserProfileCard
