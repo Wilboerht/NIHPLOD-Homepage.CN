@@ -1864,7 +1864,9 @@ function AdminCustomerServiceContent() {
                         <>
                           <span className="text-ink-faint">·</span>
                           <a
-                            href={`/admin/subsites/advisor/reports/${encodeURIComponent(detail.conversation.latestReportId)}`}
+                            href={`/admin/subsites/advisor/reports/${encodeURIComponent(
+                              detail.conversation.latestReportId
+                            )}?userId=${encodeURIComponent(detail.user.id)}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1 text-brand-primary hover:underline"

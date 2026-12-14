@@ -60,7 +60,7 @@ describe("UserAdvisorProfilePanel", () => {
     expect(screen.getByText("已同意")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: /查看报告/ })).toHaveAttribute(
       "href",
-      "/admin/subsites/advisor/reports/report-12345678"
+      "/admin/subsites/advisor/reports/report-12345678?userId=user-1"
     );
   });
 

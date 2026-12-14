@@ -40,10 +40,16 @@ export default function AdvisorSessionReportPage() {
   const [error, setError] = useState("");
 
   const fetchDetail = useCallback(async () => {
-    if (!userId || !sessionId) {
+    if (!userId) {
       setDetail(null);
       setLoading(false);
-      setError("缺少用户或报告标识，无法打开报告。");
+      setError("报告链接缺少用户标识（userId），请从用户详情或客服工作台重新打开报告。");
+      return;
+    }
+    if (!sessionId) {
+      setDetail(null);
+      setLoading(false);
+      setError("缺少报告标识（sessionId），无法打开报告。");
       return;
     }
 

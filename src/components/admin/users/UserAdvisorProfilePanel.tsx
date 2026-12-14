@@ -233,7 +233,9 @@ export function UserAdvisorProfilePanel({ userId, canReadReport }: UserAdvisorPr
           {payload.lastReportId ? (
             canReadReport ? (
               <a
-                href={`/admin/subsites/advisor/reports/${encodeURIComponent(payload.lastReportId)}`}
+                href={`/admin/subsites/advisor/reports/${encodeURIComponent(
+                  payload.lastReportId
+                )}?userId=${encodeURIComponent(userId)}`}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="inline-flex items-center gap-1 text-brand-primary hover:underline"

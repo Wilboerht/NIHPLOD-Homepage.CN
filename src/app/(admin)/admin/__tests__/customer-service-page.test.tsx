@@ -157,6 +157,34 @@ describe("客服工作台页面", () => {
     );
   });
 
+  it("测肤报告链接必须携带用户标识", async () => {
+    apiGetMock.mockImplementation((url: string) => {
+      if (url.endsWith("/conversations")) {
+        return Promise.resolve({
+          items: [listItem],
+          pagination: { total: 1 },
+          counts: { unread: 0, handoff: 0 },
+        });
+      }
+      if (url.startsWith("/api/admin/customer-service/conversations/c1")) {
+        return Promise.resolve({
+          ...detail,
+          conversation: { ...detail.conversation, latestReportId: "session-12345678" },
+        });
+      }
+      return Promise.reject(new Error(`unexpected url: ${url}`));
+    });
+
+    render(<CustomerServicePage />);
+    fireEvent.click((await screen.findByText("张三")).closest("button")!);
+
+    const link = await screen.findByRole("link", { name: /查看测肤报告/ });
+    expect(link).toHaveAttribute(
+      "href",
+      "/admin/subsites/advisor/reports/session-12345678?userId=u1"
+    );
+  });
+
   it("渲染用户发送的图片附件", async () => {
     apiPostMock.mockResolvedValue({});
     apiGetMock.mockImplementation((url: string) => {
