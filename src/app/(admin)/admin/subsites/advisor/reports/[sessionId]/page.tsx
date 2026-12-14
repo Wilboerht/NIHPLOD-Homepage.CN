@@ -10,7 +10,6 @@ import { Alert } from "@/components/admin/Alert";
 import { Empty } from "@/components/ui/Empty";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { AdvisorReportDetailView } from "@/components/admin/users/AdvisorReports";
@@ -34,7 +33,6 @@ export default function AdvisorSessionReportPage() {
   const userId = searchParams.get("userId");
 
   const takeLatest = useLatestRequest();
-  const { requireTotp, totpModal } = useTotpConfirm();
   const [detail, setDetail] = useState<AdvisorReportDetail | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -60,15 +58,7 @@ export default function AdvisorSessionReportPage() {
       const url = `/api/admin/users/${encodeURIComponent(
         userId
       )}/advisor/reports/${encodeURIComponent(sessionId)}`;
-      let data: AdvisorReportDetail;
-      try {
-        data = await apiGet<AdvisorReportDetail>(url);
-      } catch (err) {
-        if (!isTotpRequired(err)) throw err;
-        const verified = await requireTotp(err instanceof ApiError ? err.code : undefined);
-        if (!verified) throw new Error("已取消二次验证，无法查看完整报告。");
-        data = await apiGet<AdvisorReportDetail>(url);
-      }
+      const data = await apiGet<AdvisorReportDetail>(url);
       if (!isLatest()) return;
       setDetail(data);
     } catch (err) {
@@ -84,7 +74,7 @@ export default function AdvisorSessionReportPage() {
     } finally {
       if (isLatest()) setLoading(false);
     }
-  }, [requireTotp, sessionId, takeLatest, userId]);
+  }, [sessionId, takeLatest, userId]);
 
   useEffect(() => {
     deferInEffect(() => fetchDetail());
@@ -94,7 +84,7 @@ export default function AdvisorSessionReportPage() {
     <PageStack className="gap-4">
       <PageHeader
         title="测肤报告"
-        description="只读报告详情 · 查看完整报告前需要完成二次验证"
+        description="只读报告详情 · 查看操作会写入审计日志"
         actions={
           <Button
             variant="outline"
@@ -136,8 +126,6 @@ export default function AdvisorSessionReportPage() {
       ) : (
         <Empty title="报告不存在或已归档" className="py-12" />
       )}
-
-      {totpModal}
     </PageStack>
   );
 }

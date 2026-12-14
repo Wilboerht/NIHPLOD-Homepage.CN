@@ -12,9 +12,6 @@ vi.mock("@/lib/auth", () => ({
   checkAdminRateLimit: vi.fn().mockResolvedValue(null),
 }));
 vi.mock("@/lib/advisor-internal", () => ({ advisorRequest: mocks.advisorRequest }));
-vi.mock("@/lib/admin-totp", () => ({
-  requireAdminStepUp: vi.fn().mockResolvedValue(null),
-}));
 vi.mock("@/lib/audit", () => ({
   createAuditLog: mocks.audit,
   createAuditLogStrict: mocks.audit,

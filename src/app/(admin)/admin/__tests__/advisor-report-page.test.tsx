@@ -19,14 +19,6 @@ vi.mock("@/lib/api-client", () => ({
   },
 }));
 
-vi.mock("@/hooks/useTotpConfirm", () => {
-  const requireTotp = vi.fn();
-  return {
-    useTotpConfirm: () => ({ requireTotp, totpModal: null }),
-    isTotpRequired: () => false,
-  };
-});
-
 vi.mock("@/components/admin/users/AdvisorReports", () => ({
   AdvisorReportDetailView: ({ detail }: { detail: { sessionId: string } }) => (
     <div>报告详情 {detail.sessionId}</div>
