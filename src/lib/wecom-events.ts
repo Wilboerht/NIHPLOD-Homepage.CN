@@ -51,7 +51,7 @@ export const WECOM_EVENTS = [
     description: "共享邮箱收到新邮件",
     category: "email",
     type: "ops",
-    defaultTargets: ["ops"],
+    defaultTargets: ["main", "ops"],
   },
   {
     key: "job.application",

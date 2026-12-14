@@ -176,10 +176,14 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
     const backupCodes = generateBackupCodes();
     const hashedBackupCodes = backupCodes.map(hashBackupCode);
 
-    await prisma.admin
-      .update({
-        where: { id: admin.id },
-        data: { totpBackupCodes: JSON.stringify(hashedBackupCodes) },
+    await prisma
+      .$transaction(async (tx) => {
+        await tx.admin.update({
+          where: { id: admin.id },
+          data: { totpBackupCodes: JSON.stringify(hashedBackupCodes) },
+        });
+        // 备用码变更后，作废未完成的更换验证器 pending，避免新因子状态互相覆盖
+        await tx.adminTotpRebind.deleteMany({ where: { adminId: admin.id } });
       })
       .catch(async (error) => {
         await finishAuditLog(auditId, "FAILURE", { action: "totp_backup_regenerated" });

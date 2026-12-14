@@ -68,7 +68,10 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
     const totpLimit = await rateLimit(`admin-totp-verify-setup:${admin.id}`, "admin-totp");
     if (!totpLimit.success) {
       return NextResponse.json(
-        { success: false, error: { code: "TOTP_RATE_LIMITED", message: "验证尝试过于频繁，请稍后再试" } },
+        {
+          success: false,
+          error: { code: "TOTP_RATE_LIMITED", message: "验证尝试过于频繁，请稍后再试" },
+        },
         { status: 429 }
       );
     }
@@ -119,15 +122,19 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
 
     // 启用 TOTP 时递增 tokenVersion：使启用前窃取的旧会话立即失效，
     // 避免旧会话绕过“本会话是否完成过 TOTP”直接使用 SSO 等能力。
-    const updatedAdmin = await prisma.admin
-      .update({
-        where: { id: admin.id },
-        data: {
-          totpEnabled: true,
-          totpEnabledAt: new Date(),
-          tokenVersion: { increment: 1 },
-        },
-        select: { tokenVersion: true },
+    const updatedAdmin = await prisma
+      .$transaction(async (tx) => {
+        const updated = await tx.admin.update({
+          where: { id: admin.id },
+          data: {
+            totpEnabled: true,
+            totpEnabledAt: new Date(),
+            tokenVersion: { increment: 1 },
+          },
+          select: { tokenVersion: true },
+        });
+        await tx.adminTotpRebind.deleteMany({ where: { adminId: admin.id } });
+        return updated;
       })
       .catch(async (error) => {
         await finishAuditLog(auditId, "FAILURE", { action: "totp_enabled" });

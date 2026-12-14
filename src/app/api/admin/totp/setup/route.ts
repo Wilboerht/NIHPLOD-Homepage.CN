@@ -138,13 +138,16 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
       );
     }
 
-    await prisma.admin
-      .update({
-        where: { id: admin.id },
-        data: {
-          totpSecret: encryptedSecret,
-          totpBackupCodes: JSON.stringify(hashedBackupCodes),
-        },
+    await prisma
+      .$transaction(async (tx) => {
+        await tx.admin.update({
+          where: { id: admin.id },
+          data: {
+            totpSecret: encryptedSecret,
+            totpBackupCodes: JSON.stringify(hashedBackupCodes),
+          },
+        });
+        await tx.adminTotpRebind.deleteMany({ where: { adminId: admin.id } });
       })
       .catch(async (error) => {
         await finishAuditLog(auditId, "FAILURE", { action: "totp_setup_initiated" });

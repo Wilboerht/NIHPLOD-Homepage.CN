@@ -30,7 +30,28 @@ describe("notifyNewEmailMessages", () => {
     });
   });
 
-  it("历史 main 目标归一为运营群，并启用未配置入队留痕", async () => {
+  it("综合管理群与运营群都接收新邮件通知，并启用未配置入队留痕", async () => {
+    await notifyNewEmailMessages({
+      account: {
+        id: "account-1",
+        address: "inbox@example.com",
+        notifyEnabled: true,
+        notifyTargets: ["main", "ops"],
+      },
+      messages: [message],
+    });
+
+    expect(deliverMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "ops",
+        eventKey: "email.received",
+        targetAllowlist: ["main", "ops"],
+        enqueueWhenUnconfigured: true,
+      })
+    );
+  });
+
+  it("仅综合管理群目标时只投递综合管理群", async () => {
     await notifyNewEmailMessages({
       account: {
         id: "account-1",
@@ -43,10 +64,8 @@ describe("notifyNewEmailMessages", () => {
 
     expect(deliverMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        type: "ops",
         eventKey: "email.received",
-        targetAllowlist: ["ops"],
-        enqueueWhenUnconfigured: true,
+        targetAllowlist: ["main"],
       })
     );
   });

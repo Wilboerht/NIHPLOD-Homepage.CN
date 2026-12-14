@@ -15,7 +15,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { apiGet } from "@/lib/api-client";
-import { formatMonthDayTime, formatRelativeTime } from "@/lib/format";
+import { formatDateTime, formatMonthDayTime, formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { buildAdvisorAdminLink } from "@/lib/advisor-admin-link";
 import { ADVISOR_DEGRADED_MESSAGES } from "@/lib/advisor-degraded";
@@ -73,6 +73,8 @@ interface SummaryMetric {
   label: string;
   value: string;
   description?: string;
+  /** 上一同长度周期数值（已格式化） */
+  previous?: string;
   delta?: { label: string; tone: MetricTrendTone };
 }
 
@@ -133,6 +135,8 @@ function SummaryCard({
   canOpenAdvisor,
   unavailable,
   warning,
+  compareDays,
+  updatedAt,
   onRetry,
 }: {
   title: string;
@@ -143,6 +147,8 @@ function SummaryCard({
   canOpenAdvisor: boolean;
   unavailable: boolean;
   warning?: string;
+  compareDays: number;
+  updatedAt?: string;
   onRetry: () => void;
 }) {
   return (
@@ -162,6 +168,7 @@ function SummaryCard({
       modalTitle={title}
       modalDescription={warning ? `${warning} · ${summary}` : summary}
       modalSize="md"
+      className="flex h-full flex-col"
     >
       <div className="space-y-3">
         {unavailable ? (
@@ -175,30 +182,46 @@ function SummaryCard({
             </Button>
           </div>
         ) : (
-          <dl className="grid grid-cols-2 gap-x-3 gap-y-2.5">
-            {metrics.map((metric) => (
-              <div key={metric.label} className="min-w-0">
-                <dt className="truncate text-xs text-ink-muted">{metric.label}</dt>
-                <dd className="mt-0.5 text-lg font-semibold tabular-nums tracking-tight text-ink">
-                  {metric.value}
-                </dd>
-                {metric.description && (
-                  <dd className="truncate text-xs text-ink-muted">{metric.description}</dd>
-                )}
-                {metric.delta && (
-                  <dd
-                    className={cn("truncate text-xs tabular-nums", deltaToneCls[metric.delta.tone])}
-                    title={`较上一同长度周期 ${metric.delta.label}`}
-                  >
-                    较上期 {metric.delta.label}
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs text-ink-muted">
+              <span>对比上一同长度周期（{compareDays} 天）</span>
+              {updatedAt && (
+                <span title={formatDateTime(updatedAt)}>
+                  更新于 {formatMonthDayTime(updatedAt)}
+                </span>
+              )}
+            </div>
+            <dl className="grid grid-cols-1 gap-px border border-line bg-line sm:grid-cols-2">
+              {metrics.map((metric) => (
+                <div key={metric.label} className="min-w-0 space-y-1 bg-surface p-3">
+                  <dt className="truncate text-xs text-ink-muted">{metric.label}</dt>
+                  <dd className="text-lg font-semibold tabular-nums tracking-tight text-ink">
+                    {metric.value}
                   </dd>
-                )}
-              </div>
-            ))}
-          </dl>
+                  {metric.description && (
+                    <dd className="truncate text-xs text-ink-muted">{metric.description}</dd>
+                  )}
+                  <dd
+                    className={cn(
+                      "text-xs tabular-nums",
+                      metric.delta ? deltaToneCls[metric.delta.tone] : "text-ink-muted"
+                    )}
+                    title={metric.delta ? `较上一同长度周期 ${metric.delta.label}` : undefined}
+                  >
+                    {metric.previous ? `上期 ${metric.previous} · ` : ""}
+                    {metric.delta
+                      ? `较上期 ${metric.delta.label}`
+                      : metric.previous
+                        ? "较上期无显著变化"
+                        : "较上期 —"}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          </>
         )}
 
-        <div className="border-t border-line pt-2">
+        <div className={cn("border-t border-line pt-3", canOpenAdvisor && "flex justify-end")}>
           {canOpenAdvisor ? (
             <a
               href={buildAdvisorAdminLink(href)}
@@ -221,11 +244,11 @@ function SummaryCard({
 function SummarySkeleton({ count = 3 }: { count?: number }) {
   return (
     <div
-      className={cn("grid items-start gap-3", count > 3 ? "lg:grid-cols-4" : "lg:grid-cols-3")}
+      className={cn("grid items-stretch gap-3", count > 3 ? "lg:grid-cols-4" : "lg:grid-cols-3")}
       aria-busy="true"
     >
       {Array.from({ length: count }).map((_, index) => (
-        <PanelCard key={index} padding="sm">
+        <PanelCard key={index} padding="sm" className="h-full">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1 space-y-2">
               <div className="flex items-center gap-2">
@@ -249,6 +272,7 @@ function buildFunnelMetrics(summary: AdvisorFunnelSummary): SummaryMetric[] {
       label: "总会话",
       value: formatCount(summary.totalSessions),
       description: `近 ${summary.days} 天`,
+      previous: previous ? formatCount(previous.totalSessions) : undefined,
       delta: buildMetricDelta(summary.totalSessions, previous?.totalSessions, {
         mode: "percent",
         direction: "neutral",
@@ -258,6 +282,7 @@ function buildFunnelMetrics(summary: AdvisorFunnelSummary): SummaryMetric[] {
       label: "完成报告",
       value: formatCount(summary.reportCompleted),
       description: "已生成完整报告",
+      previous: previous ? formatCount(previous.reportCompleted) : undefined,
       delta: buildMetricDelta(summary.reportCompleted, previous?.reportCompleted, {
         mode: "percent",
         direction: "up-good",
@@ -267,6 +292,7 @@ function buildFunnelMetrics(summary: AdvisorFunnelSummary): SummaryMetric[] {
       label: "查看报告",
       value: formatCount(summary.resultViewed),
       description: "已查看结果页",
+      previous: previous ? formatCount(previous.resultViewed) : undefined,
       delta: buildMetricDelta(summary.resultViewed, previous?.resultViewed, {
         mode: "percent",
         direction: "up-good",
@@ -276,6 +302,7 @@ function buildFunnelMetrics(summary: AdvisorFunnelSummary): SummaryMetric[] {
       label: "报告完成率",
       value: formatPercent(summary.reportCompletionRate),
       description: "完成报告 / 总会话",
+      previous: previous ? formatPercent(previous.reportCompletionRate) : undefined,
       delta: buildMetricDelta(summary.reportCompletionRate, previous?.reportCompletionRate, {
         mode: "points",
         direction: "up-good",
@@ -302,6 +329,7 @@ function buildReportQualityMetrics(summary: AdvisorReportQualitySummary): Summar
       label: "报告总数",
       value: formatCount(summary.totalReports),
       description: `近 ${summary.days} 天`,
+      previous: previous ? formatCount(previous.totalReports) : undefined,
       delta: buildMetricDelta(summary.totalReports, previous?.totalReports, {
         mode: "percent",
         direction: "neutral",
@@ -311,6 +339,8 @@ function buildReportQualityMetrics(summary: AdvisorReportQualitySummary): Summar
       label: "AI 文案",
       value: formatPercent(currentNarrativeRate),
       description: `${formatCount(summary.aiNarrative)} 份`,
+      previous:
+        previousNarrativeRate !== undefined ? formatPercent(previousNarrativeRate) : undefined,
       delta: buildMetricDelta(currentNarrativeRate, previousNarrativeRate, {
         mode: "points",
         direction: "up-good",
@@ -320,6 +350,7 @@ function buildReportQualityMetrics(summary: AdvisorReportQualitySummary): Summar
       label: "规则兜底",
       value: formatPercent(summary.fallbackRate),
       description: `${formatCount(summary.fallback)} 份`,
+      previous: previous ? formatPercent(previous.fallbackRate) : undefined,
       delta: buildMetricDelta(summary.fallbackRate, previous?.fallbackRate, {
         mode: "points",
         direction: "up-bad",
@@ -329,6 +360,7 @@ function buildReportQualityMetrics(summary: AdvisorReportQualitySummary): Summar
       label: "平均耗时",
       value: formatDuration(summary.avgDurationMs),
       description: "报告生成总耗时",
+      previous: previous ? formatDuration(previous.avgDurationMs) : undefined,
       delta: buildMetricDelta(summary.avgDurationMs, previous?.avgDurationMs, {
         mode: "percent",
         direction: "up-bad",
@@ -344,6 +376,7 @@ function buildAICostMetrics(summary: AdvisorAICostSummary): SummaryMetric[] {
       label: "总费用",
       value: formatMoney(summary.totalCost),
       description: "AI 调用费用",
+      previous: previous ? formatMoney(previous.totalCost) : undefined,
       delta: buildMetricDelta(summary.totalCost, previous?.totalCost, {
         mode: "percent",
         direction: "up-bad",
@@ -353,6 +386,7 @@ function buildAICostMetrics(summary: AdvisorAICostSummary): SummaryMetric[] {
       label: "调用次数",
       value: formatCount(summary.totalCalls),
       description: "AI 请求总数",
+      previous: previous ? formatCount(previous.totalCalls) : undefined,
       delta: buildMetricDelta(summary.totalCalls, previous?.totalCalls, {
         mode: "percent",
         direction: "neutral",
@@ -362,6 +396,7 @@ function buildAICostMetrics(summary: AdvisorAICostSummary): SummaryMetric[] {
       label: "失败次数",
       value: formatCount(summary.failedCalls),
       description: "含超时/错误",
+      previous: previous ? formatCount(previous.failedCalls) : undefined,
       delta: buildMetricDelta(summary.failedCalls, previous?.failedCalls, {
         mode: "percent",
         direction: "up-bad",
@@ -371,6 +406,7 @@ function buildAICostMetrics(summary: AdvisorAICostSummary): SummaryMetric[] {
       label: "成功率",
       value: formatPercent(summary.successRate),
       description: "成功调用占比",
+      previous: previous ? formatPercent(previous.successRate) : undefined,
       delta: buildMetricDelta(summary.successRate, previous?.successRate, {
         mode: "points",
         direction: "up-good",
@@ -649,7 +685,7 @@ export function AdvisorAnalyticsSummary({
               重试
             </Button>
           </Alert>
-          {extraCard && <div className="grid items-start gap-3 lg:grid-cols-4">{extraCard}</div>}
+          {extraCard && <div className="grid items-stretch gap-3 lg:grid-cols-4">{extraCard}</div>}
         </>
       ) : (
         <>
@@ -680,7 +716,7 @@ export function AdvisorAnalyticsSummary({
           )}
           <div
             className={cn(
-              "grid items-start gap-3",
+              "grid items-stretch gap-3",
               extraCard ? "lg:grid-cols-4" : "lg:grid-cols-3"
             )}
           >
@@ -707,6 +743,8 @@ export function AdvisorAnalyticsSummary({
               href={`/admin/funnel?days=${analytics.funnel?.days ?? effectivePeriod}`}
               canOpenAdvisor={canOpenAdvisor}
               unavailable={!analytics.funnel}
+              compareDays={analytics.funnel?.days ?? effectivePeriod}
+              updatedAt={analytics.generatedAt}
               onRetry={reload}
             />
             <SummaryCard
@@ -733,6 +771,8 @@ export function AdvisorAnalyticsSummary({
               canOpenAdvisor={canOpenAdvisor}
               unavailable={!analytics.reportQuality}
               warning={qualityWarning}
+              compareDays={analytics.reportQuality?.days ?? effectivePeriod}
+              updatedAt={analytics.generatedAt}
               onRetry={reload}
             />
             <SummaryCard
@@ -759,6 +799,8 @@ export function AdvisorAnalyticsSummary({
               canOpenAdvisor={canOpenAdvisor}
               unavailable={!analytics.aiCosts}
               warning={costWarning}
+              compareDays={analytics.aiCosts?.days ?? effectivePeriod}
+              updatedAt={analytics.generatedAt}
               onRetry={reload}
             />
             {extraCard}

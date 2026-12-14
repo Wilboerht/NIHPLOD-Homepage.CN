@@ -27,6 +27,7 @@ import { CollapsiblePanel } from "@/components/admin/CollapsiblePanel";
 import { ErrorState, InlineError } from "@/components/admin/ErrorState";
 import { Alert, PageStack } from "@/components/admin";
 import { PanelCard } from "@/components/admin/PanelCard";
+import { TotpRebindModal } from "@/components/admin/TotpRebindModal";
 import { PasswordRulesChecklist } from "@/components/ui/PasswordRulesChecklist";
 import { useToast } from "@/components/ui/Toast";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
@@ -48,6 +49,9 @@ interface TOTPStatusData {
   totpEnabled: boolean;
   totpEnabledAt: string | null;
   backupCodesRemaining: number;
+  rebindPending?: boolean;
+  rebindId?: string | null;
+  rebindExpiresAt?: string | null;
 }
 
 const PAGE_TITLE = "管理员安全中心";
@@ -65,6 +69,11 @@ export default function TOTPSettingsPage() {
   const [totpEnabled, setTotpEnabled] = useState(false);
   const [totpEnabledAt, setTotpEnabledAt] = useState<string | null>(null);
   const [backupCodesRemaining, setBackupCodesRemaining] = useState(0);
+  const [rebindPending, setRebindPending] = useState(false);
+  const [rebindId, setRebindId] = useState<string | null>(null);
+  const [rebindExpiresAt, setRebindExpiresAt] = useState<string | null>(null);
+  const [showRebind, setShowRebind] = useState(false);
+  const [cancelingRebind, setCancelingRebind] = useState(false);
   const [loading, setLoading] = useState(true);
   const [statusError, setStatusError] = useState(false);
   const [statusReloadKey, setStatusReloadKey] = useState(0);
@@ -110,6 +119,9 @@ export default function TOTPSettingsPage() {
         setTotpEnabled(data.totpEnabled);
         setTotpEnabledAt(data.totpEnabledAt);
         setBackupCodesRemaining(data.backupCodesRemaining);
+        setRebindPending(Boolean(data.rebindPending));
+        setRebindId(data.rebindId ?? null);
+        setRebindExpiresAt(data.rebindExpiresAt ?? null);
       } catch {
         setStatusError(true);
         toast.error("获取二次验证状态失败");
@@ -170,6 +182,9 @@ export default function TOTPSettingsPage() {
       setVerifyCodeError("");
       setVerifyBackupError("");
       setBackupSaved(false);
+      setRebindPending(false);
+      setRebindId(null);
+      setRebindExpiresAt(null);
     } catch (err) {
       toast.error(err instanceof ApiError ? err.message : "验证失败");
     } finally {
@@ -203,6 +218,9 @@ export default function TOTPSettingsPage() {
       setTotpEnabled(false);
       setTotpEnabledAt(null);
       setBackupCodesRemaining(0);
+      setRebindPending(false);
+      setRebindId(null);
+      setRebindExpiresAt(null);
       setDisablePassword("");
       setDisableCode("");
       setDisablePasswordError("");
@@ -236,6 +254,23 @@ export default function TOTPSettingsPage() {
     setRegenCodeError("");
   };
 
+  const cancelPendingRebind = async () => {
+    if (!rebindId || cancelingRebind) return;
+    setCancelingRebind(true);
+    try {
+      await apiPost("/api/admin/totp/rebind/cancel", { rebindId });
+      setRebindPending(false);
+      setRebindId(null);
+      setRebindExpiresAt(null);
+      setStatusReloadKey((key) => key + 1);
+      toast.success("已取消更换验证器，当前验证器保持不变");
+    } catch (err) {
+      toast.error(err instanceof ApiError ? err.message : "取消失败，请稍后重试");
+    } finally {
+      setCancelingRebind(false);
+    }
+  };
+
   const regenerateBackupCodes = async () => {
     if (processing) return;
     if (!regenPassword) {
@@ -256,6 +291,9 @@ export default function TOTPSettingsPage() {
       });
       setRegenCodes(data.backupCodes);
       setBackupCodesRemaining(data.backupCodes.length);
+      setRebindPending(false);
+      setRebindId(null);
+      setRebindExpiresAt(null);
       setRegenPassword("");
       setRegenCode("");
       toast.success("备用码已重新生成，旧备用码已失效");
@@ -377,6 +415,10 @@ export default function TOTPSettingsPage() {
                   onClick: () =>
                     router.push("/admin/audit-logs?action=admin_totp_backup_regenerate"),
                 },
+                {
+                  label: "验证器更换记录",
+                  onClick: () => router.push("/admin/audit-logs?action=admin_totp_rebind_verified"),
+                },
               ]}
             />
           ) : undefined
@@ -403,6 +445,34 @@ export default function TOTPSettingsPage() {
           {totpEnabled
             ? "二次验证已开启，可以继续访问测肤子站后台。"
             : "测肤子站要求开启二次验证，开启后即可返回并继续登录。"}
+        </Alert>
+      )}
+
+      {rebindPending && rebindId && !showRebind && (
+        <Alert
+          tone="warning"
+          title="更换验证器未完成"
+          action={
+            <div className="flex flex-wrap items-center gap-2">
+              <Button size="sm" variant="outline" onClick={() => setShowRebind(true)}>
+                重新开始
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => void cancelPendingRebind()}
+                disabled={cancelingRebind}
+                loading={cancelingRebind}
+              >
+                取消更换
+              </Button>
+            </div>
+          }
+        >
+          当前验证器和备用码仍然有效。
+          {rebindExpiresAt
+            ? ` 本次更换有效期至 ${formatDateTimeNumeric(rebindExpiresAt)}。`
+            : " 请重新完成新验证器验证。"}
         </Alert>
       )}
 
@@ -434,15 +504,24 @@ export default function TOTPSettingsPage() {
             </div>
           </div>
           {totpEnabled && (
-            <Button
-              variant={backupCodesLow ? "primary" : "outline"}
-              size="sm"
-              onClick={openRegenerate}
-              className="shrink-0"
-              leftIcon={<RefreshCw className="h-4 w-4" />}
-            >
-              重新生成备用码
-            </Button>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              <Button
+                variant={backupCodesLow ? "primary" : "outline"}
+                size="sm"
+                onClick={openRegenerate}
+                leftIcon={<RefreshCw className="h-4 w-4" />}
+              >
+                重新生成备用码
+              </Button>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => setShowRebind(true)}
+                leftIcon={<KeyRound className="h-4 w-4" />}
+              >
+                更换验证器
+              </Button>
+            </div>
           )}
         </div>
 
@@ -957,6 +1036,14 @@ export default function TOTPSettingsPage() {
         confirmText="确认关闭"
         loading={processing}
       />
+
+      {showRebind && (
+        <TotpRebindModal
+          open
+          onClose={() => setShowRebind(false)}
+          onStatusChanged={() => setStatusReloadKey((key) => key + 1)}
+        />
+      )}
     </PageStack>
   );
 }

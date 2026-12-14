@@ -29,7 +29,7 @@ export const DEFAULT_IMAP_PORT = envPort("EMAIL_DEFAULT_IMAP_PORT", 993);
 export const DEFAULT_SMTP_HOST =
   process.env.EMAIL_DEFAULT_SMTP_HOST?.trim() || "smtp.qiye.aliyun.com";
 export const DEFAULT_SMTP_PORT = envPort("EMAIL_DEFAULT_SMTP_PORT", 465);
-export const EMAIL_NOTIFY_TARGETS = ["ops"] as const;
+export const EMAIL_NOTIFY_TARGETS = ["main", "ops"] as const;
 
 export type EmailNotifyTarget = (typeof EMAIL_NOTIFY_TARGETS)[number];
 
@@ -59,12 +59,9 @@ export interface EmailConnectionTestResult {
 
 function normalizeNotifyTargets(targets: string[] | undefined): string[] {
   const allowed = new Set<string>(EMAIL_NOTIFY_TARGETS);
-  const normalized = (targets ?? ["ops"]).map((target) => {
-    const value = target.trim().toLowerCase();
-    return value === "main" ? "ops" : value;
-  });
+  const normalized = (targets ?? ["main", "ops"]).map((target) => target.trim().toLowerCase());
   const result = Array.from(new Set(normalized.filter((target) => allowed.has(target))));
-  return result.length > 0 ? result : ["ops"];
+  return result.length > 0 ? result : ["main", "ops"];
 }
 
 function normalizeAllowedRoles(roles: string[] | undefined, fallback: string[]): string[] {

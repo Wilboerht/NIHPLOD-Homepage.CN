@@ -10,10 +10,17 @@ const mocks = vi.hoisted(() => {
     jti: "session-1",
     ver: 0,
   };
+  const update = vi.fn();
+  const tx = {
+    admin: { update },
+    adminTotpRebind: { deleteMany: vi.fn() },
+  };
   return {
     admin,
+    tx,
+    transaction: vi.fn(),
     findUnique: vi.fn(),
-    update: vi.fn(),
+    update,
     verifyPassword: vi.fn(),
     verifyTOTP: vi.fn(),
     consumeBackupCode: vi.fn(),
@@ -39,8 +46,14 @@ vi.mock("@/lib/csrf", () => ({
 }));
 
 vi.mock("@/lib/prisma", () => ({
-  default: { admin: { findUnique: mocks.findUnique, update: mocks.update } },
-  prisma: { admin: { findUnique: mocks.findUnique, update: mocks.update } },
+  default: {
+    admin: { findUnique: mocks.findUnique, update: mocks.update },
+    $transaction: mocks.transaction,
+  },
+  prisma: {
+    admin: { findUnique: mocks.findUnique, update: mocks.update },
+    $transaction: mocks.transaction,
+  },
 }));
 
 vi.mock("@/lib/password", () => ({
@@ -119,6 +132,10 @@ describe("POST /api/admin/totp/backup-codes", () => {
     mocks.finishAudit.mockResolvedValue(true);
     mocks.revokeStepUp.mockResolvedValue(undefined);
     mocks.update.mockResolvedValue({});
+    mocks.tx.adminTotpRebind.deleteMany.mockResolvedValue({ count: 0 });
+    mocks.transaction.mockImplementation(async (fn: (tx: typeof mocks.tx) => Promise<unknown>) =>
+      fn(mocks.tx)
+    );
   });
 
   it("未启用 TOTP 时拒绝（TOTP_NOT_ENABLED）", async () => {

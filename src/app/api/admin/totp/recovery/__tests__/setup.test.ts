@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => {
   const tx = {
     admin: { update: vi.fn() },
     adminTotpRecovery: { deleteMany: vi.fn() },
+    adminTotpRebind: { deleteMany: vi.fn() },
   };
   return {
     tx,
@@ -115,6 +116,7 @@ describe("TOTP recovery setup routes", () => {
     );
     mocks.tx.admin.update.mockResolvedValue({});
     mocks.tx.adminTotpRecovery.deleteMany.mockResolvedValue({ count: 0 });
+    mocks.tx.adminTotpRebind.deleteMany.mockResolvedValue({ count: 0 });
     mocks.beginAudit.mockResolvedValue("audit-1");
     mocks.finishAudit.mockResolvedValue(true);
     mocks.verifyTOTP.mockReturnValue(true);
@@ -129,7 +131,7 @@ describe("TOTP recovery setup routes", () => {
     const body = await res.json();
     expect(body.data.qrCode).toContain("data:image/png");
     expect(body.data.backupCodes).toEqual(["BACKUP1", "BACKUP2"]);
-    expect(mocks.prisma.admin.update).toHaveBeenCalledWith(
+    expect(mocks.tx.admin.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           totpSecret: "encrypted-secret",
@@ -137,6 +139,9 @@ describe("TOTP recovery setup routes", () => {
         }),
       })
     );
+    expect(mocks.tx.adminTotpRebind.deleteMany).toHaveBeenCalledWith({
+      where: { adminId: "admin-1" },
+    });
   });
 
   it("首次注册会话可在未处于恢复状态时生成密钥", async () => {
@@ -161,7 +166,7 @@ describe("TOTP recovery setup routes", () => {
     const res = await startPOST(request());
 
     expect(res.status).toBe(200);
-    expect(mocks.prisma.admin.update).toHaveBeenCalledWith(
+    expect(mocks.tx.admin.update).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           totpSecret: "encrypted-secret",
@@ -177,7 +182,7 @@ describe("TOTP recovery setup routes", () => {
     const res = await startPOST(request());
 
     expect(res.status).toBe(401);
-    expect(mocks.prisma.admin.update).not.toHaveBeenCalled();
+    expect(mocks.tx.admin.update).not.toHaveBeenCalled();
   });
 
   it("验证新 TOTP 后启用并清除 setup cookie", async () => {

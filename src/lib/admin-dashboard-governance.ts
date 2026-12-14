@@ -19,6 +19,8 @@ const SENSITIVE_ACTIONS = [
   "admin_totp_recovery_issued",
   "admin_totp_recovery_used",
   "admin_totp_backup_regenerate",
+  "admin_totp_rebind_started",
+  "admin_totp_rebind_verified",
   "admin_login_failed",
   "admin_totp_failed",
   "step_up_failed",
@@ -165,6 +167,8 @@ function actionLabel(row: AuditRow): string {
   if (row.action === "admin_totp_recovery_issued") return "签发 TOTP 恢复码";
   if (row.action === "admin_totp_recovery_used") return "使用 TOTP 恢复码登录";
   if (row.action === "admin_totp_backup_regenerate") return "重新生成 TOTP 备用码";
+  if (row.action === "admin_totp_rebind_started") return "开始更换 TOTP 验证器";
+  if (row.action === "admin_totp_rebind_verified") return "完成更换 TOTP 验证器";
   if (row.action === "admin_login_failed") return "管理员登录失败";
   if (row.action === "admin_totp_failed") return "管理员二次验证失败";
   if (row.action === "step_up_failed") return "敏感操作二次验证失败";

@@ -222,7 +222,7 @@ if (!isProduction && !force) {
     "WECOM_OPS_WEBHOOK",
     process.env.WECOM_OPS_WEBHOOK,
     false,
-    "未配置：运营提醒、BA 证书、共享邮箱通知不会发企业微信"
+    "未配置：运营提醒、BA 证书不会发运营群，共享邮箱新邮件只发综合管理群"
   );
   checkWecomUrl(
     "WECOM_JOBS_WEBHOOK",

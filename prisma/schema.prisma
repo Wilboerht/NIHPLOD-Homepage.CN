@@ -2091,6 +2091,7 @@ model Admin {
   adminStepUpGrants        AdminStepUpGrant[]
   totpRecoveryCodes        AdminTotpRecovery[]          @relation("AdminTotpRecoveryTarget")
   createdTotpRecoveryCodes AdminTotpRecovery[]          @relation("AdminTotpRecoveryCreator")
+  totpRebind               AdminTotpRebind?
   emailHistory             AdminEmailHistory[]
   jobApplicationEvents     JobApplicationEvent[]
 
@@ -2101,7 +2102,26 @@ model Admin {
 }
 
 /**
- * 管理员邮箱历史。
+ * 管理员 TOTP 更换验证器：两阶段 pending 状态。
+ * 旧 secret/备用码在 verify 成功前保持有效，pending 只保存新因子。
+ */
+model AdminTotpRebind {
+  id              String   @id @default(cuid())
+  adminId         String   @unique
+  encryptedSecret String   @db.Text
+  backupCodes     String   @db.Text
+  tokenVersion    Int
+  expiresAt       DateTime
+  createdAt       DateTime @default(now())
+
+  admin Admin @relation(fields: [adminId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+}
+
+/**
+ * 管理员邮箱历史
+ *
  * - 改邮箱、软删除时归档旧邮箱，允许离职账号原邮箱在冷却期后被新管理员复用
  * - 只存邮箱字面值（本身已是登录标识），不存密码等凭证
  */
@@ -2391,7 +2411,7 @@ model EmailAccount {
   /// 已弃用：公司签名统一由 EmailSettings 管理（与 Co-data 对齐）
   signatureText    String?   @db.Text
   notifyEnabled    Boolean   @default(true)
-  notifyTargets    String[]  @default(["ops"])
+  notifyTargets    String[]  @default(["main", "ops"])
   allowedRoles     String[]  @default(["admin", "ops", "support"])
   lastSyncAt       DateTime?
   lastSyncError    String?   @db.Text

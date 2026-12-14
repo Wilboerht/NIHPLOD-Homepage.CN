@@ -12,7 +12,7 @@ export interface NotifiableEmail {
 }
 
 function resolveTargets(targets: string[]): WecomTargetId[] {
-  return targets.some((target) => target === "main" || target === "ops") ? ["ops"] : [];
+  return (["main", "ops"] as const).filter((target) => targets.includes(target));
 }
 
 function formatSender(message: NotifiableEmail): string {

@@ -169,25 +169,6 @@ function DetailSection({
   );
 }
 
-/** 积分等主指标头：与 DetailSection 使用一致的分隔线，但数字更突出 */
-function DetailMetricHeader({
-  label,
-  value,
-  description,
-}: {
-  label: string;
-  value: ReactNode;
-  description?: ReactNode;
-}) {
-  return (
-    <div className="space-y-1">
-      <p className="text-xs text-ink-muted">{label}</p>
-      <p className="text-2xl font-semibold tabular-nums text-ink">{value}</p>
-      {description && <p className="text-xs text-ink-muted">{description}</p>}
-    </div>
-  );
-}
-
 /** 长列表“查看全部”深链：统一触控区与箭头样式 */
 function DetailSectionLink({ href, children }: { href: string; children: ReactNode }) {
   return (
@@ -570,7 +551,7 @@ export function UserDetailDrawer({
           available: number;
           items: PointLedgerItem[];
           pagination: { total: number; totalPages: number };
-        }>(`/api/admin/users/${userId}/points`, { page: targetPage, pageSize: 20 });
+        }>(`/api/admin/users/${userId}/points`, { page: targetPage, pageSize: 10 });
         if (!isLatest()) return;
         setLedgerItems(data.items);
         setLedgerPage(targetPage);
@@ -1758,15 +1739,26 @@ export function UserDetailDrawer({
 
                 {activeDetailTab === "assets" && (
                   <div className="space-y-4">
-                    <DetailMetricHeader
-                      label="可用积分"
-                      value={detailPoints ? detailPoints.available.toLocaleString() : "—"}
-                      description={
-                        detailPoints && detailPoints.redemptionTotal > 0
-                          ? `累计兑换 ${detailPoints.redemptionTotal} 次`
-                          : undefined
-                      }
-                    />
+                    <dl className="grid grid-cols-1 gap-px border border-line bg-line sm:grid-cols-3">
+                      <div className="min-w-0 space-y-1 bg-surface p-3">
+                        <dt className="text-xs text-ink-muted">可用积分</dt>
+                        <dd className="text-sm font-semibold tabular-nums text-ink">
+                          {detailPoints ? detailPoints.available.toLocaleString() : "—"}
+                        </dd>
+                      </div>
+                      <div className="min-w-0 space-y-1 bg-surface p-3">
+                        <dt className="text-xs text-ink-muted">累计兑换</dt>
+                        <dd className="text-sm font-semibold tabular-nums text-ink">
+                          {detailPoints ? `${detailPoints.redemptionTotal} 次` : "—"}
+                        </dd>
+                      </div>
+                      <div className="min-w-0 space-y-1 bg-surface p-3">
+                        <dt className="text-xs text-ink-muted">流水记录</dt>
+                        <dd className="text-sm font-semibold tabular-nums text-ink">
+                          {ledgerTotal > 0 ? `${ledgerTotal} 条` : "—"}
+                        </dd>
+                      </div>
+                    </dl>
 
                     <DetailSection
                       title="积分流水"
@@ -1793,59 +1785,63 @@ export function UserDetailDrawer({
                         <Empty title="暂无积分流水" className="py-8" />
                       ) : (
                         <div className="divide-y divide-line">
-                          {ledgerItems.map((item) => (
-                            <div
-                              key={item.id}
-                              className="flex items-center justify-between gap-3 py-3"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <p className="truncate text-sm font-medium text-ink">
-                                  {POINT_TYPE_LABELS[item.type] || item.type}
-                                </p>
-                                {item.note && (
-                                  <p
-                                    className="mt-0.5 truncate text-xs text-ink-muted"
-                                    title={item.note}
-                                  >
-                                    {item.note}
+                          {ledgerItems.map((item) => {
+                            const typeLabel = POINT_TYPE_LABELS[item.type] || item.type;
+                            const note = item.note?.trim();
+                            return (
+                              <div
+                                key={item.id}
+                                className="flex items-center justify-between gap-3 py-3"
+                              >
+                                <div className="min-w-0 flex-1">
+                                  <p className="truncate text-sm text-ink">
+                                    <span className="font-medium">{typeLabel}</span>
+                                    {note && note !== typeLabel && (
+                                      <>
+                                        <span className="mx-1 text-ink-faint">·</span>
+                                        <span className="text-xs text-ink-muted" title={note}>
+                                          {note}
+                                        </span>
+                                      </>
+                                    )}
                                   </p>
-                                )}
-                                {(item.remaining != null || item.expiresAt) && (
-                                  <p className="mt-0.5 text-xs tabular-nums text-ink-faint">
-                                    {item.remaining != null
-                                      ? `余额 ${item.remaining.toLocaleString()}`
-                                      : ""}
-                                    {item.remaining != null && item.expiresAt ? " · " : ""}
-                                    {item.expiresAt ? `${formatDate(item.expiresAt)} 过期` : ""}
-                                  </p>
-                                )}
-                              </div>
-                              <div className="flex shrink-0 items-center gap-3">
-                                <span
-                                  className={cn(
-                                    "min-w-[4rem] text-right text-sm font-medium tabular-nums",
-                                    item.amount > 0
-                                      ? "text-status-success-fg"
-                                      : "text-status-danger-fg"
+                                  {(item.remaining != null || item.expiresAt) && (
+                                    <p className="mt-0.5 text-xs tabular-nums text-ink-faint">
+                                      {item.remaining != null
+                                        ? `余额 ${item.remaining.toLocaleString()}`
+                                        : ""}
+                                      {item.remaining != null && item.expiresAt ? " · " : ""}
+                                      {item.expiresAt ? `${formatDate(item.expiresAt)} 过期` : ""}
+                                    </p>
                                   )}
-                                >
-                                  {item.amount > 0
-                                    ? `+${item.amount.toLocaleString()}`
-                                    : item.amount.toLocaleString()}
-                                </span>
-                                <span className="whitespace-nowrap text-right text-xs tabular-nums text-ink-muted">
-                                  {formatDate(item.createdAt)}
-                                </span>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-3">
+                                  <span
+                                    className={cn(
+                                      "min-w-[4rem] text-right text-sm font-medium tabular-nums",
+                                      item.amount > 0
+                                        ? "text-status-success-fg"
+                                        : "text-status-danger-fg"
+                                    )}
+                                  >
+                                    {item.amount > 0
+                                      ? `+${item.amount.toLocaleString()}`
+                                      : item.amount.toLocaleString()}
+                                  </span>
+                                  <span className="whitespace-nowrap text-right text-xs tabular-nums text-ink-muted">
+                                    {formatDate(item.createdAt)}
+                                  </span>
+                                </div>
                               </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
-                      {ledgerTotal > 20 && (
+                      {ledgerTotal > 10 && (
                         <div className="border-t border-line py-2">
                           <Pagination
                             page={ledgerPage}
-                            pageSize={20}
+                            pageSize={10}
                             total={ledgerTotal}
                             showTotal={false}
                             onChange={(next) => detailUser && fetchLedger(detailUser.id, next)}

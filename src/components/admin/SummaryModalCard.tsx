@@ -19,8 +19,8 @@ interface SummaryModalCardProps {
   modalSize?: SummaryModalCardSize;
   actionLabel?: string;
   className?: string;
-  /** 弹窗内容，仅在打开时挂载 */
-  children: ReactNode;
+  /** 弹窗内容；函数形式可获得 close()，用于关闭弹窗后再触发外部操作 */
+  children: ReactNode | ((helpers: { close: () => void }) => ReactNode);
 }
 
 /**
@@ -42,7 +42,7 @@ export function SummaryModalCard({
     <>
       <PanelCard
         title={title}
-        description={summary}
+        description={typeof summary === "string" ? <span title={summary}>{summary}</span> : summary}
         descriptionClassName="line-clamp-1 text-xs"
         action={
           <Button
@@ -58,7 +58,7 @@ export function SummaryModalCard({
           </Button>
         }
         padding="sm"
-        headerClassName="mb-0"
+        headerClassName="mb-0 flex-nowrap"
         className={className}
       >
         {null}
@@ -71,7 +71,7 @@ export function SummaryModalCard({
         description={modalDescription}
         size={modalSize}
       >
-        {children}
+        {typeof children === "function" ? children({ close: () => setOpen(false) }) : children}
       </Modal>
     </>
   );

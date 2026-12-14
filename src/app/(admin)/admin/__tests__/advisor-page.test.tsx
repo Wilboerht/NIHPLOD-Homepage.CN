@@ -284,7 +284,10 @@ describe("测肤子站概览页", () => {
     expect(await screen.findByRole("dialog")).toBeInTheDocument();
     expect(screen.getAllByText("干性").length).toBeGreaterThan(0);
     expect(screen.getAllByText("油性").length).toBeGreaterThan(0);
-    expect(screen.getByText(/7 日累计开始/)).toBeInTheDocument();
+    expect(screen.getByText("肤质样本")).toBeInTheDocument();
+    expect(screen.getByText("7 日开始")).toBeInTheDocument();
+    expect(screen.getByText("7 日完成")).toBeInTheDocument();
+    expect(screen.getAllByText("完成率").length).toBeGreaterThan(0);
   });
 
   it("AI 健康异常时可在弹窗查看预算与熔断明细", async () => {
@@ -402,7 +405,8 @@ describe("测肤子站概览页", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "查看 转化漏斗 详情" }));
 
-    expect(screen.queryAllByText(/较上期/)).toHaveLength(0);
+    expect(screen.getAllByText(/较上期无显著变化/)).toHaveLength(4);
+    expect(screen.queryAllByText(/较上期 [+-]/)).toHaveLength(0);
   });
 
   it("有报告权限时展示最近兜底计数并链接详情", async () => {

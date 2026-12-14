@@ -170,6 +170,7 @@ export async function POST(request: NextRequest) {
       await tx.adminTotpRecovery.deleteMany({
         where: { adminId: admin.id, usedAt: null },
       });
+      await tx.adminTotpRebind.deleteMany({ where: { adminId: admin.id } });
     });
     await revokeAllAdminStepUpGrants(admin.id).catch((err) =>
       apiConsole.warn("[AdminTOTPRecovery] 启用后清理 step-up 失败:", err)

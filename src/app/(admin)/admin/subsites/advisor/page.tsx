@@ -63,7 +63,13 @@ function PageSkeleton() {
   );
 }
 
-function DistributionTrendCard({ dashboard }: { dashboard: AdvisorSubsiteDashboard }) {
+function DistributionTrendCard({
+  dashboard,
+  canOpenAdvisor,
+}: {
+  dashboard: AdvisorSubsiteDashboard;
+  canOpenAdvisor: boolean;
+}) {
   const skinTotal = dashboard.skinTypeDistribution.reduce((sum, item) => sum + item.value, 0);
   const topSkin = [...dashboard.skinTypeDistribution]
     .filter((item) => item.value > 0)
@@ -85,51 +91,78 @@ function DistributionTrendCard({ dashboard }: { dashboard: AdvisorSubsiteDashboa
       modalTitle="分布与趋势"
       modalDescription="肤质分布与近 7 日测肤趋势。"
       modalSize="xl"
+      className="flex h-full flex-col"
     >
-      <div className="grid gap-5 lg:grid-cols-2">
-        <section>
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <h3 className="text-sm font-medium text-ink">肤质分布</h3>
-            <span className="text-xs text-ink-muted">共 {skinTotal} 条</span>
+      <div className="space-y-4">
+        <dl className="grid grid-cols-2 gap-px border border-line bg-line sm:grid-cols-4">
+          <div className="min-w-0 space-y-1 bg-surface p-3">
+            <dt className="text-xs text-ink-muted">肤质样本</dt>
+            <dd className="text-sm font-semibold tabular-nums text-ink">
+              {skinTotal.toLocaleString("zh-CN")} 条
+            </dd>
           </div>
-          <SkinTypeDonutChart items={dashboard.skinTypeDistribution} total={skinTotal} />
-        </section>
-        <section className="border-t border-line pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <h3 className="text-sm font-medium text-ink">近 7 日趋势</h3>
-            <span className="flex items-center gap-3 text-xs text-ink-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="h-1.5 w-1.5 rounded-full"
-                  style={{ backgroundColor: WEEKLY_STARTED_COLOR }}
-                  aria-hidden="true"
-                />
-                开始
-              </span>
-              <span className="inline-flex items-center gap-1.5">
-                <span
-                  className="h-1.5 w-1.5 rounded-full"
-                  style={{ backgroundColor: WEEKLY_COMPLETED_COLOR }}
-                  aria-hidden="true"
-                />
-                完成
-              </span>
-            </span>
-          </div>
-          <p className="mb-3 text-xs text-ink-muted">
-            7 日累计开始{" "}
-            <span className="font-medium tabular-nums text-ink">
+          <div className="min-w-0 space-y-1 bg-surface p-3">
+            <dt className="text-xs text-ink-muted">7 日开始</dt>
+            <dd className="text-sm font-semibold tabular-nums text-ink">
               {weeklyStarted.toLocaleString("zh-CN")}
-            </span>
-            {" · "}完成{" "}
-            <span className="font-medium tabular-nums text-ink">
+            </dd>
+          </div>
+          <div className="min-w-0 space-y-1 bg-surface p-3">
+            <dt className="text-xs text-ink-muted">7 日完成</dt>
+            <dd className="text-sm font-semibold tabular-nums text-ink">
               {weeklyCompleted.toLocaleString("zh-CN")}
-            </span>
-            {" · "}完成率{" "}
-            <span className="font-medium tabular-nums text-ink">{weeklyCompletionRate}%</span>
-          </p>
-          <WeeklyGrowthChart items={dashboard.weeklyGrowth} />
-        </section>
+            </dd>
+          </div>
+          <div className="min-w-0 space-y-1 bg-surface p-3">
+            <dt className="text-xs text-ink-muted">完成率</dt>
+            <dd className="text-sm font-semibold tabular-nums text-ink">{weeklyCompletionRate}%</dd>
+          </div>
+        </dl>
+        <div className="grid gap-5 lg:grid-cols-2">
+          <section>
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-medium text-ink">肤质分布</h3>
+            </div>
+            <SkinTypeDonutChart items={dashboard.skinTypeDistribution} total={skinTotal} />
+          </section>
+          <section className="border-t border-line pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+            <div className="mb-2 flex items-center justify-between gap-2">
+              <h3 className="text-sm font-medium text-ink">近 7 日趋势</h3>
+              <span className="flex items-center gap-3 text-xs text-ink-muted">
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: WEEKLY_STARTED_COLOR }}
+                    aria-hidden="true"
+                  />
+                  开始
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <span
+                    className="h-1.5 w-1.5 rounded-full"
+                    style={{ backgroundColor: WEEKLY_COMPLETED_COLOR }}
+                    aria-hidden="true"
+                  />
+                  完成
+                </span>
+              </span>
+            </div>
+            <WeeklyGrowthChart items={dashboard.weeklyGrowth} />
+          </section>
+        </div>
+        {canOpenAdvisor && (
+          <div className="flex justify-end border-t border-line pt-3">
+            <a
+              href={buildAdvisorAdminLink("/admin")}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-brand-primary hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 focus-visible:ring-offset-2"
+            >
+              查看完整数据
+              <ExternalLink className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
+          </div>
+        )}
       </div>
     </SummaryModalCard>
   );
@@ -428,7 +461,7 @@ export default function AdvisorSubsitePage() {
 
   // 分析摘要与概览独立取数：无论概览成功/失败，都并行加载自己的数据。
   const distributionCard = payload?.dashboard ? (
-    <DistributionTrendCard dashboard={payload.dashboard} />
+    <DistributionTrendCard dashboard={payload.dashboard} canOpenAdvisor={canOpenAdvisor} />
   ) : null;
   const analytics = canReadStats ? (
     <AdvisorAnalyticsSummary

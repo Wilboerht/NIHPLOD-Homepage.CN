@@ -310,11 +310,12 @@ function NotificationRoutingContent() {
 
   const renderTargetControl = (event: WecomEventState, targetId: string) => {
     const target = sortTargets(event.targets).find((item) => item.target === targetId);
-    if (!target) return <span className="text-xs text-ink-muted">—</span>;
+    if (!target || !target.allowed || !target.configured) {
+      return <span className="text-xs text-ink-faint">—</span>;
+    }
     const acting = actingKey === `${event.key}:${target.target}`;
-    const disabled =
-      !data?.capabilities.canWrite || !target.allowed || !target.configured || acting;
-    const criticalMain = event.critical && target.target === "main" && target.allowed;
+    const disabled = !data?.capabilities.canWrite || acting;
+    const criticalMain = event.critical && target.target === "main";
     const canManageMain = data?.capabilities.canManageMain ?? false;
 
     if (criticalMain) {
@@ -342,11 +343,7 @@ function NotificationRoutingContent() {
           onChange={() => void handleToggle(event, target)}
         />
         <span className="text-center text-xs text-ink-muted">
-          {!target.allowed
-            ? "—"
-            : target.target === "main" && !canManageMain
-              ? "仅 owner"
-              : targetText(target)}
+          {target.target === "main" && !canManageMain ? "仅 owner" : targetText(target)}
         </span>
       </div>
     );
@@ -368,12 +365,13 @@ function NotificationRoutingContent() {
             </Badge>
           )}
         </div>
-        <p className="mt-0.5 truncate font-mono text-xs text-ink-muted">{event.key}</p>
-        {event.description && (
-          <p className="mt-0.5 truncate text-xs text-ink-muted" title={event.description}>
-            {event.description}
-          </p>
-        )}
+        <p
+          className="mt-0.5 truncate text-xs text-ink-muted"
+          title={event.description ? `${event.key} · ${event.description}` : event.key}
+        >
+          <span className="font-mono">{event.key}</span>
+          {event.description && <span> · {event.description}</span>}
+        </p>
       </div>
     ),
   };
@@ -390,13 +388,29 @@ function NotificationRoutingContent() {
     ),
   };
 
-  const targetColumns: Column<WecomEventState>[] = TARGET_ORDER.map((targetId) => ({
-    key: `target-${targetId}`,
-    title: targetLabel(targetId),
-    width: "140px",
-    align: "center",
-    render: (_, event) => renderTargetControl(event, targetId),
-  }));
+  const targetColumns: Column<WecomEventState>[] = TARGET_ORDER.map((targetId) => {
+    const configured = data?.targets.find((target) => target.id === targetId)?.configured;
+    return {
+      key: `target-${targetId}`,
+      title: (
+        <span className="inline-flex flex-wrap items-center justify-center gap-1.5">
+          {targetLabel(targetId)}
+          <span
+            className={
+              configured
+                ? "text-xs font-normal text-status-success-strong"
+                : "text-xs font-normal text-status-warning-strong"
+            }
+          >
+            {configured ? "已配置" : "未配置"}
+          </span>
+        </span>
+      ),
+      width: "140px",
+      align: "center",
+      render: (_, event) => renderTargetControl(event, targetId),
+    };
+  });
 
   const eventColumns = [eventColumn, ...(category ? [] : [categoryColumn]), ...targetColumns];
 
@@ -464,11 +478,20 @@ function NotificationRoutingContent() {
                 </Badge>
               ))}
             </div>
-            <p className="max-w-2xl text-xs text-ink-muted">
-              综合管理群的 critical 变更仅 owner 可操作；仍需投递综合管理群的 critical
-              审批事件只允许临时静音，最长 24
-              小时。系统告警与安全审计默认进入技术告警群，例行审计摘要默认仅站内。
-            </p>
+            <details className="group max-w-2xl text-xs text-ink-muted">
+              <summary className="inline-flex cursor-pointer list-none items-center gap-1 text-xs text-ink-muted transition-colors hover:text-ink">
+                路由规则说明
+                <ChevronDown
+                  className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
+                  aria-hidden="true"
+                />
+              </summary>
+              <p className="mt-1 leading-relaxed">
+                综合管理群的 critical 变更仅 owner 可操作；仍需投递综合管理群的 critical
+                审批事件只允许临时静音，最长 24
+                小时。系统告警与安全审计默认进入技术告警群，例行审计摘要默认仅站内。
+              </p>
+            </details>
           </div>
           <div className="flex flex-col gap-2 lg:items-end">
             <Dropdown
@@ -566,12 +589,13 @@ function NotificationRoutingContent() {
                     </Badge>
                   )}
                 </div>
-                <p className="truncate font-mono text-xs text-ink-muted">{event.key}</p>
-                {event.description && (
-                  <p className="truncate text-xs text-ink-muted" title={event.description}>
-                    {event.description}
-                  </p>
-                )}
+                <p
+                  className="truncate text-xs text-ink-muted"
+                  title={event.description ? `${event.key} · ${event.description}` : event.key}
+                >
+                  <span className="font-mono">{event.key}</span>
+                  {event.description && <span> · {event.description}</span>}
+                </p>
               </div>
               <div className="grid grid-cols-2 gap-2 border-t border-line pt-3 sm:grid-cols-4">
                 {TARGET_ORDER.map((targetId) => (

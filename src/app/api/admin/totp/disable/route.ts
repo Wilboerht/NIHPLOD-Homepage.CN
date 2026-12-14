@@ -193,10 +193,11 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
             totpEnabledAt: null,
             totpSecret: null,
             totpBackupCodes: null,
-            // 关闭 2FA 属于安全止损操作：必须让所有旧会话/旧 token 立即失效。
+            // 关闭 2FA 属于安全止损操作：必须让所有旧会话/旧 token 立即失效
             tokenVersion: { increment: 1 },
           },
         });
+        await tx.adminTotpRebind.deleteMany({ where: { adminId: admin.id } });
       });
     } catch (error) {
       await finishAuditLog(auditId, "FAILURE", { action: "totp_disabled" });

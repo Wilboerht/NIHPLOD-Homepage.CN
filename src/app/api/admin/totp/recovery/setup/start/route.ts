@@ -124,14 +124,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await prisma.admin
-      .update({
-        where: { id: admin.id },
-        data: {
-          totpSecret: encryptedSecret,
-          totpBackupCodes: JSON.stringify(hashedBackupCodes),
-          totpEnabled: false,
-        },
+    await prisma
+      .$transaction(async (tx) => {
+        await tx.admin.update({
+          where: { id: admin.id },
+          data: {
+            totpSecret: encryptedSecret,
+            totpBackupCodes: JSON.stringify(hashedBackupCodes),
+            totpEnabled: false,
+          },
+        });
+        await tx.adminTotpRebind.deleteMany({ where: { adminId: admin.id } });
       })
       .catch(async (error) => {
         await finishAuditLog(auditId, "FAILURE", auditDetail);

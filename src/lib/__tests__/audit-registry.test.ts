@@ -28,6 +28,15 @@ describe("audit action/target registry", () => {
     expect(getAuditActionMeta("create_admin").riskLevel).toBe("CRITICAL");
   });
 
+  it("registers TOTP rebind actions as high-risk auth events", () => {
+    for (const action of ["admin_totp_rebind_started", "admin_totp_rebind_verified"]) {
+      const meta = getAuditActionMeta(action);
+      expect(meta.category).toBe("auth");
+      expect(meta.riskLevel).toBe("HIGH");
+      expect(meta.label).toBeTruthy();
+    }
+  });
+
   it("labels historical BA SSO audit actions as BA", () => {
     expect(getAuditActionLabel("admin_sso_token", { clientId: "ba-admin" })).toBe(
       "签发 BA 子站断言"

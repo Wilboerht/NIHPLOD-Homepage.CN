@@ -40,6 +40,7 @@ import { executeDueAccountDeletions } from "./account-deletion";
 import { anonymizeDeletedAdmins } from "./admin-retention";
 import { cleanupExpiredAdminStepUpGrants } from "./admin-step-up";
 import { cleanupExpiredAdminTotpRecoveries } from "./admin-totp-recovery";
+import { cleanupExpiredAdminTotpRebinds } from "./admin-totp-rebind";
 import { anchorMissingAuditDays, verifyRecentAuditDays } from "./audit-integrity";
 import { archiveAuditDay } from "./audit-archive";
 import { expireAuditExportJobs, processAuditExportJobs } from "./audit-export";
@@ -355,8 +356,12 @@ const tasks: ScheduledTask[] = [
         const count = await cleanupExpiredCodes();
         const adminSsoCount = await cleanupExpiredAdminSsoCodes();
         const adminTotpRecoveryCount = await cleanupExpiredAdminTotpRecoveries();
+        const adminTotpRebindCount = await cleanupExpiredAdminTotpRebinds();
         apiConsole.info(
           `[Cron] expired admin TOTP recovery codes removed: ${adminTotpRecoveryCount}`
+        );
+        apiConsole.info(
+          `[Cron] expired admin TOTP rebind pending removed: ${adminTotpRebindCount}`
         );
         apiConsole.info(`[Cron] 过期授权码清理完成: ${count} 条（管理员 SSO ${adminSsoCount} 条）`);
         markCleanupOk("过期授权码");

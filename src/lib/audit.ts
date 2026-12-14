@@ -169,6 +169,8 @@ export type AuditAction =
   | "admin_totp_recovery_issued"
   | "admin_totp_recovery_used"
   | "admin_totp_backup_regenerate"
+  | "admin_totp_rebind_started"
+  | "admin_totp_rebind_verified"
   | "refresh_token_reuse_detected"
   | "sso_audit_export"
   | "user_export"
@@ -443,6 +445,8 @@ export const AUDIT_ACTIONS = [
   "admin_totp_recovery_issued",
   "admin_totp_recovery_used",
   "admin_totp_backup_regenerate",
+  "admin_totp_rebind_started",
+  "admin_totp_rebind_verified",
   "refresh_token_reuse_detected",
   "sso_audit_export",
   "user_export",

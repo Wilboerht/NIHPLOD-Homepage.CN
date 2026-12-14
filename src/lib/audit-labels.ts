@@ -123,6 +123,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   admin_totp_recovery_issued: "签发管理员 TOTP 恢复码",
   admin_totp_recovery_used: "使用管理员 TOTP 恢复码",
   admin_totp_backup_regenerate: "重新生成管理员 TOTP 备用码",
+  admin_totp_rebind_started: "开始更换管理员 TOTP 验证器",
+  admin_totp_rebind_verified: "完成更换管理员 TOTP 验证器",
   create_application_folder: "创建简历文件夹",
   update_application_folder: "更新简历文件夹",
   delete_application_folder: "删除简历文件夹",

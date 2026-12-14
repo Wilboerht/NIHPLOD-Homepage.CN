@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withAuth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
+import { isAdminTotpRebindActive } from "@/lib/admin-totp-rebind";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -13,7 +14,13 @@ export const GET = withAuth(async (request: NextRequest, adminPayload) => {
   try {
     const admin = await prisma.admin.findUnique({
       where: { id: adminPayload.id },
-      select: { totpEnabled: true, totpEnabledAt: true, totpBackupCodes: true },
+      select: {
+        totpEnabled: true,
+        totpEnabledAt: true,
+        totpBackupCodes: true,
+        tokenVersion: true,
+        totpRebind: { select: { id: true, expiresAt: true, tokenVersion: true } },
+      },
     });
 
     // 备用码使用后会从数组中移除，剩余数量即可用数量
@@ -45,14 +52,25 @@ export const GET = withAuth(async (request: NextRequest, adminPayload) => {
       totpEnabledAt = enabledAudit?.createdAt.toISOString() ?? null;
     }
 
-    return NextResponse.json({
+    const rebindActive =
+      Boolean(admin?.totpEnabled) &&
+      admin?.totpRebind?.tokenVersion === admin?.tokenVersion &&
+      isAdminTotpRebindActive(admin?.totpRebind);
+
+    const response = NextResponse.json({
       success: true,
       data: {
         totpEnabled: admin?.totpEnabled ?? false,
         totpEnabledAt,
         backupCodesRemaining,
+        rebindPending: rebindActive,
+        rebindId: rebindActive ? (admin?.totpRebind?.id ?? null) : null,
+        rebindExpiresAt: rebindActive ? (admin?.totpRebind?.expiresAt.toISOString() ?? null) : null,
       },
     });
+    response.headers.set("Cache-Control", "no-store, no-cache, must-revalidate");
+    response.headers.set("Pragma", "no-cache");
+    return response;
   } catch (error) {
     apiConsole.error("[TOTP Status] 异常:", error);
     return NextResponse.json(

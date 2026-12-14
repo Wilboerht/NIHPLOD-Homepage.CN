@@ -79,7 +79,7 @@ const EMPTY_DRAFT: Draft = {
   isEnabled: true,
   isDefaultSender: false,
   notifyEnabled: true,
-  notifyTargets: ["ops"],
+  notifyTargets: ["main", "ops"],
   allowedRoles: ["admin", "ops", "support"],
 };
 
@@ -114,7 +114,7 @@ function toDraft(account: EmailAccountSummary): Draft {
     isEnabled: account.isEnabled,
     isDefaultSender: account.isDefaultSender,
     notifyEnabled: account.notifyEnabled,
-    notifyTargets: ["ops"],
+    notifyTargets: ["main", "ops"],
     allowedRoles: account.allowedRoles ?? [],
   };
 }
@@ -439,7 +439,7 @@ export function AccountManager({
               onChange={(value) => updateDraft({ notifyEnabled: value })}
             />
             <p className="pl-11 text-xs text-ink-muted">
-              新邮件通知发送到运营群；如需停止通知，请关闭上方开关。
+              新邮件通知发送到综合管理群与运营群；如需停止通知，请关闭上方开关。
             </p>
           </div>
 

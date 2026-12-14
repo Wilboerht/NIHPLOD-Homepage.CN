@@ -259,6 +259,9 @@ describe("BA 子站概览页", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "查看 应急账号 详情" }));
     fireEvent.click(screen.getByRole("button", { name: "重置密码" }));
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog", { name: "应急账号" })).not.toBeInTheDocument();
+    });
 
     const dialog = await screen.findByRole("alertdialog", { name: "重置 BA 应急密码" });
     fireEvent.click(within(dialog).getByRole("button", { name: "重置密码" }));
@@ -272,7 +275,7 @@ describe("BA 子站概览页", () => {
     expect(await screen.findByText("新的应急账号密码")).toBeInTheDocument();
     expect(screen.getByText("Temp-Pass-123")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole("button", { name: "我已保存" }));
+    fireEvent.click(screen.getByRole("button", { name: "我已保存并关闭" }));
     await waitFor(() => {
       expect(screen.queryByText("新的应急账号密码")).not.toBeInTheDocument();
     });

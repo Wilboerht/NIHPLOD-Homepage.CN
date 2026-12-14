@@ -29,6 +29,7 @@ import {
   DescriptionItem,
   DescriptionList,
   ErrorState,
+  IconButton,
   PageStack,
   PanelCard,
   SectionHeading,
@@ -82,6 +83,7 @@ function EmergencyAccountCard({
   account: BaEmergencyAccount;
   onReset: () => void;
 }) {
+  const { success, error: showError } = useToast();
   const statusLabel = account.isBanned ? "已禁用" : account.enabled ? "已启用" : "未启用";
   const summary = account.exists
     ? `${statusLabel} · ${account.totpConfigured ? "TOTP 已配置" : "TOTP 未配置"} · ${
@@ -93,6 +95,14 @@ function EmergencyAccountCard({
     account.isBanned ||
     !account.totpConfigured ||
     account.authSource !== "local";
+  const copyUsername = async () => {
+    try {
+      await navigator.clipboard.writeText(account.username);
+      success("用户名已复制");
+    } catch {
+      showError("复制失败，请手动选择复制");
+    }
+  };
 
   return (
     <SummaryModalCard
@@ -107,57 +117,70 @@ function EmergencyAccountCard({
       modalTitle="应急账号"
       modalDescription="主站登录异常时的 break-glass 备用访问；敏感操作会写入审计日志。"
       modalSize="md"
+      className="flex h-full flex-col"
     >
-      {account.exists ? (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center gap-1.5">
-            {account.isBanned ? (
-              <Badge variant="danger">已禁用</Badge>
-            ) : account.enabled ? (
-              <Badge variant="success">已启用</Badge>
-            ) : (
-              <Badge variant="secondary">未启用</Badge>
-            )}
-            <Badge variant={account.totpConfigured ? "success" : "warning"}>
-              {account.totpConfigured ? "TOTP 已配置" : "TOTP 未配置"}
-            </Badge>
-            <Badge variant={account.authSource === "local" ? "outline" : "warning"}>
-              {account.authSource === "local" ? "本地账号" : "非本地账号"}
-            </Badge>
+      {({ close }) =>
+        account.exists ? (
+          <div className="space-y-4">
+            <DescriptionList columns={2} density="compact">
+              <DescriptionItem label="用户名">
+                <span className="flex min-w-0 items-center gap-1.5">
+                  <span className="min-w-0 truncate font-mono text-sm">{account.username}</span>
+                  <IconButton label="复制用户名" onClick={() => void copyUsername()}>
+                    <Copy className="h-3.5 w-3.5" />
+                  </IconButton>
+                </span>
+              </DescriptionItem>
+              <DescriptionItem label="状态">
+                {account.isBanned ? (
+                  <Badge variant="danger">已禁用</Badge>
+                ) : account.enabled ? (
+                  <Badge variant="success">已启用</Badge>
+                ) : (
+                  <Badge variant="secondary">未启用</Badge>
+                )}
+              </DescriptionItem>
+              <DescriptionItem label="TOTP">
+                <Badge variant={account.totpConfigured ? "success" : "warning"}>
+                  {account.totpConfigured ? "已配置" : "未配置"}
+                </Badge>
+              </DescriptionItem>
+              <DescriptionItem label="认证来源">
+                {account.authSource === "local" ? "本地账号" : "非本地账号"}
+              </DescriptionItem>
+              <DescriptionItem label="最近登录">
+                {formatMonthDayTime(account.lastLoginAt)}
+              </DescriptionItem>
+              <DescriptionItem label="BA 角色">{account.role ?? "—"}</DescriptionItem>
+            </DescriptionList>
+            <div className="flex flex-col gap-3 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-ink-muted">
+                密码只保存哈希，无法查看原密码；重置后新密码只显示一次，请立即保存。
+              </p>
+              <Button
+                variant="outline"
+                size="sm"
+                className="shrink-0 self-start sm:self-auto"
+                onClick={() => {
+                  close();
+                  onReset();
+                }}
+                leftIcon={<KeyRound className="h-4 w-4" />}
+              >
+                重置密码
+              </Button>
+            </div>
           </div>
-          <DescriptionList columns={2} density="compact">
-            <DescriptionItem label="用户名" mono>
-              {account.username}
-            </DescriptionItem>
-            <DescriptionItem label="最近登录">
-              {formatMonthDayTime(account.lastLoginAt)}
-            </DescriptionItem>
-            <DescriptionItem label="BA 角色">{account.role ?? "—"}</DescriptionItem>
-          </DescriptionList>
-          <div className="flex flex-col gap-3 border-t border-line pt-3 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-ink-muted">
-              密码只保存哈希，无法查看原密码；重置后新密码只显示一次，请立即保存。
-            </p>
-            <Button
-              variant="outline"
-              size="sm"
-              className="shrink-0 self-start sm:self-auto"
-              onClick={onReset}
-              leftIcon={<KeyRound className="h-4 w-4" />}
-            >
-              重置密码
-            </Button>
-          </div>
-        </div>
-      ) : (
-        <Alert tone="warning" density="sm" title="尚未创建应急账号">
-          请在 BA 服务器运行{" "}
-          <code className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-xs text-ink">
-            npm run init:break-glass
-          </code>{" "}
-          初始化后再回到本页查看。
-        </Alert>
-      )}
+        ) : (
+          <Alert tone="warning" density="sm" title="尚未创建应急账号">
+            请在 BA 服务器运行{" "}
+            <code className="rounded bg-surface-muted px-1.5 py-0.5 font-mono text-xs text-ink">
+              npm run init:break-glass
+            </code>{" "}
+            初始化后再回到本页查看。
+          </Alert>
+        )
+      }
     </SummaryModalCard>
   );
 }
@@ -167,9 +190,10 @@ function RecentComplaintsPanel({ items }: { items: BaComplaintListItem[] }) {
   const summary = latest
     ? `最新：${latest.descriptionPreview} · ${formatRelativeTime(latest.createdAt)}`
     : "暂无举报";
-  const needsAttention = items.some(
+  const pendingCount = items.filter(
     (item) => item.status === "PENDING" || item.status === "INVESTIGATING"
-  );
+  ).length;
+  const needsAttention = pendingCount > 0;
 
   return (
     <SummaryModalCard
@@ -183,11 +207,18 @@ function RecentComplaintsPanel({ items }: { items: BaComplaintListItem[] }) {
       modalTitle="最近举报"
       modalDescription="最新 BA 举报与处理状态。"
       modalSize="lg"
+      className="flex h-full flex-col"
     >
       {items.length === 0 ? (
         <p className="text-sm text-ink-muted">新的 BA 举报会显示在这里。</p>
       ) : (
         <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-ink-muted">
+            <span>共 {items.length} 条</span>
+            {pendingCount > 0 && (
+              <span className="text-status-warning-strong">待处理 {pendingCount} 条</span>
+            )}
+          </div>
           <ul className="-mx-2 divide-y divide-line-subtle">
             {items.map((item) => (
               <li key={item.id}>
@@ -247,11 +278,13 @@ function RecentAuditPanel({
       modalTitle="最近审计"
       modalDescription="BA 工作台最近的管理操作。"
       modalSize="lg"
+      className="flex h-full flex-col"
     >
       {items.length === 0 ? (
         <p className="text-sm text-ink-muted">BA 工作台的管理操作会显示在这里。</p>
       ) : (
         <div className="space-y-3">
+          <p className="text-xs text-ink-muted">最近 {items.length} 条操作记录</p>
           <ul className="divide-y divide-line-subtle">
             {items.map((item) => (
               <li key={item.id} className="flex items-center justify-between gap-3 py-2.5 text-sm">
@@ -313,7 +346,7 @@ function BaDashboardSkeleton({
         <Skeleton className="h-4 w-20" />
         <div
           className={cn(
-            "grid items-start gap-3",
+            "grid items-stretch gap-3",
             detailCards >= 3 ? "lg:grid-cols-3" : detailCards === 2 ? "lg:grid-cols-2" : ""
           )}
         >
@@ -346,7 +379,7 @@ function BaDashboardContent() {
   const [resetResult, setResetResult] = useState<{ username: string; password: string } | null>(
     null
   );
-  const [copied, setCopied] = useState(false);
+  const [copiedField, setCopiedField] = useState<"username" | "password" | "both" | null>(null);
   const payloadRef = useRef<BaDashboardPayload | null>(null);
   const takeLatest = useLatestRequest();
   const { success, error: showError } = useToast();
@@ -429,7 +462,7 @@ function BaDashboardContent() {
       );
       if (!data) return;
       setResetOpen(false);
-      setCopied(false);
+      setCopiedField(null);
       setResetResult(data);
       success("应急密码已重置，请立即保存新密码");
       void load("refresh");
@@ -440,15 +473,20 @@ function BaDashboardContent() {
     }
   };
 
-  const handleCopyPassword = async () => {
-    if (!resetResult) return;
+  const copyCredential = async (text: string, field: "username" | "password" | "both") => {
     try {
-      await navigator.clipboard.writeText(resetResult.password);
-      setCopied(true);
-      success("新密码已复制");
-      window.setTimeout(() => setCopied(false), 2000);
+      await navigator.clipboard.writeText(text);
+      setCopiedField(field);
+      success(
+        field === "both"
+          ? "账号和密码已复制"
+          : field === "username"
+            ? "用户名已复制"
+            : "新密码已复制"
+      );
+      window.setTimeout(() => setCopiedField(null), 2000);
     } catch {
-      showError("复制失败，请手动选择密码");
+      showError("复制失败，请手动选择复制");
     }
   };
 
@@ -646,7 +684,7 @@ function BaDashboardContent() {
             <SectionHeading title="运营明细" size="md" />
             <div
               className={cn(
-                "grid items-start gap-3",
+                "grid items-stretch gap-3",
                 detailCardCount >= 3
                   ? "lg:grid-cols-3"
                   : detailCardCount === 2
@@ -674,7 +712,9 @@ function BaDashboardContent() {
         }}
         onConfirm={handleResetEmergencyPassword}
         title="重置 BA 应急密码"
-        description="当前应急密码会立即失效，新密码只显示一次。确认继续？"
+        description={`当前应急密码会立即失效，新密码只显示一次。${
+          emergencyAccount ? `账号：${emergencyAccount.username}。` : ""
+        }确认继续？`}
         type="danger"
         confirmText="重置密码"
         loading={resetting}
@@ -684,7 +724,7 @@ function BaDashboardContent() {
         open={!!resetResult}
         onClose={() => {
           setResetResult(null);
-          setCopied(false);
+          setCopiedField(null);
         }}
         title="新的应急账号密码"
         size="md"
@@ -692,14 +732,32 @@ function BaDashboardContent() {
         closeOnEscape={false}
         showCloseButton={false}
         footer={
-          <div className="flex justify-end">
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button
+              variant="outline"
+              onClick={() =>
+                void copyCredential(
+                  `用户名：${resetResult?.username ?? ""}\n密码：${resetResult?.password ?? ""}`,
+                  "both"
+                )
+              }
+              leftIcon={
+                copiedField === "both" ? (
+                  <Check className="h-4 w-4" />
+                ) : (
+                  <Copy className="h-4 w-4" />
+                )
+              }
+            >
+              {copiedField === "both" ? "已复制" : "复制账号和密码"}
+            </Button>
             <Button
               onClick={() => {
                 setResetResult(null);
-                setCopied(false);
+                setCopiedField(null);
               }}
             >
-              我已保存
+              我已保存并关闭
             </Button>
           </div>
         }
@@ -710,24 +768,47 @@ function BaDashboardContent() {
           </Alert>
           <div>
             <p className="text-xs font-medium text-ink-muted">用户名</p>
-            <code className="mt-1 block rounded-control bg-surface-hover px-3 py-2.5 font-mono text-sm">
-              {resetResult?.username}
-            </code>
+            <div className="mt-1 flex items-center gap-2">
+              <code className="min-w-0 flex-1 select-all break-all rounded-control bg-surface-hover px-3 py-2.5 font-mono text-sm">
+                {resetResult?.username}
+              </code>
+              <Button
+                variant="outline"
+                size="sm"
+                className="shrink-0"
+                onClick={() => void copyCredential(resetResult?.username ?? "", "username")}
+                leftIcon={
+                  copiedField === "username" ? (
+                    <Check className="h-4 w-4" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )
+                }
+              >
+                {copiedField === "username" ? "已复制" : "复制"}
+              </Button>
+            </div>
           </div>
           <div>
             <p className="text-xs font-medium text-ink-muted">新密码</p>
             <div className="mt-1 flex items-center gap-2">
-              <code className="min-w-0 flex-1 break-all rounded-control bg-surface-hover px-3 py-2.5 font-mono text-sm">
+              <code className="min-w-0 flex-1 select-all break-all rounded-control bg-surface-hover px-3 py-2.5 font-mono text-sm">
                 {resetResult?.password}
               </code>
               <Button
                 variant="outline"
                 size="sm"
                 className="shrink-0"
-                onClick={() => void handleCopyPassword()}
-                leftIcon={copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+                onClick={() => void copyCredential(resetResult?.password ?? "", "password")}
+                leftIcon={
+                  copiedField === "password" ? (
+                    <Check className="h-4 w-4" />
+                  ) : (
+                    <Copy className="h-4 w-4" />
+                  )
+                }
               >
-                {copied ? "已复制" : "复制"}
+                {copiedField === "password" ? "已复制" : "复制"}
               </Button>
             </div>
           </div>
