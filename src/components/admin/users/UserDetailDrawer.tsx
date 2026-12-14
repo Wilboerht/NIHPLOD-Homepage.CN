@@ -1042,6 +1042,7 @@ export function UserDetailDrawer({
       {canAdjustPoints && (
         <Button
           size="sm"
+          variant="outline"
           className="w-full"
           leftIcon={<Coins className="h-4 w-4" />}
           onClick={openAdjustDialog}
@@ -1097,6 +1098,12 @@ export function UserDetailDrawer({
   const levelProgress = detailUser
     ? getLevelProgress(detailUser.membershipLevel, detailUser.totalSpent)
     : null;
+  const lastLoginAt = detailLoginAttempts.find((attempt) => attempt.success)?.createdAt ?? null;
+  const profileSummary = detailUser
+    ? `注册 ${formatAccountAge(detailUser.createdAt)} · 累计消费 ¥${(
+        detailUser.totalSpent ?? 0
+      ).toLocaleString()} · 最近登录 ${lastLoginAt ? formatActivityTime(lastLoginAt) : "—"}`
+    : undefined;
 
   const renderDetailTab = (tab: (typeof DETAIL_TABS)[number], variant: "rail" | "mobile") => {
     const Icon = tab.icon;
@@ -1248,6 +1255,7 @@ export function UserDetailDrawer({
                 onHidePhone={hidePhone}
                 onCopyId={() => void copyText(detailUser.id, "用户 ID")}
                 onCopyPhone={() => void copyText(revealedPhone || detailUser.phone || "", "手机号")}
+                summary={profileSummary}
                 actions={detailActions}
                 navigation={detailNavigation}
               />

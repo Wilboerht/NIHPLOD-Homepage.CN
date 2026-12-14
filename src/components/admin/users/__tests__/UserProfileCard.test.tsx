@@ -29,10 +29,12 @@ const baseProps = {
 };
 
 describe("UserProfileCard", () => {
-  it("手机号和 ID 使用统一行结构，正常状态不额外占用徽章位", () => {
+  it("手机号和 ID 使用统一行结构与字段标签，正常状态不额外占用徽章位", () => {
     render(<UserProfileCard {...baseProps} />);
 
     expect(screen.getByText("测试用户")).toBeInTheDocument();
+    expect(screen.getByText("手机号")).toBeInTheDocument();
+    expect(screen.getByText("用户 ID")).toBeInTheDocument();
     expect(screen.getByText("138****8000")).toBeInTheDocument();
     expect(screen.getByText("未验证")).toBeInTheDocument();
     expect(screen.getByText("金卡会员")).toBeInTheDocument();
@@ -44,7 +46,7 @@ describe("UserProfileCard", () => {
     expect(screen.getByLabelText("用户详情分区导航")).toBeInTheDocument();
   });
 
-  it("显示完整手机号后可复制，并保留验证状态与倒计时", () => {
+  it("显示完整手机号后按分组格式展示，点击号码或复制按钮均可复制", () => {
     const onCopyPhone = vi.fn();
     render(
       <UserProfileCard
@@ -56,13 +58,36 @@ describe("UserProfileCard", () => {
       />
     );
 
-    expect(screen.getByText("13800008000")).toBeInTheDocument();
+    expect(screen.getByText("138 0000 8000")).toBeInTheDocument();
     expect(screen.getByText("2:05")).toBeInTheDocument();
     expect(screen.queryByLabelText("显示完整号码")).not.toBeInTheDocument();
     expect(screen.getByLabelText("隐藏完整号码")).toBeInTheDocument();
 
-    fireEvent.click(screen.getByLabelText("复制手机号"));
+    fireEvent.click(screen.getByText("138 0000 8000"));
     expect(onCopyPhone).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByLabelText("复制手机号"));
+    expect(onCopyPhone).toHaveBeenCalledTimes(2);
+  });
+
+  it("未脱敏的完整手机号同样按 3-4-4 分组展示", () => {
+    render(
+      <UserProfileCard
+        {...baseProps}
+        user={{ ...baseProps.user, phone: "13800008000", phoneVerified: true }}
+      />
+    );
+
+    expect(screen.getByText("138 0000 8000")).toBeInTheDocument();
+    expect(screen.getByText("已验证")).toBeInTheDocument();
+  });
+
+  it("展示名称下方的关键上下文摘要", () => {
+    render(
+      <UserProfileCard {...baseProps} summary="注册 3 个月 · 累计消费 ¥8,481 · 最近登录 12/12" />
+    );
+
+    expect(screen.getByText(/累计消费 ¥8,481/)).toBeInTheDocument();
   });
 
   it("非正常状态展示状态徽章", () => {

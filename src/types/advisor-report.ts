@@ -23,6 +23,33 @@ export interface AdvisorReportListPayload {
   pagination: AdvisorReportPagination;
 }
 
+export type AdvisorReportNarrativeSource = "ai" | "fallback" | null;
+
+export interface AdvisorGlobalReportListItem {
+  sessionId: string;
+  userId: string;
+  user: {
+    id: string;
+    nickname: string | null;
+    phoneMasked: string | null;
+  };
+  createdAt: string;
+  completedAt: string;
+  overallScore: number | null;
+  skinTypeLabel: string | null;
+  reportVersion: number | null;
+  dataSource: string | null;
+  narrativeSource: AdvisorReportNarrativeSource;
+  fallbackReason: string | null;
+  expired: boolean;
+}
+
+export interface AdvisorGlobalReportListPayload {
+  reports: AdvisorGlobalReportListItem[];
+  pagination: AdvisorReportPagination;
+  days: number | null;
+}
+
 export interface AdvisorReportQuestionnaire {
   ageRange?: string;
   primaryConcerns?: string[];

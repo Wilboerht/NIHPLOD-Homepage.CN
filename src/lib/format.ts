@@ -93,3 +93,13 @@ export function formatRelativeTime(value: string | Date | null | undefined): str
   if (diffDays < 7) return `${diffDays}天前`;
   return date.toLocaleDateString("zh-CN", { timeZone: SITE_TIME_ZONE });
 }
+
+/** 手机号展示空格分组（187 2140 0154）；脱敏号码（含 *）原样返回 */
+export function formatPhoneDisplay(phone: string | null | undefined): string {
+  if (!phone) return "";
+  if (phone.includes("*")) return phone;
+  const digits = phone.replace(/[\s-]/g, "");
+  return /^\d{11}$/.test(digits)
+    ? `${digits.slice(0, 3)} ${digits.slice(3, 7)} ${digits.slice(7)}`
+    : phone;
+}

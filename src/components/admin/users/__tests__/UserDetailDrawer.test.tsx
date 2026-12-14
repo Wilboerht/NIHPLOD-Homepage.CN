@@ -140,6 +140,10 @@ describe("UserDetailDrawer", () => {
 
     expect(await screen.findByText("测试用户")).toBeInTheDocument();
     expect(screen.getByText("账号年龄")).toBeInTheDocument();
+    expect(screen.getByText("手机号")).toBeInTheDocument();
+    expect(screen.getByText("用户 ID")).toBeInTheDocument();
+    expect(screen.getByText(/累计消费 ¥6,000/)).toBeInTheDocument();
+    expect(screen.getByText(/最近登录/)).toBeInTheDocument();
     expect(screen.queryByText("收货地址")).not.toBeInTheDocument();
     expect(screen.getAllByRole("tablist", { name: "用户详情分区" })).toHaveLength(2);
     expect(screen.getAllByRole("tab", { name: "账户与安全" })).toHaveLength(2);

@@ -1086,7 +1086,10 @@ function AdminCustomerServiceContent() {
   const hasFilters =
     Boolean(search) || status !== "all" || unreadOnly || assigned !== "all" || Boolean(tag);
   const popoverFilterCount =
-    Number(status !== "all") + Number(assigned !== "all") + Number(sort !== "waiting");
+    Number(status !== "all") +
+    Number(unreadOnly) +
+    Number(assigned !== "all") +
+    Number(sort !== "waiting");
 
   const statusOptions = useMemo(
     () =>
@@ -1603,13 +1606,14 @@ function AdminCustomerServiceContent() {
           className={cn("flex min-h-0 flex-col overflow-hidden", selectedId && "max-xl:hidden")}
         >
           <div className="shrink-0 space-y-2.5 border-b border-line p-3">
-            <AdminSearchInput
-              value={search}
-              onCommit={(next) => updateParams({ search: next || null })}
-              ariaLabel="搜索会话"
-              placeholder="搜索昵称 / 手机号后 4-11 位 / 用户 ID / 消息内容"
-            />
             <div className="flex items-center gap-2">
+              <AdminSearchInput
+                value={search}
+                onCommit={(next) => updateParams({ search: next || null })}
+                ariaLabel="搜索会话"
+                placeholder="搜索昵称 / 手机号后 4-11 位 / 用户 ID / 消息内容"
+                className="min-w-0 flex-1"
+              />
               <Popover>
                 <PopoverTrigger asChild>
                   <Button
@@ -1617,6 +1621,7 @@ function AdminCustomerServiceContent() {
                     size="sm"
                     leftIcon={<SlidersHorizontal className="h-4 w-4" />}
                     aria-label="打开筛选和排序"
+                    className="shrink-0"
                   >
                     筛选
                     {popoverFilterCount > 0 && (
@@ -1626,16 +1631,21 @@ function AdminCustomerServiceContent() {
                     )}
                   </Button>
                 </PopoverTrigger>
-                <PopoverContent align="start" className="w-72 space-y-3 p-3">
+                <PopoverContent align="end" className="w-72 space-y-3 p-3">
                   <div className="flex items-center justify-between gap-2">
                     <p className="text-sm font-medium text-ink">筛选与排序</p>
-                    {(popoverFilterCount > 0 || sort !== "waiting") && (
+                    {popoverFilterCount > 0 && (
                       <Button
                         variant="ghost"
                         size="sm"
                         className="h-7 px-2 text-xs"
                         onClick={() =>
-                          updateParams({ status: null, assigned: null, sort: null })
+                          updateParams({
+                            status: null,
+                            assigned: null,
+                            sort: null,
+                            unread: null,
+                          })
                         }
                       >
                         重置
@@ -1673,14 +1683,16 @@ function AdminCustomerServiceContent() {
                     ]}
                     className="h-8"
                   />
+                  <div className="border-t border-line pt-3">
+                    <Switch
+                      label={counts.unread > 0 ? `仅未读（${counts.unread}）` : "仅未读"}
+                      checked={unreadOnly}
+                      onChange={(checked) => updateParams({ unread: checked ? "1" : null })}
+                      className="items-center"
+                    />
+                  </div>
                 </PopoverContent>
               </Popover>
-              <Switch
-                label={counts.unread > 0 ? `仅未读（${counts.unread}）` : "仅未读"}
-                checked={unreadOnly}
-                onChange={(checked) => updateParams({ unread: checked ? "1" : null })}
-                className="ml-auto shrink-0 items-center"
-              />
             </div>
             {listStale && (
               <p className="text-xs text-status-warning-strong">数据更新失败，正在重试…</p>

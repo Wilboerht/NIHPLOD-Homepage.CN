@@ -185,14 +185,14 @@ describe("客服工作台页面", () => {
     );
   });
 
-  it("筛选和排序收进一个按钮，未读保留快捷开关", async () => {
+  it("筛选和排序收进一个按钮，仅未读也在筛选面板内", async () => {
     render(<CustomerServicePage />);
     await screen.findByText("张三");
 
-    expect(screen.getByText(/仅未读/)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "打开筛选和排序" }));
 
     expect(await screen.findByText("筛选与排序")).toBeInTheDocument();
+    expect(screen.getByText(/仅未读/)).toBeInTheDocument();
     expect(screen.getByLabelText("会话状态")).toBeInTheDocument();
     expect(screen.getByLabelText("接待归属")).toBeInTheDocument();
     expect(screen.getByLabelText("排序方式")).toBeInTheDocument();

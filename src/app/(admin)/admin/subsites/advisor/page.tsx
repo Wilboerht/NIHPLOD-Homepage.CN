@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { ExternalLink, Lock, RefreshCw } from "lucide-react";
+import Link from "next/link";
+import { ExternalLink, FileText, Lock, RefreshCw } from "lucide-react";
 import { apiGet, ApiError } from "@/lib/api-client";
 import { formatMonthDayTime, formatRelativeTime } from "@/lib/format";
 import { buildAdvisorAdminLink } from "@/lib/advisor-admin-link";
@@ -203,12 +204,14 @@ function OverviewSection({
 function PageFrame({
   children,
   canReadStats,
+  canReadReports,
   canOpenAdvisor,
   refreshing,
   onRefresh,
 }: {
   children: ReactNode;
   canReadStats: boolean;
+  canReadReports: boolean;
   canOpenAdvisor: boolean;
   refreshing: boolean;
   onRefresh?: () => void;
@@ -229,6 +232,16 @@ function PageFrame({
                 leftIcon={<RefreshCw className="h-4 w-4" />}
               >
                 刷新全部
+              </Button>
+            )}
+            {canReadReports && (
+              <Button
+                asChild
+                variant="outline"
+                size="sm"
+                leftIcon={<FileText className="h-4 w-4" />}
+              >
+                <Link href="/admin/subsites/advisor/reports">报告列表</Link>
               </Button>
             )}
             {canOpenAdvisor && (
@@ -389,7 +402,12 @@ export default function AdvisorSubsitePage() {
 
   if (sessionLoading) {
     return (
-      <PageFrame canReadStats={false} canOpenAdvisor={false} refreshing={false}>
+      <PageFrame
+        canReadStats={false}
+        canReadReports={false}
+        canOpenAdvisor={false}
+        refreshing={false}
+      >
         <PageSkeleton />
       </PageFrame>
     );
@@ -397,7 +415,12 @@ export default function AdvisorSubsitePage() {
 
   if (!canReadStats) {
     return (
-      <PageFrame canReadStats={false} canOpenAdvisor={canOpenAdvisor} refreshing={false}>
+      <PageFrame
+        canReadStats={false}
+        canReadReports={canReadReport}
+        canOpenAdvisor={canOpenAdvisor}
+        refreshing={false}
+      >
         <Alert
           tone="neutral"
           title="无权查看测肤子站概览"
@@ -412,7 +435,13 @@ export default function AdvisorSubsitePage() {
 
   if (loading) {
     return (
-      <PageFrame canReadStats canOpenAdvisor={canOpenAdvisor} refreshing={false} onRefresh={reload}>
+      <PageFrame
+        canReadStats
+        canReadReports={canReadReport}
+        canOpenAdvisor={canOpenAdvisor}
+        refreshing={false}
+        onRefresh={reload}
+      >
         <PageSkeleton />
         {analytics}
         <AdvisorEntrances canOpenAdvisor={canOpenAdvisor} />
@@ -424,6 +453,7 @@ export default function AdvisorSubsitePage() {
     return (
       <PageFrame
         canReadStats
+        canReadReports={canReadReport}
         canOpenAdvisor={canOpenAdvisor}
         refreshing={refreshing}
         onRefresh={reload}
@@ -447,6 +477,7 @@ export default function AdvisorSubsitePage() {
     return (
       <PageFrame
         canReadStats
+        canReadReports={canReadReport}
         canOpenAdvisor={canOpenAdvisor}
         refreshing={refreshing}
         onRefresh={reload}
@@ -477,6 +508,7 @@ export default function AdvisorSubsitePage() {
   return (
     <PageFrame
       canReadStats
+      canReadReports={canReadReport}
       canOpenAdvisor={canOpenAdvisor}
       refreshing={refreshing}
       onRefresh={reload}

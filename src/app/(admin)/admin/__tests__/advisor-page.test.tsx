@@ -158,6 +158,10 @@ describe("测肤子站概览页", () => {
       "href",
       expect.stringContaining("/api/admin/auth/sso/start")
     );
+    expect(screen.getByRole("link", { name: "报告质量" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("report-quality")
+    );
     expect(apiGetMock).toHaveBeenCalledWith("/api/admin/subsites/advisor/overview");
     expect(apiGetMock).toHaveBeenCalledWith("/api/admin/subsites/advisor/analytics", {
       days: 30,

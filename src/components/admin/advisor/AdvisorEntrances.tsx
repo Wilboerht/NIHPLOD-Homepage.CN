@@ -7,6 +7,7 @@ const ENTRANCE_LINKS = [
   { label: "测肤用户", path: "/admin/users" },
   { label: "推荐规则", path: "/admin/recommendation-rules" },
   { label: "测肤产品", path: "/admin/products" },
+  { label: "报告质量", path: "/admin/report-quality" },
   { label: "数据导出", path: "/admin/exports" },
   { label: "安全审计", path: "/admin/audit-logs" },
 ] as const;

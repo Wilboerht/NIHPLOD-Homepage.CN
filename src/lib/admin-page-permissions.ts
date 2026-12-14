@@ -215,6 +215,10 @@ export const ADMIN_PAGE_RULES: readonly AdminPageRule[] = [
     anyOf: ["advisor:stats:read", "advisor:access", "advisor:admin"],
   },
   {
+    match: (pathname) => pathname === "/admin/subsites/advisor/reports",
+    allOf: ["users:read", "advisor:report:read"],
+  },
+  {
     match: (pathname) => pathname.startsWith("/admin/subsites/advisor/reports/"),
     allOf: ["users:read", "advisor:report:read"],
   },
