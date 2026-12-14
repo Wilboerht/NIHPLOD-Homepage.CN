@@ -329,7 +329,7 @@ export function JournalShell({ topics, children }: JournalShellProps) {
           }}
           className="scrollbar-hide min-h-0 flex-1 overflow-y-auto overscroll-contain"
         >
-          <div className="mx-auto flex min-h-full w-full max-w-[1920px] flex-col px-6 pb-8 pt-6 lg:px-10 lg:pt-10 xl:px-[8%]">
+          <div className="flex min-h-full w-full flex-col px-6 pb-8 pt-6 lg:px-10 lg:pt-10 xl:px-[8%]">
             {children}
           </div>
         </div>

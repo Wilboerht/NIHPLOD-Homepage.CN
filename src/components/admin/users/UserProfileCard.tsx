@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Clock, Copy, Eye, EyeOff, Smartphone } from "lucide-react";
+import { Clock, Copy, Eye, EyeOff, Hash, Smartphone } from "lucide-react";
 import { StatusBadge, IconButton, AdminTooltip as Tooltip, Alert } from "@/components/admin";
 import { Badge } from "@/components/ui/Badge";
 import { Spinner } from "@/components/ui/Spinner";
@@ -33,8 +33,11 @@ interface UserProfileCardProps {
   onRevealPhone: () => void;
   onHidePhone: () => void;
   onCopyId: () => void;
+  onCopyPhone: () => void;
   /** 快捷操作区（调整积分、重置密码等），随身份卡常驻侧栏 */
   actions?: ReactNode;
+  /** 桌面端分区导航，移动端隐藏在页签条中 */
+  navigation?: ReactNode;
 }
 
 export function UserProfileCard({
@@ -47,25 +50,33 @@ export function UserProfileCard({
   onRevealPhone,
   onHidePhone,
   onCopyId,
+  onCopyPhone,
   actions,
+  navigation,
 }: UserProfileCardProps) {
   const deletionActive =
     user.accountDeletion && !["CANCELLED", "COMPLETED"].includes(user.accountDeletion.status);
+  const phoneVisible = phoneRevealed && Boolean(revealedPhone);
+  const phoneMasked = Boolean(user.phone?.includes("*"));
+  const canCopyPhone = Boolean(user.phone) && (!phoneMasked || phoneVisible);
+  const showStatus = user.status !== "ACTIVE";
 
   return (
-    <section className="rounded-surface border border-line bg-surface p-4 shadow-panel">
-      <div className="flex items-start gap-3">
+    <section className="rounded-surface border border-line bg-surface p-4 shadow-popover">
+      <div className="flex items-start gap-3 max-lg:pr-12">
         <UserAvatar src={user.avatar} name={user.nickname} size="md" />
         <div className="min-w-0 flex-1">
           <h2 className="break-words text-base font-medium leading-snug text-ink">
             {user.nickname || "未设置昵称"}
           </h2>
-          <div className="mt-2 flex flex-wrap items-center gap-1.5">
-            <StatusBadge domain="userStatus" status={user.status} />
-            {user.membershipLevel && (
-              <StatusBadge domain="membershipLevel" status={user.membershipLevel} />
-            )}
-          </div>
+          {(showStatus || user.membershipLevel) && (
+            <div className="mt-2 flex flex-wrap items-center gap-1.5">
+              {showStatus && <StatusBadge domain="userStatus" status={user.status} />}
+              {user.membershipLevel && (
+                <StatusBadge domain="membershipLevel" status={user.membershipLevel} />
+              )}
+            </div>
+          )}
         </div>
       </div>
 
@@ -78,43 +89,70 @@ export function UserProfileCard({
         </Alert>
       )}
 
-      <div className="mt-4 space-y-1 border-t border-line-subtle pt-3">
-        <div className="flex items-center gap-2 py-1.5 text-sm">
-          <Smartphone className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
-          <span className="min-w-0 flex-1 break-all font-mono text-ink">
-            {revealedPhone || user.phone || "未绑定手机号"}
-          </span>
-          {user.phoneVerified && <Badge variant="success">已验证</Badge>}
-          {canRevealPhone && user.phone && user.phone.includes("*") && !phoneRevealed && (
-            <Tooltip content="显示完整号码" side="top">
-              <IconButton label="显示完整号码" onClick={onRevealPhone} disabled={revealingPhone}>
-                {revealingPhone ? (
-                  <Spinner className="h-3.5 w-3.5" />
-                ) : (
-                  <Eye className="h-3.5 w-3.5" />
+      <div className="mt-4 divide-y divide-line-subtle border-t border-line-subtle">
+        <div className="grid grid-cols-[16px_minmax(0,1fr)_auto] items-start gap-2 py-2">
+          <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+          <div className="min-w-0">
+            <p
+              className="break-all font-mono text-sm text-ink"
+              title={phoneVisible ? revealedPhone : (user.phone ?? undefined)}
+            >
+              {phoneVisible ? revealedPhone : user.phone || "未绑定手机号"}
+            </p>
+            {(user.phone || phoneRevealed) && (
+              <div className="mt-1 flex flex-wrap items-center gap-1.5">
+                {user.phone ? (
+                  user.phoneVerified ? (
+                    <Badge variant="success">已验证</Badge>
+                  ) : (
+                    <Badge variant="warning">未验证</Badge>
+                  )
+                ) : null}
+                {phoneRevealed && (
+                  <span
+                    className="inline-flex shrink-0 items-center gap-1 text-xs tabular-nums text-ink-muted"
+                    aria-live="polite"
+                  >
+                    <Clock className="h-3 w-3" aria-hidden="true" />
+                    {Math.floor(phoneRevealRemaining / 60)}:
+                    {String(phoneRevealRemaining % 60).padStart(2, "0")}
+                  </span>
                 )}
-              </IconButton>
-            </Tooltip>
-          )}
-          {phoneRevealed && (
-            <>
+              </div>
+            )}
+          </div>
+          <div className="flex items-center gap-1">
+            {canRevealPhone && phoneMasked && !phoneRevealed && (
+              <Tooltip content="显示完整号码" side="top">
+                <IconButton label="显示完整号码" onClick={onRevealPhone} disabled={revealingPhone}>
+                  {revealingPhone ? (
+                    <Spinner className="h-3.5 w-3.5" />
+                  ) : (
+                    <Eye className="h-3.5 w-3.5" />
+                  )}
+                </IconButton>
+              </Tooltip>
+            )}
+            {phoneRevealed && (
               <Tooltip content="隐藏完整号码" side="top">
                 <IconButton label="隐藏完整号码" onClick={onHidePhone}>
                   <EyeOff className="h-3.5 w-3.5" />
                 </IconButton>
               </Tooltip>
-              <span className="inline-flex shrink-0 items-center gap-1 text-xs text-ink-muted">
-                <Clock className="h-3 w-3" aria-hidden="true" />
-                {Math.floor(phoneRevealRemaining / 60)}:
-                {String(phoneRevealRemaining % 60).padStart(2, "0")}
-              </span>
-            </>
-          )}
+            )}
+            {canCopyPhone && (
+              <Tooltip content="复制手机号" side="top">
+                <IconButton label="复制手机号" onClick={onCopyPhone}>
+                  <Copy className="h-3.5 w-3.5" />
+                </IconButton>
+              </Tooltip>
+            )}
+          </div>
         </div>
 
-        <div className="flex items-center gap-2 py-1.5 text-sm">
-          <span className="shrink-0 text-xs text-ink-muted">ID</span>
-          <code className="min-w-0 flex-1 truncate font-mono text-xs" title={user.id}>
+        <div className="grid grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-2 py-2">
+          <Hash className="h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
+          <code className="min-w-0 truncate font-mono text-xs" title={user.id}>
             {user.id}
           </code>
           <Tooltip content="复制用户 ID" side="top">
@@ -126,6 +164,7 @@ export function UserProfileCard({
       </div>
 
       {actions && <div className="mt-3 border-t border-line-subtle pt-3">{actions}</div>}
+      {navigation}
     </section>
   );
 }

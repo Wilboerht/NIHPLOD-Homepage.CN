@@ -51,7 +51,7 @@ function RelatedArticleCard({ article }: { article: JournalArticleCard }) {
 
 export function JournalArticleContent({ article, relatedArticles }: JournalArticleContentProps) {
   return (
-    <article className="mx-auto flex w-full max-w-4xl flex-1 flex-col">
+    <article className="flex w-full flex-1 flex-col">
       <header>
         <div className="flex items-start justify-between gap-3">
           <h1
@@ -96,7 +96,7 @@ export function JournalArticleContent({ article, relatedArticles }: JournalArtic
             fill
             priority
             className="object-cover"
-            sizes="(max-width: 1024px) 100vw, 896px"
+            sizes="(max-width: 1024px) 100vw, 1920px"
           />
         </div>
       )}

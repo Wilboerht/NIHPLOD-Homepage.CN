@@ -21,17 +21,12 @@ export const userStatusDescriptions: Record<UserStatus, string> = {
 export const MEMBERSHIP_LEVELS = new Set(["REGULAR", "SILVER", "GOLD", "DIAMOND"]);
 
 export type DetailTab =
-  | "overview"
-  | "account"
-  | "assets"
-  | "growth"
-  | "advisor"
-  | "advisor-profile";
+  "overview" | "account" | "assets" | "growth" | "advisor" | "advisor-profile";
 
 export const DETAIL_TABS: { key: DetailTab; label: string; icon: LucideIcon }[] = [
   { key: "overview", label: "概览", icon: LayoutDashboard },
-  { key: "account", label: "账户", icon: User },
-  { key: "assets", label: "积分与资产", icon: Wallet },
+  { key: "account", label: "账户与安全", icon: User },
+  { key: "assets", label: "积分与兑换", icon: Wallet },
   { key: "growth", label: "消费与成长", icon: Award },
   { key: "advisor", label: "测肤档案", icon: Sparkles },
   { key: "advisor-profile", label: "顾问画像", icon: Lock },
@@ -43,7 +38,7 @@ const LEGACY_DETAIL_TAB_MAP: Record<string, DetailTab> = {
   consent: "account",
   login: "account",
   points: "assets",
-  address: "assets",
+  address: "account",
   spent: "growth",
 };
 
