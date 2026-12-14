@@ -52,7 +52,8 @@ export async function GET(request: NextRequest) {
 
     const [
       messages,
-      supportConversations,
+      supportHandoffCount,
+      supportActiveUnread,
       baComplaints,
       accountDeletions,
       spentAdjustments,
@@ -70,6 +71,15 @@ export async function GET(request: NextRequest) {
       canReadSupport
         ? prisma.supportConversation.count({
             where: { channel: ADVISOR_CHANNEL, status: SUPPORT_STATUS.HUMAN_REQUESTED },
+          })
+        : 0,
+      canReadSupport
+        ? prisma.supportConversation.count({
+            where: {
+              channel: ADVISOR_CHANNEL,
+              status: SUPPORT_STATUS.HUMAN_ACTIVE,
+              adminUnreadCount: { gt: 0 },
+            },
           })
         : 0,
       canReadComplaints ? fetchBaPendingComplaintsCount() : 0,
@@ -157,7 +167,9 @@ export async function GET(request: NextRequest) {
       success: true,
       data: {
         messages,
-        supportConversations,
+        supportConversations: supportHandoffCount + supportActiveUnread,
+        supportHandoff: supportHandoffCount,
+        supportActiveUnread,
         baComplaints,
         accountDeletions,
         spentAdjustments,

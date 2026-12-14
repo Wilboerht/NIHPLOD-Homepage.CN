@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import prisma from "@/lib/prisma";
 import { maskAddress, maskIdentifier, maskPhone } from "@/lib/mask-phone";
+import { readSupportChatAttachmentRefs } from "@/lib/support-chat-attachments";
 import { iterateUserBatches } from "@/lib/user-query";
 import {
   DELETION_STATUS_LABELS,
@@ -749,6 +750,138 @@ function accountDeletionsEntry(options: DatabaseExportOptions): ExportCsvEntry {
   };
 }
 
+const SENDER_LABELS: Record<string, string> = {
+  USER: "用户",
+  AI: "AI 顾问",
+  ADMIN: "人工顾问",
+  SYSTEM: "系统",
+};
+
+function supportChatEntry(options: DatabaseExportOptions): ExportCsvEntry {
+  const batchSize = options.batchSize ?? USER_EXPORT_BATCH_SIZE;
+  return {
+    name: "support-chat.csv",
+    kind: "csv",
+    headers: [
+      "用户ID",
+      "会话ID",
+      "消息ID",
+      "发送方",
+      "管理员ID",
+      "内容",
+      "附件数",
+      "创建时间",
+      "用户已读时间",
+      "管理员已读时间",
+    ],
+    rows: (async function* () {
+      for await (const userIds of iterateUserIdBatches(options.where, batchSize)) {
+        const rows = await prisma.supportMessage.findMany({
+          where: {
+            conversation: { userId: { in: userIds }, channel: "ADVISOR" },
+          },
+          orderBy: [{ conversationId: "asc" }, { createdAt: "asc" }, { id: "asc" }],
+          select: {
+            id: true,
+            conversationId: true,
+            senderType: true,
+            adminId: true,
+            content: true,
+            metadata: true,
+            readByUserAt: true,
+            readByAdminAt: true,
+            createdAt: true,
+            conversation: { select: { userId: true } },
+          },
+        });
+        for (const row of rows) {
+          yield [
+            row.conversation.userId,
+            row.conversationId,
+            row.id,
+            SENDER_LABELS[row.senderType] ?? row.senderType,
+            row.adminId ?? "",
+            sensitiveText(row.content, options.canReadSensitive),
+            readSupportChatAttachmentRefs(row.metadata).length,
+            toIso(row.createdAt),
+            toIso(row.readByUserAt),
+            toIso(row.readByAdminAt),
+          ];
+        }
+      }
+    })(),
+  };
+}
+
+function advisorProfileEntry(options: DatabaseExportOptions): ExportCsvEntry {
+  const batchSize = options.batchSize ?? USER_EXPORT_BATCH_SIZE;
+  return {
+    name: "advisor-profile.csv",
+    kind: "csv",
+    headers: [
+      "用户ID",
+      "字段",
+      "值",
+      "最后报告ID",
+      "上次方案",
+      "阶段开始",
+      "随访时间",
+      "更新时间",
+    ],
+    rows: (async function* () {
+      for await (const userIds of iterateUserIdBatches(options.where, batchSize)) {
+        const rows = await prisma.advisorProfile.findMany({
+          where: { userId: { in: userIds } },
+          select: {
+            userId: true,
+            data: true,
+            lastReportId: true,
+            lastPlan: true,
+            stageStartedAt: true,
+            followUpAt: true,
+            updatedAt: true,
+          },
+        });
+        for (const row of rows) {
+          const data =
+            row.data && typeof row.data === "object" && !Array.isArray(row.data)
+              ? (row.data as Record<string, unknown>)
+              : {};
+          const entries = Object.entries(data);
+          if (entries.length === 0) {
+            yield [
+              row.userId,
+              "",
+              "",
+              row.lastReportId ?? "",
+              sensitiveText(row.lastPlan, options.canReadSensitive),
+              toIso(row.stageStartedAt),
+              toIso(row.followUpAt),
+              toIso(row.updatedAt),
+            ];
+            continue;
+          }
+          for (const [key, value] of entries) {
+            const sensitiveKey =
+              !options.canReadSensitive &&
+              /过敏|孕期|哺乳|医美|用药|病史|月经|生理期|备孕/.test(key);
+            yield [
+              row.userId,
+              sensitiveKey ? "敏感字段" : key,
+              sensitiveText(String(value ?? ""), options.canReadSensitive),
+              row.lastReportId ?? "",
+              sensitiveText(row.lastPlan, options.canReadSensitive),
+              toIso(row.stageStartedAt),
+              toIso(row.followUpAt),
+              toIso(row.updatedAt),
+            ];
+          }
+        }
+      }
+    })(),
+  };
+}
+
 export function buildDatabaseExportEntries(options: DatabaseExportOptions): UserExportEntry[] {
   const selected = new Set(options.groups);
   const entries: UserExportEntry[] = [usersEntry(options)];
@@ -760,5 +893,7 @@ export function buildDatabaseExportEntries(options: DatabaseExportOptions): User
   if (selected.has("growth")) entries.push(levelChangesEntry(options));
   if (selected.has("logins")) entries.push(loginAttemptsEntry(options));
   if (selected.has("deletions")) entries.push(accountDeletionsEntry(options));
+  if (selected.has("supportChat")) entries.push(supportChatEntry(options));
+  if (selected.has("advisorProfile")) entries.push(advisorProfileEntry(options));
   return entries;
 }

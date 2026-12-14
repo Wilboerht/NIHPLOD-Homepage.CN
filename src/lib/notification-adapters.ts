@@ -9,7 +9,7 @@ import {
 } from "@/lib/wechat-template";
 import { sendMiniprogramSubscribeMessage } from "@/lib/wechat";
 import { resolveMiniprogramCredentials } from "@/lib/miniprogram-clients";
-import { POINTS_MP_CLIENT_ID } from "@/lib/miniprogram-notify";
+import { POINTS_MP_CLIENT_ID, SKIN_MP_CLIENT_ID } from "@/lib/miniprogram-notify";
 import {
   isWecomTargetId,
   sendWecomNotification,
@@ -173,6 +173,10 @@ async function sendSmsJob(job: NotificationOutboxJob): Promise<NotificationSendR
       };
       break;
     }
+    case "advisor_reply":
+      template = "ADVISOR_REPLY";
+      params = { time: formatWxTime(payloadTime) };
+      break;
     case "redemption_status":
       template = "REDEMPTION_STATUS";
       params = {
@@ -282,6 +286,21 @@ async function sendMiniprogramJob(job: NotificationOutboxJob): Promise<Notificat
         thing2: { value: "已提交待审核" },
       };
       break;
+    case "advisor_reply": {
+      templateId = process.env.MP_ADVISOR_TEMPLATE_REPLY;
+      const conversationId = str(payload.conversationId);
+      const basePage = process.env.MP_ADVISOR_CHAT_PAGE || "pages/index/index";
+      page = conversationId
+        ? `${basePage}${basePage.includes("?") ? "&" : "?"}conversationId=${encodeURIComponent(conversationId)}`
+        : basePage;
+      const occurredAt = new Date(str(payload.occurredAt) || Date.now());
+      data = {
+        thing1: { value: "护肤顾问回复" },
+        thing2: { value: truncate("您有一条新的顾问回复", 20) },
+        time3: { value: formatWxTime(Number.isNaN(occurredAt.getTime()) ? new Date() : occurredAt) },
+      };
+      break;
+    }
     case "redemption_status":
       templateId = process.env.MP_POINTS_TEMPLATE_REDEMPTION_STATUS;
       page = "pages/records/records";
@@ -296,7 +315,8 @@ async function sendMiniprogramJob(job: NotificationOutboxJob): Promise<Notificat
   }
 
   if (!templateId) return { ok: false, skipped: true, error: "小程序模板未配置" };
-  const credentials = resolveMiniprogramCredentials(POINTS_MP_CLIENT_ID);
+  const mpClientId = key === "advisor_reply" ? SKIN_MP_CLIENT_ID : POINTS_MP_CLIENT_ID;
+  const credentials = resolveMiniprogramCredentials(mpClientId);
   if (!credentials) return { ok: false, skipped: true, error: "小程序凭证未配置" };
 
   const identities = await prisma.externalIdentity.findMany({

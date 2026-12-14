@@ -1,6 +1,7 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { ADVISOR_CHANNEL } from "@/lib/advisor-support";
+import { readSupportChatAttachmentRefs } from "@/lib/support-chat-attachments";
 
 /**
  * 客服会话媒体清理：DB 行先删除，文件通过 MediaDeletionTask 异步删除。
@@ -144,6 +145,96 @@ export async function purgeExpiredAdvisorConversations(
       failed: 0,
     };
   });
+}
+
+/**
+ * 独立清理已超过保留期的会话图片（默认 90 天）：
+ * - 从消息 metadata 中移除过期附件引用并标记 attachmentsExpired；
+ * - 删除附件行并把文件加入 media deletion task；
+ * - 不删除消息本身，用户/管理端会看到“图片已按隐私政策清理”。
+ *
+ * 返回 0 表示未启用（ADVISOR_CHAT_ATTACHMENT_RETENTION_DAYS=0）。
+ */
+export async function purgeExpiredSupportChatAttachments(options: {
+  now?: Date;
+  retentionDays?: number;
+  limit?: number;
+} = {}): Promise<SupportChatCleanupResult & { disabled?: boolean }> {
+  const envDays = Number(process.env.ADVISOR_CHAT_ATTACHMENT_RETENTION_DAYS);
+  const retentionDays =
+    options.retentionDays ??
+    (Number.isFinite(envDays) && envDays >= 0 ? Math.floor(envDays) : 90);
+  if (retentionDays <= 0) {
+    return { scanned: 0, deleted: 0, queued: 0, failed: 0, disabled: true };
+  }
+  const now = options.now ?? new Date();
+  const cutoff = new Date(now.getTime() - retentionDays * 24 * 60 * 60 * 1000);
+  const limit = Math.max(1, Math.min(1000, options.limit ?? 200));
+
+  let scanned = 0;
+  let deleted = 0;
+  let queued = 0;
+
+  for (let batch = 0; batch < 100; batch += 1) {
+    const result = await prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<
+        Array<{ id: string; messageId: string | null; objectKey: string }>
+      >`
+        SELECT id, "messageId", "objectKey"
+        FROM "SupportChatAttachment"
+        WHERE status = 'ATTACHED' AND "messageId" IS NOT NULL AND "createdAt" < ${cutoff}
+        ORDER BY "createdAt" ASC
+        LIMIT ${limit}
+        FOR UPDATE SKIP LOCKED
+      `;
+      if (rows.length === 0) return { rows: 0, queued: 0 };
+
+      const ids = rows.map((row) => row.id);
+      const expiredByMessage = new Map<string, Set<string>>();
+      for (const row of rows) {
+        if (!row.messageId) continue;
+        const set = expiredByMessage.get(row.messageId) ?? new Set<string>();
+        set.add(row.id);
+        expiredByMessage.set(row.messageId, set);
+      }
+
+      for (const [messageId, expiredIds] of expiredByMessage) {
+        const message = await tx.supportMessage.findUnique({
+          where: { id: messageId },
+          select: { metadata: true },
+        });
+        if (!message?.metadata || typeof message.metadata !== "object") continue;
+        const metadata = message.metadata as Record<string, unknown>;
+        const refs = readSupportChatAttachmentRefs(message.metadata);
+        if (refs.length === 0) continue;
+        const remaining = refs.filter((ref) => !expiredIds.has(ref.attachmentId));
+        if (remaining.length === refs.length) continue;
+        const nextMetadata = {
+          ...metadata,
+          attachments: remaining,
+          ...(remaining.length < refs.length ? { attachmentsExpired: true } : {}),
+        };
+        await tx.supportMessage.update({
+          where: { id: messageId },
+          data: { metadata: nextMetadata as unknown as Prisma.InputJsonObject },
+        });
+      }
+
+      await tx.supportChatAttachment.deleteMany({ where: { id: { in: ids } } });
+      const queuedCount = await enqueueSupportMediaTasks(
+        tx,
+        rows.map((row) => row.objectKey)
+      );
+      return { rows: rows.length, queued: queuedCount };
+    });
+
+    scanned += result.rows;
+    deleted += result.rows;
+    queued += result.queued;
+    if (result.rows < limit) break;
+  }
+
+  return { scanned, deleted, queued, failed: 0 };
 }
 
 /** 账号注销：在最终事务内收集并删除附件行，文件交给 media deletion task。 */

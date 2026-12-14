@@ -12,9 +12,12 @@ vi.mock("@/lib/advisor-support", () => ({
 
 import {
   claimSupportConversation,
+  getSupportAdminActiveCount,
   isSupportStateConflict,
+  releaseSupportConversation,
   SupportAdminCapacityError,
   SupportQueueOrderError,
+  transferSupportConversation,
   transitionSupportConversation,
 } from "@/lib/support-conversation-state";
 
@@ -93,11 +96,12 @@ describe("support conversation state", () => {
   it("claims an unassigned conversation and enters human active", async () => {
     tx.supportConversation.updateMany.mockResolvedValue({ count: 1 });
 
-    await claimSupportConversation(tx as never, {
+    const claimed = await claimSupportConversation(tx as never, {
       conversationId: "c1",
       adminId: "admin-1",
       expectedStateVersion: 1,
     });
+    expect(claimed.previousStatus).toBe("AI_ACTIVE");
 
     expect(tx.supportConversation.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -140,6 +144,86 @@ describe("support conversation state", () => {
         adminId: "admin-1",
       })
     ).rejects.toBeInstanceOf(SupportQueueOrderError);
+  });
+
+  it("counts active conversations for capacity display", async () => {
+    tx.supportConversation.count.mockResolvedValue(3);
+    await expect(getSupportAdminActiveCount(tx as never, "admin-1")).resolves.toBe(3);
+  });
+
+  it("releases own conversation back to queue", async () => {
+    tx.supportConversation.findUnique.mockResolvedValue({
+      status: "HUMAN_ACTIVE",
+      assignedAdminId: "admin-1",
+      stateVersion: 2,
+    });
+    tx.supportConversation.updateMany.mockResolvedValue({ count: 1 });
+    tx.supportConversation.findUniqueOrThrow.mockResolvedValue({
+      id: "c1",
+      status: "HUMAN_REQUESTED",
+      stateVersion: 3,
+      assignedAdminId: null,
+      assignedAdminAt: null,
+    });
+
+    const released = await releaseSupportConversation(tx as never, {
+      conversationId: "c1",
+      adminId: "admin-1",
+    });
+    expect(released?.status).toBe("HUMAN_REQUESTED");
+    expect(tx.supportConversation.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          assignedAdminId: null,
+          assignedAdminAt: null,
+          status: "HUMAN_REQUESTED",
+        }),
+      })
+    );
+  });
+
+  it("transfers to another admin after capacity check", async () => {
+    tx.supportConversation.findUnique.mockResolvedValue({
+      status: "HUMAN_ACTIVE",
+      stateVersion: 2,
+      assignedAdminId: "admin-1",
+    });
+    tx.supportConversation.count.mockResolvedValue(0);
+    tx.supportConversation.updateMany.mockResolvedValue({ count: 1 });
+    tx.supportConversation.findUniqueOrThrow.mockResolvedValue({
+      id: "c1",
+      status: "HUMAN_ACTIVE",
+      stateVersion: 3,
+      assignedAdminId: "admin-2",
+      assignedAdminAt: new Date(),
+    });
+
+    const transferred = await transferSupportConversation(tx as never, {
+      conversationId: "c1",
+      targetAdminId: "admin-2",
+      expectedStateVersion: 2,
+    });
+    expect(transferred.assignedAdminId).toBe("admin-2");
+    expect(tx.supportConversation.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ assignedAdminId: "admin-2" }),
+      })
+    );
+  });
+
+  it("rejects transfer when target admin is at capacity", async () => {
+    tx.supportConversation.findUnique.mockResolvedValue({
+      status: "HUMAN_ACTIVE",
+      stateVersion: 2,
+      assignedAdminId: "admin-1",
+    });
+    tx.supportConversation.count.mockResolvedValue(5);
+    await expect(
+      transferSupportConversation(tx as never, {
+        conversationId: "c1",
+        targetAdminId: "admin-2",
+      })
+    ).rejects.toBeInstanceOf(SupportAdminCapacityError);
   });
 
   it("does not claim a conversation held by another active admin", async () => {

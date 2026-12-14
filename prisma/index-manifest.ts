@@ -17,6 +17,10 @@ export const concurrentIndexes: ConcurrentIndexDefinition[] = [
   { name: "User_nickname_trgm", table: "User", columns: '"nickname" gin_trgm_ops', method: "gin" },
   // 客服按手机号后 4-11 位模糊搜索（endsWith → LIKE '%...'，trgm 加速）
   { name: "User_phone_trgm", table: "User", columns: '"phone" gin_trgm_ops', method: "gin" },
+  // 客服会话内容搜索（管理端按消息内容检索）
+  { name: "SupportMessage_content_trgm", table: "SupportMessage", columns: '"content" gin_trgm_ops', method: "gin" },
+  // 会话标签筛选（text[] GIN）
+  { name: "SupportConversation_tags_gin", table: "SupportConversation", columns: '"tags"', method: "gin" },
   // 管理端客服会话列表/计数/待人工排序
   {
     name: "SupportConversation_channel_status_lastMessageAt_idx",

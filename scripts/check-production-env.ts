@@ -136,6 +136,32 @@ if (!isProduction && !force) {
     );
   }
 
+  if (process.env.MP_ADVISOR_TEMPLATE_REPLY?.trim()) {
+    if (!process.env.MP_ADVISOR_CHAT_PAGE?.trim()) {
+      warn(
+        "MP_ADVISOR_TEMPLATE_REPLY",
+        "已配置顾问回复订阅消息模板，但未配置 MP_ADVISOR_CHAT_PAGE：点击消息可能无法直达会话"
+      );
+    } else {
+      pass("MP_ADVISOR_TEMPLATE_REPLY", "人工顾问回复将发送小程序订阅消息");
+    }
+  } else {
+    skip(
+      "MP_ADVISOR_TEMPLATE_REPLY",
+      "未配置小程序顾问回复模板：人工回复只做站内/短信触达（如已启用）"
+    );
+  }
+  if (
+    process.env.ADVISOR_REPLY_SMS_ENABLED === "true" &&
+    !process.env.SMS_TEMPLATE_CODE_ADVISOR_REPLY?.trim() &&
+    !process.env.TENCENT_SMS_TEMPLATE_ID_ADVISOR_REPLY?.trim()
+  ) {
+    warn(
+      "ADVISOR_REPLY_SMS_ENABLED",
+      "已开启短信兜底但未配置顾问回复短信模板：短信渠道会被跳过"
+    );
+  }
+
   const emailKey = process.env.EMAIL_CREDENTIALS_ENCRYPTION_KEY?.trim();
   if (emailKey) {
     if (emailKey.length < 16) {

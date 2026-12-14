@@ -458,6 +458,22 @@ export const WECOM_EVENTS = [
     type: "ops",
     defaultTargets: ["ops"],
   },
+  {
+    key: "support.sla",
+    label: "客服 SLA 告警",
+    description: "待人工超时或已接待会话长时间未读",
+    category: "support",
+    type: "ops",
+    defaultTargets: ["ops"],
+  },
+  {
+    key: "support.csat",
+    label: "客服低分评价",
+    description: "用户对人工客服给出低分评价",
+    category: "support",
+    type: "ops",
+    defaultTargets: ["ops"],
+  },
 ] as const satisfies readonly WecomEventDefinition[];
 
 export type WecomEventKey = (typeof WECOM_EVENTS)[number]["key"];

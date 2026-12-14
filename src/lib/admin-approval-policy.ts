@@ -277,7 +277,7 @@ export const APPROVAL_POLICIES: Record<ApprovalPolicyKey, ApprovalPolicy> = {
     action: "user_phone_changed",
     targetType: "user",
     executionMode: "AUTO",
-    requestPermission: "users:phone:write",
+    requestPermission: "users:phone:request",
     actionPermission: "users:phone:write",
     payloadSchema: userPhoneChangePayloadSchema,
     summary: "手机号是登录凭证；非 owner 换绑必须经 owner 审批，执行后撤销全部用户会话",

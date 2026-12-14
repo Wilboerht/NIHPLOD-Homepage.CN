@@ -84,6 +84,13 @@ export type AuditAction =
   | "advisor_diary_delete"
   | "advisor_report_view"
   | "advisor_profile_view"
+  | "advisor_conversation_view"
+  | "advisor_conversation_tag"
+  | "advisor_conversation_note"
+  | "advisor_quick_reply_manage"
+  | "advisor_conversation_claim"
+  | "advisor_conversation_release"
+  | "advisor_conversation_transfer"
   | "advisor_conversation_reply"
   | "advisor_conversation_close"
   | "advisor_conversation_resume_ai"
@@ -350,6 +357,13 @@ export const AUDIT_ACTIONS = [
   "advisor_diary_delete",
   "advisor_report_view",
   "advisor_profile_view",
+  "advisor_conversation_view",
+  "advisor_conversation_tag",
+  "advisor_conversation_note",
+  "advisor_quick_reply_manage",
+  "advisor_conversation_claim",
+  "advisor_conversation_release",
+  "advisor_conversation_transfer",
   "advisor_conversation_reply",
   "advisor_conversation_close",
   "advisor_conversation_resume_ai",

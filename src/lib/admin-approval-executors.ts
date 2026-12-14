@@ -773,42 +773,59 @@ async function executeUserDelete(ctx: ApprovalExecutorContext): Promise<Approval
   if (user.status === "DELETED") {
     throw new AdminApprovalError("STALE", "该用户已注销", 409);
   }
-  assertSnapshot(ctx, { status: user.status });
-
-  const existingRequest = await prisma.accountDeletionRequest.findUnique({
-    where: { userId: user.id },
-    select: { status: true, lockedAt: true },
-  });
   const now = new Date();
-  const freshRunning =
-    existingRequest?.status === DELETION_STATUS.RUNNING &&
-    (!existingRequest.lockedAt ||
-      existingRequest.lockedAt.getTime() > now.getTime() - DELETION_LEASE_MS);
-  if (freshRunning) {
-    throw new AdminApprovalError("DELETION_IN_PROGRESS", "该用户注销正在执行中", 409);
-  }
+  // 行锁内完成“读取状态 + 校验快照 + 重置申请”，防止用户/客服在
+  // 审批执行的最后一步撤回后又被旧审批覆盖为 PENDING。
+  const deletionRequest = await prisma.$transaction(async (tx) => {
+    const locked = await tx.$queryRaw<Array<{ status: string }>>`
+      SELECT "status" FROM "AccountDeletionRequest" WHERE "userId" = ${user.id} FOR UPDATE
+    `;
+    const existingStatus = locked[0]?.status ?? null;
+    assertSnapshot(ctx, {
+      status: user.status,
+      deletionRequestStatus: existingStatus,
+    });
+    if (
+      existingStatus === DELETION_STATUS.CANCELLED ||
+      existingStatus === DELETION_STATUS.COMPLETED
+    ) {
+      throw new AdminApprovalError("STALE", "注销申请状态已变化，请刷新后重新发起", 409);
+    }
+    if (existingStatus === DELETION_STATUS.RUNNING) {
+      const freshRunning = await tx.accountDeletionRequest.findUnique({
+        where: { userId: user.id },
+        select: { lockedAt: true },
+      });
+      if (
+        !freshRunning?.lockedAt ||
+        freshRunning.lockedAt.getTime() > now.getTime() - DELETION_LEASE_MS
+      ) {
+        throw new AdminApprovalError("DELETION_IN_PROGRESS", "该用户注销正在执行中", 409);
+      }
+    }
 
-  const deletionRequest = await prisma.accountDeletionRequest.upsert({
-    where: { userId: user.id },
-    create: {
-      userId: user.id,
-      reason: "管理端删除（审批流）",
-      phoneHash: hashIdentifier(user.phone),
-      scheduledAt: now,
-    },
-    update: {
-      status: DELETION_STATUS.PENDING,
-      reason: "管理端删除（审批流）",
-      phoneHash: hashIdentifier(user.phone),
-      requestedAt: now,
-      scheduledAt: now,
-      cancelledAt: null,
-      completedAt: null,
-      attempts: 0,
-      lastError: null,
-      lockedAt: null,
-      leaseToken: null,
-    },
+    return tx.accountDeletionRequest.upsert({
+      where: { userId: user.id },
+      create: {
+        userId: user.id,
+        reason: "管理端删除（审批流）",
+        phoneHash: hashIdentifier(user.phone),
+        scheduledAt: now,
+      },
+      update: {
+        status: DELETION_STATUS.PENDING,
+        reason: "管理端删除（审批流）",
+        phoneHash: hashIdentifier(user.phone),
+        requestedAt: now,
+        scheduledAt: now,
+        cancelledAt: null,
+        completedAt: null,
+        attempts: 0,
+        lastError: null,
+        lockedAt: null,
+        leaseToken: null,
+      },
+    });
   });
 
   const result = await executeAccountDeletion(deletionRequest.id, {

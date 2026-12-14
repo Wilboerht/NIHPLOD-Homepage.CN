@@ -1,0 +1,92 @@
+import { NextRequest, NextResponse } from "next/server";
+import { z } from "zod";
+import { prisma } from "@/lib/prisma";
+import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
+import { hasAdminPermission } from "@/lib/admin-permissions";
+import { validateCUID, invalidIdResponse } from "@/lib/validation";
+import { csrfForbiddenResponse, validateCSRFToken } from "@/lib/csrf";
+import {
+  ADVISOR_CHANNEL,
+  markConversationReadForAdminUpTo,
+} from "@/lib/advisor-support";
+import { apiConsole } from "@/lib/logger";
+
+export const dynamic = "force-dynamic";
+
+const BodySchema = z.object({
+  /** 只标记到该消息为止；客户端传入当前界面最后一条消息，避免吞掉未加载的历史未读 */
+  upToMessageId: z.string().trim().max(128),
+});
+
+export async function POST(
+  request: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  if (!validateCSRFToken(request)) return csrfForbiddenResponse();
+  try {
+    const admin = await verifyAuth(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: { code: "UNAUTHORIZED", message: "未授权访问" } },
+        { status: 401 }
+      );
+    }
+    if (!hasAdminPermission(admin, "support:conversations:read")) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "权限不足：客服会话查看" } },
+        { status: 403 }
+      );
+    }
+    const limited = await checkAdminRateLimit(request, "support-conversations-read", admin.id, {
+      maxRequests: 120,
+      windowMs: 60 * 1000,
+    });
+    if (limited) return limited;
+
+    const { id } = await params;
+    if (!validateCUID(id)) return invalidIdResponse();
+    const parsed = BodySchema.safeParse(await request.json().catch(() => null));
+    if (!parsed.success || !validateCUID(parsed.data.upToMessageId)) {
+      return NextResponse.json(
+        { success: false, error: { code: "INVALID_PARAMS", message: "已读游标无效" } },
+        { status: 400 }
+      );
+    }
+
+    const conversation = await prisma.supportConversation.findFirst({
+      where: { id, channel: ADVISOR_CHANNEL },
+      select: { id: true },
+    });
+    if (!conversation) {
+      return NextResponse.json(
+        { success: false, error: { code: "NOT_FOUND", message: "会话不存在" } },
+        { status: 404 }
+      );
+    }
+    const cursor = await prisma.supportMessage.findFirst({
+      where: { id: parsed.data.upToMessageId, conversationId: conversation.id },
+      select: { id: true, createdAt: true },
+    });
+    if (!cursor) {
+      return NextResponse.json(
+        { success: false, error: { code: "INVALID_PARAMS", message: "已读游标不属于该会话" } },
+        { status: 400 }
+      );
+    }
+
+    const adminUnreadCount = await markConversationReadForAdminUpTo(conversation.id, {
+      id: cursor.id,
+      createdAt: cursor.createdAt,
+    });
+    return NextResponse.json({
+      success: true,
+      data: { adminUnreadCount },
+    });
+  } catch (error) {
+    apiConsole.error("[AdminCustomerService] read failed", error);
+    return NextResponse.json(
+      { success: false, error: { code: "INTERNAL_ERROR", message: "标记已读失败，请重试" } },
+      { status: 500 }
+    );
+  }
+}

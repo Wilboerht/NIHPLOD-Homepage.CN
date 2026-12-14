@@ -13,7 +13,7 @@ import {
   Trash2,
   XCircle,
 } from "lucide-react";
-import { apiDelete, apiGet, apiPatch, ApiError } from "@/lib/api-client";
+import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { deferInEffect } from "@/hooks/deferInEffect";
@@ -87,6 +87,7 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
   const deepLinkId = searchParams.get("id");
   const canWrite = can("ba:complaints:write");
   const canDelete = can("ba:complaints:delete");
+  const canReadSensitive = can("ba:complaints:sensitive:read");
 
   const [items, setItems] = useState<BaComplaintListData["items"]>([]);
   const [total, setTotal] = useState(0);
@@ -251,6 +252,30 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
       const verified = await requireTotp(error instanceof ApiError ? error.code : undefined);
       if (!verified) return null;
       return await action();
+    }
+  };
+
+  const revealSensitive = async () => {
+    if (!selectedId || !detail) return;
+    if (detailSensitive) {
+      sensitiveReveal.reveal();
+      return;
+    }
+    setActionLoading("reveal");
+    try {
+      const data = await withStepUp(() =>
+        apiPost<BaComplaintDetailData & { sensitive: boolean }>(
+          `/api/admin/subsites/ba/complaints/${encodeURIComponent(selectedId)}/reveal`
+        )
+      );
+      if (data === null) return;
+      setDetail(data);
+      setDetailSensitive(true);
+      sensitiveReveal.reveal();
+    } catch (err) {
+      showError(err instanceof ApiError ? err.message : "查看敏感信息失败");
+    } finally {
+      setActionLoading(null);
     }
   };
 
@@ -455,37 +480,30 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
               </DetailRow>
               <DetailRow label="违规渠道">{detail.complaint.channel || "—"}</DetailRow>
               <DetailRow label="联系方式">
-                {detail.complaint.contactInfo ? (
-                  sensitiveReveal.revealed ? (
-                    <span className="flex flex-wrap items-center gap-2">
-                      <span>{detail.complaint.contactInfo}</span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={sensitiveReveal.hide}
-                      >
-                        隐藏
-                      </Button>
-                    </span>
-                  ) : (
+                {detailSensitive && sensitiveReveal.revealed ? (
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span>{detail.complaint.contactInfo || "未填写"}</span>
                     <Button
                       type="button"
                       variant="ghost"
                       size="sm"
-                      onClick={() => sensitiveReveal.reveal()}
+                      onClick={sensitiveReveal.hide}
                     >
-                      查看完整联系方式（
-                      {sensitiveReveal.remainingSeconds > 0
-                        ? `${sensitiveReveal.remainingSeconds}s`
-                        : "敏感信息"}
-                      ）
+                      隐藏
                     </Button>
-                  )
-                ) : (
-                  <span className="text-ink-faint">
-                    {detailSensitive ? "未填写" : "无权限查看（需敏感信息权限）"}
                   </span>
+                ) : canReadSensitive ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    loading={actionLoading === "reveal"}
+                    onClick={() => void revealSensitive()}
+                  >
+                    查看完整联系方式（TOTP 验证）
+                  </Button>
+                ) : (
+                  <span className="text-ink-faint">无权限查看（需敏感信息权限）</span>
                 )}
               </DetailRow>
               <DetailRow label="处理人">{detail.complaint.handledBy || "—"}</DetailRow>
@@ -496,6 +514,17 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
               <div className="flex items-center gap-2 text-sm font-medium text-ink">
                 <ImageIcon className="h-4 w-4" />
                 证据图片（{detail.complaint.evidenceCount}）
+                {canReadSensitive && !detailSensitive && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    loading={actionLoading === "reveal"}
+                    onClick={() => void revealSensitive()}
+                  >
+                    查看证据
+                  </Button>
+                )}
               </div>
               {evidence.length > 0 && (!detailSensitive || sensitiveReveal.revealed) ? (
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -524,7 +553,9 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
                         ? "证据图片加载失败"
                         : "证据已隐藏，请先点击“查看完整联系方式”"
                       : "无证据图片"
-                    : "无权限查看证据（需敏感信息权限）"}
+                    : canReadSensitive
+                      ? "证据已隐藏，请点击上方“查看证据”（需 TOTP 验证）"
+                      : "无权限查看证据（需敏感信息权限）"}
                 </p>
               )}
             </div>

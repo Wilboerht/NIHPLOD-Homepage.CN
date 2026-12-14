@@ -1,7 +1,10 @@
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { resolveMiniprogramClientIds } from "@/lib/miniprogram-clients";
-import { serializeSupportChatAttachments } from "@/lib/support-chat-attachments";
+import {
+  readSupportChatAttachmentRefs,
+  serializeSupportChatAttachments,
+} from "@/lib/support-chat-attachments";
 import { serializeAdvisorProductCards } from "@/lib/advisor-product-cards";
 import type { UserOrOAuthAuthOptions } from "@/lib/auth";
 
@@ -40,6 +43,25 @@ export const SUPPORT_SENDER = {
 
 export type SupportStatus = (typeof SUPPORT_STATUS)[keyof typeof SUPPORT_STATUS];
 export type SupportSender = (typeof SUPPORT_SENDER)[keyof typeof SUPPORT_SENDER];
+
+export const SUPPORT_TAG_MAX_COUNT = 10;
+const SUPPORT_TAG_RE = /^[\w\u4e00-\u9fff·-]{1,20}$/u;
+
+/** 规范化会话标签：去 #、去空白、去重、限长限量；非法标签直接忽略。 */
+export function sanitizeSupportTags(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const result: string[] = [];
+  const seen = new Set<string>();
+  for (const raw of input) {
+    if (typeof raw !== "string") continue;
+    const tag = raw.trim().replace(/^#+/, "").trim();
+    if (!tag || !SUPPORT_TAG_RE.test(tag) || seen.has(tag)) continue;
+    seen.add(tag);
+    result.push(tag);
+    if (result.length >= SUPPORT_TAG_MAX_COUNT) break;
+  }
+  return result;
+}
 
 export const ADVISOR_WELCOME =
   "您好，我是您的专属护肤顾问。可以告诉我您的肤质、当前诉求，或直接问我护肤和产品搭配问题。";
@@ -230,8 +252,123 @@ export function serializeSupportMessage(message: {
     content: message.content,
     productCards: serializeAdvisorProductCards(message.metadata),
     attachments: serializeSupportChatAttachments(message.metadata),
+    attachmentsExpired:
+      !!message.metadata &&
+      typeof message.metadata === "object" &&
+      !Array.isArray(message.metadata) &&
+      Boolean((message.metadata as Record<string, unknown>).attachmentsExpired),
     createdAt: message.createdAt.toISOString(),
   };
+}
+
+/** 管理端消息额外返回用户已读回执（readByUserAt），供客服判断用户是否看到回复。 */
+export function serializeSupportMessageForAdmin(message: {
+  id: string;
+  senderType: string;
+  adminId: string | null;
+  clientMessageId: string | null;
+  content: string;
+  metadata: Prisma.JsonValue | null;
+  readByUserAt: Date | null;
+  createdAt: Date;
+}) {
+  return {
+    ...serializeSupportMessage(message),
+    readByUserAt: message.readByUserAt?.toISOString() ?? null,
+  };
+}
+
+/**
+ * 把一条消息转换成进入 AI 上下文的纯文本。
+ * 人工发送的产品卡/图片不能只留下“为您推荐以下产品。”/“[图片]”，
+ * 否则恢复 AI 后用户追问产品时 AI 会失忆。
+ */
+export function formatSupportMessageForAi(row: {
+  senderType: string;
+  content: string;
+  metadata: Prisma.JsonValue | null;
+}): string {
+  const cards = serializeAdvisorProductCards(row.metadata);
+  const attachments = readSupportChatAttachmentRefs(row.metadata);
+  const parts: string[] = [];
+  const base = row.content.trim();
+  if (base && base !== "[图片]" && base !== "为您推荐以下产品。") parts.push(base);
+  if (cards?.items.length) {
+    const names = cards.items
+      .slice(0, 3)
+      .map((item) => `${item.name}（¥${item.price}）`)
+      .join("、");
+    parts.push(`推荐产品：${names}`);
+  }
+  if (attachments.length > 0) {
+    parts.push(`发送了 ${attachments.length} 张图片`);
+  }
+  if (!parts.length) parts.push(base || "[空消息]");
+  const text = parts.join("；").slice(0, 2000);
+  return row.senderType === SUPPORT_SENDER.ADMIN ? `【人工顾问】${text}` : text;
+}
+
+/**
+ * 按消息游标标记管理员已读：只标记该消息（含同一毫秒、id 更小）之前的消息，
+ * 避免打开长会话时把未加载的历史未读消息全部吞掉。
+ */
+export async function markConversationReadForAdminUpToTx(
+  tx: Prisma.TransactionClient,
+  conversationId: string,
+  cursor: { id: string; createdAt: Date }
+): Promise<number> {
+  await lockConversationRow(tx, conversationId);
+  await tx.supportMessage.updateMany({
+    where: {
+      conversationId,
+      senderType: SUPPORT_SENDER.USER,
+      readByAdminAt: null,
+      OR: [
+        { createdAt: { lt: cursor.createdAt } },
+        { createdAt: cursor.createdAt, id: { lte: cursor.id } },
+      ],
+    },
+    data: { readByAdminAt: new Date() },
+  });
+  const unread = await tx.supportMessage.count({
+    where: { conversationId, senderType: SUPPORT_SENDER.USER, readByAdminAt: null },
+  });
+  await tx.supportConversation.update({
+    where: { id: conversationId },
+    data: { adminUnreadCount: unread },
+  });
+  return unread;
+}
+
+/**
+ * 用户侧按游标标记 ADMIN 消息已读，避免只展示最近一页却把所有历史回复都标已读。
+ */
+export async function markConversationReadForUserUpToTx(
+  tx: Prisma.TransactionClient,
+  conversationId: string,
+  cursor: { id: string; createdAt: Date }
+): Promise<number> {
+  await lockConversationRow(tx, conversationId);
+  await tx.supportMessage.updateMany({
+    where: {
+      conversationId,
+      senderType: SUPPORT_SENDER.ADMIN,
+      readByUserAt: null,
+      OR: [
+        { createdAt: { lt: cursor.createdAt } },
+        { createdAt: cursor.createdAt, id: { lte: cursor.id } },
+      ],
+    },
+    data: { readByUserAt: new Date() },
+  });
+  const unread = await tx.supportMessage.count({
+    where: { conversationId, senderType: SUPPORT_SENDER.ADMIN, readByUserAt: null },
+  });
+  await tx.supportConversation.update({
+    where: { id: conversationId },
+    data: { userUnreadCount: unread },
+  });
+  return unread;
 }
 
 export function isSupportReportId(value: unknown): value is string {
@@ -303,6 +440,55 @@ export async function getOrCreateAdvisorConversation(userId: string) {
   }
 }
 
+export interface AdvisorCsatState {
+  pending: boolean;
+  currentRated: boolean;
+  latest: {
+    rating: number;
+    comment: string | null;
+    createdAt: string;
+  } | null;
+}
+
+/** 用户侧 CSAT 状态：本次关闭后是否可评价、是否已评价、最近一次评价。 */
+export async function getAdvisorCsatState(conversation: {
+  id: string;
+  status: string;
+  lastClosedAt: Date | null;
+}): Promise<AdvisorCsatState> {
+  const cycleKey = conversation.lastClosedAt?.toISOString() ?? null;
+  const [latest, current] = await Promise.all([
+    prisma.supportCsat.findFirst({
+      where: { conversationId: conversation.id },
+      orderBy: { createdAt: "desc" },
+      select: { rating: true, comment: true, createdAt: true },
+    }),
+    cycleKey
+      ? prisma.supportCsat.findUnique({
+          where: {
+            conversationId_cycleKey: {
+              conversationId: conversation.id,
+              cycleKey,
+            },
+          },
+          select: { id: true },
+        })
+      : Promise.resolve(null),
+  ]);
+  return {
+    pending:
+      conversation.status === SUPPORT_STATUS.CLOSED && Boolean(cycleKey) && !current,
+    currentRated: Boolean(current),
+    latest: latest
+      ? {
+          rating: latest.rating,
+          comment: latest.comment ?? null,
+          createdAt: latest.createdAt.toISOString(),
+        }
+      : null,
+  };
+}
+
 export async function listRecentMessages(conversationId: string, limit = 50) {
   const safeLimit = Math.min(100, Math.max(1, limit));
   const rows = await prisma.supportMessage.findMany({
@@ -363,11 +549,11 @@ export async function buildAdvisorHistory(conversationId: string) {
     },
     orderBy: { createdAt: "desc" },
     take: 20,
-    select: { senderType: true, content: true },
+    select: { senderType: true, content: true, metadata: true },
   });
   return rows.reverse().map((row) => ({
     role: row.senderType === SUPPORT_SENDER.USER ? ("user" as const) : ("assistant" as const),
-    content: row.senderType === SUPPORT_SENDER.ADMIN ? `【人工顾问】${row.content}` : row.content,
+    content: formatSupportMessageForAi(row),
   }));
 }
 
@@ -392,12 +578,12 @@ export async function buildAdvisorHistoryUpTo(
     },
     orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     take: 19,
-    select: { senderType: true, content: true },
+    select: { senderType: true, content: true, metadata: true },
   });
 
   const history = rows.reverse().map((row) => ({
     role: row.senderType === SUPPORT_SENDER.USER ? ("user" as const) : ("assistant" as const),
-    content: row.senderType === SUPPORT_SENDER.ADMIN ? `【人工顾问】${row.content}` : row.content,
+    content: formatSupportMessageForAi(row),
   }));
 
   history.push({ role: "user" as const, content: current.content });
@@ -468,4 +654,22 @@ export async function markConversationReadForUser(conversationId: string) {
 
 export async function markConversationReadForAdmin(conversationId: string) {
   return prisma.$transaction((tx) => markConversationReadForAdminTx(tx, conversationId));
+}
+
+export async function markConversationReadForAdminUpTo(
+  conversationId: string,
+  cursor: { id: string; createdAt: Date }
+) {
+  return prisma.$transaction((tx) =>
+    markConversationReadForAdminUpToTx(tx, conversationId, cursor)
+  );
+}
+
+export async function markConversationReadForUserUpTo(
+  conversationId: string,
+  cursor: { id: string; createdAt: Date }
+) {
+  return prisma.$transaction((tx) =>
+    markConversationReadForUserUpToTx(tx, conversationId, cursor)
+  );
 }

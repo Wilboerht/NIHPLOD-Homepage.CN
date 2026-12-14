@@ -103,7 +103,7 @@ describe("ops-alert", () => {
     prismaMock.supportMessage.count.mockResolvedValue(6);
     prismaMock.supportConversation.aggregate.mockResolvedValue({
       _count: 1,
-      _min: { lastMessageAt: oldest },
+      _min: { lastMessageAt: oldest, handoffRequestedAt: oldest, lastUserMessageAt: oldest },
     });
     prismaMock.contactMessage.aggregate.mockResolvedValue({
       _count: 4,
@@ -143,7 +143,8 @@ describe("ops-alert", () => {
     expect(mainContent).toContain("兑换履约：2 笔 / 300 积分");
     expect(mainContent).toContain("售后退分：2 笔 / 100 积分");
     expect(mainContent).toContain("客服回复：6 条");
-    expect(mainContent).toContain("客服待回复：1 个");
+    expect(mainContent).toContain("待人工：1 个");
+    expect(mainContent).toContain("已接待未读：1 个");
     expect(mainContent).toContain("审批待处理：2 笔");
     expect(mainContent).toContain("礼品低库存：1 个");
     expect(mainContent).toContain("/admin/approvals");

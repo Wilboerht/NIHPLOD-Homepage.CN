@@ -5,16 +5,24 @@ import { useRouter, useSearchParams } from "next/navigation";
 import {
   ArrowDown,
   ArrowLeft,
+  ArrowRightLeft,
+  BarChart3,
+  CheckCheck,
   FileText,
   Headphones,
   ImagePlus,
   Loader2,
   Lock,
+  MessageSquareText,
+  LogOut,
   MoreHorizontal,
   PackagePlus,
   RefreshCw,
   Search,
   Send,
+  StickyNote,
+  Tags,
+  UserCheck,
   UserRound,
   X,
   XCircle,
@@ -45,7 +53,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useConfirmDialog } from "@/components/ui/ConfirmProvider";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
-import { apiGet, ApiError, apiPatch, apiPost } from "@/lib/api-client";
+import { apiDelete, apiGet, ApiError, apiPatch, apiPost } from "@/lib/api-client";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -57,8 +65,12 @@ interface ConversationItem {
   adminUnreadCount: number;
   handoffRequestedAt: string | null;
   lastMessageAt: string;
+  lastUserMessageAt: string | null;
+  waitingSince: string | null;
+  tags?: string[];
   latestReportId: string | null;
   assignedAdminId: string | null;
+  assignedAdminName: string | null;
   user: {
     id: string;
     nickname: string | null;
@@ -111,7 +123,10 @@ interface ConversationMessage {
     url: string;
     width: number;
     height: number;
+    expired?: boolean;
   }[];
+  readByUserAt?: string | null;
+  attachmentsExpired?: boolean;
   createdAt: string;
 }
 
@@ -125,6 +140,10 @@ interface ConversationDetail {
     lastAdminMessageAt: string | null;
     handoffRequestedAt: string | null;
     assignedAdminId: string | null;
+    tags: string[];
+    notesCount: number;
+    lastClosedAt: string | null;
+    lastClosedByAdminId: string | null;
     assignedAdminName: string | null;
     adminUnreadCount: number;
     userUnreadCount: number;
@@ -135,7 +154,47 @@ interface ConversationDetail {
   messages: ConversationMessage[];
   history: { hasMore: boolean; nextCursor: string | null };
   markedRead?: boolean;
-  actions: { canReply: boolean; canClose: boolean; canResumeAi: boolean };
+  csat: {
+    rating: number;
+    comment: string | null;
+    createdAt: string;
+    supportAdminName: string | null;
+  } | null;
+  actions: {
+    canReply: boolean;
+    canClaim: boolean;
+    canRelease: boolean;
+    canTransfer: boolean;
+    canClose: boolean;
+    canResumeAi: boolean;
+  };
+}
+
+interface SupportNoteItem {
+  id: string;
+  adminId: string | null;
+  adminName: string | null;
+  content: string;
+  createdAt: string;
+}
+
+interface SupportQuickReplyItem {
+  id: string;
+  title: string;
+  content: string;
+  category: string | null;
+  sortOrder: number;
+  enabled: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+interface SupportAgentItem {
+  id: string;
+  name: string;
+  email: string;
+  activeCount: number;
+  limit: number;
 }
 
 interface AdvisorProfilePayload {
@@ -268,13 +327,24 @@ function AdminCustomerServiceContent() {
     ? statusParam
     : "all";
   const unreadOnly = searchParams.get("unread") === "1";
+  const assignedParam = searchParams.get("assigned") ?? "all";
+  const assigned = ["all", "me", "unassigned"].includes(assignedParam) ? assignedParam : "all";
+  const sortParam = searchParams.get("sort") ?? "waiting";
+  const sort = sortParam === "recent" ? "recent" : "waiting";
+  const tag = searchParams.get("tag") ?? "";
   const search = searchParams.get("search") ?? "";
 
   const updateParams = useCallback(
     (updates: Record<string, string | null>) => {
       const params = new URLSearchParams(searchParams.toString());
       Object.entries(updates).forEach(([key, value]) => {
-        if (value === null || value === "" || (key === "status" && value === "all")) {
+        if (
+          value === null ||
+          value === "" ||
+          (key === "status" && value === "all") ||
+          (key === "assigned" && value === "all") ||
+          (key === "sort" && value === "waiting")
+        ) {
           params.delete(key);
         } else {
           params.set(key, value);
@@ -303,10 +373,39 @@ function AdminCustomerServiceContent() {
 
   const [items, setItems] = useState<ConversationItem[]>([]);
   const [total, setTotal] = useState(0);
-  const [counts, setCounts] = useState({ unread: 0, handoff: 0 });
+  const [counts, setCounts] = useState({ unread: 0, handoff: 0, activeUnread: 0 });
+  const [capacity, setCapacity] = useState<{ active: number; limit: number } | null>(null);
+  const [service, setService] = useState<{ open: boolean; label: string } | null>(null);
   const [listLoading, setListLoading] = useState(true);
+  const [listRefreshing, setListRefreshing] = useState(false);
   const [listError, setListError] = useState(false);
   const [listStale, setListStale] = useState(false);
+  const [streamConnected, setStreamConnected] = useState(false);
+  const [tagEditorOpen, setTagEditorOpen] = useState(false);
+  const [tagDraft, setTagDraft] = useState<string[]>([]);
+  const [tagInput, setTagInput] = useState("");
+  const [tagSaving, setTagSaving] = useState(false);
+  const [notesOpen, setNotesOpen] = useState(false);
+  const [notesLoading, setNotesLoading] = useState(false);
+  const [notesError, setNotesError] = useState("");
+  const [notes, setNotes] = useState<SupportNoteItem[]>([]);
+  const [noteDraft, setNoteDraft] = useState("");
+  const [noteSaving, setNoteSaving] = useState(false);
+  const [quickReplies, setQuickReplies] = useState<SupportQuickReplyItem[]>([]);
+  const [quickRepliesLoading, setQuickRepliesLoading] = useState(false);
+  const [quickReplyManagerOpen, setQuickReplyManagerOpen] = useState(false);
+  const [quickReplyError, setQuickReplyError] = useState("");
+  const [quickReplyEditingId, setQuickReplyEditingId] = useState<string | null>(null);
+  const [quickReplyTitle, setQuickReplyTitle] = useState("");
+  const [quickReplyContent, setQuickReplyContent] = useState("");
+  const [quickReplyCategory, setQuickReplyCategory] = useState("");
+  const [quickReplySaving, setQuickReplySaving] = useState(false);
+  const [agentsOpen, setAgentsOpen] = useState(false);
+  const [agentsLoading, setAgentsLoading] = useState(false);
+  const [agents, setAgents] = useState<SupportAgentItem[]>([]);
+  const [agentsError, setAgentsError] = useState("");
+  const [transferReason, setTransferReason] = useState("");
+  const [transferTargetId, setTransferTargetId] = useState<string | null>(null);
 
   const [selectedId, setSelectedId] = useState<string | null>(
     () => searchParams.get("conversation") || null
@@ -346,8 +445,10 @@ function AdminCustomerServiceContent() {
   const profileSeqRef = useRef(0);
   const selectedIdRef = useRef<string | null>(selectedId);
   const prevSelectedIdRef = useRef<string | null>(selectedId);
-  const markReadOnNextFetchRef = useRef(false);
-  const readMarkedRef = useRef(false);
+  const lastMarkedReadMessageIdRef = useRef<string | null>(null);
+  const lastStreamSnapshotRef = useRef<string>("");
+  const readInFlightRef = useRef(false);
+  const detailRef = useRef<ConversationDetail | null>(null);
   const loadedEarlierRef = useRef(false);
   const messagesAtBottomRef = useRef(true);
   const lastConversationIdRef = useRef<string | null>(null);
@@ -358,6 +459,7 @@ function AdminCustomerServiceContent() {
   const replyRef = useRef("");
   const attachmentInputRef = useRef<HTMLInputElement>(null);
   const pendingAttachmentUrlRef = useRef<string | null>(null);
+  const pendingAttachmentIdRef = useRef<string | null>(null);
   const pendingAttachmentFileRef = useRef<File | null>(null);
   const attachmentUploadSeqRef = useRef(0);
   const failedSendRef = useRef<{
@@ -371,6 +473,14 @@ function AdminCustomerServiceContent() {
 
   const clearPendingAttachment = useCallback(() => {
     attachmentUploadSeqRef.current += 1;
+    const remoteId = pendingAttachmentIdRef.current;
+    pendingAttachmentIdRef.current = null;
+    if (remoteId) {
+      // 已上传但未发送的图片：通知服务端立即释放用户图片配额
+      void apiDelete(
+        `/api/admin/customer-service/attachments/${encodeURIComponent(remoteId)}`
+      ).catch(() => undefined);
+    }
     if (pendingAttachmentUrlRef.current) {
       URL.revokeObjectURL(pendingAttachmentUrlRef.current);
       pendingAttachmentUrlRef.current = null;
@@ -479,8 +589,15 @@ function AdminCustomerServiceContent() {
         return;
       }
 
-      // 替换待发送图片：先释放旧预览
+      // 替换待发送图片：先释放旧预览与旧附件
       attachmentUploadSeqRef.current += 1;
+      const previousRemoteId = pendingAttachmentIdRef.current;
+      pendingAttachmentIdRef.current = null;
+      if (previousRemoteId) {
+        void apiDelete(
+          `/api/admin/customer-service/attachments/${encodeURIComponent(previousRemoteId)}`
+        ).catch(() => undefined);
+      }
       if (pendingAttachmentUrlRef.current) {
         URL.revokeObjectURL(pendingAttachmentUrlRef.current);
       }
@@ -505,7 +622,14 @@ function AdminCustomerServiceContent() {
         const data = await apiPost<{
           attachment: { id: string; width: number; height: number };
         }>("/api/admin/customer-service/upload", formData, { timeoutMs: 60000 });
-        if (seq !== attachmentUploadSeqRef.current) return;
+        if (seq !== attachmentUploadSeqRef.current) {
+          // 已切走会话或替换了图片：清掉本次迟到上传，避免占用用户配额
+          void apiDelete(
+            `/api/admin/customer-service/attachments/${encodeURIComponent(data.attachment.id)}`
+          ).catch(() => undefined);
+          return;
+        }
+        pendingAttachmentIdRef.current = data.attachment.id;
         pendingAttachmentFileRef.current = null;
         setPendingAttachment({
           id: data.attachment.id,
@@ -552,18 +676,25 @@ function AdminCustomerServiceContent() {
         const data = await apiGet<{
           items: ConversationItem[];
           pagination: { total: number; totalPages?: number };
-          counts: { unread: number; handoff: number };
+          counts: { unread: number; handoff: number; activeUnread: number };
+          capacity?: { active: number; limit: number };
+          service?: { open: boolean; label: string };
         }>("/api/admin/customer-service/conversations", {
           page,
           pageSize: 20,
           status: status === "all" ? undefined : status,
           unread: unreadOnly ? "unread" : undefined,
+          assigned: assigned === "all" ? undefined : assigned,
+          sort: sort === "waiting" ? undefined : sort,
+          tag: tag || undefined,
           search: search.trim() || undefined,
         });
         if (seq !== listSeqRef.current) return;
         setItems(data.items);
         setTotal(data.pagination.total);
-        setCounts(data.counts ?? { unread: 0, handoff: 0 });
+        setCounts(data.counts ?? { unread: 0, handoff: 0, activeUnread: 0 });
+        if (data.capacity) setCapacity(data.capacity);
+        if (data.service) setService(data.service);
         setListError(false);
         setListStale(false);
 
@@ -602,29 +733,59 @@ function AdminCustomerServiceContent() {
         if (!options.silent && seq === listSeqRef.current) setListLoading(false);
       }
     },
-    [page, status, unreadOnly, search, showError, updateParams, setConversationParam]
+    [page, status, unreadOnly, assigned, sort, tag, search, showError, updateParams, setConversationParam]
+  );
+
+  const markReadUpTo = useCallback(
+    (conversationId: string, messageId: string | null) => {
+      if (!messageId || readInFlightRef.current) return;
+      if (lastMarkedReadMessageIdRef.current === messageId) return;
+      readInFlightRef.current = true;
+      void apiPost(`/api/admin/customer-service/conversations/${conversationId}/read`, {
+        upToMessageId: messageId,
+      })
+        .then(() => {
+          lastMarkedReadMessageIdRef.current = messageId;
+          setDetail((prev) =>
+            prev && prev.conversation.id === conversationId
+              ? {
+                  ...prev,
+                  conversation: { ...prev.conversation, adminUnreadCount: 0 },
+                }
+              : prev
+          );
+          refreshNavCounts();
+        })
+        .catch(() => {
+          // 失败不视为已读，下一次滚动/轮询会重试
+        })
+        .finally(() => {
+          readInFlightRef.current = false;
+        });
+    },
+    [refreshNavCounts]
   );
 
   const fetchDetail = useCallback(
-    async (id: string, options: { silent?: boolean; markRead?: boolean; before?: string } = {}) => {
+    async (
+      id: string,
+      options: { silent?: boolean; before?: string; markReadOnOpen?: boolean } = {}
+    ) => {
       const seq = ++detailSeqRef.current;
       if (!options.silent) setDetailLoading(true);
       try {
         const query = new URLSearchParams();
         if (options.before) query.set("before", options.before);
-        if (options.markRead) query.set("markRead", "1");
+        if (!options.silent || options.markReadOnOpen) query.set("auditView", "1");
         if (options.before) query.set("limit", "50");
         const suffix = query.toString() ? `?${query.toString()}` : "";
         const data = await apiGet<ConversationDetail>(
           `/api/admin/customer-service/conversations/${id}${suffix}`
         );
         if (seq !== detailSeqRef.current || selectedIdRef.current !== id) return;
-        if (data.markedRead) {
-          readMarkedRef.current = true;
-          refreshNavCounts();
-        } else if (data.conversation.adminUnreadCount > 0) {
-          // 轮询期间又来了新消息：允许下一次用户交互重新标记已读
-          readMarkedRef.current = false;
+        // 轮询期间又来了新消息：允许下一次滚动/轮询重新标记已读
+        if (data.conversation.adminUnreadCount > 0) {
+          lastMarkedReadMessageIdRef.current = null;
         }
         setDetail((prev) => {
           if (options.before && prev && prev.conversation.id === id) {
@@ -645,6 +806,15 @@ function AdminCustomerServiceContent() {
           }
           return data;
         });
+        const lastIncoming = data.messages[data.messages.length - 1];
+        if (
+          !options.before &&
+          lastIncoming &&
+          data.conversation.adminUnreadCount > 0 &&
+          (!options.silent || options.markReadOnOpen || messagesAtBottomRef.current)
+        ) {
+          markReadUpTo(id, lastIncoming.id);
+        }
         const nextHistory = data.history ?? { hasMore: false, nextCursor: null };
         if (options.before) {
           setHistory(nextHistory);
@@ -659,7 +829,6 @@ function AdminCustomerServiceContent() {
         setDetailStale(false);
       } catch (error) {
         if (seq !== detailSeqRef.current || selectedIdRef.current !== id) return;
-        if (options.markRead) readMarkedRef.current = false;
         if (options.before) preserveScrollRef.current = null;
         if (error instanceof ApiError && error.status === 404) {
           // 会话已被删除/权限变更：退出当前会话，避免 URL 停留在无效 id
@@ -681,12 +850,16 @@ function AdminCustomerServiceContent() {
         if (!options.silent && seq === detailSeqRef.current) setDetailLoading(false);
       }
     },
-    [refreshNavCounts, showError, setConversationParam]
+    [markReadUpTo, showError, setConversationParam]
   );
 
   useEffect(() => {
     selectedIdRef.current = selectedId;
   }, [selectedId]);
+
+  useEffect(() => {
+    detailRef.current = detail;
+  }, [detail]);
 
   useEffect(() => {
     deferInEffect(fetchList);
@@ -710,29 +883,82 @@ function AdminCustomerServiceContent() {
       setHistory({ hasMore: false, nextCursor: null });
       setLoadingEarlier(false);
       loadedEarlierRef.current = false;
-      readMarkedRef.current = false;
+      lastMarkedReadMessageIdRef.current = null;
       messagesAtBottomRef.current = true;
       setHasNewBelow(false);
       preserveScrollRef.current = null;
       profileSeqRef.current += 1;
       setProfileLoading(false);
-      const markRead = markReadOnNextFetchRef.current;
-      markReadOnNextFetchRef.current = false;
       if (!selectedId) {
         setProfile(null);
         return;
       }
       setProfile(null);
       setProfileError("");
-      void fetchDetail(selectedId, { markRead });
+      void fetchDetail(selectedId);
     });
   }, [selectedId, fetchDetail, clearPendingAttachment, clearSelectedProducts]);
 
   // 列表低频轮询（15s）；详情高频轮询（8s）；仅页面可见时请求
+  // SSE real-time updates with low-frequency polling fallback.
+  useEffect(() => {
+    if (typeof EventSource === "undefined") return;
+    const query = selectedId ? `?conversationId=${encodeURIComponent(selectedId)}` : "";
+    const source = new EventSource(`/api/admin/customer-service/stream${query}`);
+    const handleUpdate = (event: MessageEvent<string>) => {
+      setStreamConnected(true);
+      try {
+        const data = JSON.parse(event.data) as {
+          counts?: { handoff: number; activeUnread: number; myActive: number };
+          capacity?: { active: number; limit: number };
+          conversation?: {
+            id: string;
+            status: ConversationStatus;
+            adminUnreadCount: number;
+            lastMessageAt: string;
+          } | null;
+        };
+        if (data.counts) {
+          setCounts((prev) => ({
+            ...prev,
+            handoff: data.counts?.handoff ?? prev.handoff,
+            activeUnread: data.counts?.activeUnread ?? prev.activeUnread,
+          }));
+        }
+        if (data.capacity) setCapacity(data.capacity);
+        const fingerprint = JSON.stringify([
+          data.counts,
+          data.conversation?.lastMessageAt,
+          data.conversation?.status,
+          data.conversation?.adminUnreadCount,
+        ]);
+        if (fingerprint === lastStreamSnapshotRef.current) return;
+        lastStreamSnapshotRef.current = fingerprint;
+        void fetchList({ silent: true });
+        const activeId = selectedIdRef.current;
+        if (activeId && data.conversation?.id === activeId) {
+          void fetchDetail(activeId, { silent: true });
+        }
+      } catch {
+        // ignore malformed events
+      }
+    };
+    const handleError = () => setStreamConnected(false);
+    source.addEventListener("update", handleUpdate as EventListener);
+    source.addEventListener("error", handleError);
+    return () => {
+      source.removeEventListener("update", handleUpdate as EventListener);
+      source.removeEventListener("error", handleError);
+      source.close();
+      setStreamConnected(false);
+      lastStreamSnapshotRef.current = "";
+    };
+  }, [selectedId, fetchList, fetchDetail]);
+
   useEffect(() => {
     const timer = window.setInterval(() => {
       if (document.visibilityState === "visible") void fetchList({ silent: true });
-    }, 15000);
+    }, 60000);
     return () => window.clearInterval(timer);
   }, [fetchList]);
 
@@ -742,7 +968,7 @@ function AdminCustomerServiceContent() {
       if (document.visibilityState === "visible") {
         void fetchDetail(selectedId, { silent: true });
       }
-    }, 8000);
+    }, 30000);
     return () => window.clearInterval(timer);
   }, [selectedId, fetchDetail]);
 
@@ -760,10 +986,11 @@ function AdminCustomerServiceContent() {
 
   const markCurrentReadOnce = useCallback(() => {
     const id = selectedIdRef.current;
-    if (!id || readMarkedRef.current) return;
-    readMarkedRef.current = true;
-    void fetchDetail(id, { silent: true, markRead: true });
-  }, [fetchDetail]);
+    if (!id) return;
+    const messages = detailRef.current?.messages;
+    const last = messages && messages.length > 0 ? messages[messages.length - 1] : null;
+    if (last) markReadUpTo(id, last.id);
+  }, [markReadUpTo]);
 
   const handleMessagesScroll = useCallback(() => {
     const node = messagesRef.current;
@@ -839,7 +1066,6 @@ function AdminCustomerServiceContent() {
         markCurrentReadOnce();
         return;
       }
-      markReadOnNextFetchRef.current = true;
       selectedIdRef.current = id;
       setSelectedId(id);
       setConversationParam(id);
@@ -853,7 +1079,8 @@ function AdminCustomerServiceContent() {
     setConversationParam(null);
   }, [setConversationParam]);
 
-  const hasFilters = Boolean(search) || status !== "all" || unreadOnly;
+  const hasFilters =
+    Boolean(search) || status !== "all" || unreadOnly || assigned !== "all" || Boolean(tag);
 
   const statusOptions = useMemo(
     () =>
@@ -930,10 +1157,13 @@ function AdminCustomerServiceContent() {
         attachmentId?: string;
         productIds?: string[];
         clientMessageId: string;
+        readUpToMessageId?: string;
       } = { clientMessageId };
       if (content) payload.content = content;
       if (attachmentId) payload.attachmentId = attachmentId;
       if (productIds.length > 0) payload.productIds = productIds;
+      const latestMessageId = detail.messages[detail.messages.length - 1]?.id;
+      if (latestMessageId) payload.readUpToMessageId = latestMessageId;
       await apiPost(
         `/api/admin/customer-service/conversations/${conversationId}/messages`,
         payload
@@ -950,6 +1180,8 @@ function AdminCustomerServiceContent() {
       if (selectedIdRef.current === conversationId) {
         replyRef.current = "";
         setReply("");
+        // 图片已随消息绑定为 ATTACHED，不能再走“丢弃未发送附件”接口
+        pendingAttachmentIdRef.current = null;
         clearPendingAttachment();
         clearSelectedProducts();
         try {
@@ -982,7 +1214,257 @@ function AdminCustomerServiceContent() {
     }
   };
 
-  const runAction = async (action: "close" | "resume_ai") => {
+  const manualRefresh = useCallback(async () => {
+    if (listRefreshing) return;
+    setListRefreshing(true);
+    try {
+      await fetchList({ silent: true });
+      const id = selectedIdRef.current;
+      if (id) await fetchDetail(id, { silent: true });
+    } finally {
+      setListRefreshing(false);
+    }
+  }, [fetchDetail, fetchList, listRefreshing]);
+
+  const openTagEditor = () => {
+    if (!detail) return;
+    setTagDraft(detail.conversation.tags ?? []);
+    setTagInput("");
+    setTagEditorOpen(true);
+  };
+
+  const addTag = () => {
+    const candidates = tagInput
+      .split(/[?,]/)
+      .map((value) => value.trim().replace(/^#+/, "").trim())
+      .filter(Boolean);
+    if (candidates.length === 0) return;
+    setTagDraft((current) => {
+      const next = [...current];
+      for (const candidate of candidates) {
+        if (!/^[\w\u4e00-\u9fff?-]{1,20}$/u.test(candidate)) continue;
+        if (next.includes(candidate)) continue;
+        if (next.length >= 10) break;
+        next.push(candidate);
+      }
+      return next;
+    });
+    setTagInput("");
+  };
+
+  const saveTags = async () => {
+    if (!detail || tagSaving) return;
+    const conversationId = detail.conversation.id;
+    setTagSaving(true);
+    try {
+      const data = await apiPatch<{ tags: string[] }>(
+        `/api/admin/customer-service/conversations/${conversationId}/tags`,
+        { tags: tagDraft }
+      );
+      setDetail((prev) =>
+        prev && prev.conversation.id === conversationId
+          ? { ...prev, conversation: { ...prev.conversation, tags: data.tags } }
+          : prev
+      );
+      success("标签已保存");
+      setTagEditorOpen(false);
+      await fetchList({ silent: true });
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "保存标签失败");
+    } finally {
+      setTagSaving(false);
+    }
+  };
+
+  const openNotes = async () => {
+    if (!detail) return;
+    setNotesOpen(true);
+    setNotesError("");
+    setNotesLoading(true);
+    try {
+      const data = await apiGet<{ notes: SupportNoteItem[] }>(
+        `/api/admin/customer-service/conversations/${detail.conversation.id}/notes`
+      );
+      setNotes(data.notes ?? []);
+    } catch (error) {
+      setNotes([]);
+      setNotesError(error instanceof Error ? error.message : "获取内部备注失败");
+    } finally {
+      setNotesLoading(false);
+    }
+  };
+
+  const submitNote = async () => {
+    if (!detail || noteSaving) return;
+    const content = noteDraft.trim();
+    if (!content) return;
+    const conversationId = detail.conversation.id;
+    setNoteSaving(true);
+    try {
+      const data = await apiPost<{ note: SupportNoteItem }>(
+        `/api/admin/customer-service/conversations/${conversationId}/notes`,
+        { content }
+      );
+      setNotes((current) => [data.note, ...current]);
+      setNoteDraft("");
+      setDetail((prev) =>
+        prev && prev.conversation.id === conversationId
+          ? {
+              ...prev,
+              conversation: {
+                ...prev.conversation,
+                notesCount: prev.conversation.notesCount + 1,
+              },
+            }
+          : prev
+      );
+      success("备注已添加");
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "添加备注失败");
+    } finally {
+      setNoteSaving(false);
+    }
+  };
+
+  const loadQuickReplies = useCallback(async () => {
+    setQuickRepliesLoading(true);
+    setQuickReplyError("");
+    try {
+      const data = await apiGet<{ replies: SupportQuickReplyItem[] }>(
+        "/api/admin/customer-service/quick-replies"
+      );
+      setQuickReplies(data.replies ?? []);
+    } catch (error) {
+      setQuickReplies([]);
+      setQuickReplyError(error instanceof Error ? error.message : "获取快捷回复失败");
+    } finally {
+      setQuickRepliesLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    deferInEffect(loadQuickReplies);
+  }, [loadQuickReplies]);
+
+  const resetQuickReplyForm = () => {
+    setQuickReplyEditingId(null);
+    setQuickReplyTitle("");
+    setQuickReplyContent("");
+    setQuickReplyCategory("");
+  };
+
+  const insertQuickReply = (content: string) => {
+    const next = replyRef.current ? `${replyRef.current}\n${content}` : content;
+    replyRef.current = next;
+    setReply(next);
+  };
+
+  const startEditQuickReply = (item: SupportQuickReplyItem) => {
+    setQuickReplyEditingId(item.id);
+    setQuickReplyTitle(item.title);
+    setQuickReplyContent(item.content);
+    setQuickReplyCategory(item.category ?? "");
+  };
+
+  const saveQuickReply = async () => {
+    if (quickReplySaving) return;
+    const title = quickReplyTitle.trim();
+    const content = quickReplyContent.trim();
+    if (!title || !content) {
+      showError("请填写快捷回复标题和内容");
+      return;
+    }
+    setQuickReplySaving(true);
+    try {
+      if (quickReplyEditingId) {
+        await apiPatch(`/api/admin/customer-service/quick-replies/${quickReplyEditingId}`, {
+          title,
+          content,
+          category: quickReplyCategory.trim() || null,
+        });
+      } else {
+        await apiPost("/api/admin/customer-service/quick-replies", {
+          title,
+          content,
+          category: quickReplyCategory.trim() || null,
+        });
+      }
+      success(quickReplyEditingId ? "快捷回复已更新" : "快捷回复已创建");
+      resetQuickReplyForm();
+      await loadQuickReplies();
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "保存快捷回复失败");
+    } finally {
+      setQuickReplySaving(false);
+    }
+  };
+
+  const deleteQuickReply = async (item: SupportQuickReplyItem) => {
+    const confirmed = await confirmDialog({
+      title: "删除快捷回复",
+      description: `确定删除“${item.title}”？`,
+      confirmText: "删除",
+      cancelText: "取消",
+      type: "danger",
+    });
+    if (!confirmed) return;
+    try {
+      await apiDelete(`/api/admin/customer-service/quick-replies/${item.id}`);
+      success("快捷回复已删除");
+      if (quickReplyEditingId === item.id) resetQuickReplyForm();
+      await loadQuickReplies();
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "删除快捷回复失败");
+    }
+  };
+
+  const loadAgents = useCallback(async () => {
+    setAgentsLoading(true);
+    setAgentsError("");
+    try {
+      const data = await apiGet<{ agents: SupportAgentItem[] }>(
+        "/api/admin/customer-service/agents"
+      );
+      setAgents(data.agents ?? []);
+    } catch (error) {
+      setAgents([]);
+      setAgentsError(error instanceof Error ? error.message : "获取客服列表失败");
+    } finally {
+      setAgentsLoading(false);
+    }
+  }, []);
+
+  const openTransfer = () => {
+    setAgentsOpen(true);
+    setTransferTargetId(null);
+    setTransferReason("");
+    void loadAgents();
+  };
+
+  const submitTransfer = async () => {
+    if (!detail || !transferTargetId || actionLoading) return;
+    const conversationId = detail.conversation.id;
+    setActionLoading("transfer");
+    try {
+      await apiPost(`/api/admin/customer-service/conversations/${conversationId}/transfer`, {
+        targetAdminId: transferTargetId,
+        reason: transferReason.trim() || undefined,
+      });
+      success("会话已转接");
+      setAgentsOpen(false);
+      if (selectedIdRef.current === conversationId) {
+        await fetchDetail(conversationId, { silent: true });
+      }
+      await fetchList({ silent: true });
+      refreshNavCounts();
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "转接失败");
+    } finally {
+      setActionLoading(null);
+    }
+  };
+
+  const runAction = async (action: "close" | "resume_ai" | "claim" | "release") => {
     if (!detail || actionLoading) return;
     if (action === "close") {
       const confirmed = await confirmDialog({
@@ -994,13 +1476,37 @@ function AdminCustomerServiceContent() {
       });
       if (!confirmed) return;
     }
+    if (action === "release") {
+      const confirmed = await confirmDialog({
+        title: "释放会话",
+        description: "释放后会话回到待人工队列，用户会收到“正在转接其他顾问”的提示。",
+        confirmText: "释放",
+        cancelText: "取消",
+        type: "warning",
+      });
+      if (!confirmed) return;
+    }
     const conversationId = detail.conversation.id;
     setActionLoading(action);
     try {
-      await apiPatch(`/api/admin/customer-service/conversations/${conversationId}`, {
-        action,
-      });
-      success(action === "close" ? "会话已结束" : "已恢复 AI 顾问");
+      if (action === "claim" || action === "release") {
+        await apiPost(
+          `/api/admin/customer-service/conversations/${conversationId}/${action}`
+        );
+      } else {
+        await apiPatch(`/api/admin/customer-service/conversations/${conversationId}`, {
+          action,
+        });
+      }
+      success(
+        action === "close"
+          ? "会话已结束"
+          : action === "resume_ai"
+            ? "已恢复 AI 顾问"
+            : action === "claim"
+              ? "已接管会话"
+              : "会话已释放到待人工队列"
+      );
       if (selectedIdRef.current === conversationId) {
         await fetchDetail(conversationId, { silent: true });
       }
@@ -1044,9 +1550,44 @@ function AdminCustomerServiceContent() {
         title="客服工作台"
         description="处理小程序护肤顾问会话与人工转接。用户侧只保留一个顾问会话。"
         accessory={
-          <Badge variant={counts.handoff > 0 ? "warning" : "secondary"}>
-            待人工 {counts.handoff}
-          </Badge>
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <Badge variant={counts.handoff > 0 ? "warning" : "secondary"}>
+              待人工 {counts.handoff}
+            </Badge>
+            <Badge variant={counts.activeUnread > 0 ? "danger" : "secondary"}>
+              已接待未读 {counts.activeUnread}
+            </Badge>
+            {capacity && (
+              <Badge variant={capacity.active >= capacity.limit ? "warning" : "info"}>
+                我的并发 {capacity.active}/{capacity.limit}
+              </Badge>
+            )}
+            {service && (
+              <Badge variant={service.open ? "success" : "secondary"}>
+                {service.open ? "服务中" : "非服务时段"} · {service.label}
+              </Badge>
+            )}
+            <Badge variant={streamConnected ? "success" : "secondary"}>
+              {streamConnected ? "实时" : "轮询"}
+            </Badge>
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<BarChart3 className="h-4 w-4" />}
+              onClick={() => router.push("/admin/customer-service/kpi")}
+            >
+              数据看板
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+              loading={listRefreshing}
+              onClick={() => void manualRefresh()}
+            >
+              刷新
+            </Button>
+          </div>
         }
       />
 
@@ -1060,7 +1601,7 @@ function AdminCustomerServiceContent() {
               value={search}
               onCommit={(next) => updateParams({ search: next || null })}
               ariaLabel="搜索会话"
-              placeholder="搜索昵称 / 手机号后 4-11 位 / 用户 ID"
+              placeholder="搜索昵称 / 手机号后 4-11 位 / 用户 ID / 消息内容"
             />
             <div className="flex items-center gap-2">
               <div className="min-w-0 flex-1">
@@ -1078,6 +1619,31 @@ function AdminCustomerServiceContent() {
                 checked={unreadOnly}
                 onChange={(checked) => updateParams({ unread: checked ? "1" : null })}
                 className="shrink-0 items-center"
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-2">
+              <Select
+                aria-label="按接待归属筛选"
+                size="sm"
+                value={assigned}
+                onChange={(event) => updateParams({ assigned: event.target.value })}
+                options={[
+                  { value: "all", label: "全部归属" },
+                  { value: "me", label: "我的接待" },
+                  { value: "unassigned", label: "未接待" },
+                ]}
+                className="h-8"
+              />
+              <Select
+                aria-label="排序方式"
+                size="sm"
+                value={sort}
+                onChange={(event) => updateParams({ sort: event.target.value })}
+                options={[
+                  { value: "waiting", label: "等待最久优先" },
+                  { value: "recent", label: "最近活跃优先" },
+                ]}
+                className="h-8"
               />
             </div>
             {listStale && (
@@ -1144,6 +1710,12 @@ function AdminCustomerServiceContent() {
                             我接待
                           </Badge>
                         )}
+                        {item.assignedAdminName &&
+                          item.assignedAdminId !== currentAdminId && (
+                            <Badge variant="secondary" size="sm">
+                              {item.assignedAdminName}
+                            </Badge>
+                          )}
                         {item.adminUnreadCount > 0 && (
                           <Badge variant="danger" size="sm">
                             {item.adminUnreadCount > 99 ? "99+" : item.adminUnreadCount}
@@ -1155,6 +1727,25 @@ function AdminCustomerServiceContent() {
                       </div>
                       <div className="mt-1 flex items-center gap-1.5">
                         {statusBadge(item.status)}
+                        {(item.tags ?? []).slice(0, 3).map((itemTag) => (
+                          <button
+                            key={itemTag}
+                            type="button"
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              updateParams({ tag: itemTag });
+                            }}
+                            className="shrink-0 rounded-full bg-brand-primary/8 px-1.5 py-0.5 text-[11px] text-brand-primary hover:bg-brand-primary/15"
+                          >
+                            #{itemTag}
+                          </button>
+                        ))}
+                        {item.waitingSince &&
+                          (item.status === "HUMAN_REQUESTED" || item.adminUnreadCount > 0) && (
+                            <span className="shrink-0 text-[11px] text-status-warning-strong">
+                              等待 {formatRelativeTime(item.waitingSince)}
+                            </span>
+                          )}
                         <span
                           className="min-w-0 flex-1 truncate text-xs text-ink-muted"
                           title={item.lastMessage?.content}
@@ -1287,6 +1878,16 @@ function AdminCustomerServiceContent() {
                   </div>
                 </div>
                 <div className="flex shrink-0 items-center gap-1.5">
+                  {canWrite && detail.actions.canClaim && (
+                    <Button
+                      size="sm"
+                      leftIcon={<UserCheck className="h-4 w-4" />}
+                      loading={actionLoading === "claim"}
+                      onClick={() => void runAction("claim")}
+                    >
+                      接管会话
+                    </Button>
+                  )}
                   {canReadUsers && (
                     <Button
                       variant="outline"
@@ -1297,7 +1898,7 @@ function AdminCustomerServiceContent() {
                       用户资料
                     </Button>
                   )}
-                  {(canReadProfile || detail.actions.canResumeAi || detail.actions.canClose) && (
+                  {selectedId && (
                     <Dropdown
                       align="end"
                       trigger={
@@ -1325,8 +1926,52 @@ function AdminCustomerServiceContent() {
                           : []),
                         ...(canReadProfile &&
                         canWrite &&
-                        (detail.actions.canResumeAi || detail.actions.canClose)
+                        (detail.actions.canClaim ||
+                          detail.actions.canRelease ||
+                          detail.actions.canTransfer ||
+                          detail.actions.canResumeAi ||
+                          detail.actions.canClose)
                           ? [{ divider: true }]
+                          : []),
+                        ...(Boolean(detail)
+                          ? [
+                              {
+                                label: `内部备注${detail.conversation.notesCount > 0 ? `（${detail.conversation.notesCount}）` : ""}`,
+                                icon: <StickyNote className="h-4 w-4" aria-hidden="true" />,
+                                disabled: actionLoading !== null,
+                                onClick: () => void openNotes(),
+                              },
+                            ]
+                          : []),
+                        ...(canWrite
+                          ? [
+                              {
+                                label: "编辑标签",
+                                icon: <Tags className="h-4 w-4" aria-hidden="true" />,
+                                disabled: actionLoading !== null,
+                                onClick: openTagEditor,
+                              },
+                            ]
+                          : []),
+                        ...(canWrite && detail.actions.canRelease
+                          ? [
+                              {
+                                label: "释放会话",
+                                icon: <LogOut className="h-4 w-4" aria-hidden="true" />,
+                                disabled: actionLoading !== null,
+                                onClick: () => void runAction("release"),
+                              },
+                            ]
+                          : []),
+                        ...(canWrite && detail.actions.canTransfer
+                          ? [
+                              {
+                                label: "转接给其他客服",
+                                icon: <ArrowRightLeft className="h-4 w-4" aria-hidden="true" />,
+                                disabled: actionLoading !== null,
+                                onClick: openTransfer,
+                              },
+                            ]
                           : []),
                         ...(canWrite && detail.actions.canResumeAi
                           ? [
@@ -1364,6 +2009,25 @@ function AdminCustomerServiceContent() {
               {profileError && (
                 <div className="mx-4 mt-4">
                   <InlineError message={profileError} />
+                </div>
+              )}
+
+              {detail.csat && (
+                <div className="mx-4 mt-3 rounded-control border border-line bg-surface-subtle px-3 py-2.5 text-sm">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-ink-muted">
+                    <span className="font-medium text-ink">用户评价：{detail.csat.rating}/5</span>
+                    {detail.csat.supportAdminName && (
+                      <span>客服：{detail.csat.supportAdminName}</span>
+                    )}
+                    <span title={formatDateTime(detail.csat.createdAt)}>
+                      {formatRelativeTime(detail.csat.createdAt)}
+                    </span>
+                  </div>
+                  {detail.csat.comment && (
+                    <p className="mt-1 whitespace-pre-wrap break-words text-ink-secondary">
+                      {detail.csat.comment}
+                    </p>
+                  )}
                 </div>
               )}
 
@@ -1486,6 +2150,24 @@ function AdminCustomerServiceContent() {
                                     >
                                       {formatMessageTime(message.createdAt)}
                                     </span>
+                                    {isAdmin && (
+                                      <span
+                                        className={cn(
+                                          "inline-flex items-center gap-0.5 text-[11px]",
+                                          message.readByUserAt
+                                            ? "text-status-success-strong"
+                                            : "text-ink-faint"
+                                        )}
+                                        title={
+                                          message.readByUserAt
+                                            ? `用户已读：${formatDateTime(message.readByUserAt)}`
+                                            : "用户尚未查看"
+                                        }
+                                      >
+                                        <CheckCheck className="h-3 w-3" aria-hidden="true" />
+                                        {message.readByUserAt ? "已读" : "未读"}
+                                      </span>
+                                    )}
                                   </div>
                                 )}
                                 {message.attachments?.length ? (
@@ -1538,8 +2220,18 @@ function AdminCustomerServiceContent() {
                                     title={grouped ? formatDateTime(message.createdAt) : undefined}
                                   >
                                     <p className="whitespace-pre-wrap break-words leading-relaxed">
-                                      {message.content}
+                                      {message.attachmentsExpired &&
+                                      (!message.content || message.content === "[图片]")
+                                        ? "图片已按隐私政策清理"
+                                        : message.content}
                                     </p>
+                                    {message.attachmentsExpired &&
+                                      message.content &&
+                                      message.content !== "[图片]" && (
+                                        <p className="mt-1 text-[11px] opacity-70">
+                                          图片已按隐私政策清理
+                                        </p>
+                                      )}
                                   </div>
                                 )}
                                 {message.productCards?.items?.length ? (
@@ -1720,6 +2412,44 @@ function AdminCustomerServiceContent() {
                             event.target.value = "";
                           }}
                         />
+                        <Dropdown
+                          align="start"
+                          trigger={
+                            <span
+                              className={cn(
+                                "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-control text-ink-muted transition-colors hover:bg-surface-hover hover:text-ink",
+                                sending && "pointer-events-none opacity-50"
+                              )}
+                              aria-label="快捷回复"
+                              title="快捷回复"
+                            >
+                              <MessageSquareText className="h-4 w-4" aria-hidden="true" />
+                            </span>
+                          }
+                          items={[
+                            ...quickReplies
+                              .filter((item) => item.enabled)
+                              .slice(0, 20)
+                              .map((item) => ({
+                                label: item.title,
+                                onClick: () => insertQuickReply(item.content),
+                              })),
+                            ...(quickRepliesLoading
+                              ? [{ label: "加载中…", disabled: true }]
+                              : quickReplies.length === 0
+                                ? [{ label: "暂无快捷回复", disabled: true }]
+                                : []),
+                            { divider: true },
+                            {
+                              label: "管理快捷回复",
+                              onClick: () => {
+                                resetQuickReplyForm();
+                                setQuickReplyManagerOpen(true);
+                                void loadQuickReplies();
+                              },
+                            },
+                          ]}
+                        />
                         <Button
                           type="button"
                           variant="ghost"
@@ -1865,6 +2595,326 @@ function AdminCustomerServiceContent() {
               })}
             </div>
           )}
+        </div>
+      </Modal>
+
+      <Modal
+        open={quickReplyManagerOpen}
+        onClose={() => {
+          if (!quickReplySaving) setQuickReplyManagerOpen(false);
+        }}
+        title="管理快捷回复"
+        description="客服在输入框一键插入；内容不会自动发送。"
+        size="lg"
+        footer={
+          <div className="flex justify-end">
+            <Button
+              variant="ghost"
+              onClick={() => setQuickReplyManagerOpen(false)}
+              disabled={quickReplySaving}
+            >
+              关闭
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          <div className="space-y-2 rounded-control border border-line bg-surface-subtle p-3">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <Input
+                label="标题"
+                value={quickReplyTitle}
+                onChange={(event) => setQuickReplyTitle(event.target.value)}
+                maxLength={40}
+                placeholder="例如：售后引导"
+              />
+              <Input
+                label="分类（可选）"
+                value={quickReplyCategory}
+                onChange={(event) => setQuickReplyCategory(event.target.value)}
+                maxLength={20}
+                placeholder="例如：售后"
+              />
+            </div>
+            <Textarea
+              label="内容"
+              value={quickReplyContent}
+              onChange={(event) => setQuickReplyContent(event.target.value)}
+              rows={3}
+              maxLength={2000}
+              placeholder="输入要插入到回复框的内容"
+            />
+            <div className="flex justify-end gap-2">
+              {quickReplyEditingId && (
+                <Button variant="ghost" onClick={resetQuickReplyForm} disabled={quickReplySaving}>
+                  取消编辑
+                </Button>
+              )}
+              <Button
+                onClick={() => void saveQuickReply()}
+                loading={quickReplySaving}
+                disabled={!quickReplyTitle.trim() || !quickReplyContent.trim()}
+              >
+                {quickReplyEditingId ? "保存修改" : "新增快捷回复"}
+              </Button>
+            </div>
+          </div>
+          {quickReplyError ? (
+            <InlineError message={quickReplyError} />
+          ) : quickRepliesLoading ? (
+            <div className="flex items-center justify-center py-6">
+              <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" />
+            </div>
+          ) : quickReplies.length === 0 ? (
+            <p className="py-6 text-center text-sm text-ink-muted">暂无快捷回复</p>
+          ) : (
+            <div className="max-h-[40vh] space-y-2 overflow-y-auto pr-1">
+              {quickReplies.map((item) => (
+                <div
+                  key={item.id}
+                  className="rounded-control border border-line bg-surface p-3"
+                >
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-sm font-medium text-ink">{item.title}</span>
+                        {item.category && (
+                          <Badge variant="secondary" size="sm">
+                            {item.category}
+                          </Badge>
+                        )}
+                        {!item.enabled && (
+                          <Badge variant="warning" size="sm">
+                            已停用
+                          </Badge>
+                        )}
+                      </div>
+                      <p className="mt-1 line-clamp-2 whitespace-pre-wrap break-words text-xs text-ink-muted">
+                        {item.content}
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 gap-1">
+                      <Button size="sm" variant="ghost" onClick={() => startEditQuickReply(item)}>
+                        编辑
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="text-status-danger-fg"
+                        onClick={() => void deleteQuickReply(item)}
+                      >
+                        删除
+                      </Button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        open={notesOpen}
+        onClose={() => {
+          if (!noteSaving) setNotesOpen(false);
+        }}
+        title="内部备注"
+        description="仅管理端可见，用于客服交接与内部协作。"
+        size="lg"
+        footer={
+          <div className="flex justify-end">
+            <Button
+              variant="ghost"
+              onClick={() => setNotesOpen(false)}
+              disabled={noteSaving}
+            >
+              关闭
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-4">
+          {canWrite && (
+            <div className="space-y-2">
+              <Textarea
+                label="新增备注"
+                value={noteDraft}
+                onChange={(event) => setNoteDraft(event.target.value)}
+                rows={3}
+                maxLength={2000}
+                placeholder="例如：用户已提供订单号，等待售后确认"
+              />
+              <div className="flex items-center justify-between">
+                <span className="text-xs text-ink-muted">{noteDraft.length}/2000</span>
+                <Button
+                  size="sm"
+                  onClick={() => void submitNote()}
+                  loading={noteSaving}
+                  disabled={!noteDraft.trim()}
+                >
+                  添加备注
+                </Button>
+              </div>
+            </div>
+          )}
+          {notesError ? (
+            <InlineError message={notesError} />
+          ) : notesLoading ? (
+            <div className="flex items-center justify-center py-8">
+              <Loader2 className="h-5 w-5 animate-spin text-ink-muted" aria-hidden="true" />
+            </div>
+          ) : notes.length === 0 ? (
+            <p className="py-6 text-center text-sm text-ink-muted">暂无内部备注</p>
+          ) : (
+            <div className="max-h-[45vh] space-y-2 overflow-y-auto pr-1">
+              {notes.map((note) => (
+                <div key={note.id} className="rounded-control border border-line bg-surface-subtle p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
+                    <span>{note.adminName || "客服"}</span>
+                    <span title={formatDateTime(note.createdAt)}>
+                      {formatRelativeTime(note.createdAt)}
+                    </span>
+                  </div>
+                  <p className="mt-2 whitespace-pre-wrap break-words text-sm text-ink">
+                    {note.content}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        open={tagEditorOpen}
+        onClose={() => {
+          if (!tagSaving) setTagEditorOpen(false);
+        }}
+        title="编辑会话标签"
+        description="最多 10 个标签，用于工作台筛选和统计；标签不会展示给用户。"
+        size="md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="ghost"
+              onClick={() => setTagEditorOpen(false)}
+              disabled={tagSaving}
+            >
+              取消
+            </Button>
+            <Button onClick={() => void saveTags()} loading={tagSaving}>
+              保存标签
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2">
+            {tagDraft.length === 0 ? (
+              <span className="text-sm text-ink-muted">暂无标签</span>
+            ) : (
+              tagDraft.map((itemTag) => (
+                <span
+                  key={itemTag}
+                  className="inline-flex items-center gap-1 rounded-full bg-brand-primary/8 px-2 py-1 text-xs text-ink"
+                >
+                  #{itemTag}
+                  <button
+                    type="button"
+                    className="rounded-full p-0.5 text-ink-muted hover:bg-surface-hover hover:text-ink"
+                    aria-label={`移除标签 ${itemTag}`}
+                    onClick={() =>
+                      setTagDraft((current) => current.filter((value) => value !== itemTag))
+                    }
+                  >
+                    <X className="h-3 w-3" aria-hidden="true" />
+                  </button>
+                </span>
+              ))
+            )}
+          </div>
+          <div className="flex items-end gap-2">
+            <div className="min-w-0 flex-1">
+              <Input
+                label="添加标签"
+                value={tagInput}
+                maxLength={20}
+                placeholder="输入后按 Enter，或用逗号分隔多个标签"
+                onChange={(event) => setTagInput(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" || event.key === "，" || event.key === ",") {
+                    event.preventDefault();
+                    addTag();
+                  }
+                }}
+              />
+            </div>
+            <Button variant="outline" onClick={addTag} disabled={!tagInput.trim()}>
+              添加
+            </Button>
+          </div>
+          <p className="text-xs text-ink-muted">
+            支持中文、字母、数字、下划线和短横线，单个最多 20 字。
+          </p>
+        </div>
+      </Modal>
+
+      <Modal
+        open={agentsOpen}
+        onClose={() => {
+          if (actionLoading === "transfer") return;
+          setAgentsOpen(false);
+        }}
+        title="转接会话"
+        description="转接后目标客服接管会话；用户会收到系统提示。"
+        size="md"
+        footer={
+          <div className="flex justify-end gap-2">
+            <Button
+              variant="ghost"
+              onClick={() => setAgentsOpen(false)}
+              disabled={actionLoading === "transfer"}
+            >
+              取消
+            </Button>
+            <Button
+              onClick={() => void submitTransfer()}
+              loading={actionLoading === "transfer"}
+              disabled={!transferTargetId}
+            >
+              确认转接
+            </Button>
+          </div>
+        }
+      >
+        <div className="space-y-3">
+          {agentsError ? (
+            <InlineError message={agentsError} />
+          ) : (
+            <Select
+              label="转接给"
+              value={transferTargetId ?? ""}
+              onChange={(event) => setTransferTargetId(event.target.value || null)}
+              options={agents
+                .filter((agent) => agent.id !== currentAdminId)
+                .map((agent) => ({
+                  value: agent.id,
+                  label: `${agent.name}（接待 ${agent.activeCount}/${agent.limit}）`,
+                  disabled: agent.activeCount >= agent.limit,
+                }))}
+              placeholder={agentsLoading ? "加载中…" : "选择客服"}
+              disabled={agentsLoading}
+            />
+          )}
+          <Textarea
+            label="转接说明（可选）"
+            value={transferReason}
+            onChange={(event) => setTransferReason(event.target.value)}
+            maxLength={200}
+            rows={2}
+            placeholder="例如：需要售后/退款权限协助"
+          />
         </div>
       </Modal>
     </PageStack>

@@ -15,6 +15,7 @@ import { apiConsole } from "@/lib/logger";
 import { invalidateAdminStats } from "@/lib/admin-stats-invalidate";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { enqueueSecurityActionNotification } from "@/lib/security-notify";
+import { clearDeletionReminderNotifications } from "@/lib/account-deletion-requests";
 
 export const dynamic = "force-dynamic";
 
@@ -45,12 +46,19 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     const deletionRequest = await prisma.accountDeletionRequest.findUnique({
       where: { id },
-      select: { userId: true, user: { select: { phone: true } } },
+      select: { userId: true, user: { select: { phone: true, status: true } } },
     });
     if (!deletionRequest) {
       return NextResponse.json(
         { success: false, error: { code: "NOT_FOUND", message: "注销申请不存在" } },
         { status: 404 }
+      );
+    }
+
+    if (deletionRequest.user.status === "DELETED") {
+      return NextResponse.json(
+        { success: false, error: { code: "ACCOUNT_DELETED", message: "账号已注销，无法撤回" } },
+        { status: 409 }
       );
     }
 
@@ -63,7 +71,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       actorEmail: admin.email,
       actorName: admin.name,
       actorRole: admin.role,
-      authMethod: "session",
+      authMethod: "step_up",
       adminId: admin.id,
       request,
     });
@@ -78,7 +86,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     const updated = await prisma.accountDeletionRequest.updateMany({
-      where: { id, status: "PENDING" },
+      where: { id, status: { in: ["PENDING", "FAILED"] } },
       data: { status: "CANCELLED", cancelledAt: new Date() },
     });
     if (updated.count === 0) {
@@ -86,13 +94,19 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return NextResponse.json(
         {
           success: false,
-          error: { code: "NOT_CANCELLABLE", message: "仅冷静期内的申请可以撤回" },
+          error: {
+            code: "NOT_CANCELLABLE",
+            message: "仅冷静期或失败待重试的申请可以撤回",
+          },
         },
         { status: 409 }
       );
     }
 
     await finishAuditLog(auditId, "SUCCESS", { requestId: id });
+    await clearDeletionReminderNotifications(id).catch((error) =>
+      apiConsole.warn("[AdminAccountDeletionCancel] 清理注销提醒失败:", error)
+    );
     invalidateAdminStats();
     await enqueueSecurityActionNotification({
       userId: deletionRequest.userId,

@@ -1,4 +1,5 @@
 import type { NextRequest } from "next/server";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { createAuditLogTx } from "@/lib/audit";
 import { hashIdentifier } from "@/lib/auth-security";
@@ -81,14 +82,24 @@ export async function changeUserPhoneByAdmin(input: {
         "新手机号已绑定其他账户，请先完成账户合并或由对方换绑"
       );
     }
-    await tx.user.update({
-      where: { id: input.userId },
-      data: {
-        phone: input.newPhone,
-        phoneVerified: true,
-        sessionsInvalidatedAt: now,
-      },
-    });
+    try {
+      await tx.user.update({
+        where: { id: input.userId },
+        data: {
+          phone: input.newPhone,
+          phoneVerified: true,
+          sessionsInvalidatedAt: now,
+        },
+      });
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+        throw new AccountSecurityError(
+          "PHONE_OCCUPIED",
+          "新手机号已绑定其他账户，请先完成账户合并或由对方换绑"
+        );
+      }
+      throw error;
+    }
     await tx.refreshToken.updateMany({
       where: { userId: input.userId, revokedAt: null },
       data: { revokedAt: now, revokedReason: "admin_phone_change" },

@@ -425,11 +425,18 @@ async function resolveApprovalTarget(
       if (user.status === "DELETED") {
         throw new AdminApprovalError("TARGET_DELETED", "该用户已注销", 409);
       }
+      const deletionRequest = await prisma.accountDeletionRequest.findUnique({
+        where: { userId: user.id },
+        select: { status: true },
+      });
       return {
         targetType: "user",
         targetId: user.id,
         targetLabel: userLabel(user),
-        targetSnapshot: { status: user.status },
+        targetSnapshot: {
+          status: user.status,
+          deletionRequestStatus: deletionRequest?.status ?? null,
+        },
         approvalRequired: true,
       };
     }

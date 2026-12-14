@@ -19,6 +19,7 @@ import { prisma } from "@/lib/prisma";
 import { createAuditLog } from "@/lib/audit";
 import { logAuthEvent } from "@/lib/auth-logger";
 import { hashIdentifier } from "@/lib/auth-security";
+import { apiConsole } from "@/lib/logger";
 
 /** AccountDeletionRequest.status 取值（Prisma 侧为 String，应用层常量约束，与 AuditLog.action 模式一致） */
 export const DELETION_STATUS = {
@@ -220,6 +221,18 @@ export type CancelDeletionResult =
   { ok: true } | { ok: false; status: number; code: string; message: string };
 
 /** 撤回注销申请（仅 PENDING 可撤回，条件更新防竞态；调用方须已完成身份验证） */
+/** 撤回注销后清理尚未发送的“到期提醒”短信，避免用户仍收到即将注销通知。 */
+export async function clearDeletionReminderNotifications(requestId: string): Promise<void> {
+  if (!prisma.notificationOutbox) return;
+  await prisma.notificationOutbox.deleteMany({
+    where: {
+      aggregateType: "account_deletion",
+      aggregateId: requestId,
+      status: "PENDING",
+    },
+  });
+}
+
 export async function cancelDeletionRequest(params: {
   userId: string;
   via: "web" | "oauth";
@@ -230,9 +243,22 @@ export async function cancelDeletionRequest(params: {
 }): Promise<CancelDeletionResult> {
   const { userId, via, clientId, ip, ua, request } = params;
 
-  // 条件更新防竞态：仅 PENDING 可撤回，concurrent 撤回/执行只会成功一次
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    select: { status: true },
+  });
+  if (!user || user.status === "DELETED") {
+    return {
+      ok: false,
+      status: 409,
+      code: "ACCOUNT_DELETED",
+      message: "账号已注销或不存在，无法撤回",
+    };
+  }
+
+  // 条件更新防竞态：冷静期/失败待重试均可撤回；执行中的租约由执行器状态机保护
   const cancelled = await prisma.accountDeletionRequest.updateMany({
-    where: { userId, status: DELETION_STATUS.PENDING },
+    where: { userId, status: { in: [DELETION_STATUS.PENDING, DELETION_STATUS.FAILED] } },
     data: { status: DELETION_STATUS.CANCELLED, cancelledAt: new Date() },
   });
 
@@ -241,8 +267,18 @@ export async function cancelDeletionRequest(params: {
       ok: false,
       status: 409,
       code: "NO_PENDING_REQUEST",
-      message: "没有可撤回的注销申请",
+      message: "没有可撤回的注销申请（执行中或已完成）",
     };
+  }
+
+  const requestRow = await prisma.accountDeletionRequest.findUnique({
+    where: { userId },
+    select: { id: true },
+  });
+  if (requestRow) {
+    await clearDeletionReminderNotifications(requestRow.id).catch((error) => {
+      apiConsole.warn("[AccountDeletion] 清理注销提醒失败:", error);
+    });
   }
 
   await createAuditLog({

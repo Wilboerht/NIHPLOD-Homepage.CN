@@ -14,7 +14,6 @@ import { requireMoneyOperationTotp } from "@/lib/admin-totp";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { isAdminApprovalEnforced } from "@/lib/admin-approval-guard";
 import {
-  assertDirectRefundLimit,
   DirectMoneyLimitExceededError,
 } from "@/lib/admin-direct-limits";
 import { isRedemptionRefundApprovalRequired } from "@/lib/admin-approval-policy";
@@ -60,7 +59,8 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       );
     }
 
-    if (isAdminApprovalEnforced() && admin.role !== "owner") {
+    const enforceDirectLimit = isAdminApprovalEnforced() && admin.role !== "owner";
+    if (enforceDirectLimit) {
       const redemption = await prisma.pointRedemption.findUnique({
         where: { id },
         select: { points: true, status: true },
@@ -90,25 +90,6 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
           { status: 403 }
         );
       }
-      // 单笔阈值可被拆单绕过：非 owner 直连退分还受日累计上限约束
-      try {
-        await assertDirectRefundLimit(admin.id, redemption.points);
-      } catch (error) {
-        if (error instanceof DirectMoneyLimitExceededError) {
-          return NextResponse.json(
-            {
-              success: false,
-              error: {
-                code: "APPROVAL_REQUIRED",
-                message: `今日直连退分已累计 ${error.used} 分，本次 ${error.requested} 分将超过上限 ${error.cap} 分，请提交 owner 审批`,
-                details: { policyKey: "redemption.refund", reason: "cumulative" },
-              },
-            },
-            { status: 403 }
-          );
-        }
-        throw error;
-      }
     }
 
     const totpResponse = await requireMoneyOperationTotp(admin.id, parsed.data.totpCode, {
@@ -132,11 +113,31 @@ export async function POST(request: NextRequest, context: { params: Promise<{ id
       );
     }
 
-    const result = await refundAfterSales({
-      redemptionId: id,
-      adminId: admin.id,
-      note: parsed.data.note,
-    });
+    let result: Awaited<ReturnType<typeof refundAfterSales>>;
+    try {
+      result = await refundAfterSales({
+        redemptionId: id,
+        adminId: admin.id,
+        note: parsed.data.note,
+        enforceDirectLimit: enforceDirectLimit ? { adminId: admin.id } : null,
+      });
+    } catch (error) {
+      await finishAuditLog(auditId, "FAILURE", { error: "EXCEPTION" });
+      if (error instanceof DirectMoneyLimitExceededError) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: "APPROVAL_REQUIRED",
+              message: `今日直连退分已累计 ${error.used} 分，本次 ${error.requested} 分将超过上限 ${error.cap} 分，请提交 owner 审批`,
+              details: { policyKey: "redemption.refund", reason: "cumulative" },
+            },
+          },
+          { status: 403 }
+        );
+      }
+      throw error;
+    }
     await finishAuditLog(auditId, result.ok ? "SUCCESS" : "FAILURE", {
       status: result.ok ? result.status : null,
       refundedPoints: result.ok ? result.points : null,

@@ -594,12 +594,19 @@ model SupportConversation {
   stateVersion       Int       @default(0)
   /** 人工接待抢占时间；null 表示未接待 */
   assignedAdminAt    DateTime?
+  /** 管理端会话标签（最多 10 个，自由文本，用于筛选和统计） */
+  tags               String[]  @default([])
+  /** 最近一次人工结束的会话快照，供 CSAT 归属与 KPI 使用 */
+  lastClosedAt       DateTime?
+  lastClosedByAdminId String?
   metadata           Json?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @default(now()) @updatedAt
 
-  user     User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  messages SupportMessage[]
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages     SupportMessage[]
+  notes        SupportNote[]
+  csatEntries  SupportCsat[]
 
   @@unique([userId, channel])
   @@index([status, lastMessageAt(sort: Desc)])
@@ -661,6 +668,61 @@ model SupportChatAttachment {
   @@index([status, createdAt])
   @@index([userId, aiProcessed, aiProcessedAt])
   @@index([userId, uploadedByAdminId, createdAt])
+}
+
+/**
+ * 客服内部备注：仅供管理端协作，不进入用户会话/导出给用户。
+ */
+model SupportNote {
+  id             String   @id @default(cuid())
+  conversationId String
+  adminId        String?
+  adminName      String?
+  content        String   @db.Text
+  createdAt      DateTime @default(now())
+
+  conversation SupportConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt(sort: Desc)])
+}
+
+/**
+ * 客服快捷回复模板：客服在输入框一键插入；管理端维护。
+ */
+model SupportQuickReply {
+  id               String   @id @default(cuid())
+  title            String
+  content          String   @db.Text
+  category         String?
+  sortOrder        Int      @default(0)
+  enabled          Boolean  @default(true)
+  createdByAdminId String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @default(now()) @updatedAt
+
+  @@index([enabled, sortOrder])
+  @@index([category])
+}
+
+/**
+ * 客服满意度（CSAT）：用户在一次人工会话结束后评价。
+ * cycleKey 取本次关闭时间（ISO），同一用户/会话同一轮只能评价一次。
+ */
+model SupportCsat {
+  id             String   @id @default(cuid())
+  conversationId String
+  userId         String
+  supportAdminId String?
+  cycleKey       String
+  rating         Int
+  comment        String?  @db.Text
+  createdAt      DateTime @default(now())
+
+  conversation SupportConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  @@unique([conversationId, cycleKey])
+  @@index([createdAt(sort: Desc)])
+  @@index([supportAdminId, createdAt(sort: Desc)])
 }
 
 /**
@@ -1906,6 +1968,7 @@ model PointRedemption {
 
   // 售后 / 退货 / 退款
   afterSalesRequestedAt  DateTime?
+  afterSalesRequestedById String?  // 代客发起售后的管理员；用于四眼隔离
   afterSalesReason       String?   @db.Text
   afterSalesImages       String[]  @default([])
   afterSalesReviewedAt   DateTime?
@@ -2524,6 +2587,21 @@ model EmailSettings {
   accentColor      String   @default("#00263e")
   updatedByAdminId String?
   updatedAt        DateTime @updatedAt
+}
+
+/// 直连资金操作日累计计数器：事务内原子占用额度，避免拆单/并发绕过上限。
+/// day 使用 Asia/Shanghai 自然日（YYYY-MM-DD）；kind 区分积分调整与退分。
+model AdminDirectLimitCounter {
+  id        String   @id @default(cuid())
+  adminId   String
+  day       String
+  kind      String
+  used      Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  @@unique([adminId, day, kind])
+  @@index([day])
 }
 
 /// 阿里云企业邮箱管理后台凭据（postmaster）：仅 owner + 每次 TOTP 可见

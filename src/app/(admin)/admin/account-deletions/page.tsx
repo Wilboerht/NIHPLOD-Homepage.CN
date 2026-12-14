@@ -232,19 +232,35 @@ function AdminAccountDeletionsContent() {
 
   const renderActions = (item: DeletionItem) => {
     if (item.status === "FAILED") {
-      return canRetry ? (
-        <Button
-          variant="outline"
-          size="sm"
-          loading={actioningId === item.id}
-          disabled={actioningId !== null && actioningId !== item.id}
-          leftIcon={<RotateCw className="h-3.5 w-3.5" />}
-          onClick={() => setRetryTarget(item)}
-        >
-          重试
-        </Button>
-      ) : (
-        <span className="text-xs text-ink-muted">只读</span>
+      if (!canRetry && !canCancel) {
+        return <span className="text-xs text-ink-muted">只读</span>;
+      }
+      return (
+        <div className="flex flex-wrap justify-end gap-2">
+          {canRetry && (
+            <Button
+              variant="outline"
+              size="sm"
+              loading={actioningId === item.id}
+              disabled={actioningId !== null && actioningId !== item.id}
+              leftIcon={<RotateCw className="h-3.5 w-3.5" />}
+              onClick={() => setRetryTarget(item)}
+            >
+              重试
+            </Button>
+          )}
+          {canCancel && (
+            <Button
+              variant="outline"
+              size="sm"
+              loading={actioningId === item.id}
+              disabled={actioningId !== null && actioningId !== item.id}
+              onClick={() => setCancelTarget(item)}
+            >
+              撤回申请
+            </Button>
+          )}
+        </div>
       );
     }
     if (item.status === "PENDING" && canCancel) {

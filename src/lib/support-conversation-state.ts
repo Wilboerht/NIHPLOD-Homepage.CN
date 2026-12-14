@@ -57,6 +57,8 @@ export interface TransitionSupportConversationInput {
 export interface TransitionedConversation {
   id: string;
   status: string;
+  /** 变更前状态；用于决定是否写“人工接入”等系统消息（部分调用方可不提供） */
+  previousStatus?: string;
   stateVersion: number;
   assignedAdminId: string | null;
   assignedAdminAt: Date | null;
@@ -191,7 +193,7 @@ export async function claimSupportConversation(
     throw new SupportStateConflict("该会话已被其他客服接待，请刷新后重试");
   }
 
-  return tx.supportConversation.findUniqueOrThrow({
+  const result = await tx.supportConversation.findUniqueOrThrow({
     where: { id: input.conversationId },
     select: {
       id: true,
@@ -201,22 +203,161 @@ export async function claimSupportConversation(
       assignedAdminAt: true,
     },
   });
+  return { ...result, previousStatus: current.status };
 }
 
+/** 当前管理员正在人工接待的会话数（不传 excludeConversationId 时用于容量展示）。 */
+export async function getSupportAdminActiveCount(
+  tx: Pick<SupportStateTx, "supportConversation">,
+  adminId: string,
+  excludeConversationId?: string
+): Promise<number> {
+  return tx.supportConversation.count({
+    where: {
+      channel: ADVISOR_CHANNEL,
+      status: SUPPORT_STATUS.HUMAN_ACTIVE,
+      assignedAdminId: adminId,
+      ...(excludeConversationId ? { id: { not: excludeConversationId } } : {}),
+    },
+  });
+}
+
+export interface ReleaseSupportConversationInput {
+  conversationId: string;
+  adminId: string;
+  now?: Date;
+}
+
+/**
+ * 将本人接待的会话释放回待人工队列。
+ * 只允许释放仍由本人接待的 HUMAN_ACTIVE/HUMAN_REQUESTED 会话；
+ * 释放后重新计算排队时间（排到队尾），不关闭会话。
+ */
 export async function releaseSupportConversation(
   tx: SupportStateTx,
-  conversationId: string,
-  adminId: string
-): Promise<boolean> {
+  input: ReleaseSupportConversationInput
+): Promise<TransitionedConversation | null> {
+  const now = input.now ?? new Date();
+  const current = await tx.supportConversation.findUnique({
+    where: { id: input.conversationId },
+    select: { status: true, assignedAdminId: true, stateVersion: true },
+  });
+  if (!current) throw new SupportStateConflict("会话不存在");
+  if (current.assignedAdminId !== input.adminId) {
+    throw new SupportStateConflict("只能释放自己接待的会话");
+  }
+  if (
+    current.status !== SUPPORT_STATUS.HUMAN_ACTIVE &&
+    current.status !== SUPPORT_STATUS.HUMAN_REQUESTED
+  ) {
+    throw new SupportStateConflict("当前会话状态不可释放");
+  }
+
   const updated = await tx.supportConversation.updateMany({
-    where: { id: conversationId, assignedAdminId: adminId },
+    where: {
+      id: input.conversationId,
+      assignedAdminId: input.adminId,
+      status: current.status,
+      stateVersion: current.stateVersion,
+    },
     data: {
       assignedAdminId: null,
       assignedAdminAt: null,
+      status: SUPPORT_STATUS.HUMAN_REQUESTED,
+      handoffRequestedAt: now,
+      closedAt: null,
       stateVersion: { increment: 1 },
     },
   });
-  return updated.count > 0;
+  if (updated.count === 0) throw new SupportStateConflict();
+  const result = await tx.supportConversation.findUniqueOrThrow({
+    where: { id: input.conversationId },
+    select: {
+      id: true,
+      status: true,
+      stateVersion: true,
+      assignedAdminId: true,
+      assignedAdminAt: true,
+    },
+  });
+  return { ...result, previousStatus: current.status };
+}
+
+export interface TransferSupportConversationInput {
+  conversationId: string;
+  targetAdminId: string;
+  expectedStateVersion?: number;
+  now?: Date;
+}
+
+/**
+ * 把会话转接给另一位客服：
+ * - 目标客服必须未达并发上限；
+ * - 只允许从人工待接待/人工接待状态转接；
+ * - 目标客服接管后 refreshed assignedAdminAt，后者按自己的节奏继续回复。
+ */
+export async function transferSupportConversation(
+  tx: SupportStateTx,
+  input: TransferSupportConversationInput
+): Promise<TransitionedConversation> {
+  const now = input.now ?? new Date();
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`support-admin:${input.targetAdminId}`}))`;
+
+  const current = await tx.supportConversation.findUnique({
+    where: { id: input.conversationId },
+    select: { status: true, stateVersion: true, assignedAdminId: true },
+  });
+  if (!current) throw new SupportStateConflict("会话不存在");
+  if (
+    current.status !== SUPPORT_STATUS.HUMAN_ACTIVE &&
+    current.status !== SUPPORT_STATUS.HUMAN_REQUESTED
+  ) {
+    throw new SupportStateConflict("仅人工待接待/接待中的会话可以转接");
+  }
+
+  const activeCount = await tx.supportConversation.count({
+    where: {
+      channel: ADVISOR_CHANNEL,
+      status: SUPPORT_STATUS.HUMAN_ACTIVE,
+      assignedAdminId: input.targetAdminId,
+      id: { not: input.conversationId },
+    },
+  });
+  const limit = getSupportAdminActiveLimit();
+  if (activeCount >= limit) throw new SupportAdminCapacityError(limit);
+
+  const updated = await tx.supportConversation.updateMany({
+    where: {
+      id: input.conversationId,
+      status: { in: [SUPPORT_STATUS.HUMAN_ACTIVE, SUPPORT_STATUS.HUMAN_REQUESTED] },
+      ...(typeof input.expectedStateVersion === "number"
+        ? { stateVersion: input.expectedStateVersion }
+        : {}),
+    },
+    data: {
+      assignedAdminId: input.targetAdminId,
+      assignedAdminAt: now,
+      status: SUPPORT_STATUS.HUMAN_ACTIVE,
+      closedAt: null,
+      handoffRequestedAt: null,
+      stateVersion: { increment: 1 },
+    },
+  });
+  if (updated.count === 0) {
+    throw new SupportStateConflict("会话状态已变化，请刷新后重试");
+  }
+
+  const result = await tx.supportConversation.findUniqueOrThrow({
+    where: { id: input.conversationId },
+    select: {
+      id: true,
+      status: true,
+      stateVersion: true,
+      assignedAdminId: true,
+      assignedAdminAt: true,
+    },
+  });
+  return { ...result, previousStatus: current.status };
 }
 
 export function isSupportStateConflict(error: unknown): error is SupportStateConflict {

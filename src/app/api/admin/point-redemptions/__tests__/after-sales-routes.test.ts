@@ -122,6 +122,7 @@ describe("admin redemption after-sales routes", () => {
       redemptionId: "rd-1",
       adminId: "admin-1",
       note: "退款",
+      enforceDirectLimit: null,
     });
   });
 

@@ -70,7 +70,9 @@ describe("GET /api/admin/nav-counts", () => {
     expect(res.status).toBe(200);
     expect(body.data).toEqual({
       messages: 3,
-      supportConversations: 1,
+      supportConversations: 2,
+      supportHandoff: 1,
+      supportActiveUnread: 1,
       baComplaints: 0,
       accountDeletions: 2,
       spentAdjustments: 5,
@@ -133,6 +135,8 @@ describe("GET /api/admin/nav-counts", () => {
     expect(body.data).toEqual({
       messages: 3,
       supportConversations: 0,
+      supportHandoff: 0,
+      supportActiveUnread: 0,
       baComplaints: 0,
       accountDeletions: 0,
       spentAdjustments: 0,

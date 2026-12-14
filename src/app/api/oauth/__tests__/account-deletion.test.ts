@@ -227,7 +227,7 @@ describe("/api/oauth/account/deletion", () => {
     expect(mockRateLimit).toHaveBeenCalledWith("user:user-1", "account-deletion-cancel");
     expect(prismaMock.accountDeletionRequest.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { userId: "user-1", status: "PENDING" },
+          where: { userId: "user-1", status: { in: ["PENDING", "FAILED"] } },
       })
     );
   });

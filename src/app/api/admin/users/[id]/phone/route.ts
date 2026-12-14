@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { requireAdminSupportAccess, supportError, supportReasonSchema } from "@/lib/admin-support";
+import { hasAdminPermission } from "@/lib/admin-permissions";
+import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
+import { requireAdminStepUp } from "@/lib/admin-totp";
 import {
   AccountSecurityError,
   changeUserPhoneByAdmin,
@@ -23,12 +26,27 @@ type Context = { params: Promise<{ id: string }> };
 
 export async function GET(request: NextRequest, { params }: Context) {
   try {
-    const access = await requireAdminSupportAccess(request, "users:phone:write", {
-      write: false,
-      stepUp: true,
-      rateLimitKey: "user:phone-preflight",
-    });
-    if (!access.ok) return access.response;
+    const admin = await verifyAuth(request);
+    if (!admin) {
+      return NextResponse.json(
+        { success: false, error: { code: "UNAUTHORIZED", message: "未授权" } },
+        { status: 401 }
+      );
+    }
+    if (
+      !hasAdminPermission(admin, "users:phone:request") &&
+      !hasAdminPermission(admin, "users:phone:write")
+    ) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "权限不足：手机号换绑" } },
+        { status: 403 }
+      );
+    }
+    const limited = await checkAdminRateLimit(request, "user:phone-preflight", admin.id);
+    if (limited) return limited;
+    const stepUpResponse = await requireAdminStepUp(request, admin);
+    if (stepUpResponse) return stepUpResponse;
+
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
     const parsed = phoneSchema.safeParse(new URL(request.url).searchParams.get("newPhone"));

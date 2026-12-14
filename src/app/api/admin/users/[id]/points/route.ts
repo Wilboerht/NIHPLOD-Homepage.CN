@@ -17,7 +17,7 @@ import { requireMoneyOperationTotp } from "@/lib/admin-totp";
 import { isPointsAdjustApprovalRequired } from "@/lib/admin-approval-policy";
 import { isAdminApprovalEnforced } from "@/lib/admin-approval-guard";
 import {
-  assertDirectPointsLimit,
+  consumeDirectLimitTx,
   DirectMoneyLimitExceededError,
 } from "@/lib/admin-direct-limits";
 import { parseAdminJsonBody } from "@/lib/request-body";
@@ -178,39 +178,19 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
     const { amount, note, requestId, totpCode } = parsed.data;
 
-    if (isAdminApprovalEnforced() && admin.role !== "owner") {
-      if (isPointsAdjustApprovalRequired(amount)) {
-        return NextResponse.json(
-          {
-            success: false,
-            error: {
-              code: "APPROVAL_REQUIRED",
-              message: "该操作需要 owner 审批，请前往审批中心提交申请",
-              details: { policyKey: "points.adjust" },
-            },
+    const enforceDirectLimit = isAdminApprovalEnforced() && admin.role !== "owner";
+    if (enforceDirectLimit && isPointsAdjustApprovalRequired(amount)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "APPROVAL_REQUIRED",
+            message: "该操作需要 owner 审批，请前往审批中心提交申请",
+            details: { policyKey: "points.adjust" },
           },
-          { status: 403 }
-        );
-      }
-      // 单笔阈值可被拆单绕过：非 owner 直连操作还受日累计上限约束
-      try {
-        await assertDirectPointsLimit(admin.id, amount);
-      } catch (error) {
-        if (error instanceof DirectMoneyLimitExceededError) {
-          return NextResponse.json(
-            {
-              success: false,
-              error: {
-                code: "APPROVAL_REQUIRED",
-                message: `今日直连调整已累计 ${error.used} 分，本次 ${error.requested} 分将超过上限 ${error.cap} 分，请提交 owner 审批`,
-                details: { policyKey: "points.adjust", reason: "cumulative" },
-              },
-            },
-            { status: 403 }
-          );
-        }
-        throw error;
-      }
+        },
+        { status: 403 }
+      );
     }
 
     // 资金类操作：二次验证（TOTP / 备用码）
@@ -242,6 +222,11 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const result = await prisma.$transaction(async (tx) => {
       const adjusted = await adjustPoints(tx, { userId: id, amount, reference, note });
       if (adjusted.duplicated) return { duplicated: true, available: null as number | null };
+      // 与积分变动同事务占用日累计额度：重复请求不重复占额度，
+      // 并发/业务失败都会随事务回滚。
+      if (enforceDirectLimit) {
+        await consumeDirectLimitTx(tx, { adminId: admin.id, kind: "points", amount });
+      }
       const balance = await tx.pointBalance.findUnique({
         where: { userId: id },
         select: { available: true },
@@ -272,6 +257,19 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       { headers: { "Cache-Control": "no-store, max-age=0" } }
     );
   } catch (error) {
+    if (error instanceof DirectMoneyLimitExceededError) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "APPROVAL_REQUIRED",
+            message: `今日直连调整已累计 ${error.used} 分，本次 ${error.requested} 分将超过上限 ${error.cap} 分，请提交 owner 审批`,
+            details: { policyKey: "points.adjust", reason: "cumulative" },
+          },
+        },
+        { status: 403 }
+      );
+    }
     apiConsole.error("[AdminUserPoints] 调整失败:", error);
     return NextResponse.json(
       { success: false, error: { code: "INTERNAL_ERROR", message: "积分调整失败" } },

@@ -98,7 +98,7 @@ beforeEach(() => {
         counts: { unread: 2, handoff: 1 },
       });
     }
-    if (url.endsWith("/conversations/c1")) {
+    if (url.startsWith("/api/admin/customer-service/conversations/c1")) {
       return Promise.resolve(detail);
     }
     return Promise.reject(new Error(`unexpected url: ${url}`));
@@ -126,7 +126,9 @@ describe("客服工作台页面", () => {
 
     expect(await screen.findByText("你好，我想咨询屏障修护")).toBeInTheDocument();
     expect(screen.getByLabelText("回复内容")).toBeInTheDocument();
-    expect(apiGetMock).toHaveBeenCalledWith("/api/admin/customer-service/conversations/c1");
+    expect(apiGetMock).toHaveBeenCalledWith(
+      expect.stringContaining("/api/admin/customer-service/conversations/c1")
+    );
   });
 
   it("Enter 发送回复，Shift+Enter 换行不发送", async () => {
@@ -137,21 +139,26 @@ describe("客服工作台页面", () => {
 
     fireEvent.change(textarea, { target: { value: "您好，稍等我看一下" } });
     fireEvent.keyDown(textarea, { key: "Enter", shiftKey: true });
-    expect(apiPostMock).not.toHaveBeenCalled();
+    expect(apiPostMock).not.toHaveBeenCalledWith(
+      expect.stringContaining("/messages"),
+      expect.anything()
+    );
 
     fireEvent.keyDown(textarea, { key: "Enter" });
     await waitFor(() =>
       expect(apiPostMock).toHaveBeenCalledWith(
         "/api/admin/customer-service/conversations/c1/messages",
-        {
+        expect.objectContaining({
           content: "您好，稍等我看一下",
           clientMessageId: expect.any(String),
-        }
+          readUpToMessageId: "m1",
+        })
       )
     );
   });
 
   it("渲染用户发送的图片附件", async () => {
+    apiPostMock.mockResolvedValue({});
     apiGetMock.mockImplementation((url: string) => {
       if (url.endsWith("/conversations")) {
         return Promise.resolve({
@@ -160,7 +167,7 @@ describe("客服工作台页面", () => {
           counts: { unread: 0, handoff: 0 },
         });
       }
-      if (url.endsWith("/conversations/c1")) {
+      if (url.startsWith("/api/admin/customer-service/conversations/c1")) {
         return Promise.resolve({
           ...detail,
           messages: [

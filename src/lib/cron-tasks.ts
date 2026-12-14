@@ -78,6 +78,8 @@ import {
   sendRedemptionExpiryReminders,
 } from "./ops-alert";
 import { scanAdvisorAlerts } from "./advisor-alert";
+import { scanSupportSlaAlerts } from "./support-alert";
+import { cleanupDirectLimitCounters } from "./admin-direct-limits";
 import {
   cleanupSystemAlertDismissals,
   cleanupSystemAlertEvents,
@@ -86,7 +88,10 @@ import {
 import { getSystemAlertDefinition } from "./system-alerts";
 import { notifyWithCooldown } from "./alert-notify";
 import { cleanupExpiredAdvisorData } from "./advisor-retention";
-import { purgePendingSupportChatAttachments } from "./support-chat-cleanup";
+import {
+  purgeExpiredSupportChatAttachments,
+  purgePendingSupportChatAttachments,
+} from "./support-chat-cleanup";
 import { scanBaCertificateAlerts } from "./ba-certificate-notify";
 import { syncAllEmailAccounts } from "./email/imap-sync";
 import { cleanupEmailData } from "./email/retention";
@@ -152,6 +157,8 @@ const TASK_KEYS: Record<string, string> = {
   "Ops Daily Digest": "ops-daily-digest",
   "Gift Low Stock Alert": "gift-low-stock-alert",
   "Advisor Health Alert": "advisor-health-alert",
+  "Support SLA Alerts": "support-sla-alerts",
+  "Cleanup Direct Limit Counters": "cleanup-direct-limit-counters",
   "Send Redemption Expiry Reminders": "send-redemption-expiry-reminders",
   "Send Retest Reminders": "send-retest-reminders",
   "Process Media Deletion Tasks": "process-media-deletion-tasks",
@@ -165,6 +172,7 @@ const TASK_KEYS: Record<string, string> = {
   "Cleanup Notification Outbox": "cleanup-notification-outbox",
   "Cleanup Advisor Data": "cleanup-advisor-data",
   "Purge Pending Chat Media": "purge-pending-chat-media",
+  "Purge Expired Chat Media": "purge-expired-chat-media",
   "Auto Complete Redemptions": "auto-complete-redemptions",
   "Close Stale After-Sales": "close-stale-after-sales",
   "After-Sales Aging Alert": "after-sales-aging-alert",
@@ -973,6 +981,34 @@ const tasks: ScheduledTask[] = [
     },
   },
   {
+    name: "Support SLA Alerts",
+    // 每 10 分钟检查待人工超时/已接待未读超时；可选超时未接管自动恢复 AI
+    cronExpression: "*/10 * * * *",
+    isCleanup: true,
+    suppressFailureAlert: true,
+    handler: async () => {
+      const result = await scanSupportSlaAlerts();
+      if (result.alerted) {
+        apiConsole.warn(
+          `[Cron] 客服 SLA 告警: 待人工 ${result.handoffCount}，已接待未读 ${result.activeUnreadCount}，自动恢复 AI ${result.autoResumed}`
+        );
+      }
+    },
+  },
+  {
+    name: "Cleanup Direct Limit Counters",
+    cronExpression: "50 4 * * *",
+    isCleanup: true,
+    suppressFailureAlert: true,
+    handler: async () => {
+      const deleted = await cleanupDirectLimitCounters(30);
+      if (deleted > 0) {
+        apiConsole.info(`[Cron] 直连资金限额计数器清理完成: ${deleted} 条`);
+      }
+      markCleanupOk("直连资金限额计数器");
+    },
+  },
+  {
     name: "Send Redemption Expiry Reminders",
     // 每天 09:10：兑换待履约临期 T-7 / T-1 提醒（运营群）
     cronExpression: "10 9 * * *",
@@ -1161,6 +1197,29 @@ const tasks: ScheduledTask[] = [
       } catch (error) {
         apiConsole.error("[Cron] 客服会话图片清理失败:", error);
         markCleanupFailed("客服会话图片");
+        throw error;
+      }
+    },
+  },
+  {
+    name: "Purge Expired Chat Media",
+    // 每天清理超过独立保留期的会话图片；默认 90 天，0 关闭
+    cronExpression: "55 4 * * *",
+    isCleanup: true,
+    suppressFailureAlert: true,
+    handler: async () => {
+      try {
+        const result = await purgeExpiredSupportChatAttachments();
+        if (result.disabled) return;
+        if (result.scanned > 0) {
+          apiConsole.info(
+            `[Cron] 客服过期图片清理: 删除 ${result.deleted} / 扫描 ${result.scanned}，媒体任务 ${result.queued}`
+          );
+        }
+        markCleanupOk("客服过期图片");
+      } catch (error) {
+        apiConsole.error("[Cron] 客服过期图片清理失败:", error);
+        markCleanupFailed("客服过期图片");
         throw error;
       }
     },

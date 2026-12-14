@@ -9,6 +9,7 @@ import {
   ADVISOR_CHANNEL,
   hasAdvisorHumanAccess,
   markConversationReadForAdminTx,
+  markConversationReadForAdminUpToTx,
   SUPPORT_SENDER,
 } from "@/lib/advisor-support";
 import {
@@ -17,8 +18,10 @@ import {
   SupportAdminCapacityError,
   SupportQueueOrderError,
 } from "@/lib/support-conversation-state";
-import { createAuditLog } from "@/lib/audit";
+import { createAuditLogTx } from "@/lib/audit";
+import { csrfForbiddenResponse, validateCSRFToken } from "@/lib/csrf";
 import { buildAdminProductCards } from "@/lib/advisor-admin-product-cards";
+import { notifyAdvisorHumanReply } from "@/lib/support-reply-notify";
 import { apiConsole } from "@/lib/logger";
 import {
   buildSupportChatAttachmentMetadata,
@@ -38,6 +41,8 @@ const BodySchema = z
       .trim()
       .regex(/^[0-9A-Za-z_-]{8,128}$/)
       .optional(),
+    /** 客户端当前已看到的最新消息；只把该游标之前标为已读 */
+    readUpToMessageId: z.string().trim().max(128).optional(),
   })
   .refine(
     (value) =>
@@ -57,6 +62,7 @@ class AttachmentBindingError extends Error {
 }
 
 export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  if (!validateCSRFToken(request)) return csrfForbiddenResponse();
   try {
     const admin = await verifyAuth(request);
     if (!admin) {
@@ -71,7 +77,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         { status: 403 }
       );
     }
-    const limited = await checkAdminRateLimit(request, "admin-write", admin.id);
+    const limited = await checkAdminRateLimit(request, "support-conversations-write", admin.id);
     if (limited) return limited;
 
     const { id } = await params;
@@ -88,7 +94,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       );
     }
 
-    const { content, attachmentId, productIds, clientMessageId } = parsed.data;
+    const { content, attachmentId, productIds, clientMessageId, readUpToMessageId } =
+      parsed.data;
     const uniqueProductIds = [...new Set(productIds)].slice(0, 3);
     if (uniqueProductIds.some((id) => !validateCUID(id))) {
       return NextResponse.json(
@@ -134,6 +141,27 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         },
         { status: 403 }
       );
+    }
+
+    let readCursor: { id: string; createdAt: Date } | null = null;
+    if (readUpToMessageId) {
+      if (!validateCUID(readUpToMessageId)) {
+        return NextResponse.json(
+          { success: false, error: { code: "INVALID_PARAMS", message: "已读游标无效" } },
+          { status: 400 }
+        );
+      }
+      const cursorRow = await prisma.supportMessage.findFirst({
+        where: { id: readUpToMessageId, conversationId: conversation.id },
+        select: { id: true, createdAt: true },
+      });
+      if (!cursorRow) {
+        return NextResponse.json(
+          { success: false, error: { code: "INVALID_PARAMS", message: "已读游标不属于该会话" } },
+          { status: 400 }
+        );
+      }
+      readCursor = cursorRow;
     }
 
     // 管理端重试/网络超时幂等：同一 clientMessageId 只落一条 ADMIN 消息。
@@ -272,8 +300,32 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
             userUnreadCount: { increment: 1 },
           },
         });
-        // 只标记本次回复前已存在的用户消息为已读，并重算未读；不直接置 0。
-        await markConversationReadForAdminTx(tx, conversation.id, now);
+        // 有游标时只标记到客户端已看到的消息；旧客户端回退为“截至当前”。
+        if (readCursor) {
+          await markConversationReadForAdminUpToTx(tx, conversation.id, readCursor);
+        } else {
+          await markConversationReadForAdminTx(tx, conversation.id, now);
+        }
+        await createAuditLogTx(tx, {
+          action: "advisor_conversation_reply",
+          targetType: "support_conversation",
+          targetId: conversation.id,
+          detail: {
+            messageId: created.id,
+            contentLength: created.content.length,
+            hasAttachment: Boolean(attachmentRef),
+            attachmentId: attachmentRef?.attachmentId ?? null,
+            readUpToMessageId: readCursor?.id ?? null,
+          },
+          actorType: "ADMIN",
+          actorEmail: admin.email,
+          actorName: admin.name,
+          actorRole: admin.role,
+          authMethod: "session",
+          sessionJti: admin.jti,
+          adminId: admin.id,
+          request,
+        });
         return created;
       });
     } catch (error) {
@@ -340,24 +392,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       throw error;
     }
 
-    void createAuditLog({
-      action: "advisor_conversation_reply",
-      targetType: "support_conversation",
-      targetId: conversation.id,
-      detail: {
-        messageId: message.id,
-        contentLength: message.content.length,
-        hasAttachment: Boolean(attachmentRef),
-        attachmentId: attachmentRef?.attachmentId ?? null,
-      },
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      authMethod: "session",
-      sessionJti: admin.jti,
-      adminId: admin.id,
-      request,
+    void notifyAdvisorHumanReply({
+      conversationId: conversation.id,
+      userId: conversation.userId,
+      replyPreview: message.content,
+      adminName: admin.name || null,
+      occurredAt: message.createdAt,
     });
 
     return NextResponse.json({

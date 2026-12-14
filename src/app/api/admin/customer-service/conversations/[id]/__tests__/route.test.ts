@@ -6,13 +6,14 @@ const mocks = vi.hoisted(() => ({
   findAdmins: vi.fn(),
   verifyAuth: vi.fn(),
   hasPermission: vi.fn(),
-  markRead: vi.fn(),
+  audit: vi.fn(),
   listMessagesPage: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     supportConversation: { findFirst: mocks.findFirst },
+    supportCsat: { findFirst: vi.fn().mockResolvedValue(null) },
     admin: { findMany: mocks.findAdmins },
   },
 }));
@@ -34,20 +35,29 @@ vi.mock("@/lib/advisor-support", () => ({
   },
   listMessagesPage: mocks.listMessagesPage,
   hasAdvisorHumanAccess: (level: string) => level === "DIAMOND",
-  serializeSupportMessage: (message: {
+  serializeSupportMessageForAdmin: (message: {
     id: string;
     senderType: string;
     content: string;
     metadata: unknown;
+    readByUserAt?: Date | null;
     createdAt: Date;
   }) => ({
     id: message.id,
     senderType: message.senderType,
     content: message.content,
     metadata: message.metadata ?? null,
+    readByUserAt: message.readByUserAt?.toISOString() ?? null,
     createdAt: message.createdAt.toISOString(),
   }),
-  markConversationReadForAdmin: mocks.markRead,
+}));
+vi.mock("@/lib/csrf", () => ({
+  validateCSRFToken: vi.fn().mockReturnValue(true),
+  csrfForbiddenResponse: vi.fn(),
+}));
+vi.mock("@/lib/audit", () => ({
+  createAuditLog: mocks.audit,
+  createAuditLogTx: mocks.audit,
 }));
 vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn(), log: vi.fn() },
@@ -100,6 +110,7 @@ function messageRow(overrides: Record<string, unknown> = {}) {
     clientMessageId: null,
     content: "你好",
     metadata: null,
+    readByUserAt: null,
     createdAt: new Date("2026-12-09T09:59:00.000Z"),
     ...overrides,
   };
@@ -116,7 +127,6 @@ describe("GET /api/admin/customer-service/conversations/[id]", () => {
       jti: "jti-1",
     });
     mocks.hasPermission.mockReturnValue(true);
-    mocks.markRead.mockResolvedValue(0);
     mocks.findFirst.mockResolvedValue(conversation());
     mocks.findAdmins.mockResolvedValue([]);
     mocks.listMessagesPage.mockResolvedValue({
@@ -131,17 +141,18 @@ describe("GET /api/admin/customer-service/conversations/[id]", () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(mocks.markRead).not.toHaveBeenCalled();
     expect(mocks.listMessagesPage).toHaveBeenCalledWith(CONVERSATION_ID, {
       beforeId: null,
       limit: 50,
     });
     expect(body.data.user.phone).not.toBe("13800138000");
     expect(body.data.conversation.adminUnreadCount).toBe(2);
-    expect(body.data.markedRead).toBe(false);
     expect(body.data.history).toEqual({ hasMore: false, nextCursor: null });
     expect(body.data.actions).toEqual({
       canReply: true,
+      canClaim: false,
+      canRelease: false,
+      canTransfer: false,
       canClose: true,
       canResumeAi: false,
     });
@@ -158,14 +169,13 @@ describe("GET /api/admin/customer-service/conversations/[id]", () => {
     expect(body.data.actions.canReply).toBe(false);
   });
 
-  it("markRead=1 且存在未读时才标记已读", async () => {
+  it("GET 不再写已读（改由 POST /read 处理）", async () => {
     const response = await GET(request("?markRead=1"), context());
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(mocks.markRead).toHaveBeenCalledWith(CONVERSATION_ID);
-    expect(body.data.markedRead).toBe(true);
-    expect(body.data.conversation.adminUnreadCount).toBe(0);
+    expect(mocks.audit).not.toHaveBeenCalled();
+    expect(body.data.conversation.adminUnreadCount).toBe(2);
   });
 
   it("支持 before 游标分页并透传管理员姓名", async () => {
@@ -204,7 +214,6 @@ describe("GET /api/admin/customer-service/conversations/[id]", () => {
     const response = await GET(request(), context());
 
     expect(response.status).toBe(404);
-    expect(mocks.markRead).not.toHaveBeenCalled();
   });
 
   it("returns 403 without support conversation read permission", async () => {

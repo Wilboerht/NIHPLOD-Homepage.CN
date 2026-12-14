@@ -10,6 +10,7 @@ vi.mock("@/lib/prisma", () => ({
 import {
   assertDirectPointsLimit,
   assertDirectRefundLimit,
+  consumeDirectLimitTx,
   DirectMoneyLimitExceededError,
 } from "../admin-direct-limits";
 
@@ -44,6 +45,50 @@ describe("admin direct money limits", () => {
       DirectMoneyLimitExceededError
     );
     expect(queryMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("事务内消费额度：计数器不存在时按审计汇总初始化", async () => {
+    const tx = {
+      $queryRaw: vi
+        .fn()
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ total: BigInt(4000) }]),
+      adminDirectLimitCounter: {
+        findUnique: vi.fn().mockResolvedValue(null),
+        create: vi.fn().mockResolvedValue({}),
+        update: vi.fn().mockResolvedValue({}),
+      },
+    };
+    await consumeDirectLimitTx(tx as never, {
+      adminId: "admin-1",
+      kind: "points",
+      amount: 500,
+    });
+    expect(tx.adminDirectLimitCounter.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ adminId: "admin-1", kind: "points", used: 4000 }),
+    });
+    expect(tx.adminDirectLimitCounter.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: { used: { increment: 500 } } })
+    );
+  });
+
+  it("事务内消费额度：已用 + 本次超过上限时拒绝", async () => {
+    const tx = {
+      $queryRaw: vi.fn().mockResolvedValueOnce([]),
+      adminDirectLimitCounter: {
+        findUnique: vi.fn().mockResolvedValue({ id: "counter-1", used: 4000 }),
+        create: vi.fn(),
+        update: vi.fn(),
+      },
+    };
+    await expect(
+      consumeDirectLimitTx(tx as never, {
+        adminId: "admin-1",
+        kind: "points",
+        amount: 1001,
+      })
+    ).rejects.toBeInstanceOf(DirectMoneyLimitExceededError);
+    expect(tx.adminDirectLimitCounter.update).not.toHaveBeenCalled();
   });
 
   it("支持环境变量覆盖上限", async () => {

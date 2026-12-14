@@ -14,6 +14,7 @@ import { adjustPoints, lockPointBalance, withPointTxRetry } from "@/lib/points-l
 import { enqueueNotification } from "@/lib/notification-outbox";
 import { apiConsole } from "@/lib/logger";
 import { getRedemptionProtectionView } from "@/lib/redemption-protection";
+import { consumeDirectLimitTx } from "@/lib/admin-direct-limits";
 
 function envDays(name: string, fallback: number): number {
   const value = Number(process.env[name]);
@@ -293,6 +294,7 @@ export async function requestAfterSales(params: {
           data: {
             status: "AFTER_SALES_REQUESTED",
             afterSalesRequestedAt: now,
+            afterSalesRequestedById: actorType === "ADMIN" ? actorId : null,
             afterSalesReason: reason.trim(),
             afterSalesImages: images?.slice(0, 3) ?? [],
             afterSalesReviewedAt: null,
@@ -369,6 +371,7 @@ export async function reviewAfterSales(params: {
             status: true,
             productName: true,
             afterSalesRequestedAt: true,
+            afterSalesRequestedById: true,
             user: { select: { phone: true } },
           },
         });
@@ -377,6 +380,13 @@ export async function reviewAfterSales(params: {
         }
         if (redemption.status !== "AFTER_SALES_REQUESTED") {
           return { ok: false as const, code: "INVALID_STATUS", message: "当前状态不能审核售后" };
+        }
+        if (approve && redemption.afterSalesRequestedById === adminId) {
+          return {
+            ok: false as const,
+            code: "SELF_REVIEW_FORBIDDEN",
+            message: "不能审核自己代客提交的售后，请由其他客服/owner 处理",
+          };
         }
 
         const now = new Date();
@@ -575,10 +585,11 @@ export async function refundAfterSales(params: {
   redemptionId: string;
   adminId: string;
   note?: string;
+  enforceDirectLimit?: { adminId: string } | null;
 }): Promise<
   { ok: true; status: "REFUNDED"; points: number } | { ok: false; code: string; message: string }
 > {
-  const { redemptionId, adminId, note } = params;
+  const { redemptionId, adminId, note, enforceDirectLimit } = params;
   try {
     return await withPointTxRetry(() =>
       prisma.$transaction(async (tx) => {
@@ -616,6 +627,13 @@ export async function refundAfterSales(params: {
         }
         if (redemption.user.status === "DELETED") {
           return { ok: false as const, code: "USER_DELETED", message: "账号已注销，不能退分" };
+        }
+        if (enforceDirectLimit) {
+          await consumeDirectLimitTx(tx, {
+            adminId: enforceDirectLimit.adminId,
+            kind: "refund",
+            amount: redemption.points,
+          });
         }
 
         const now = new Date();

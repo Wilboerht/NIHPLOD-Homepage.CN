@@ -11,6 +11,7 @@ import { notifyWithCooldown } from "./alert-notify";
 import { getUtc8DayRange } from "./audit-integrity";
 import { APPROVAL_EXPIRING_SOON_MS } from "./admin-approval-policy";
 import { SITE_URL } from "./site-url";
+import { ADVISOR_CHANNEL, SUPPORT_STATUS } from "./advisor-support";
 import type { SpentOrderConflictResult } from "./spent-order-conflicts";
 
 const MINUTE = 60 * 1000;
@@ -386,6 +387,7 @@ export async function sendOpsDailyDigest(now = new Date()): Promise<void> {
     supportRepliesToday,
     supportRepliesPrev,
     supportPendingAgg,
+    supportActiveUnreadAgg,
     unreadAgg,
     applicationsPendingAgg,
     spentPendingAgg,
@@ -425,15 +427,35 @@ export async function sendOpsDailyDigest(now = new Date()): Promise<void> {
     prisma.user.count({ where: { createdAt: inRange(range.fromAt, range.toAt) } }),
     prisma.user.count({ where: { createdAt: inRange(previous.fromAt, previous.toAt) } }),
     prisma.supportMessage.count({
-      where: { senderType: "ADMIN", createdAt: inRange(range.fromAt, range.toAt) },
+      where: {
+        senderType: "ADMIN",
+        conversation: { channel: ADVISOR_CHANNEL },
+        createdAt: inRange(range.fromAt, range.toAt),
+      },
     }),
     prisma.supportMessage.count({
-      where: { senderType: "ADMIN", createdAt: inRange(previous.fromAt, previous.toAt) },
+      where: {
+        senderType: "ADMIN",
+        conversation: { channel: ADVISOR_CHANNEL },
+        createdAt: inRange(previous.fromAt, previous.toAt),
+      },
     }),
     prisma.supportConversation.aggregate({
       _count: true,
-      _min: { lastMessageAt: true },
-      where: { adminUnreadCount: { gt: 0 }, status: { not: "CLOSED" } },
+      _min: { handoffRequestedAt: true },
+      where: {
+        channel: ADVISOR_CHANNEL,
+        status: SUPPORT_STATUS.HUMAN_REQUESTED,
+      },
+    }),
+    prisma.supportConversation.aggregate({
+      _count: true,
+      _min: { lastUserMessageAt: true },
+      where: {
+        channel: ADVISOR_CHANNEL,
+        status: SUPPORT_STATUS.HUMAN_ACTIVE,
+        adminUnreadCount: { gt: 0 },
+      },
     }),
     prisma.contactMessage.aggregate({
       _count: true,
@@ -582,8 +604,12 @@ export async function sendOpsDailyDigest(now = new Date()): Promise<void> {
       applicationsPendingAgg._min.createdAt,
       now
     )}）`,
-    `- 客服待回复：${fmt(supportPendingAgg._count)} 个（最老 ${formatAge(
-      supportPendingAgg._min.lastMessageAt,
+    `- 待人工：${fmt(supportPendingAgg._count)} 个（最老 ${formatAge(
+      supportPendingAgg._min.handoffRequestedAt,
+      now
+    )}）`,
+    `- 已接待未读：${fmt(supportActiveUnreadAgg._count)} 个（最老 ${formatAge(
+      supportActiveUnreadAgg._min.lastUserMessageAt,
       now
     )}）`,
     `- 审批待处理：${fmt(approvalsPending)} 笔（${expiringHours} 小时内临期 ${fmt(
@@ -655,8 +681,12 @@ export async function sendOpsDailyDigest(now = new Date()): Promise<void> {
       redemptionsPendingAgg._min.createdAt,
       now
     )}）`,
-    `- 客服待回复：${fmt(supportPendingAgg._count)} 个（最老 ${formatAge(
-      supportPendingAgg._min.lastMessageAt,
+    `- 待人工：${fmt(supportPendingAgg._count)} 个（最老 ${formatAge(
+      supportPendingAgg._min.handoffRequestedAt,
+      now
+    )}）`,
+    `- 已接待未读：${fmt(supportActiveUnreadAgg._count)} 个（最老 ${formatAge(
+      supportActiveUnreadAgg._min.lastUserMessageAt,
       now
     )}）`,
     "",

@@ -41,32 +41,18 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   if (rateLimitResponse) return rateLimitResponse;
 
   const { id } = await params;
-  const includeSensitive = hasAdminPermission(admin, "ba:complaints:sensitive:read");
+  // 默认永不返回敏感联系方式/证据；必须走 /reveal + TOTP + 严格审计。
   const result = await baActorRequest<BaComplaintDetailData>(
     admin,
     `/api/internal/admin/complaints/${encodeURIComponent(id)}`,
-    { query: { includeSensitive: includeSensitive ? "true" : "false" } }
+    { query: { includeSensitive: "false" } }
   );
   if (!result.ok) return mapBaError(result);
-  if (includeSensitive) {
-    await createAuditLog({
-      action: "ba_complaint_view",
-      targetType: "ba_complaint",
-      targetId: id,
-      detail: { sensitive: true },
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      adminId: admin.id,
-      request,
-    }).catch((error) => logger.error("[BAComplaint] 查看审计写入失败", { error: String(error) }));
-  }
 
   return NextResponse.json(
     {
       success: true,
-      data: { ...result.data, sensitive: includeSensitive },
+      data: { ...result.data, sensitive: false },
     },
     { headers: { "Cache-Control": "no-store" } }
   );

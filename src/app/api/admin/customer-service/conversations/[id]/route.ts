@@ -5,16 +5,16 @@ import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { maskPhone } from "@/lib/mask-phone";
-import { createAuditLog } from "@/lib/audit";
+import { createAuditLog, createAuditLogTx } from "@/lib/audit";
+import { csrfForbiddenResponse, validateCSRFToken } from "@/lib/csrf";
 import {
   ADVISOR_CHANNEL,
   SUPPORT_SENDER,
   SUPPORT_STATUS,
   hasAdvisorHumanAccess,
   listMessagesPage,
-  markConversationReadForAdmin,
   markConversationReadForAdminTx,
-  serializeSupportMessage,
+  serializeSupportMessageForAdmin,
 } from "@/lib/advisor-support";
 import {
   isSupportStateConflict,
@@ -28,8 +28,10 @@ const DetailQuerySchema = z.object({
   /** 加载某条消息之前（更早）的一页；游标为消息 id */
   before: z.string().max(128).optional(),
   limit: z.coerce.number().int().min(1).max(100).default(50),
-  /** 显式标记已读：仅在用户主动查看（点击/输入/滚动）时由前端传 1，轮询不写库 */
-  markRead: z.enum(["0", "1"]).default("0"),
+  /** 兼容旧客户端：已读改为 POST /read，GET 不再写库 */
+  markRead: z.enum(["0", "1"]).optional(),
+  /** 首次打开会话时传 1，写入去重后的查看审计；轮询不传 */
+  auditView: z.enum(["0", "1"]).default("0"),
 });
 
 const BodySchema = z.object({
@@ -58,7 +60,10 @@ export async function GET(
         { status: 403 }
       );
     }
-    const limited = await checkAdminRateLimit(request, "admin-read", admin.id);
+    const limited = await checkAdminRateLimit(request, "support-conversations-read", admin.id, {
+      maxRequests: 120,
+      windowMs: 60 * 1000,
+    });
     if (limited) return limited;
 
     const { id } = await params;
@@ -68,6 +73,7 @@ export async function GET(
       before: new URL(request.url).searchParams.get("before") || undefined,
       limit: new URL(request.url).searchParams.get("limit") || undefined,
       markRead: new URL(request.url).searchParams.get("markRead") || undefined,
+      auditView: new URL(request.url).searchParams.get("auditView") || undefined,
     });
     if (!parsed.success) {
       return NextResponse.json(
@@ -85,6 +91,7 @@ export async function GET(
     const conversation = await prisma.supportConversation.findFirst({
       where: { id, channel: ADVISOR_CHANNEL },
       include: {
+        _count: { select: { notes: true } },
         user: {
           select: {
             id: true,
@@ -119,6 +126,12 @@ export async function GET(
     if (conversation.assignedAdminId && !adminIds.includes(conversation.assignedAdminId)) {
       adminIds.push(conversation.assignedAdminId);
     }
+    if (
+      conversation.lastClosedByAdminId &&
+      !adminIds.includes(conversation.lastClosedByAdminId)
+    ) {
+      adminIds.push(conversation.lastClosedByAdminId);
+    }
     const admins = adminIds.length
       ? await prisma.admin.findMany({
           where: { id: { in: adminIds } },
@@ -129,12 +142,41 @@ export async function GET(
     const assignedAdminName = conversation.assignedAdminId
       ? adminNameById.get(conversation.assignedAdminId) ?? null
       : null;
+    const latestCsat = await prisma.supportCsat.findFirst({
+      where: { conversationId: conversation.id },
+      orderBy: { createdAt: "desc" },
+      select: { rating: true, comment: true, createdAt: true, supportAdminId: true },
+    });
 
-    // 仅在显式 markRead=1 且确实有未读时写库，轮询不再产生写放大
-    const markedRead = parsed.data.markRead === "1" && conversation.adminUnreadCount > 0;
-    const adminUnreadCount = markedRead
-      ? await markConversationReadForAdmin(conversation.id)
-      : conversation.adminUnreadCount;
+    if (parsed.data.auditView === "1") {
+      // 同一管理员/会话 5 分钟内合并一条查看审计，避免 8s 轮询刷审计。
+      const recentView = await prisma.auditLog.findFirst({
+        where: {
+          action: "advisor_conversation_view",
+          targetType: "support_conversation",
+          targetId: conversation.id,
+          adminId: admin.id,
+          createdAt: { gte: new Date(Date.now() - 5 * 60 * 1000) },
+        },
+        select: { id: true },
+      });
+      if (!recentView) {
+        await createAuditLog({
+          action: "advisor_conversation_view",
+          targetType: "support_conversation",
+          targetId: conversation.id,
+          detail: { messageCount: page.messages.length, status: conversation.status },
+          actorType: "ADMIN",
+          actorEmail: admin.email,
+          actorName: admin.name,
+          actorRole: admin.role,
+          authMethod: "session",
+          sessionJti: admin.jti,
+          adminId: admin.id,
+          request,
+        });
+      }
+    }
 
     const now = Date.now();
     const aiGenerating =
@@ -143,6 +185,13 @@ export async function GET(
 
     const canWrite = hasAdminPermission(admin, "support:conversations:write");
     const canHumanReply = canWrite && hasAdvisorHumanAccess(conversation.user.membershipLevel);
+    const isHumanStatus =
+      conversation.status === SUPPORT_STATUS.HUMAN_REQUESTED ||
+      conversation.status === SUPPORT_STATUS.HUMAN_ACTIVE;
+    const canRelease =
+      canWrite &&
+      conversation.status === SUPPORT_STATUS.HUMAN_ACTIVE &&
+      conversation.assignedAdminId === admin.id;
     return NextResponse.json({
       success: true,
       data: {
@@ -156,7 +205,11 @@ export async function GET(
           handoffRequestedAt: conversation.handoffRequestedAt?.toISOString() ?? null,
           assignedAdminId: conversation.assignedAdminId,
           assignedAdminName,
-          adminUnreadCount,
+          tags: conversation.tags,
+          notesCount: conversation._count?.notes ?? 0,
+          lastClosedAt: conversation.lastClosedAt?.toISOString() ?? null,
+          lastClosedByAdminId: conversation.lastClosedByAdminId ?? null,
+          adminUnreadCount: conversation.adminUnreadCount,
           userUnreadCount: conversation.userUnreadCount,
           aiGenerating,
           aiGeneratingAt: conversation.aiGeneratingAt?.toISOString() ?? null,
@@ -170,7 +223,7 @@ export async function GET(
           membershipLevel: conversation.user.membershipLevel,
         },
         messages: page.messages.map((message) => ({
-          ...serializeSupportMessage(message),
+          ...serializeSupportMessageForAdmin(message),
           adminName: message.adminId
             ? adminNameById.get(message.adminId) ?? null
             : null,
@@ -179,9 +232,21 @@ export async function GET(
           hasMore: page.hasMore,
           nextCursor: page.nextCursor,
         },
-        markedRead,
+        csat: latestCsat
+          ? {
+              rating: latestCsat.rating,
+              comment: latestCsat.comment ?? null,
+              createdAt: latestCsat.createdAt.toISOString(),
+              supportAdminName: latestCsat.supportAdminId
+                ? (adminNameById.get(latestCsat.supportAdminId) ?? null)
+                : null,
+            }
+          : null,
         actions: {
           canReply: canHumanReply,
+          canClaim: canWrite && conversation.status === SUPPORT_STATUS.HUMAN_REQUESTED,
+          canRelease,
+          canTransfer: canWrite && isHumanStatus,
           canClose: canWrite && conversation.status !== SUPPORT_STATUS.CLOSED,
           canResumeAi: canWrite && conversation.status !== SUPPORT_STATUS.AI_ACTIVE,
         },
@@ -200,6 +265,7 @@ export async function PATCH(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  if (!validateCSRFToken(request)) return csrfForbiddenResponse();
   try {
     const admin = await verifyAuth(request);
     if (!admin) {
@@ -214,7 +280,7 @@ export async function PATCH(
         { status: 403 }
       );
     }
-    const limited = await checkAdminRateLimit(request, "admin-write", admin.id);
+    const limited = await checkAdminRateLimit(request, "support-conversations-write", admin.id);
     if (limited) return limited;
 
     const { id } = await params;
@@ -230,7 +296,13 @@ export async function PATCH(
 
     const conversation = await prisma.supportConversation.findFirst({
       where: { id, channel: ADVISOR_CHANNEL },
-      select: { id: true, status: true, closedAt: true, stateVersion: true },
+      select: {
+        id: true,
+        status: true,
+        closedAt: true,
+        stateVersion: true,
+        assignedAdminId: true,
+      },
     });
     if (!conversation) {
       return NextResponse.json(
@@ -261,7 +333,9 @@ export async function PATCH(
     const now = new Date();
     const nextStatus = closing ? SUPPORT_STATUS.CLOSED : SUPPORT_STATUS.AI_ACTIVE;
     const systemContent = closing
-      ? "人工顾问已结束本次会话。您可以继续留言，或再次点击转人工。"
+      ? conversation.status === SUPPORT_STATUS.HUMAN_ACTIVE
+        ? "人工顾问已结束本次会话。您可以继续留言，或再次点击转人工。"
+        : "本次顾问会话已结束。您可以继续留言，或再次点击转人工。"
       : "已恢复 AI 顾问，继续为您服务。";
 
     let updated;
@@ -286,9 +360,30 @@ export async function PATCH(
             handoffRequestedAt: null,
             lastMessageAt: systemMessage.createdAt,
             userUnreadCount: { increment: 1 },
+            // 关闭/恢复 AI 后释放接待归属，避免“接待人”残留和旧 lease 阻塞新客服。
+            assignedAdminId: null,
+            assignedAdminAt: null,
           },
         });
         await markConversationReadForAdminTx(tx, conversation.id, now);
+        await createAuditLogTx(tx, {
+          action: closing ? "advisor_conversation_close" : "advisor_conversation_resume_ai",
+          targetType: "support_conversation",
+          targetId: conversation.id,
+          detail: {
+            previousStatus: conversation.status,
+            status: nextStatus,
+            systemMessageId: systemMessage.id,
+          },
+          actorType: "ADMIN",
+          actorEmail: admin.email,
+          actorName: admin.name,
+          actorRole: admin.role,
+          authMethod: "session",
+          sessionJti: admin.jti,
+          adminId: admin.id,
+          request,
+        });
         return tx.supportConversation.findUniqueOrThrow({ where: { id: conversation.id } });
       });
     } catch (error) {
@@ -300,21 +395,6 @@ export async function PATCH(
       }
       throw error;
     }
-
-    void createAuditLog({
-      action: closing ? "advisor_conversation_close" : "advisor_conversation_resume_ai",
-      targetType: "support_conversation",
-      targetId: conversation.id,
-      detail: { status: updated.status },
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      authMethod: "session",
-      sessionJti: admin.jti,
-      adminId: admin.id,
-      request,
-    });
 
     return NextResponse.json({
       success: true,

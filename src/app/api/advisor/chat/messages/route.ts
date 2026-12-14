@@ -10,6 +10,7 @@ import {
   buildAdvisorHandoffMessage,
   buildAdvisorHistoryUpTo,
   getOrCreateAdvisorConversation,
+  getAdvisorCsatState,
   hasAdvisorAccess,
   hasAdvisorHumanAccess,
   isAdvisorHandoffRequest,
@@ -18,6 +19,8 @@ import {
   listRecentMessages,
   loadAdvisorMember,
   markConversationReadForUser,
+  markConversationReadForUserUpTo,
+  markConversationReadForAdminTx,
   mergeProfileData,
   profileJson,
   readProfileData,
@@ -125,8 +128,12 @@ export const GET = withUserOrOAuthAuth(async (request: NextRequest, payload) => 
     beforeId: beforeId && isSupportReportId(beforeId) ? beforeId : null,
     limit: Number.isFinite(limitRaw) ? limitRaw : 30,
   });
-  if (conversation.userUnreadCount > 0) {
-    await markConversationReadForUser(conversation.id);
+  const newestMessage = page.messages[page.messages.length - 1];
+  if (conversation.userUnreadCount > 0 && newestMessage) {
+    await markConversationReadForUserUpTo(conversation.id, {
+      id: newestMessage.id,
+      createdAt: newestMessage.createdAt,
+    });
   }
 
   return NextResponse.json({
@@ -140,6 +147,7 @@ export const GET = withUserOrOAuthAuth(async (request: NextRequest, payload) => 
       },
       messages: page.messages.map(serializeSupportMessage),
       imageQuota: await getSupportChatImageQuota(user.id),
+      csat: await getAdvisorCsatState(conversation),
       history: {
         hasMore: page.hasMore,
         nextCursor: page.nextCursor,
@@ -908,6 +916,10 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
             latestReportId: nextReportId,
           },
         });
+        if (process.env.ADVISOR_AI_MARK_ADMIN_READ !== "false") {
+          // AI 已处理的消息不再计入客服待处理，避免未读角标被 AI 会话淹没。
+          await markConversationReadForAdminTx(tx, conversation.id);
+        }
         await tx.advisorProfile.upsert({
           where: { userId: user.id },
           create: {

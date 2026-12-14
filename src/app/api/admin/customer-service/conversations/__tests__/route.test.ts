@@ -4,13 +4,17 @@ import { NextRequest } from "next/server";
 const mocks = vi.hoisted(() => ({
   count: vi.fn(),
   findMany: vi.fn(),
+  findAdmins: vi.fn(),
   verifyAuth: vi.fn(),
   hasPermission: vi.fn(),
   rateLimit: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { supportConversation: { count: mocks.count, findMany: mocks.findMany } },
+  prisma: {
+    supportConversation: { count: mocks.count, findMany: mocks.findMany },
+    admin: { findMany: mocks.findAdmins },
+  },
 }));
 vi.mock("@/lib/auth", () => ({
   verifyAuth: mocks.verifyAuth,
@@ -57,6 +61,9 @@ describe("GET /api/admin/customer-service/conversations", () => {
       if (where.adminUnreadCount) return Promise.resolve(3);
       return Promise.resolve(5);
     });
+    mocks.findAdmins.mockResolvedValue([
+      { id: "admin-1", name: "Owner", email: "owner@test.com" },
+    ]);
     mocks.findMany.mockResolvedValue([
       {
         id: "conversation-1",
@@ -93,12 +100,13 @@ describe("GET /api/admin/customer-service/conversations", () => {
     // 匿名 IP 桶会被同办公室管理员共享，必须按 adminId 分桶
     expect(mocks.rateLimit).toHaveBeenCalledWith(
       expect.anything(),
-      "admin-read",
-      "admin-1"
+      "support-conversations-read",
+      "admin-1",
+      expect.objectContaining({ maxRequests: 120 })
     );
     expect(body.data.items[0].user.phone).toBe("138****8000");
     expect(body.data.items[0].assignedAdminId).toBe("admin-1");
-    expect(body.data.counts).toEqual({ unread: 3, handoff: 2 });
+    expect(body.data.counts).toEqual({ unread: 3, handoff: 2, activeUnread: 3 });
     expect(body.data.pagination).toMatchObject({
       page: 1,
       pageSize: 20,
@@ -108,7 +116,10 @@ describe("GET /api/admin/customer-service/conversations", () => {
     });
     expect(mocks.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { channel: "ADVISOR", adminUnreadCount: { gt: 0 } },
+        where: expect.objectContaining({
+          channel: "ADVISOR",
+          adminUnreadCount: { gt: 0 },
+        }),
       })
     );
   });
@@ -116,7 +127,8 @@ describe("GET /api/admin/customer-service/conversations", () => {
   it("支持手机号后 4-11 位搜索与完整手机号精确搜索", async () => {
     await GET(request("?search=8000"));
     const suffixWhere = mocks.findMany.mock.calls[0][0].where;
-    expect(suffixWhere.user.OR).toEqual(
+    const suffixUserOr = suffixWhere.OR.find((entry: { user?: unknown }) => entry.user)?.user.OR;
+    expect(suffixUserOr).toEqual(
       expect.arrayContaining([{ phone: { endsWith: "8000" } }])
     );
 
@@ -134,7 +146,8 @@ describe("GET /api/admin/customer-service/conversations", () => {
     mocks.findMany.mockResolvedValue([]);
     await GET(request("?search=13800138000"));
     const fullWhere = mocks.findMany.mock.calls[0][0].where;
-    expect(fullWhere.user.OR).toEqual(
+    const fullUserOr = fullWhere.OR.find((entry: { user?: unknown }) => entry.user)?.user.OR;
+    expect(fullUserOr).toEqual(
       expect.arrayContaining([{ phone: { equals: "13800138000" } }])
     );
   });

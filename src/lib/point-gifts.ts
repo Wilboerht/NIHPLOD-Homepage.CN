@@ -22,6 +22,7 @@ import { apiConsole } from "@/lib/logger";
 import { enqueueNotification } from "@/lib/notification-outbox";
 import { recordRedemptionEvent } from "@/lib/redemption-state-machine";
 import { getRedemptionFulfillableAt } from "@/lib/redemption-protection";
+import { consumeDirectLimitTx } from "@/lib/admin-direct-limits";
 
 /** 可兑换产品（产品库标记 + 已发布），按产品排序；字段供列表卡片与产品详情抽屉共用 */
 export async function listRedeemableProducts() {
@@ -524,8 +525,10 @@ export async function cancelRedemption(params: {
   note?: string;
   actorType?: "ADMIN" | "SYSTEM";
   actorId?: string;
+  /** 非 owner 直连取消时在业务事务内占用日累计退分额度；审批执行不传 */
+  enforceDirectLimit?: { adminId: string } | null;
 }): Promise<{ ok: boolean; code?: "NOT_FOUND" | "ALREADY_PROCESSED"; points?: number }> {
-  const { redemptionId, note, actorType = "SYSTEM", actorId } = params;
+  const { redemptionId, note, actorType = "SYSTEM", actorId, enforceDirectLimit } = params;
 
   return withPointTxRetry(() =>
     prisma.$transaction(async (tx) => {
@@ -552,6 +555,13 @@ export async function cancelRedemption(params: {
       const cancelNote = note?.trim() || null;
       const cancelledAt = new Date();
       const willRefund = redemption.user.status !== "DELETED";
+      if (willRefund && enforceDirectLimit) {
+        await consumeDirectLimitTx(tx, {
+          adminId: enforceDirectLimit.adminId,
+          kind: "refund",
+          amount: redemption.points,
+        });
+      }
       const claimed = await tx.pointRedemption.updateMany({
         where: { id: redemptionId, status: "PENDING" },
         data: {

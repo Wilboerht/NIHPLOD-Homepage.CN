@@ -80,6 +80,9 @@ vi.mock("@/lib/advisor-support", () => ({
   buildAdvisorHistory: vi.fn(),
   buildAdvisorHistoryUpTo: vi.fn().mockResolvedValue([]),
   getOrCreateAdvisorConversation: (...args: unknown[]) => mockGetConversation(...args),
+  getAdvisorCsatState: vi
+    .fn()
+    .mockResolvedValue({ pending: false, currentRated: false, latest: null }),
   hasAdvisorAccess: (level: string) => level !== "REGULAR",
   hasAdvisorHumanAccess: (level: string) => level === "DIAMOND",
   isAdvisorHandoffRequest: (text: string) => /转人工|人工客服/.test(text),
@@ -88,6 +91,8 @@ vi.mock("@/lib/advisor-support", () => ({
   listRecentMessages: (...args: unknown[]) => mockListRecent(...args),
   loadAdvisorMember: (...args: unknown[]) => mockLoadMember(...args),
   markConversationReadForUser: vi.fn(),
+  markConversationReadForUserUpTo: vi.fn(),
+  markConversationReadForAdminTx: vi.fn(),
   mergeProfileData: () => ({}),
   profileJson: () => ({}),
   readProfileData: () => ({}),

@@ -22,6 +22,7 @@ export function UserAccountSecurityTools({
   user,
   isOwner,
   canPhoneWrite,
+  canRequestPhone,
   canMerge,
   canSecurityWrite,
   runWithStepUp,
@@ -30,6 +31,7 @@ export function UserAccountSecurityTools({
   user: AccountUser;
   isOwner: boolean;
   canPhoneWrite: boolean;
+  canRequestPhone: boolean;
   canMerge: boolean;
   canSecurityWrite: boolean;
   runWithStepUp: SupportStepUpRunner;
@@ -39,15 +41,15 @@ export function UserAccountSecurityTools({
   return (
     <div className="space-y-3">
       <div className="border border-line bg-surface-subtle px-3 py-2.5">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <p className="max-w-xl text-sm text-ink-muted">
+        <div className="flex flex-col gap-2">
+          <p className="text-xs leading-5 text-ink-muted">
             手机号换绑和账户合并会先预检；非 owner 提交后必须由另一位 owner
             审批。合并会停用源账户，目标账户密码不变。
           </p>
-          <div className="flex flex-wrap gap-2 sm:shrink-0 sm:justify-end">
-            {canPhoneWrite && (
+          <div className="flex flex-wrap gap-2">
+            {(canPhoneWrite || canRequestPhone) && (
               <Button size="sm" variant="outline" onClick={() => setDialog("phone")}>
-                换绑手机号
+                {canPhoneWrite ? "换绑手机号" : "申请换绑手机号"}
               </Button>
             )}
             {canSecurityWrite && (

@@ -237,6 +237,12 @@ export async function getAccountMergePreflight(
     throw new AccountSecurityError("NOT_FOUND", "源账户或目标账户不存在", 404);
   if (source.status === "DELETED")
     throw new AccountSecurityError("SOURCE_DELETED", "源账户已注销或合并");
+  if (source.status === "BANNED" || source.status === "SUSPENDED") {
+    throw new AccountSecurityError(
+      "SOURCE_NOT_MERGEABLE",
+      "源账户已被封禁/冻结，不能把权益合并到其他账户；请先处理违规账户"
+    );
+  }
   if (target.status !== "ACTIVE")
     throw new AccountSecurityError("TARGET_NOT_ACTIVE", "目标账户必须为正常状态");
 
@@ -657,24 +663,59 @@ export async function mergeUserAccounts(input: {
             where: { conversationId: sourceConversation.id },
             data: { conversationId: targetConversation.id },
           });
+          // 内部备注与 CSAT 跟随会话合并，避免删除源会话时被级联清掉。
+          await tx.supportNote.updateMany({
+            where: { conversationId: sourceConversation.id },
+            data: { conversationId: targetConversation.id },
+          });
+          const sourceCsat = await tx.supportCsat.findMany({
+            where: { conversationId: sourceConversation.id },
+            select: { id: true, cycleKey: true },
+          });
+          for (const entry of sourceCsat) {
+            const conflict = await tx.supportCsat.findUnique({
+              where: {
+                conversationId_cycleKey: {
+                  conversationId: targetConversation.id,
+                  cycleKey: entry.cycleKey,
+                },
+              },
+              select: { id: true },
+            });
+            if (conflict) {
+              await tx.supportCsat.delete({ where: { id: entry.id } });
+            } else {
+              await tx.supportCsat.update({
+                where: { id: entry.id },
+                data: { conversationId: targetConversation.id },
+              });
+            }
+          }
           const sourceIsNewer = sourceConversation.lastMessageAt > targetConversation.lastMessageAt;
+          const mergedTags = [
+            ...new Set([...(targetConversation.tags ?? []), ...(sourceConversation.tags ?? [])]),
+          ].slice(0, 10);
           await tx.supportConversation.update({
             where: { id: targetConversation.id },
             data: {
               adminUnreadCount: { increment: sourceConversation.adminUnreadCount },
               userUnreadCount: { increment: sourceConversation.userUnreadCount },
+              tags: mergedTags,
               lastMessageAt: sourceIsNewer
                 ? sourceConversation.lastMessageAt
                 : targetConversation.lastMessageAt,
               ...(sourceIsNewer
                 ? {
                     status: sourceConversation.status,
+                    stateVersion: { increment: 1 },
                     latestReportId: sourceConversation.latestReportId,
                     handoffRequestedAt: sourceConversation.handoffRequestedAt,
                     assignedAdminId: sourceConversation.assignedAdminId,
                     lastUserMessageAt: sourceConversation.lastUserMessageAt,
                     lastAdminMessageAt: sourceConversation.lastAdminMessageAt,
                     closedAt: sourceConversation.closedAt,
+                    lastClosedAt: sourceConversation.lastClosedAt,
+                    lastClosedByAdminId: sourceConversation.lastClosedByAdminId,
                   }
                 : {}),
             },

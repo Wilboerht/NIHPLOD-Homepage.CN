@@ -136,6 +136,10 @@ export const ADMIN_PAGE_RULES: readonly AdminPageRule[] = [
     allOf: ["support:conversations:read"],
   },
   {
+    match: (pathname) => pathname === "/admin/customer-service/kpi",
+    allOf: ["support:conversations:read"],
+  },
+  {
     match: (pathname) => pathname === "/admin/spent-adjustments",
     anyOf: ["spent:read", "spent:import", "spent:create", "spent:review"],
   },

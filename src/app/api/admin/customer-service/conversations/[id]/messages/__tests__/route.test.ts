@@ -37,6 +37,7 @@ vi.mock("@/lib/advisor-support", () => ({
   ADVISOR_CHANNEL: "ADVISOR",
   hasAdvisorHumanAccess: (level: string) => level === "DIAMOND",
   markConversationReadForAdminTx: vi.fn().mockResolvedValue(0),
+  markConversationReadForAdminUpToTx: vi.fn().mockResolvedValue(0),
   SUPPORT_SENDER: { ADMIN: "ADMIN", USER: "USER", SYSTEM: "SYSTEM" },
   SUPPORT_STATUS: {
     AI_ACTIVE: "AI_ACTIVE",
@@ -55,7 +56,14 @@ vi.mock("@/lib/support-conversation-state", () => ({
   }),
   isSupportStateConflict: vi.fn().mockReturnValue(false),
 }));
-vi.mock("@/lib/audit", () => ({ createAuditLog: mocks.audit }));
+vi.mock("@/lib/audit", () => ({ createAuditLogTx: mocks.audit }));
+vi.mock("@/lib/csrf", () => ({
+  validateCSRFToken: vi.fn().mockReturnValue(true),
+  csrfForbiddenResponse: vi.fn(),
+}));
+vi.mock("@/lib/support-reply-notify", () => ({
+  notifyAdvisorHumanReply: vi.fn().mockResolvedValue(true),
+}));
 vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn(), log: vi.fn() },
 }));
@@ -121,6 +129,7 @@ describe("POST /api/admin/customer-service/conversations/[id]/messages", () => {
       })
     );
     expect(mocks.audit).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({
         action: "advisor_conversation_reply",
         targetId: CONVERSATION_ID,

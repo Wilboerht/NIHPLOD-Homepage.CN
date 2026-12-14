@@ -169,7 +169,8 @@ export type SMSTemplate =
   | "ACCOUNT_DELETED"
   | "ACCOUNT_DELETION_REMINDER"
   | "REDEMPTION_STATUS"
-  | "SECURITY_ACTION";
+  | "SECURITY_ACTION"
+  | "ADVISOR_REPLY";
 
 export interface SMSParams {
   phone: string;
@@ -364,6 +365,7 @@ function getAliyunTemplateCode(template: SMSTemplate): string | null {
     ACCOUNT_DELETION_REMINDER: process.env.SMS_TEMPLATE_CODE_ACCOUNT_DELETION_REMINDER,
     REDEMPTION_STATUS: process.env.SMS_TEMPLATE_CODE_REDEMPTION_STATUS,
     SECURITY_ACTION: process.env.SMS_TEMPLATE_CODE_SECURITY_ACTION,
+    ADVISOR_REPLY: process.env.SMS_TEMPLATE_CODE_ADVISOR_REPLY,
   };
   return templates[template] || null;
 }
@@ -392,6 +394,7 @@ const TENCENT_TEMPLATE_PARAM_KEYS: Record<SMSTemplate, string[]> = {
   ACCOUNT_DELETION_REMINDER: ["time"],
   REDEMPTION_STATUS: ["product", "status"],
   SECURITY_ACTION: ["action", "time"],
+  ADVISOR_REPLY: ["time"],
 };
 
 /**
@@ -489,6 +492,7 @@ function getTencentTemplateId(template: SMSTemplate): string | null {
     ACCOUNT_DELETION_REMINDER: process.env.TENCENT_SMS_TEMPLATE_ID_ACCOUNT_DELETION_REMINDER,
     REDEMPTION_STATUS: process.env.TENCENT_SMS_TEMPLATE_ID_REDEMPTION_STATUS,
     SECURITY_ACTION: process.env.TENCENT_SMS_TEMPLATE_ID_SECURITY_ACTION,
+    ADVISOR_REPLY: process.env.TENCENT_SMS_TEMPLATE_ID_ADVISOR_REPLY,
   };
   return templates[template] || null;
 }

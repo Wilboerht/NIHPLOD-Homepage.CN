@@ -8,6 +8,7 @@
  * 统计口径：AuditLog.detail 中的金额字段；authMethod='approval' 的审批执行流水不计入，
  * 避免 owner 已审批的大额操作反过来占用申请人额度。
  */
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
 import { getUtc8DayStart } from "./timezone";
 
@@ -90,4 +91,108 @@ export async function assertDirectRefundLimit(adminId: string, points: number): 
   if (used + requested > cap) {
     throw new DirectMoneyLimitExceededError(used, requested, cap);
   }
+}
+
+export type DirectLimitKind = "points" | "refund";
+
+const DIRECT_LIMIT_CONFIG: Record<
+  DirectLimitKind,
+  { actions: readonly string[]; field: "amount" | "refundedPoints"; cap: number }
+> = {
+  points: { actions: ["user_points_adjust"], field: "amount", cap: getDirectPointsDailyCap() },
+  refund: {
+    actions: ["point_redemption_cancel", "point_redemption_refund"],
+    field: "refundedPoints",
+    cap: getDirectRefundDailyCap(),
+  },
+};
+
+function utc8DayKey(now: Date): string {
+  return new Date(now.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+async function sumAuditAmountTx(
+  tx: Prisma.TransactionClient,
+  params: {
+    adminId: string;
+    actions: readonly string[];
+    field: "amount" | "refundedPoints";
+    since: Date;
+  }
+): Promise<number> {
+  let total = 0;
+  for (const action of params.actions) {
+    const rows = await tx.$queryRaw<Array<{ total: bigint | number | null }>>`
+      SELECT COALESCE(SUM(ABS(COALESCE(("detail"->>${params.field})::numeric, 0))), 0)::bigint AS total
+      FROM "AuditLog"
+      WHERE "adminId" = ${params.adminId}
+        AND "action" = ${action}
+        AND "outcome" = 'SUCCESS'
+        AND "authMethod" IS DISTINCT FROM 'approval'
+        AND "createdAt" >= ${params.since}
+    `;
+    total += Number(rows[0]?.total ?? 0);
+  }
+  return total;
+}
+
+/**
+ * 与业务操作同一事务内占用直连额度：
+ * - 先拿 advisory lock，避免并发请求同时通过检查；
+ * - 计数器不存在时按当日 AuditLog 惰性初始化（兼容上线当天）；
+ * - 业务事务失败会整体回滚，不会留下“只扣额度未办事”的残留。
+ *
+ * 审批执行（authMethod=approval）不得调用本函数。
+ */
+/** 清理过期的日累计计数器（只保留最近 N 天，默认 30 天）。 */
+export async function cleanupDirectLimitCounters(days = 30): Promise<number> {
+  const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const dayCutoff = new Date(cutoff.getTime() + 8 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, 10);
+  const result = await prisma.adminDirectLimitCounter.deleteMany({
+    where: { day: { lt: dayCutoff } },
+  });
+  return result.count;
+}
+
+export async function consumeDirectLimitTx(
+  tx: Prisma.TransactionClient,
+  input: { adminId: string; kind: DirectLimitKind; amount: number; now?: Date }
+): Promise<void> {
+  const requested = Math.abs(Math.trunc(input.amount));
+  if (requested <= 0) return;
+  const now = input.now ?? new Date();
+  const config = DIRECT_LIMIT_CONFIG[input.kind];
+  const cap = config.cap;
+  const day = utc8DayKey(now);
+
+  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`direct-limit:${input.adminId}:${day}:${input.kind}`}))`;
+
+  const existing = await tx.adminDirectLimitCounter.findUnique({
+    where: { adminId_day_kind: { adminId: input.adminId, day, kind: input.kind } },
+    select: { id: true, used: true },
+  });
+
+  let used = existing?.used ?? 0;
+  if (!existing) {
+    // 上线当天：从已成功直连审计流水补齐当日已用额度。
+    used = await sumAuditAmountTx(tx, {
+      adminId: input.adminId,
+      actions: config.actions,
+      field: config.field,
+      since: getUtc8DayStart(now),
+    });
+    await tx.adminDirectLimitCounter.create({
+      data: { adminId: input.adminId, day, kind: input.kind, used },
+    });
+  }
+
+  if (used + requested > cap) {
+    throw new DirectMoneyLimitExceededError(used, requested, cap);
+  }
+  await tx.adminDirectLimitCounter.update({
+    where: { adminId_day_kind: { adminId: input.adminId, day, kind: input.kind } },
+    data: { used: { increment: requested } },
+  });
 }

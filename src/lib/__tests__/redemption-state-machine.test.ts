@@ -67,6 +67,28 @@ describe("redemption state machine", () => {
     mockEnqueue.mockResolvedValue("outbox-1");
   });
 
+  it("售后审核：不能审核自己代客提交的售后", async () => {
+    mockFindUnique.mockResolvedValue({
+      ...baseRedemption,
+      status: "AFTER_SALES_REQUESTED",
+      afterSalesRequestedAt: new Date(),
+      afterSalesRequestedById: "admin-1",
+    });
+
+    const result = await reviewAfterSales({
+      redemptionId: "rd-1",
+      adminId: "admin-1",
+      approve: true,
+    });
+
+    expect(result).toEqual({
+      ok: false,
+      code: "SELF_REVIEW_FORBIDDEN",
+      message: "不能审核自己代客提交的售后，请由其他客服/owner 处理",
+    });
+    expect(mockUpdateMany).not.toHaveBeenCalled();
+  });
+
   it("售后申请：COMPLETED 且在窗口内 → AFTER_SALES_REQUESTED", async () => {
     mockFindUnique.mockResolvedValue({ ...baseRedemption, status: "COMPLETED" });
 
