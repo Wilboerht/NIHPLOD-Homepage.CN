@@ -27,11 +27,29 @@ export const GET = withAuth(async (request: NextRequest, adminPayload) => {
       }
     }
 
+    // 历史管理员可能已启用 TOTP 但 totpEnabledAt 为空：回退到最近一次成功启用审计记录，
+    // 只做读取回填，不在 GET 请求里写库。
+    let totpEnabledAt = admin?.totpEnabledAt?.toISOString() ?? null;
+    if (admin?.totpEnabled && !totpEnabledAt) {
+      const enabledAudit = await prisma.auditLog.findFirst({
+        where: {
+          action: "update_admin",
+          targetType: "admin",
+          targetId: adminPayload.id,
+          outcome: "SUCCESS",
+          detail: { path: ["action"], equals: "totp_enabled" },
+        },
+        orderBy: { createdAt: "desc" },
+        select: { createdAt: true },
+      });
+      totpEnabledAt = enabledAudit?.createdAt.toISOString() ?? null;
+    }
+
     return NextResponse.json({
       success: true,
       data: {
         totpEnabled: admin?.totpEnabled ?? false,
-        totpEnabledAt: admin?.totpEnabledAt?.toISOString() ?? null,
+        totpEnabledAt,
         backupCodesRemaining,
       },
     });

@@ -3,11 +3,12 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { StaticTable } from "../StaticTable";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { AlertTriangle, ChevronLeft, RefreshCw } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight } from "lucide-react";
 import { apiGet, ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
+import { IconButton } from "@/components/admin";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import type {
@@ -535,7 +536,14 @@ export function AdvisorReportDetailView({
   );
 }
 
-export function AdvisorReports({ userId }: { userId: string }) {
+export function AdvisorReports({
+  userId,
+  refreshSignal = 0,
+}: {
+  userId: string;
+  /** 外部刷新信号：变化时重载当前页 */
+  refreshSignal?: number;
+}) {
   const takeLatestList = useLatestRequest();
   const takeLatestDetail = useLatestRequest();
   const [page, setPage] = useState(1);
@@ -581,7 +589,7 @@ export function AdvisorReports({ userId }: { userId: string }) {
       .finally(() => {
         if (isLatest()) setLoading(false);
       });
-  }, [getWithStepUp, page, reloadToken, takeLatestList, userId]);
+  }, [getWithStepUp, page, refreshSignal, reloadToken, takeLatestList, userId]);
 
   const loadList = useCallback((nextPage: number) => {
     setPage(nextPage);
@@ -651,14 +659,6 @@ export function AdvisorReports({ userId }: { userId: string }) {
               {payload ? `共 ${payload.pagination.total} 份可查看报告` : "已完成报告"}
             </p>
           </div>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() => loadList(page)}
-            leftIcon={<RefreshCw className="h-4 w-4" />}
-          >
-            刷新
-          </Button>
         </div>
 
         {loading ? (
@@ -681,37 +681,37 @@ export function AdvisorReports({ userId }: { userId: string }) {
         ) : (
           <>
             <div>
-              <StaticTable minWidth="640px" ariaLabel="测肤报告">
+              <StaticTable ariaLabel="测肤报告">
                 <thead className="bg-surface-muted text-ink-muted">
                   <tr>
-                    <th className="px-3 py-2 font-medium">完成时间</th>
-                    <th className="px-3 py-2 font-medium">评分</th>
-                    <th className="px-3 py-2 font-medium">肤质</th>
-                    <th className="px-3 py-2 font-medium">版本</th>
-                    <th className="px-3 py-2 font-medium">状态</th>
-                    <th className="px-3 py-2 text-right font-medium">操作</th>
+                    <th className="px-2 py-2 font-medium">完成时间</th>
+                    <th className="px-2 py-2 font-medium">评分</th>
+                    <th className="px-2 py-2 font-medium">肤质</th>
+                    <th className="px-2 py-2 font-medium">版本</th>
+                    <th className="px-2 py-2 font-medium">状态</th>
+                    <th className="px-2 py-2 text-right font-medium">操作</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-line-subtle">
                   {payload.reports.map((report) => (
                     <tr key={report.sessionId} className="hover:bg-surface-subtle">
-                      <td className="whitespace-nowrap px-3 py-2 text-ink-secondary">
+                      <td className="whitespace-nowrap px-2 py-2 text-ink-secondary">
                         {formatDateTime(report.completedAt)}
                       </td>
                       <td
-                        className={`px-3 py-2 font-mono font-medium tabular-nums ${scoreTone(
+                        className={`px-2 py-2 font-mono font-medium tabular-nums ${scoreTone(
                           report.overallScore
                         )}`}
                       >
                         {report.overallScore ?? "—"}
                       </td>
-                      <td className="px-3 py-2 text-ink-secondary">
+                      <td className="px-2 py-2 text-ink-secondary">
                         {report.skinTypeLabel || "—"}
                       </td>
-                      <td className="px-3 py-2 text-ink-muted">
+                      <td className="px-2 py-2 text-ink-muted">
                         {versionLabel(report.reportVersion)}
                       </td>
-                      <td className="px-3 py-2">
+                      <td className="px-2 py-2">
                         {report.expired ? (
                           <Badge variant="warning" size="sm">
                             已过期
@@ -722,14 +722,13 @@ export function AdvisorReports({ userId }: { userId: string }) {
                           </Badge>
                         )}
                       </td>
-                      <td className="px-3 py-2 text-right">
-                        <Button
-                          size="sm"
-                          variant="ghost"
+                      <td className="px-2 py-2 text-right">
+                        <IconButton
+                          label="查看报告"
                           onClick={() => void openDetail(report.sessionId)}
                         >
-                          查看报告
-                        </Button>
+                          <ChevronRight className="h-4 w-4" aria-hidden="true" />
+                        </IconButton>
                       </td>
                     </tr>
                   ))}

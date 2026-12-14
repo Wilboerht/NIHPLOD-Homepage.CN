@@ -13,6 +13,7 @@ import {
   EyeOff,
   RefreshCw,
   KeyRound,
+  ChevronDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -20,6 +21,7 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Spinner } from "@/components/ui/Spinner";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
+import { Dropdown } from "@/components/ui/Dropdown";
 import { FormSection } from "@/components/admin/FormSection";
 import { CollapsiblePanel } from "@/components/admin/CollapsiblePanel";
 import { ErrorState, InlineError } from "@/components/admin/ErrorState";
@@ -27,6 +29,7 @@ import { Alert, PageStack } from "@/components/admin";
 import { PanelCard } from "@/components/admin/PanelCard";
 import { PasswordRulesChecklist } from "@/components/ui/PasswordRulesChecklist";
 import { useToast } from "@/components/ui/Toast";
+import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { apiGet, apiPost, apiPut, ApiError } from "@/lib/api-client";
@@ -47,10 +50,15 @@ interface TOTPStatusData {
   backupCodesRemaining: number;
 }
 
+const PAGE_TITLE = "管理员安全中心";
+const PAGE_DESCRIPTION = "使用 TOTP 验证器保护管理员账号；启用后登录和高风险操作都需要动态验证码。";
+
 export default function TOTPSettingsPage() {
   const toast = useToast();
   const router = useRouter();
   const searchParams = useSearchParams();
+  const { can } = useAdminPermissions();
+  const canReadAudit = can("audit:read");
   const rawReturnTo = searchParams.get("return_to") || "";
   // 只允许回到主站管理员 SSO 授权端点，避免开放重定向
   const returnTo = rawReturnTo.startsWith("/admin/sso/authorize") ? rawReturnTo : "";
@@ -91,6 +99,8 @@ export default function TOTPSettingsPage() {
   const [disableCodeError, setDisableCodeError] = useState("");
   const [regenPasswordError, setRegenPasswordError] = useState("");
   const [regenCodeError, setRegenCodeError] = useState("");
+  const backupCodesLow = totpEnabled && backupCodesRemaining <= 2;
+  const backupCodesEmpty = totpEnabled && backupCodesRemaining === 0;
 
   useEffect(() => {
     const fetchStatus = async () => {
@@ -308,37 +318,69 @@ export default function TOTPSettingsPage() {
 
   if (loading) {
     return (
-      <div className="flex items-center justify-center py-12">
-        <Spinner size="lg" label="加载中" />
-      </div>
+      <PageStack>
+        <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
+        <div className="flex items-center justify-center py-12">
+          <Spinner size="lg" label="加载中" />
+        </div>
+      </PageStack>
     );
   }
 
   if (statusError) {
     return (
-      <ErrorState
-        title="加载二次验证状态失败"
-        action={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setLoading(true);
-              setStatusReloadKey((key) => key + 1);
-            }}
-          >
-            重试
-          </Button>
-        }
-      />
+      <PageStack>
+        <PageHeader title={PAGE_TITLE} description={PAGE_DESCRIPTION} />
+        <ErrorState
+          title="加载二次验证状态失败"
+          action={
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => {
+                setLoading(true);
+                setStatusReloadKey((key) => key + 1);
+              }}
+            >
+              重试
+            </Button>
+          }
+        />
+      </PageStack>
     );
   }
 
   return (
     <PageStack>
       <PageHeader
-        title="管理员安全中心"
-        description="使用 TOTP 验证器保护管理员账号；启用后登录和高风险操作都需要动态验证码。"
+        title={PAGE_TITLE}
+        description={PAGE_DESCRIPTION}
+        actions={
+          canReadAudit ? (
+            <Dropdown
+              align="end"
+              triggerAriaLabel="查看安全审计"
+              menuAriaLabel="选择安全审计类型"
+              trigger={
+                <span className="inline-flex h-8 items-center gap-2 rounded-control border border-line-strong bg-surface px-3 text-sm font-medium text-ink/80 transition-colors hover:bg-surface-muted max-sm:min-h-11">
+                  安全审计
+                  <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                </span>
+              }
+              items={[
+                {
+                  label: "TOTP 启用 / 关闭记录",
+                  onClick: () => router.push("/admin/audit-logs?action=update_admin"),
+                },
+                {
+                  label: "备用码重置记录",
+                  onClick: () =>
+                    router.push("/admin/audit-logs?action=admin_totp_backup_regenerate"),
+                },
+              ]}
+            />
+          ) : undefined
+        }
       />
 
       {returnTo && (
@@ -393,7 +435,7 @@ export default function TOTPSettingsPage() {
           </div>
           {totpEnabled && (
             <Button
-              variant="outline"
+              variant={backupCodesLow ? "primary" : "outline"}
               size="sm"
               onClick={openRegenerate}
               className="shrink-0"
@@ -409,16 +451,40 @@ export default function TOTPSettingsPage() {
             <div className="bg-surface p-4">
               <p className="text-xs text-ink-muted">绑定时间</p>
               <p className="mt-1 text-sm font-medium text-ink">
-                {formatDateTimeNumeric(totpEnabledAt)}
+                {totpEnabledAt ? formatDateTimeNumeric(totpEnabledAt) : "未记录"}
               </p>
+              {!totpEnabledAt && (
+                <p className="mt-0.5 text-xs text-ink-muted">历史启用时间未回填</p>
+              )}
             </div>
             <div className="bg-surface p-4">
-              <p className="text-xs text-ink-muted">剩余备用码</p>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <p className="text-xs text-ink-muted">剩余备用码</p>
+                {backupCodesEmpty ? (
+                  <Badge variant="danger" size="sm">
+                    无备用码
+                  </Badge>
+                ) : backupCodesLow ? (
+                  <Badge variant="warning" size="sm">
+                    不足
+                  </Badge>
+                ) : null}
+              </div>
               <p className="mt-1 text-sm font-medium text-ink">{backupCodesRemaining} 个</p>
+              {backupCodesLow && (
+                <p
+                  className={cn(
+                    "mt-0.5 text-xs",
+                    backupCodesEmpty ? "text-status-danger-fg" : "text-status-warning-strong"
+                  )}
+                >
+                  {backupCodesEmpty ? "建议立即重新生成" : "建议尽快补充备用码"}
+                </p>
+              )}
             </div>
             <div className="col-span-2 bg-surface p-4 sm:col-span-1">
               <p className="text-xs text-ink-muted">保护范围</p>
-              <p className="mt-1 text-sm font-medium text-ink">登录 + 高风险操作</p>
+              <p className="mt-1 text-sm font-medium text-ink">登录 / SSO 授权 / 高风险操作</p>
             </div>
           </div>
         ) : (
@@ -455,6 +521,22 @@ export default function TOTPSettingsPage() {
           )
         )}
       </PanelCard>
+
+      {totpEnabled && backupCodesLow && (
+        <Alert
+          tone={backupCodesEmpty ? "danger" : "warning"}
+          title={backupCodesEmpty ? "当前没有可用备用码" : "备用码即将用完"}
+          action={
+            <Button size="sm" variant="outline" onClick={openRegenerate}>
+              重新生成备用码
+            </Button>
+          }
+        >
+          {backupCodesEmpty
+            ? "验证器丢失或无法登录时，将没有备用码可用。建议立即重新生成并离线保存。"
+            : `当前仅剩 ${backupCodesRemaining} 个备用码，建议立即重新生成并离线保存。`}
+        </Alert>
+      )}
 
       {setupData && (
         <FormSection title="绑定验证器" description="完成以下 3 步后，二次验证才会正式启用。">

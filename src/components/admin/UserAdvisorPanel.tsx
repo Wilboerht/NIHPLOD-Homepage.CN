@@ -6,6 +6,7 @@ import {
   Activity,
   AlertTriangle,
   CalendarDays,
+  ChevronRight,
   ExternalLink,
   RefreshCw,
   Sparkles,
@@ -95,6 +96,7 @@ function OverviewContent({
   canOpenAdvisor,
   canReadReport,
   actions,
+  refreshSignal,
 }: {
   userId: string;
   overview: AdvisorUserOverview;
@@ -102,6 +104,7 @@ function OverviewContent({
   canOpenAdvisor: boolean;
   canReadReport: boolean;
   actions?: ReactNode;
+  refreshSignal: number;
 }) {
   const { account, usage, counts } = overview;
   if (!account) return null;
@@ -114,7 +117,6 @@ function OverviewContent({
       : usage.remaining != null
         ? `剩余 ${usage.remaining} 次`
         : "—";
-  const customLimit = account.dailyTestLimit !== 10;
 
   return (
     <div className="space-y-4">
@@ -180,30 +182,29 @@ function OverviewContent({
             <dd className="mt-0.5 text-ink">{counts.diaryEntries} 条</dd>
           </div>
         </dl>
-        <Alert tone={customLimit ? "warning" : "neutral"} density="sm">
-          {customLimit
-            ? `管理员已自定义每日测肤上限为 ${account.dailyTestLimit} 次（该设置会解除终身次数限制）`
-            : `每日上限与会员等级默认配额一致（${dailyLimitText}），未做单独自定义`}
-        </Alert>
         {actions && <div className="border-t border-line pt-4">{actions}</div>}
       </section>
 
       {canReadReport ? (
-        <AdvisorReports userId={userId} />
+        <AdvisorReports userId={userId} refreshSignal={refreshSignal} />
       ) : (
         <p className="text-xs text-ink-muted">
           需要完整报告权限（advisor:report:read）才能查看报告正文；当前仅展示账号、配额和摘要。
         </p>
       )}
 
-      <details className="border-t border-line pt-4">
+      <details className="group border-t border-line pt-4">
         <summary className="flex cursor-pointer list-none items-center justify-between gap-2 text-sm font-semibold text-ink">
           <span className="inline-flex items-center gap-2">
             <CalendarDays className="h-4 w-4 text-ink-faint" />
             最近护肤日记
           </span>
-          <span className="text-xs font-normal text-ink-muted">
+          <span className="inline-flex items-center gap-1 text-xs font-normal text-ink-muted">
             {overview.recentDiary.length > 0 ? `${overview.recentDiary.length} 条` : "暂无"}
+            <ChevronRight
+              className="h-3.5 w-3.5 transition-transform group-open:rotate-90"
+              aria-hidden="true"
+            />
           </span>
         </summary>
         <div className="mt-3">
@@ -269,6 +270,8 @@ export function UserAdvisorPanel({ userId, mainStatus }: { userId: string; mainS
   const [savingLimit, setSavingLimit] = useState(false);
   const [roleTarget, setRoleTarget] = useState<"user" | "disabled" | null>(null);
   const [roleSaving, setRoleSaving] = useState(false);
+  // 顶部刷新同时驱动测肤报告列表重载
+  const [refreshSignal, setRefreshSignal] = useState(0);
 
   const canWrite = can("advisor:users:write");
   const canOpenAdvisor = can("advisor:access") || can("advisor:admin");
@@ -309,6 +312,7 @@ export function UserAdvisorPanel({ userId, mainStatus }: { userId: string; mainS
     setLoading(true);
     setError("");
     setLimitEditing(false);
+    setRefreshSignal((value) => value + 1);
     requestOverviewWithStepUp()
       .then((data) => {
         if (!isLatest()) return;
@@ -494,6 +498,11 @@ export function UserAdvisorPanel({ userId, mainStatus }: { userId: string; mainS
               <span className="font-mono text-base font-semibold tabular-nums text-ink">
                 {account.dailyTestLimit}
               </span>
+              {account.dailyTestLimit !== 10 && (
+                <span className="text-xs text-status-warning-strong">
+                  已自定义 · 解除终身次数限制
+                </span>
+              )}
               <Button size="sm" variant="outline" onClick={startEditLimit}>
                 修改
               </Button>
@@ -553,6 +562,7 @@ export function UserAdvisorPanel({ userId, mainStatus }: { userId: string; mainS
         canOpenAdvisor={canOpenAdvisor}
         canReadReport={canReadReport}
         actions={actions}
+        refreshSignal={refreshSignal}
       />
       {mainStatus !== "DELETED" && (
         <UserDiaryAdminPanel userId={userId} canWrite={canWrite && mainActive} onChanged={reload} />

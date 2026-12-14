@@ -63,6 +63,78 @@ function PageSkeleton() {
   );
 }
 
+function DistributionTrendCard({ dashboard }: { dashboard: AdvisorSubsiteDashboard }) {
+  const skinTotal = dashboard.skinTypeDistribution.reduce((sum, item) => sum + item.value, 0);
+  const topSkin = [...dashboard.skinTypeDistribution]
+    .filter((item) => item.value > 0)
+    .sort((a, b) => b.value - a.value)[0];
+  const topSkinLabel = topSkin ? advisorSkinTypeLabel(topSkin.key, topSkin.name) : "—";
+  const chartSummary =
+    skinTotal > 0
+      ? `肤质以 ${topSkinLabel} 为主（共 ${skinTotal.toLocaleString("zh-CN")} 条）· 近 7 日趋势`
+      : "暂无肤质分布数据";
+  const weeklyStarted = dashboard.weeklyGrowth.reduce((sum, item) => sum + item.started, 0);
+  const weeklyCompleted = dashboard.weeklyGrowth.reduce((sum, item) => sum + item.completed, 0);
+  const weeklyCompletionRate =
+    weeklyStarted > 0 ? Math.round((weeklyCompleted / weeklyStarted) * 100) : 0;
+
+  return (
+    <SummaryModalCard
+      title="分布与趋势"
+      summary={chartSummary}
+      modalTitle="分布与趋势"
+      modalDescription="肤质分布与近 7 日测肤趋势。"
+      modalSize="xl"
+    >
+      <div className="grid gap-5 lg:grid-cols-2">
+        <section>
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-medium text-ink">肤质分布</h3>
+            <span className="text-xs text-ink-muted">共 {skinTotal} 条</span>
+          </div>
+          <SkinTypeDonutChart items={dashboard.skinTypeDistribution} total={skinTotal} />
+        </section>
+        <section className="border-t border-line pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
+          <div className="mb-2 flex items-center justify-between gap-2">
+            <h3 className="text-sm font-medium text-ink">近 7 日趋势</h3>
+            <span className="flex items-center gap-3 text-xs text-ink-muted">
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: WEEKLY_STARTED_COLOR }}
+                  aria-hidden="true"
+                />
+                开始
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <span
+                  className="h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: WEEKLY_COMPLETED_COLOR }}
+                  aria-hidden="true"
+                />
+                完成
+              </span>
+            </span>
+          </div>
+          <p className="mb-3 text-xs text-ink-muted">
+            7 日累计开始{" "}
+            <span className="font-medium tabular-nums text-ink">
+              {weeklyStarted.toLocaleString("zh-CN")}
+            </span>
+            {" · "}完成{" "}
+            <span className="font-medium tabular-nums text-ink">
+              {weeklyCompleted.toLocaleString("zh-CN")}
+            </span>
+            {" · "}完成率{" "}
+            <span className="font-medium tabular-nums text-ink">{weeklyCompletionRate}%</span>
+          </p>
+          <WeeklyGrowthChart items={dashboard.weeklyGrowth} />
+        </section>
+      </div>
+    </SummaryModalCard>
+  );
+}
+
 function OverviewSection({
   dashboard,
   autoRefreshControl,
@@ -77,19 +149,6 @@ function OverviewSection({
   lastFailureAt: string | null;
 }) {
   const { overview, health } = dashboard;
-  const skinTotal = dashboard.skinTypeDistribution.reduce((sum, item) => sum + item.value, 0);
-  const topSkin = [...dashboard.skinTypeDistribution]
-    .filter((item) => item.value > 0)
-    .sort((a, b) => b.value - a.value)[0];
-  const topSkinLabel = topSkin ? advisorSkinTypeLabel(topSkin.key, topSkin.name) : "—";
-  const chartSummary =
-    skinTotal > 0
-      ? `肤质以 ${topSkinLabel} 为主（共 ${skinTotal.toLocaleString("zh-CN")} 条）· 近 7 日趋势`
-      : "暂无肤质分布数据";
-  const weeklyStarted = dashboard.weeklyGrowth.reduce((sum, item) => sum + item.started, 0);
-  const weeklyCompleted = dashboard.weeklyGrowth.reduce((sum, item) => sum + item.completed, 0);
-  const weeklyCompletionRate =
-    weeklyStarted > 0 ? Math.round((weeklyCompleted / weeklyStarted) * 100) : 0;
   const testedUsers = overview.testedUsers ?? overview.totalUsers;
   const productSyncAge =
     overview.productSyncedAt && dashboard.generatedAt
@@ -99,128 +158,81 @@ function OverviewSection({
   const productSyncLabel = overview.productSyncedAt
     ? formatRelativeTime(overview.productSyncedAt)
     : null;
-  const productDescription =
-    overview.aiProducts == null
-      ? productSyncLabel
-        ? `同步 ${productSyncLabel}`
-        : "已同步产品"
-      : `AI 可用 ${overview.aiProducts}${productSyncLabel ? ` · ${productSyncLabel}` : ""}`;
+  const productSyncDays =
+    productSyncAge == null ? 0 : Math.max(1, Math.floor(productSyncAge / 86_400_000));
+  const productDescription: ReactNode = productSyncStale ? (
+    <>
+      {overview.aiProducts == null ? null : `AI 可用 ${overview.aiProducts} · `}
+      <span className="font-medium text-status-warning-strong">同步延迟 {productSyncDays} 天</span>
+    </>
+  ) : overview.aiProducts == null ? (
+    productSyncLabel ? (
+      `同步 ${productSyncLabel}`
+    ) : (
+      "已同步产品"
+    )
+  ) : (
+    `AI 可用 ${overview.aiProducts}${productSyncLabel ? ` · ${productSyncLabel}` : ""}`
+  );
   const advisorHref = (path: string) => (canOpenAdvisor ? buildAdvisorAdminLink(path) : undefined);
 
   return (
-    <>
-      <PanelCard padding="sm" title="运行概览" headerClassName="mb-3" action={autoRefreshControl}>
-        <StatStrip
-          items={[
-            {
-              label: overview.testedUsers == null ? "注册用户" : "测肤用户",
-              value: testedUsers.toLocaleString("zh-CN"),
-              description: `累计注册 ${overview.totalUsers.toLocaleString("zh-CN")}`,
-              href: advisorHref("/admin/users"),
-              newTab: canOpenAdvisor,
-            },
-            {
-              label: "累计测肤",
-              value: overview.totalSessions.toLocaleString("zh-CN"),
-              description: `已完成 ${overview.completedSessions.toLocaleString("zh-CN")}`,
-              href: advisorHref("/admin/funnel"),
-              newTab: canOpenAdvisor,
-            },
-            {
-              label: "今日测肤",
-              value: overview.todaySessions.toLocaleString("zh-CN"),
-              description: `今日完成 ${overview.todayCompletions.toLocaleString("zh-CN")}`,
-              href: advisorHref("/admin/funnel"),
-              newTab: canOpenAdvisor,
-            },
-            {
-              label: "完成率",
-              value: `${overview.completionRate}%`,
-              description: "累计完成占比",
-              href: advisorHref("/admin/funnel"),
-              newTab: canOpenAdvisor,
-            },
-            {
-              label: "产品库",
-              value: overview.totalProducts.toLocaleString("zh-CN"),
-              description: productDescription,
-              tone: productSyncStale ? "warning" : "default",
-              href: advisorHref("/admin/products"),
-              newTab: canOpenAdvisor,
-            },
-          ]}
-        />
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line pt-3">
-          <div className="min-w-0 flex-1">
-            <AdvisorHealthStrip health={health} />
-          </div>
-          <span
-            className="shrink-0 text-xs text-ink-muted"
-            title={[lastSuccessAt, lastFailureAt]
-              .filter((value): value is string => Boolean(value))
-              .map((value) => formatMonthDayTime(value))
-              .join(" / ")}
-          >
-            {lastSuccessAt ? `更新 ${formatRelativeTime(lastSuccessAt)}` : "尚未更新"}
-            {lastFailureAt ? ` · 失败 ${formatRelativeTime(lastFailureAt)}` : ""}
-          </span>
+    <PanelCard padding="sm" title="运行概览" headerClassName="mb-3" action={autoRefreshControl}>
+      <StatStrip
+        items={[
+          {
+            label: overview.testedUsers == null ? "注册用户" : "测肤用户",
+            value: testedUsers.toLocaleString("zh-CN"),
+            description: `累计注册 ${overview.totalUsers.toLocaleString("zh-CN")}`,
+            href: advisorHref("/admin/users"),
+            newTab: canOpenAdvisor,
+          },
+          {
+            label: "累计测肤",
+            value: overview.totalSessions.toLocaleString("zh-CN"),
+            description: `已完成 ${overview.completedSessions.toLocaleString("zh-CN")}`,
+            href: advisorHref("/admin/funnel"),
+            newTab: canOpenAdvisor,
+          },
+          {
+            label: "今日测肤",
+            value: overview.todaySessions.toLocaleString("zh-CN"),
+            description: `今日完成 ${overview.todayCompletions.toLocaleString("zh-CN")}`,
+            href: advisorHref("/admin/funnel"),
+            newTab: canOpenAdvisor,
+          },
+          {
+            label: "完成率",
+            value: `${overview.completionRate}%`,
+            description: "累计完成占比",
+            href: advisorHref("/admin/funnel"),
+            newTab: canOpenAdvisor,
+          },
+          {
+            label: "产品库",
+            value: overview.totalProducts.toLocaleString("zh-CN"),
+            description: productDescription,
+            href: advisorHref("/admin/products"),
+            newTab: canOpenAdvisor,
+          },
+        ]}
+      />
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line pt-3">
+        <div className="min-w-0 flex-1">
+          <AdvisorHealthStrip health={health} />
         </div>
-      </PanelCard>
-
-      <SummaryModalCard
-        title="分布与趋势"
-        summary={chartSummary}
-        modalTitle="分布与趋势"
-        modalDescription="肤质分布与近 7 日测肤趋势。"
-        modalSize="xl"
-      >
-        <div className="grid gap-5 lg:grid-cols-2">
-          <section>
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-medium text-ink">肤质分布</h3>
-              <span className="text-xs text-ink-muted">共 {skinTotal} 条</span>
-            </div>
-            <SkinTypeDonutChart items={dashboard.skinTypeDistribution} total={skinTotal} />
-          </section>
-          <section className="border-t border-line pt-4 lg:border-l lg:border-t-0 lg:pl-5 lg:pt-0">
-            <div className="mb-2 flex items-center justify-between gap-2">
-              <h3 className="text-sm font-medium text-ink">近 7 日趋势</h3>
-              <span className="flex items-center gap-3 text-xs text-ink-muted">
-                <span className="inline-flex items-center gap-1.5">
-                  <span
-                    className="h-1.5 w-1.5 rounded-full"
-                    style={{ backgroundColor: WEEKLY_STARTED_COLOR }}
-                    aria-hidden="true"
-                  />
-                  开始
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span
-                    className="h-1.5 w-1.5 rounded-full"
-                    style={{ backgroundColor: WEEKLY_COMPLETED_COLOR }}
-                    aria-hidden="true"
-                  />
-                  完成
-                </span>
-              </span>
-            </div>
-            <p className="mb-3 text-xs text-ink-muted">
-              7 日累计开始{" "}
-              <span className="font-medium tabular-nums text-ink">
-                {weeklyStarted.toLocaleString("zh-CN")}
-              </span>
-              {" · "}完成{" "}
-              <span className="font-medium tabular-nums text-ink">
-                {weeklyCompleted.toLocaleString("zh-CN")}
-              </span>
-              {" · "}完成率{" "}
-              <span className="font-medium tabular-nums text-ink">{weeklyCompletionRate}%</span>
-            </p>
-            <WeeklyGrowthChart items={dashboard.weeklyGrowth} />
-          </section>
-        </div>
-      </SummaryModalCard>
-    </>
+        <span
+          className="shrink-0 text-xs text-ink-muted"
+          title={[lastSuccessAt, lastFailureAt]
+            .filter((value): value is string => Boolean(value))
+            .map((value) => formatMonthDayTime(value))
+            .join(" / ")}
+        >
+          {lastSuccessAt ? `更新 ${formatRelativeTime(lastSuccessAt)}` : "尚未更新"}
+          {lastFailureAt ? ` · 失败 ${formatRelativeTime(lastFailureAt)}` : ""}
+        </span>
+      </div>
+    </PanelCard>
   );
 }
 
@@ -415,11 +427,15 @@ export default function AdvisorSubsitePage() {
   }, [autoRefresh, load]);
 
   // 分析摘要与概览独立取数：无论概览成功/失败，都并行加载自己的数据。
+  const distributionCard = payload?.dashboard ? (
+    <DistributionTrendCard dashboard={payload.dashboard} />
+  ) : null;
   const analytics = canReadStats ? (
     <AdvisorAnalyticsSummary
       canOpenAdvisor={canOpenAdvisor}
       canReadReport={canReadReport}
       refreshKey={summaryRefreshKey}
+      extraCard={distributionCard}
     />
   ) : null;
 

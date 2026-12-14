@@ -3,13 +3,13 @@ import { Skeleton } from "@/components/ui/Skeleton";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { deferInEffect } from "@/hooks/deferInEffect";
-import { AlertTriangle, ChevronRight, RefreshCw, ShieldCheck } from "lucide-react";
+import { ChevronRight, RefreshCw, ShieldCheck } from "lucide-react";
 import { apiGet, ApiError } from "@/lib/api-client";
 import { formatDateTime } from "@/lib/format";
+import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Alert } from "./Alert";
-import { IconButton } from "./IconButton";
 import { Empty } from "@/components/ui/Empty";
 import type {
   ConsentDocumentKey,
@@ -300,58 +300,57 @@ export function UserConsentPanel({ userId }: { userId: string }) {
   return (
     <div className="space-y-4">
       <section className="space-y-3">
-        <div className="flex items-start justify-between gap-2">
-          <div className="min-w-0 space-y-2">
-            <p className="text-sm text-ink">
-              当前版本：隐私 <strong>v{overview.currentVersions.main.privacy}</strong>
-              {" / "}
-              条款 <strong>v{overview.currentVersions.main.terms}</strong>
-              {overview.currentVersions.skin
-                ? `；测肤 v${overview.currentVersions.skin.privacy}`
-                : ""}
-            </p>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Badge variant="success" size="sm">
-                已同意 {overview.summary.current}
+        <div className="space-y-2">
+          <p className="text-sm text-ink">
+            当前版本：隐私 <strong>v{overview.currentVersions.main.privacy}</strong>
+            {" / "}
+            条款 <strong>v{overview.currentVersions.main.terms}</strong>
+            {overview.currentVersions.skin
+              ? `；测肤 v${overview.currentVersions.skin.privacy}`
+              : ""}
+          </p>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Badge variant="success" size="sm">
+              已同意 {overview.summary.current}
+            </Badge>
+            {overview.summary.outdated > 0 && (
+              <Badge variant="warning" size="sm">
+                旧版 {overview.summary.outdated}
               </Badge>
-              {overview.summary.outdated > 0 && (
-                <Badge variant="warning" size="sm">
-                  旧版 {overview.summary.outdated}
-                </Badge>
-              )}
-              {overview.summary.missing > 0 && (
-                <Badge variant="neutral" size="sm">
-                  未同意 {overview.summary.missing}
-                </Badge>
-              )}
-              {overview.summary.revoked > 0 && (
-                <Badge variant="danger" size="sm">
-                  已撤回 {overview.summary.revoked}
-                </Badge>
-              )}
-              {overview.summary.notLinked > 0 && (
-                <Badge variant="outline" size="sm">
-                  未关联 {overview.summary.notLinked}
-                </Badge>
-              )}
-              {overview.summary.degraded > 0 && (
-                <Badge variant="danger" size="sm">
-                  查询失败 {overview.summary.degraded}
-                </Badge>
-              )}
-              <span className="text-xs text-ink-muted">
-                数据截至 {formatDateTime(overview.fetchedAt)}
-              </span>
-            </div>
+            )}
+            {overview.summary.missing > 0 && (
+              <Badge variant="neutral" size="sm">
+                未同意 {overview.summary.missing}
+              </Badge>
+            )}
+            {overview.summary.revoked > 0 && (
+              <Badge variant="danger" size="sm">
+                已撤回 {overview.summary.revoked}
+              </Badge>
+            )}
+            {overview.summary.notLinked > 0 && (
+              <Badge variant="outline" size="sm">
+                未关联 {overview.summary.notLinked}
+              </Badge>
+            )}
+            {overview.summary.degraded > 0 && (
+              <Badge variant="danger" size="sm">
+                查询失败 {overview.summary.degraded}
+              </Badge>
+            )}
+            <span className="text-xs text-ink-muted">
+              数据截至 {formatDateTime(overview.fetchedAt)}
+            </span>
+            <button
+              type="button"
+              onClick={() => void load()}
+              disabled={loading}
+              className="inline-flex items-center gap-1 rounded-control px-1 text-xs text-ink-muted transition-colors hover:text-ink disabled:opacity-50"
+            >
+              <RefreshCw className={cn("h-3 w-3", loading && "animate-spin")} aria-hidden="true" />
+              刷新
+            </button>
           </div>
-          <IconButton
-            label="刷新授权状态"
-            onClick={() => void load()}
-            loading={loading}
-            className="shrink-0"
-          >
-            <RefreshCw className="h-4 w-4" />
-          </IconButton>
         </div>
 
         {overview.warnings.length > 0 ? (
@@ -361,14 +360,11 @@ export function UserConsentPanel({ userId }: { userId: string }) {
                 ? overview.projects.find((project) => project.label === group.label)
                 : undefined;
               const body = (
-                <>
-                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                  <span>
-                    {group.label ? <span className="font-medium">{group.label}</span> : null}
-                    {group.label ? "：" : ""}
-                    {group.items.join("、")}
-                  </span>
-                </>
+                <span>
+                  {group.label ? <span className="font-medium">{group.label}</span> : null}
+                  {group.label ? "：" : ""}
+                  {group.items.join("、")}
+                </span>
               );
               const groupKey = `${group.label}:${group.items.join("|")}`;
               return target ? (
@@ -386,10 +382,7 @@ export function UserConsentPanel({ userId }: { userId: string }) {
                   />
                 </button>
               ) : (
-                <div
-                  key={groupKey}
-                  className="flex items-start gap-2 text-xs text-status-warning-strong"
-                >
+                <div key={groupKey} className="text-xs text-status-warning-strong">
                   {body}
                 </div>
               );

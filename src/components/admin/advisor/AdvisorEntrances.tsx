@@ -18,9 +18,9 @@ export function AdvisorEntrances({ canOpenAdvisor }: { canOpenAdvisor: boolean }
   return (
     <nav
       aria-label="子站快捷入口"
-      className="flex flex-wrap items-center gap-x-4 gap-y-1 px-1 text-xs"
+      className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-1 pt-3 text-xs"
     >
-      <span className="font-medium text-ink/70">子站入口</span>
+      <span className="font-medium text-ink-muted">快捷入口</span>
       {ENTRANCE_LINKS.map((link) => (
         <a
           key={link.path}

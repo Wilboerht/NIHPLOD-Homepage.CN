@@ -102,28 +102,6 @@ const formatDate = formatDateTime;
 const MEMBERSHIP_LEVEL_ORDER = ["REGULAR", "SILVER", "GOLD", "DIAMOND"] as const;
 type MembershipLevelKey = (typeof MEMBERSHIP_LEVEL_ORDER)[number];
 
-/** 等级进度条上的固定刻度（按钻石卡门槛折算位置） */
-const LEVEL_MILESTONES = [
-  {
-    level: "SILVER",
-    label: "银卡",
-    threshold: LEVEL_THRESHOLDS.SILVER,
-    align: "-translate-x-1/2",
-  },
-  {
-    level: "GOLD",
-    label: "金卡",
-    threshold: LEVEL_THRESHOLDS.GOLD,
-    align: "-translate-x-1/2",
-  },
-  {
-    level: "DIAMOND",
-    label: "钻石卡",
-    threshold: LEVEL_THRESHOLDS.DIAMOND,
-    align: "-translate-x-full",
-  },
-] as const;
-
 /** 最近动态保留短日期，但跨年时补全年份，避免历史记录产生歧义。 */
 function formatActivityTime(value: string): string {
   const full = formatDateOnly(value);
@@ -157,8 +135,7 @@ function getLevelProgress(level: string | null, totalSpent: number | null) {
     spent,
     target,
     gap: target == null ? 0 : Math.max(0, target - spent),
-    // 进度按完整等级旅程（0 → 钻石卡门槛）折算，和下方里程碑刻度共用同一比例尺
-    percent: Math.min(100, Math.round((spent / LEVEL_THRESHOLDS.DIAMOND) * 100)),
+    percent: target == null ? 100 : Math.min(100, Math.round((spent / target) * 100)),
   };
 }
 
@@ -1826,23 +1803,37 @@ export function UserDetailDrawer({
                                   {POINT_TYPE_LABELS[item.type] || item.type}
                                 </p>
                                 {item.note && (
-                                  <p className="mt-0.5 truncate text-xs text-ink-muted">
+                                  <p
+                                    className="mt-0.5 truncate text-xs text-ink-muted"
+                                    title={item.note}
+                                  >
                                     {item.note}
+                                  </p>
+                                )}
+                                {(item.remaining != null || item.expiresAt) && (
+                                  <p className="mt-0.5 text-xs tabular-nums text-ink-faint">
+                                    {item.remaining != null
+                                      ? `余额 ${item.remaining.toLocaleString()}`
+                                      : ""}
+                                    {item.remaining != null && item.expiresAt ? " · " : ""}
+                                    {item.expiresAt ? `${formatDate(item.expiresAt)} 过期` : ""}
                                   </p>
                                 )}
                               </div>
                               <div className="flex shrink-0 items-center gap-3">
                                 <span
                                   className={cn(
-                                    "w-16 text-right text-sm font-medium tabular-nums",
+                                    "min-w-[4rem] text-right text-sm font-medium tabular-nums",
                                     item.amount > 0
                                       ? "text-status-success-fg"
                                       : "text-status-danger-fg"
                                   )}
                                 >
-                                  {item.amount > 0 ? `+${item.amount}` : item.amount}
+                                  {item.amount > 0
+                                    ? `+${item.amount.toLocaleString()}`
+                                    : item.amount.toLocaleString()}
                                 </span>
-                                <span className="w-[128px] text-right text-xs tabular-nums text-ink-muted">
+                                <span className="whitespace-nowrap text-right text-xs tabular-nums text-ink-muted">
                                   {formatDate(item.createdAt)}
                                 </span>
                               </div>
@@ -1866,8 +1857,9 @@ export function UserDetailDrawer({
                     <DetailSection
                       title="积分兑换记录"
                       meta={
-                        detailPoints && detailPoints.redemptionTotal > 0
-                          ? `共 ${detailPoints.redemptionTotal} 条，展示最近 ${detailPoints.redemptions.length} 条`
+                        detailPoints &&
+                        detailPoints.redemptionTotal > detailPoints.redemptions.length
+                          ? `展示最近 ${detailPoints.redemptions.length} 条`
                           : undefined
                       }
                       action={
@@ -1893,16 +1885,20 @@ export function UserDetailDrawer({
                               data-event-key={`redemption:${r.id}`}
                               className={cn(
                                 "py-3",
-                                highlightedEventKey === `redemption:${r.id}` && "bg-surface-subtle"
+                                highlightedEventKey === `redemption:${r.id}` &&
+                                  "-mx-2 rounded-control bg-surface-subtle px-2"
                               )}
                             >
                               <div className="flex items-center justify-between gap-3">
                                 <div className="flex min-w-0 items-center gap-2">
-                                  <p className="truncate text-sm font-medium text-ink">
+                                  <p
+                                    className="truncate text-sm font-medium text-ink"
+                                    title={r.productName}
+                                  >
                                     {r.productName}
                                   </p>
                                   <span className="shrink-0 text-xs text-ink-muted">
-                                    {r.points.toLocaleString()} 分
+                                    -{r.points.toLocaleString()} 分
                                   </span>
                                 </div>
                                 <StatusBadge
@@ -1913,6 +1909,7 @@ export function UserDetailDrawer({
                               </div>
                               <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
                                 <span>{formatDate(r.createdAt)}</span>
+                                {r.fulfilledAt && <span>发货于 {formatDate(r.fulfilledAt)}</span>}
                                 <span>参考价 ¥{r.priceYuan.toLocaleString()}</span>
                                 {r.waybillNo && (
                                   <span>
@@ -1921,8 +1918,9 @@ export function UserDetailDrawer({
                                 )}
                               </div>
                               {r.address && (
-                                <p className="mt-1 text-xs text-ink-muted">
-                                  快照收货：{r.recipient} {r.phone} {r.address}
+                                <p className="mt-1 break-words text-xs text-ink-muted">
+                                  快照收货：{r.recipient}{" "}
+                                  {r.phone ? formatPhoneDisplay(r.phone) : ""} {r.address}
                                 </p>
                               )}
                               {detailUser.status !== "DELETED" && (
@@ -2005,12 +2003,12 @@ export function UserDetailDrawer({
                               </span>
                             </Tooltip>
                           </span>
-                          <span className="tabular-nums text-ink-secondary">
+                          <span className="tabular-nums text-ink-muted">
                             {levelProgress?.percent ?? 0}%
                           </span>
                         </div>
                         <div
-                          className="h-2 overflow-hidden rounded-full bg-surface-muted"
+                          className="h-1.5 overflow-hidden rounded-full bg-surface-muted"
                           role="progressbar"
                           aria-label="会员等级进度"
                           aria-valuemin={0}
@@ -2018,51 +2016,30 @@ export function UserDetailDrawer({
                           aria-valuenow={levelProgress?.percent ?? 0}
                         >
                           <div
-                            className={cn(
-                              "h-full rounded-full",
-                              levelProgress?.current === "GOLD"
-                                ? "bg-status-warning-fg"
-                                : "bg-brand-primary"
-                            )}
+                            className="h-full rounded-full bg-brand-primary"
                             style={{ width: `${levelProgress?.percent ?? 0}%` }}
                           />
                         </div>
-                        <div className="relative mt-1 h-4">
-                          {LEVEL_MILESTONES.map((milestone) => (
-                            <span
-                              key={milestone.level}
-                              className={cn(
-                                "absolute top-0 whitespace-nowrap text-[11px] tabular-nums",
-                                milestone.align,
-                                levelProgress?.current === milestone.level
-                                  ? "font-medium text-ink"
-                                  : "text-ink-faint"
-                              )}
-                              style={{
-                                left: `${(milestone.threshold / LEVEL_THRESHOLDS.DIAMOND) * 100}%`,
-                              }}
-                            >
-                              {milestone.label} ¥{milestone.threshold.toLocaleString()}
-                            </span>
-                          ))}
-                        </div>
-                        {levelProgress?.next ? (
-                          <p className="text-xs">
-                            <span className="inline-flex items-center rounded-full bg-status-warning-soft px-2 py-0.5 text-status-warning-strong">
-                              {levelProgress.gap > 0
-                                ? `再消费 ¥${levelProgress.gap.toLocaleString()} 升至${getStatusLabel(
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 text-xs tabular-nums text-ink-muted">
+                          <span>
+                            {levelProgress?.target
+                              ? `累计消费 ¥${levelProgress.spent.toLocaleString()} / ¥${levelProgress.target.toLocaleString()}`
+                              : `累计消费 ¥${(levelProgress?.spent ?? 0).toLocaleString()}`}
+                          </span>
+                          <span>
+                            {levelProgress?.next
+                              ? levelProgress.gap > 0
+                                ? `还差 ¥${levelProgress.gap.toLocaleString()} 升级${getStatusLabel(
                                     "membershipLevel",
                                     levelProgress.next
                                   )}`
                                 : `已满足${getStatusLabel(
                                     "membershipLevel",
                                     levelProgress.next
-                                  )}升级条件`}
-                            </span>
-                          </p>
-                        ) : (
-                          <p className="text-xs text-ink-muted">已达最高等级</p>
-                        )}
+                                  )}升级条件`
+                              : "已达最高等级"}
+                          </span>
+                        </div>
                       </div>
                     </DetailSection>
 

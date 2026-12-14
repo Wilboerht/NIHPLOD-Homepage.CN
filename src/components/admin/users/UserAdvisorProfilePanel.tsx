@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState, type ReactNode } from "react";
-import { AlertTriangle, ExternalLink, Lock, RefreshCw, Sparkles } from "lucide-react";
+import { AlertTriangle, ChevronRight, ExternalLink, Lock, RefreshCw, Sparkles } from "lucide-react";
 import { Alert, DescriptionItem, DescriptionList, Empty } from "@/components/admin";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -26,11 +26,11 @@ function ProfileSkeleton() {
   return (
     <div className="space-y-4" aria-busy="true" aria-live="polite">
       <span className="sr-only">加载中</span>
-      <div className="grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, index) => (
-          <div key={index} className="space-y-2">
+      <div className="grid grid-cols-1 gap-px border border-line bg-line sm:grid-cols-3">
+        {Array.from({ length: 3 }).map((_, index) => (
+          <div key={index} className="space-y-2 bg-surface p-3">
             <Skeleton className="h-3 w-16" />
-            <Skeleton className="h-6 w-24" />
+            <Skeleton className="h-5 w-24" />
           </div>
         ))}
       </div>
@@ -42,9 +42,9 @@ function ProfileSkeleton() {
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="min-w-0">
+    <div className="min-w-0 space-y-1 bg-surface p-3">
       <dt className="text-xs text-ink-muted">{label}</dt>
-      <dd className="mt-0.5 break-words text-sm text-ink">{children}</dd>
+      <dd className="break-words text-sm font-semibold tabular-nums text-ink">{children}</dd>
     </div>
   );
 }
@@ -187,7 +187,6 @@ export function UserAdvisorProfilePanel({ userId, canReadReport }: UserAdvisorPr
   if (!payload) return null;
 
   const groups = groupAdvisorProfile(payload.profile);
-  const currentStage = groups.stage.find((field) => field.key === "当前阶段");
   const hasProfile =
     groups.sensitive.length > 0 ||
     groups.basic.length > 0 ||
@@ -221,14 +220,13 @@ export function UserAdvisorProfilePanel({ userId, canReadReport }: UserAdvisorPr
         </Button>
       </div>
 
-      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-4">
+      <dl className="grid grid-cols-1 gap-px border border-line bg-line sm:grid-cols-3">
         <Fact label="最后更新">
           {payload.updatedAt ? formatDateTime(payload.updatedAt) : "暂无"}
         </Fact>
         <Fact label="AI 处理同意">
           <ConsentLabel consent={payload.consent} />
         </Fact>
-        <Fact label="当前阶段">{currentStage?.value || "暂无"}</Fact>
         <Fact label="最新报告">
           {payload.lastReportId ? (
             canReadReport ? (
@@ -291,8 +289,12 @@ export function UserAdvisorProfilePanel({ userId, canReadReport }: UserAdvisorPr
           )}
 
           {payload.lastPlan && (
-            <details className="border-t border-line pt-4">
-              <summary className="cursor-pointer list-none text-sm font-semibold text-ink">
+            <details className="group border-t border-line pt-4">
+              <summary className="flex cursor-pointer list-none items-center gap-1 text-sm font-semibold text-ink">
+                <ChevronRight
+                  className="h-4 w-4 text-ink-muted transition-transform group-open:rotate-90"
+                  aria-hidden="true"
+                />
                 上次方案
               </summary>
               <p className="mt-3 whitespace-pre-wrap break-words text-sm leading-relaxed text-ink-secondary">
@@ -302,8 +304,12 @@ export function UserAdvisorProfilePanel({ userId, canReadReport }: UserAdvisorPr
           )}
 
           {groups.other.length > 0 && (
-            <details className="border-t border-line pt-4">
-              <summary className="cursor-pointer list-none text-sm font-semibold text-ink">
+            <details className="group border-t border-line pt-4">
+              <summary className="flex cursor-pointer list-none items-center gap-1 text-sm font-semibold text-ink">
+                <ChevronRight
+                  className="h-4 w-4 text-ink-muted transition-transform group-open:rotate-90"
+                  aria-hidden="true"
+                />
                 其他记录 · {groups.other.length} 项
               </summary>
               <div className="mt-3">

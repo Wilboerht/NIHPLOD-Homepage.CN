@@ -4,10 +4,12 @@ import { useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { Textarea } from "@/components/ui/Textarea";
 import { Modal } from "@/components/ui/Modal";
 import { useToast } from "@/components/ui/Toast";
 import { apiDelete, apiGet, apiPost, getApiErrorMessage } from "@/lib/api-client";
+import { formatDateTime } from "@/lib/format";
 import { createClientRequestId } from "@/lib/request-id";
 import type { SupportStepUpRunner } from "./UserCorrectionControls";
 import { Alert } from "./Alert";
@@ -58,7 +60,7 @@ export function UserAccountSecurityTools({
               </Button>
             )}
             {canMerge && (
-              <Button size="sm" variant="danger" onClick={() => setDialog("merge")}>
+              <Button size="sm" variant="danger-outline" onClick={() => setDialog("merge")}>
                 合并重复账户
               </Button>
             )}
@@ -510,13 +512,21 @@ function DeviceAdminList({
     }
   };
   return (
-    <div className="space-y-3">
+    <div className="space-y-3 border-t border-line pt-3">
       <div className="flex items-center justify-between gap-2">
-        <p className="text-sm font-semibold text-ink">活跃设备</p>
+        <p className="text-sm font-semibold text-ink">
+          活跃设备{devices ? `（${devices.length}）` : ""}
+        </p>
         <Button size="sm" variant="ghost" loading={loading} onClick={() => void load()}>
           {devices ? "刷新设备" : "查看设备"}
         </Button>
       </div>
+      {loading && !devices && (
+        <div className="space-y-2" aria-busy="true">
+          <Skeleton className="h-8 rounded-control" />
+          <Skeleton className="h-8 rounded-control" />
+        </div>
+      )}
       {devices && (
         <div className="divide-y divide-line border-y border-line">
           {devices.length === 0 && (
@@ -527,7 +537,7 @@ function DeviceAdminList({
               <span className="text-sm font-medium text-ink">{device.deviceName}</span>
               <span className="text-xs text-ink-muted">{device.ipAddress}</span>
               <span className="text-xs text-ink-muted">
-                最近活跃 {new Date(device.lastActiveAt).toLocaleString("zh-CN")}
+                最近活跃 {formatDateTime(device.lastActiveAt)}
               </span>
               <Button
                 size="sm"

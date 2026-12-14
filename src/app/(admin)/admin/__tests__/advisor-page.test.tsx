@@ -173,6 +173,7 @@ describe("测肤子站概览页", () => {
     data.dashboard.overview.testedUsers = 80;
     data.dashboard.overview.aiProducts = 8;
     data.dashboard.overview.productSyncedAt = "2026-12-14T08:00:00.000Z";
+    data.dashboard.generatedAt = "2026-12-17T08:00:00.000Z";
     apiGetMock.mockImplementation((url: string) => {
       if (url === "/api/admin/subsites/advisor/overview") return Promise.resolve(data);
       if (url === "/api/admin/subsites/advisor/analytics") return Promise.resolve(analytics);
@@ -184,6 +185,7 @@ describe("测肤子站概览页", () => {
     expect((await screen.findAllByText("测肤用户")).length).toBeGreaterThan(0);
     expect(screen.getByText("80")).toBeInTheDocument();
     expect(screen.getByText(/AI 可用 8/)).toBeInTheDocument();
+    expect(screen.getByText("同步延迟 3 天")).toBeInTheDocument();
 
     expect(screen.getByRole("link", { name: "测肤用户：查看详情" })).toHaveAttribute(
       "href",

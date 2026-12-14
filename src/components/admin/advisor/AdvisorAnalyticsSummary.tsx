@@ -218,10 +218,13 @@ function SummaryCard({
   );
 }
 
-function SummarySkeleton() {
+function SummarySkeleton({ count = 3 }: { count?: number }) {
   return (
-    <div className="grid items-start gap-3 lg:grid-cols-3" aria-busy="true">
-      {Array.from({ length: 3 }).map((_, index) => (
+    <div
+      className={cn("grid items-start gap-3", count > 3 ? "lg:grid-cols-4" : "lg:grid-cols-3")}
+      aria-busy="true"
+    >
+      {Array.from({ length: count }).map((_, index) => (
         <PanelCard key={index} padding="sm">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0 flex-1 space-y-2">
@@ -380,10 +383,13 @@ export function AdvisorAnalyticsSummary({
   canOpenAdvisor,
   canReadReport,
   refreshKey = 0,
+  extraCard,
 }: {
   canOpenAdvisor: boolean;
   canReadReport: boolean;
   refreshKey?: number;
+  /** 与三张分析卡并列的附加摘要卡（例如分布与趋势） */
+  extraCard?: ReactNode;
 }) {
   const takeLatest = useLatestRequest();
   const router = useRouter();
@@ -615,33 +621,36 @@ export function AdvisorAnalyticsSummary({
         </Alert>
       )}
       {loading && !analytics ? (
-        <SummarySkeleton />
+        <SummarySkeleton count={extraCard ? 4 : 3} />
       ) : !analytics ? (
-        <Alert
-          tone="warning"
-          density="md"
-          icon={null}
-          role="status"
-          bodyClassName="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between"
-        >
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-warning-fg" />
-            <div>
-              <p className="text-sm font-medium text-ink">分析摘要暂不可用</p>
-              <p className="mt-0.5 text-xs text-ink-muted">
-                {failureMessage || degradedMessage || "测肤子站暂未返回数据"}
-              </p>
-            </div>
-          </div>
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={reload}
-            leftIcon={<RefreshCw className="h-4 w-4" />}
+        <>
+          <Alert
+            tone="warning"
+            density="md"
+            icon={null}
+            role="status"
+            bodyClassName="flex flex-col items-start gap-3 sm:flex-row sm:items-center sm:justify-between"
           >
-            重试
-          </Button>
-        </Alert>
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-status-warning-fg" />
+              <div>
+                <p className="text-sm font-medium text-ink">分析摘要暂不可用</p>
+                <p className="mt-0.5 text-xs text-ink-muted">
+                  {failureMessage || degradedMessage || "测肤子站暂未返回数据"}
+                </p>
+              </div>
+            </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={reload}
+              leftIcon={<RefreshCw className="h-4 w-4" />}
+            >
+              重试
+            </Button>
+          </Alert>
+          {extraCard && <div className="grid items-start gap-3 lg:grid-cols-4">{extraCard}</div>}
+        </>
       ) : (
         <>
           {failureMessage && (
@@ -669,7 +678,12 @@ export function AdvisorAnalyticsSummary({
               </Button>
             </Alert>
           )}
-          <div className="grid items-start gap-3 lg:grid-cols-3">
+          <div
+            className={cn(
+              "grid items-start gap-3",
+              extraCard ? "lg:grid-cols-4" : "lg:grid-cols-3"
+            )}
+          >
             <SummaryCard
               title="转化漏斗"
               summary={
@@ -747,6 +761,7 @@ export function AdvisorAnalyticsSummary({
               warning={costWarning}
               onRetry={reload}
             />
+            {extraCard}
           </div>
         </>
       )}
