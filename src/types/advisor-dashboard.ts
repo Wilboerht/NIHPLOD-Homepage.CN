@@ -6,6 +6,12 @@ export interface AdvisorDashboardOverview {
   todaySessions: number;
   todayCompletions: number;
   completionRate: number;
+  /** 有测肤会话的去重用户数；旧子站版本未返回时回退到 totalUsers。 */
+  testedUsers?: number;
+  /** 子站当前对顾问 AI 开放的产品数；旧版本未返回时显示 —。 */
+  aiProducts?: number;
+  /** 最近一次产品同步写入时间；旧版本未返回时为空。 */
+  productSyncedAt?: string | null;
 }
 
 export interface AdvisorSkinTypeDistributionItem {

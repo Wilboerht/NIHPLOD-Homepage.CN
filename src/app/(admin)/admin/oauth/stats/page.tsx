@@ -30,7 +30,7 @@ import { EventTrendChart } from "@/components/admin/charts/EventTrendChart";
 import { apiGet } from "@/lib/api-client";
 import type { AdminDistribution } from "@/lib/admin-stats-data";
 import { formatMonthDayTime } from "@/lib/format";
-import { formatSsoEvent, formatSsoEventShort } from "@/lib/sso-events";
+import { formatSsoEventShort } from "@/lib/sso-events";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
@@ -458,7 +458,7 @@ function ClientHealthPanel({
   return (
     <PanelCard
       title="Client 运行状况"
-      description="按本月事件量排序；失败按 Client × 事件聚合"
+      description="按本月事件量排序"
       action={
         canReadClients ? (
           <Link href="/admin/oauth-clients" className="text-xs text-brand-primary hover:underline">
@@ -513,16 +513,15 @@ function ClientHealthPanel({
                     <th scope="row" className="text-left font-normal">
                       <Link
                         href={auditHref({ clientId: client.clientId, startDate: monthStart })}
-                        className="block max-w-[14rem] truncate text-ink hover:text-brand-primary hover:underline"
-                        title={client.clientName || client.clientId}
+                        className="block max-w-[16rem] truncate text-ink hover:text-brand-primary hover:underline"
+                        title={
+                          client.clientName
+                            ? `${client.clientName}（${client.clientId}）`
+                            : client.clientId
+                        }
                       >
                         {client.clientName || client.clientId}
                       </Link>
-                      {client.clientName && (
-                        <p className="max-w-[14rem] truncate font-mono text-xs text-ink-muted">
-                          {client.clientId}
-                        </p>
-                      )}
                     </th>
                     <td className="text-right tabular-nums">
                       {client.eventsThisMonth > 0 ? (
@@ -533,9 +532,17 @@ function ClientHealthPanel({
                     </td>
                     <td className="text-right tabular-nums">
                       {client.failedEvents > 0 ? (
-                        <span className="font-medium text-status-danger-fg">
+                        <Link
+                          href={auditHref({
+                            clientId: client.clientId,
+                            success: "false",
+                            startDate: monthStart,
+                          })}
+                          className="font-medium text-status-danger-fg hover:underline"
+                          title="查看该 Client 本月失败事件"
+                        >
                           {formatCount(client.failedEvents)}
-                        </span>
+                        </Link>
                       ) : (
                         <span className="text-ink-muted">0</span>
                       )}
@@ -580,7 +587,7 @@ function ClientHealthPanel({
         </section>
 
         <section className="min-w-0 border-t border-line pt-4 xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0">
-          <div className="mb-2 flex min-h-8 items-center justify-between gap-2 border-b border-line bg-surface-muted px-2 text-xs text-ink-muted">
+          <div className="flex min-h-8 items-center justify-between gap-2 border-b border-line bg-surface-muted px-2 text-xs text-ink-muted">
             <h3 className="font-medium text-ink">本月失败 Top</h3>
             <div className="flex items-center gap-2">
               <span className="whitespace-nowrap tabular-nums">
@@ -610,21 +617,21 @@ function ClientHealthPanel({
                       event: group.event,
                       clientId: group.clientId ?? undefined,
                     })}
-                    className="group flex items-start justify-between gap-3 rounded-control py-2 transition-colors hover:bg-surface-subtle"
+                    className="group flex items-center justify-between gap-3 rounded-control px-2 py-2 transition-colors hover:bg-surface-subtle"
                   >
-                    <div className="min-w-0">
-                      <p className="flex items-center gap-1.5">
-                        <Badge variant="danger">{formatSsoEvent(group.event)}</Badge>
-                        <span className="truncate text-sm text-ink group-hover:text-brand-primary">
-                          {group.clientName || group.clientId || "未知 Client"}
-                        </span>
-                      </p>
-                      <p className="mt-0.5 text-xs tabular-nums text-ink-muted">
-                        最近 {group.lastAt ? formatMonthDayTime(group.lastAt) : "—"}
-                      </p>
-                    </div>
-                    <span className="shrink-0 text-sm font-medium tabular-nums text-status-danger-fg">
-                      {formatCount(group.count)} 次
+                    <p className="flex min-w-0 items-center gap-1.5">
+                      <Badge variant="secondary">{formatSsoEventShort(group.event)}</Badge>
+                      <span className="truncate text-sm text-ink group-hover:text-brand-primary">
+                        {group.clientName || (group.clientId ? group.clientId : "系统 / 未归属")}
+                      </span>
+                    </p>
+                    <span className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+                      <span className="text-sm font-medium tabular-nums text-status-danger-fg">
+                        {formatCount(group.count)} 次
+                      </span>
+                      <span className="text-xs tabular-nums text-ink-muted">
+                        {group.lastAt ? formatMonthDayTime(group.lastAt) : "—"}
+                      </span>
                     </span>
                   </Link>
                 </li>

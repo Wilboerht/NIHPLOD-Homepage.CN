@@ -164,6 +164,33 @@ describe("测肤子站概览页", () => {
     });
   });
 
+  it("展示测肤用户、AI 可用产品与产品同步时间，并支持下钻", async () => {
+    const data = JSON.parse(JSON.stringify(overview));
+    data.dashboard.overview.testedUsers = 80;
+    data.dashboard.overview.aiProducts = 8;
+    data.dashboard.overview.productSyncedAt = "2026-12-14T08:00:00.000Z";
+    apiGetMock.mockImplementation((url: string) => {
+      if (url === "/api/admin/subsites/advisor/overview") return Promise.resolve(data);
+      if (url === "/api/admin/subsites/advisor/analytics") return Promise.resolve(analytics);
+      return Promise.resolve({});
+    });
+
+    renderAdminPage(<AdvisorSubsitePage />);
+
+    expect((await screen.findAllByText("测肤用户")).length).toBeGreaterThan(0);
+    expect(screen.getByText("80")).toBeInTheDocument();
+    expect(screen.getByText(/AI 可用 8/)).toBeInTheDocument();
+
+    expect(screen.getByRole("link", { name: "测肤用户：查看详情" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/admin/auth/sso/start")
+    );
+    expect(screen.getByRole("link", { name: "产品库：查看详情" })).toHaveAttribute(
+      "href",
+      expect.stringContaining("/admin/auth/sso/start")
+    );
+  });
+
   it("概览降级时，分析摘要仍独立展示", async () => {
     apiGetMock.mockImplementation((url: string) => {
       if (url === "/api/admin/subsites/advisor/overview") {

@@ -60,6 +60,9 @@ export const advisorDashboardSchema = z.object({
     todaySessions: z.number(),
     todayCompletions: z.number(),
     completionRate: z.number(),
+    testedUsers: z.number().optional(),
+    aiProducts: z.number().optional(),
+    productSyncedAt: z.string().nullable().optional(),
   }),
   skinTypeDistribution: z
     .array(

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { ExternalLink, Lock, RefreshCw } from "lucide-react";
 import { apiGet, ApiError } from "@/lib/api-client";
-import { formatMonthDayTime } from "@/lib/format";
+import { formatMonthDayTime, formatRelativeTime } from "@/lib/format";
 import { buildAdvisorAdminLink } from "@/lib/advisor-admin-link";
 import { ADVISOR_DEGRADED_MESSAGES } from "@/lib/advisor-degraded";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
@@ -44,8 +44,8 @@ function PageSkeleton() {
           </div>
           <Skeleton className="h-6 w-20 bg-surface-hover" />
         </div>
-        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          {Array.from({ length: 4 }).map((_, index) => (
+        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-5">
+          {Array.from({ length: 5 }).map((_, index) => (
             <div key={index} className="space-y-2">
               <Skeleton className="h-3 w-14 bg-surface-hover" />
               <Skeleton className="h-6 w-20 bg-surface-hover" />
@@ -58,15 +58,6 @@ function PageSkeleton() {
           <Skeleton className="h-4 w-56 bg-surface-muted" />
         </div>
       </PanelCard>
-      <PanelCard padding="sm">
-        <div className="flex items-center justify-between gap-2">
-          <div className="space-y-2">
-            <Skeleton className="h-4 w-24 bg-surface-hover" />
-            <Skeleton className="h-3 w-56 bg-surface-muted" />
-          </div>
-          <Skeleton className="h-3 w-12 bg-surface-hover" />
-        </div>
-      </PanelCard>
     </>
   );
 }
@@ -74,9 +65,11 @@ function PageSkeleton() {
 function OverviewSection({
   dashboard,
   autoRefreshControl,
+  canOpenAdvisor,
 }: {
   dashboard: AdvisorSubsiteDashboard;
   autoRefreshControl?: ReactNode;
+  canOpenAdvisor: boolean;
 }) {
   const { overview, health } = dashboard;
   const skinTotal = dashboard.skinTypeDistribution.reduce((sum, item) => sum + item.value, 0);
@@ -92,6 +85,20 @@ function OverviewSection({
   const weeklyCompleted = dashboard.weeklyGrowth.reduce((sum, item) => sum + item.completed, 0);
   const weeklyCompletionRate =
     weeklyStarted > 0 ? Math.round((weeklyCompleted / weeklyStarted) * 100) : 0;
+  const testedUsers = overview.testedUsers ?? overview.totalUsers;
+  const productSyncAge =
+    overview.productSyncedAt && dashboard.generatedAt
+      ? new Date(dashboard.generatedAt).getTime() - new Date(overview.productSyncedAt).getTime()
+      : null;
+  const productSyncStale = productSyncAge != null && productSyncAge > 24 * 60 * 60 * 1000;
+  const productDescription =
+    [
+      overview.aiProducts == null ? null : `AI 可用 ${overview.aiProducts}`,
+      overview.productSyncedAt ? `同步 ${formatRelativeTime(overview.productSyncedAt)}` : null,
+    ]
+      .filter(Boolean)
+      .join(" · ") || "已同步产品";
+  const advisorHref = (path: string) => (canOpenAdvisor ? buildAdvisorAdminLink(path) : undefined);
 
   return (
     <>
@@ -99,36 +106,41 @@ function OverviewSection({
         <StatStrip
           items={[
             {
-              label: "测肤用户",
-              value: overview.totalUsers.toLocaleString("zh-CN"),
-              description: "累计注册",
+              label: overview.testedUsers == null ? "注册用户" : "测肤用户",
+              value: testedUsers.toLocaleString("zh-CN"),
+              description: `累计注册 ${overview.totalUsers.toLocaleString("zh-CN")}`,
+              href: advisorHref("/admin/users"),
             },
             {
               label: "累计测肤",
               value: overview.totalSessions.toLocaleString("zh-CN"),
               description: `已完成 ${overview.completedSessions.toLocaleString("zh-CN")}`,
+              href: advisorHref("/admin/funnel"),
             },
             {
               label: "今日测肤",
               value: overview.todaySessions.toLocaleString("zh-CN"),
               description: `今日完成 ${overview.todayCompletions.toLocaleString("zh-CN")}`,
+              href: advisorHref("/admin/funnel"),
             },
             {
               label: "完成率",
               value: `${overview.completionRate}%`,
               description: "累计完成占比",
+              href: advisorHref("/admin/funnel"),
             },
             {
               label: "产品库",
               value: overview.totalProducts.toLocaleString("zh-CN"),
-              description: "已同步产品",
+              description: productDescription,
+              tone: productSyncStale ? "warning" : "default",
+              href: advisorHref("/admin/products"),
             },
           ]}
         />
-      </PanelCard>
-
-      <PanelCard padding="sm">
-        <AdvisorHealthStrip health={health} />
+        <div className="mt-3 border-t border-line pt-3">
+          <AdvisorHealthStrip health={health} />
+        </div>
       </PanelCard>
 
       <SummaryModalCard
@@ -204,7 +216,7 @@ function PageFrame({
   return (
     <PageStack className="gap-4">
       <PageHeader
-        title="测肤子站"
+        title="测肤子站概览"
         description="smart.nihplod.cn 的运行概览、分析摘要与后台入口"
         actions={
           <div className="flex flex-wrap items-center gap-2">
@@ -484,6 +496,7 @@ export default function AdvisorSubsitePage() {
       )}
       <OverviewSection
         dashboard={payload.dashboard}
+        canOpenAdvisor={canOpenAdvisor}
         autoRefreshControl={
           <AdvisorAutoRefresh
             enabled={autoRefresh}
