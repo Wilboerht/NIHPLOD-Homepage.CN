@@ -26,10 +26,11 @@ import { Button } from "@/components/ui/Button";
 import { Empty } from "@/components/ui/Empty";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { DistributionCard } from "@/components/admin/charts/DistributionCard";
+import { EventTrendChart } from "@/components/admin/charts/EventTrendChart";
 import { apiGet } from "@/lib/api-client";
 import type { AdminDistribution } from "@/lib/admin-stats-data";
 import { formatMonthDayTime } from "@/lib/format";
-import { formatSsoEvent } from "@/lib/sso-events";
+import { formatSsoEvent, formatSsoEventShort } from "@/lib/sso-events";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
@@ -43,15 +44,14 @@ import {
   RequirePermission,
   StatStrip,
   StaticTable,
-  TrendPanel,
   type StatStripItem,
-  type TrendSeries,
 } from "@/components/admin";
 
 interface OAuthStatsClient {
   clientId: string;
   clientName: string | null;
   eventsThisMonth: number;
+  failedEvents: number;
   authorizeTotal: number;
   authorizeFailed: number;
   successRate: number | null;
@@ -59,12 +59,13 @@ interface OAuthStatsClient {
   lastEventAt: string | null;
 }
 
-interface OAuthStatsFailure {
-  id: string;
-  event: string;
+interface OAuthStatsFailureGroup {
+  key: string;
   clientId: string | null;
   clientName: string | null;
-  createdAt: string;
+  event: string;
+  count: number;
+  lastAt: string | null;
 }
 
 interface OAuthStats {
@@ -87,7 +88,7 @@ interface OAuthStats {
   monthStart: string;
   daily: { day: string; success: number; failed: number }[];
   clients: OAuthStatsClient[];
-  recentFailures: OAuthStatsFailure[];
+  failureGroups: OAuthStatsFailureGroup[];
 }
 
 const formatCount = (value: number) => value.toLocaleString("zh-CN");
@@ -159,7 +160,7 @@ function OAuthStatsContent() {
           total: eventTotal,
           items: eventEntries.map(([type, count]) => ({
             key: type,
-            label: formatSsoEvent(type),
+            label: formatSsoEventShort(type),
             count,
             href: auditHref({ event: type, startDate: monthStart }),
           })),
@@ -174,13 +175,15 @@ function OAuthStatsContent() {
     stats.events.thisMonth === 0 &&
     stats.daily.every((point) => point.success === 0 && point.failed === 0);
 
-  const trendDays = stats?.daily.map((point) => point.day) ?? [];
-  const trendSeries: TrendSeries[] = stats
-    ? [
-        { key: "success", label: "成功", values: stats.daily.map((point) => point.success) },
-        { key: "failed", label: "失败", values: stats.daily.map((point) => point.failed) },
-      ]
-    : [];
+  const trendData = stats?.daily ?? [];
+  const trendSummary = trendData.reduce(
+    (acc, point) => ({
+      success: acc.success + point.success,
+      failed: acc.failed + point.failed,
+    }),
+    { success: 0, failed: 0 }
+  );
+  const todayTrend = trendData.length > 0 ? trendData[trendData.length - 1] : null;
 
   const valueSkeleton = <Skeleton className="h-6 w-12" />;
   const authorizeDescription = stats
@@ -326,27 +329,72 @@ function OAuthStatsContent() {
 
               <div className="grid gap-4 xl:grid-cols-12">
                 <div className="min-w-0 xl:col-span-7">
-                  {initialLoading ? (
-                    <PanelCard title="近 7 日趋势">
-                      <div className="grid gap-5 sm:grid-cols-2">
-                        {[0, 1].map((index) => (
-                          <div key={index} className="space-y-2">
-                            <Skeleton className="h-4 w-24" />
-                            <Skeleton className="h-24 w-full" />
-                          </div>
-                        ))}
-                      </div>
-                    </PanelCard>
-                  ) : (
-                    <TrendPanel days={trendDays} series={trendSeries} />
-                  )}
+                  <PanelCard
+                    title="近 7 日事件趋势"
+                    description="成功与失败按自然日统计（UTC+8）"
+                    descriptionClassName="min-h-10"
+                    className="h-full"
+                  >
+                    {initialLoading ? (
+                      <>
+                        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1">
+                          <Skeleton className="h-3 w-28" />
+                          <Skeleton className="h-3 w-28" />
+                        </div>
+                        <Skeleton className="h-48 w-full" />
+                      </>
+                    ) : (
+                      <>
+                        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-ink-muted">
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              aria-hidden="true"
+                              className="h-2 w-2 shrink-0 rounded-full bg-[var(--chart-1)]"
+                            />
+                            成功
+                            <span className="font-medium tabular-nums text-ink">
+                              今日 {formatCount(todayTrend?.success ?? 0)}
+                            </span>
+                            <span className="tabular-nums">
+                              · 7 日 {formatCount(trendSummary.success)}
+                            </span>
+                          </span>
+                          <span className="inline-flex items-center gap-1.5">
+                            <span
+                              aria-hidden="true"
+                              className="h-2 w-2 shrink-0 rounded-full bg-[var(--chart-3)]"
+                            />
+                            失败
+                            <span
+                              className={
+                                todayTrend?.failed
+                                  ? "font-medium tabular-nums text-status-danger-fg"
+                                  : "font-medium tabular-nums text-ink"
+                              }
+                            >
+                              今日 {formatCount(todayTrend?.failed ?? 0)}
+                            </span>
+                            <span className="tabular-nums">
+                              · 7 日 {formatCount(trendSummary.failed)}
+                            </span>
+                          </span>
+                        </div>
+                        <EventTrendChart data={trendData} className="h-48" />
+                      </>
+                    )}
+                  </PanelCard>
                 </div>
                 <div className="min-w-0 xl:col-span-5">
                   {initialLoading ? (
-                    <PanelCard title="本月事件类型分布">
+                    <PanelCard
+                      title="本月事件类型分布"
+                      description="点击柱条查看对应事件审计"
+                      descriptionClassName="min-h-10"
+                      className="h-full"
+                    >
                       <div className="space-y-3">
-                        {[0, 1, 2, 3, 4].map((index) => (
-                          <Skeleton key={index} className="h-6 w-full" />
+                        {[0, 1, 2, 3, 4, 5].map((index) => (
+                          <Skeleton key={index} className="h-7 w-full" />
                         ))}
                       </div>
                     </PanelCard>
@@ -378,7 +426,7 @@ function OAuthStatsContent() {
               ) : stats ? (
                 <ClientHealthPanel
                   clients={stats.clients}
-                  recentFailures={stats.recentFailures}
+                  failureGroups={stats.failureGroups}
                   failedEventsThisMonth={stats.failedEventsThisMonth}
                   monthStart={monthStart}
                   canReadClients={canReadClients}
@@ -394,13 +442,13 @@ function OAuthStatsContent() {
 
 function ClientHealthPanel({
   clients,
-  recentFailures,
+  failureGroups,
   failedEventsThisMonth,
   monthStart,
   canReadClients,
 }: {
   clients: OAuthStatsClient[];
-  recentFailures: OAuthStatsFailure[];
+  failureGroups: OAuthStatsFailureGroup[];
   failedEventsThisMonth: number;
   monthStart: string;
   canReadClients: boolean;
@@ -410,7 +458,7 @@ function ClientHealthPanel({
   return (
     <PanelCard
       title="Client 运行状况"
-      description="按本月事件量排序，失败事件取自本月审计"
+      description="按本月事件量排序；失败按 Client × 事件聚合"
       action={
         canReadClients ? (
           <Link href="/admin/oauth-clients" className="text-xs text-brand-primary hover:underline">
@@ -424,22 +472,37 @@ function ClientHealthPanel({
           {visibleClients.length === 0 ? (
             <Empty variant="plain" title="暂无 Client 活动" className="py-8" />
           ) : (
-            <StaticTable ariaLabel="Client 运行情况" minWidth="520px">
+            <StaticTable ariaLabel="Client 运行情况" minWidth="560px">
               <thead>
                 <tr>
-                  <th scope="col" className="text-left">
+                  <th
+                    scope="col"
+                    className="text-left"
+                    title="Client 名称，点击查看该 Client 本月审计"
+                  >
                     Client
                   </th>
-                  <th scope="col" className="text-right">
+                  <th scope="col" className="text-right" title="本月 SSO 审计事件总数">
                     本月事件
                   </th>
-                  <th scope="col" className="text-right">
+                  <th
+                    scope="col"
+                    className="text-right"
+                    title="本月该 Client 的失败事件数（全部事件类型）"
+                  >
+                    失败
+                  </th>
+                  <th
+                    scope="col"
+                    className="text-right"
+                    title="本月 authorize 事件成功率，右侧为授权次数"
+                  >
                     授权成功率
                   </th>
-                  <th scope="col" className="text-right">
+                  <th scope="col" className="text-right" title="未撤销且未过期的 OAuth 会话">
                     活跃会话
                   </th>
-                  <th scope="col" className="text-right">
+                  <th scope="col" className="text-right" title="本月最近一次 SSO 事件时间">
                     最近活动
                   </th>
                 </tr>
@@ -462,29 +525,44 @@ function ClientHealthPanel({
                       )}
                     </th>
                     <td className="text-right tabular-nums">
-                      {formatCount(client.eventsThisMonth)}
-                    </td>
-                    <td className="text-right">
-                      {client.successRate === null ? (
-                        <span className="text-ink-muted">—</span>
+                      {client.eventsThisMonth > 0 ? (
+                        formatCount(client.eventsThisMonth)
                       ) : (
-                        <>
-                          <p className="tabular-nums">{client.successRate}%</p>
-                          {client.authorizeFailed > 0 ? (
-                            <p className="text-xs tabular-nums text-status-danger-fg">
-                              失败 {formatCount(client.authorizeFailed)} /{" "}
-                              {formatCount(client.authorizeTotal)}
-                            </p>
-                          ) : (
-                            <p className="text-xs tabular-nums text-ink-muted">
-                              {formatCount(client.authorizeTotal)} 次授权
-                            </p>
-                          )}
-                        </>
+                        <span className="text-ink-muted">0</span>
                       )}
                     </td>
                     <td className="text-right tabular-nums">
-                      {formatCount(client.activeSessions)}
+                      {client.failedEvents > 0 ? (
+                        <span className="font-medium text-status-danger-fg">
+                          {formatCount(client.failedEvents)}
+                        </span>
+                      ) : (
+                        <span className="text-ink-muted">0</span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap text-right">
+                      {client.successRate === null ? (
+                        <span className="text-ink-muted">—</span>
+                      ) : (
+                        <span
+                          className="tabular-nums"
+                          title={`本月授权 ${formatCount(client.authorizeTotal)} 次，失败 ${formatCount(
+                            client.authorizeFailed
+                          )} 次`}
+                        >
+                          {client.successRate}%
+                          <span className="ml-1 text-xs text-ink-muted">
+                            · {formatCount(client.authorizeTotal)} 次
+                          </span>
+                        </span>
+                      )}
+                    </td>
+                    <td className="text-right tabular-nums">
+                      {client.activeSessions > 0 ? (
+                        formatCount(client.activeSessions)
+                      ) : (
+                        <span className="text-ink-muted">0</span>
+                      )}
                     </td>
                     <td className="text-right text-xs tabular-nums text-ink-muted">
                       {client.lastEventAt ? formatMonthDayTime(client.lastEventAt) : "—"}
@@ -502,50 +580,56 @@ function ClientHealthPanel({
         </section>
 
         <section className="min-w-0 border-t border-line pt-4 xl:border-l xl:border-t-0 xl:pl-5 xl:pt-0">
-          <div className="mb-2 flex items-center justify-between gap-2">
-            <h3 className="text-sm font-medium text-ink">最近失败</h3>
-            <span className="text-xs tabular-nums text-ink-muted">
-              本月 {formatCount(failedEventsThisMonth)} 次
-            </span>
+          <div className="mb-2 flex min-h-8 items-center justify-between gap-2 border-b border-line bg-surface-muted px-2 text-xs text-ink-muted">
+            <h3 className="font-medium text-ink">本月失败 Top</h3>
+            <div className="flex items-center gap-2">
+              <span className="whitespace-nowrap tabular-nums">
+                本月 {formatCount(failedEventsThisMonth)} 次
+              </span>
+              {failedEventsThisMonth > 0 && (
+                <Link
+                  href={auditHref({ success: "false", startDate: monthStart })}
+                  className="whitespace-nowrap text-brand-primary hover:underline"
+                >
+                  查看全部
+                </Link>
+              )}
+            </div>
           </div>
 
-          {recentFailures.length === 0 ? (
+          {failureGroups.length === 0 ? (
             <p className="py-6 text-sm text-ink-muted">本月暂无失败事件</p>
           ) : (
             <ul className="divide-y divide-line-subtle">
-              {recentFailures.map((failure) => (
-                <li key={failure.id}>
+              {failureGroups.map((group) => (
+                <li key={group.key}>
                   <Link
                     href={auditHref({
                       success: "false",
                       startDate: monthStart,
-                      event: failure.event,
-                      clientId: failure.clientId ?? undefined,
+                      event: group.event,
+                      clientId: group.clientId ?? undefined,
                     })}
                     className="group flex items-start justify-between gap-3 rounded-control py-2 transition-colors hover:bg-surface-subtle"
                   >
-                    <p className="flex min-w-0 items-center gap-1.5">
-                      <Badge variant="danger">{formatSsoEvent(failure.event)}</Badge>
-                      <span className="truncate text-sm text-ink group-hover:text-brand-primary">
-                        {failure.clientName || failure.clientId || "未知 Client"}
-                      </span>
-                    </p>
-                    <span className="shrink-0 text-xs tabular-nums text-ink-muted">
-                      {formatMonthDayTime(failure.createdAt)}
+                    <div className="min-w-0">
+                      <p className="flex items-center gap-1.5">
+                        <Badge variant="danger">{formatSsoEvent(group.event)}</Badge>
+                        <span className="truncate text-sm text-ink group-hover:text-brand-primary">
+                          {group.clientName || group.clientId || "未知 Client"}
+                        </span>
+                      </p>
+                      <p className="mt-0.5 text-xs tabular-nums text-ink-muted">
+                        最近 {group.lastAt ? formatMonthDayTime(group.lastAt) : "—"}
+                      </p>
+                    </div>
+                    <span className="shrink-0 text-sm font-medium tabular-nums text-status-danger-fg">
+                      {formatCount(group.count)} 次
                     </span>
                   </Link>
                 </li>
               ))}
             </ul>
-          )}
-
-          {failedEventsThisMonth > 0 && (
-            <Link
-              href={auditHref({ success: "false", startDate: monthStart })}
-              className="mt-3 inline-block text-xs text-brand-primary hover:underline"
-            >
-              查看本月全部失败事件
-            </Link>
           )}
         </section>
       </div>

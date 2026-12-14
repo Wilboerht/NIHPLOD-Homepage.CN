@@ -139,15 +139,6 @@ describe("GET /api/admin/oauth/stats", () => {
         _max: { createdAt: lastFailureAt },
       },
     ]);
-    prismaMock.ssoAuditEvent.findMany.mockResolvedValue([
-      {
-        id: "failure-1",
-        event: "authorize",
-        clientId: "client-1",
-        clientName: "App One",
-        createdAt: lastFailureAt,
-      },
-    ]);
     prismaMock.$queryRaw.mockResolvedValue([
       { day: todayKey, success: BigInt(10), failed: BigInt(2) },
     ]);
@@ -173,6 +164,7 @@ describe("GET /api/admin/oauth/stats", () => {
         clientId: "client-1",
         clientName: "App One",
         eventsThisMonth: 100,
+        failedEvents: 8,
         authorizeTotal: 40,
         authorizeFailed: 8,
         successRate: 80,
@@ -180,13 +172,14 @@ describe("GET /api/admin/oauth/stats", () => {
         lastEventAt: lastFailureAt.toISOString(),
       },
     ]);
-    expect(data.data.recentFailures).toEqual([
+    expect(data.data.failureGroups).toEqual([
       {
-        id: "failure-1",
-        event: "authorize",
+        key: "client-1:authorize",
         clientId: "client-1",
         clientName: "App One",
-        createdAt: lastFailureAt.toISOString(),
+        event: "authorize",
+        count: 8,
+        lastAt: lastFailureAt.toISOString(),
       },
     ]);
 
@@ -211,7 +204,6 @@ describe("GET /api/admin/oauth/stats", () => {
     prismaMock.refreshToken.count.mockResolvedValue(0);
     prismaMock.ssoAuditEvent.count.mockResolvedValue(0);
     prismaMock.ssoAuditEvent.groupBy.mockResolvedValue([]);
-    prismaMock.ssoAuditEvent.findMany.mockResolvedValue([]);
     prismaMock.$queryRaw.mockResolvedValue([]);
 
     const { GET } = await import("@/app/api/admin/oauth/stats/route");
@@ -222,6 +214,7 @@ describe("GET /api/admin/oauth/stats", () => {
     expect(data.data.successRate).toBeNull();
     expect(data.data.authorize).toEqual({ total: 0, failed: 0 });
     expect(data.data.failedEventsThisMonth).toBe(0);
+    expect(data.data.failureGroups).toEqual([]);
     expect(data.data.daily).toHaveLength(7);
     expect(
       data.data.daily.every((point: { success: number; failed: number }) => {
@@ -234,6 +227,7 @@ describe("GET /api/admin/oauth/stats", () => {
         clientId: "client-1",
         clientName: "App One",
         eventsThisMonth: 0,
+        failedEvents: 0,
         authorizeTotal: 0,
         authorizeFailed: 0,
         successRate: null,
@@ -249,7 +243,6 @@ describe("GET /api/admin/oauth/stats", () => {
     prismaMock.refreshToken.count.mockResolvedValue(0);
     prismaMock.ssoAuditEvent.count.mockResolvedValue(0);
     prismaMock.ssoAuditEvent.groupBy.mockResolvedValue([]);
-    prismaMock.ssoAuditEvent.findMany.mockResolvedValue([]);
     prismaMock.$queryRaw.mockResolvedValue([]);
 
     const { GET } = await import("@/app/api/admin/oauth/stats/route");

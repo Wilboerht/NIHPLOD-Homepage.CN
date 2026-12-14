@@ -20,6 +20,7 @@ import {
   RefreshCw,
   Search,
   Send,
+  SlidersHorizontal,
   StickyNote,
   Tags,
   UserCheck,
@@ -46,6 +47,7 @@ import { Empty } from "@/components/ui/Empty";
 import { Input } from "@/components/ui/Input";
 import { Modal } from "@/components/ui/Modal";
 import { Pagination } from "@/components/ui/Pagination";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/Popover";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
@@ -1083,6 +1085,8 @@ function AdminCustomerServiceContent() {
 
   const hasFilters =
     Boolean(search) || status !== "all" || unreadOnly || assigned !== "all" || Boolean(tag);
+  const popoverFilterCount =
+    Number(status !== "all") + Number(assigned !== "all") + Number(sort !== "waiting");
 
   const statusOptions = useMemo(
     () =>
@@ -1606,46 +1610,76 @@ function AdminCustomerServiceContent() {
               placeholder="搜索昵称 / 手机号后 4-11 位 / 用户 ID / 消息内容"
             />
             <div className="flex items-center gap-2">
-              <div className="min-w-0 flex-1">
-                <Select
-                  aria-label="按会话状态筛选"
-                  size="sm"
-                  value={status}
-                  onChange={(event) => updateParams({ status: event.target.value })}
-                  options={statusOptions}
-                  className="h-8"
-                />
-              </div>
+              <Popover>
+                <PopoverTrigger asChild>
+                  <Button
+                    variant={popoverFilterCount > 0 ? "secondary" : "outline"}
+                    size="sm"
+                    leftIcon={<SlidersHorizontal className="h-4 w-4" />}
+                    aria-label="打开筛选和排序"
+                  >
+                    筛选
+                    {popoverFilterCount > 0 && (
+                      <span className="rounded-full bg-brand-primary/10 px-1.5 text-xs tabular-nums text-brand-primary">
+                        {popoverFilterCount}
+                      </span>
+                    )}
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent align="start" className="w-72 space-y-3 p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <p className="text-sm font-medium text-ink">筛选与排序</p>
+                    {(popoverFilterCount > 0 || sort !== "waiting") && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 px-2 text-xs"
+                        onClick={() =>
+                          updateParams({ status: null, assigned: null, sort: null })
+                        }
+                      >
+                        重置
+                      </Button>
+                    )}
+                  </div>
+                  <Select
+                    label="会话状态"
+                    size="sm"
+                    value={status}
+                    onChange={(event) => updateParams({ status: event.target.value })}
+                    options={statusOptions}
+                    className="h-8"
+                  />
+                  <Select
+                    label="接待归属"
+                    size="sm"
+                    value={assigned}
+                    onChange={(event) => updateParams({ assigned: event.target.value })}
+                    options={[
+                      { value: "all", label: "全部归属" },
+                      { value: "me", label: "我的接待" },
+                      { value: "unassigned", label: "未接待" },
+                    ]}
+                    className="h-8"
+                  />
+                  <Select
+                    label="排序方式"
+                    size="sm"
+                    value={sort}
+                    onChange={(event) => updateParams({ sort: event.target.value })}
+                    options={[
+                      { value: "waiting", label: "等待最久优先" },
+                      { value: "recent", label: "最近活跃优先" },
+                    ]}
+                    className="h-8"
+                  />
+                </PopoverContent>
+              </Popover>
               <Switch
                 label={counts.unread > 0 ? `仅未读（${counts.unread}）` : "仅未读"}
                 checked={unreadOnly}
                 onChange={(checked) => updateParams({ unread: checked ? "1" : null })}
-                className="shrink-0 items-center"
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-2">
-              <Select
-                aria-label="按接待归属筛选"
-                size="sm"
-                value={assigned}
-                onChange={(event) => updateParams({ assigned: event.target.value })}
-                options={[
-                  { value: "all", label: "全部归属" },
-                  { value: "me", label: "我的接待" },
-                  { value: "unassigned", label: "未接待" },
-                ]}
-                className="h-8"
-              />
-              <Select
-                aria-label="排序方式"
-                size="sm"
-                value={sort}
-                onChange={(event) => updateParams({ sort: event.target.value })}
-                options={[
-                  { value: "waiting", label: "等待最久优先" },
-                  { value: "recent", label: "最近活跃优先" },
-                ]}
-                className="h-8"
+                className="ml-auto shrink-0 items-center"
               />
             </div>
             {listStale && (

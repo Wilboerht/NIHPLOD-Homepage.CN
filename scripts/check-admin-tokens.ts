@@ -239,6 +239,7 @@ const RULE_FILE_ALLOWLIST: Record<string, string[]> = {
     "DataTable.tsx",
     "StaticTable.tsx",
     "admin/charts/HorizontalBarChart.tsx",
+    "admin/charts/EventTrendChart.tsx",
     "admin/charts/ActivityCalendar.tsx",
     "admin/TrendPanel.tsx",
     "admin/advisor/AdvisorSubsiteCharts.tsx",

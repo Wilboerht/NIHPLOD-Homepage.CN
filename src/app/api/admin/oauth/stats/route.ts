@@ -4,7 +4,7 @@
  * GET /api/admin/oauth/stats?refresh=1   — 跳过缓存，强制实时聚合
  *
  * 返回：活跃客户端/会话/刷新令牌、今日/本周/本月事件量、授权成功率与样本量、
- * 事件类型分布、近 7 日成功/失败趋势、Client 维度运行状况与最近失败事件
+ * 事件类型分布、近 7 日成功/失败趋势、Client 维度运行状况与失败聚合
  * 权限：需 sso:read
  */
 import { NextRequest, NextResponse } from "next/server";

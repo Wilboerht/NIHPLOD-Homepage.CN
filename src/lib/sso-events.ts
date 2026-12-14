@@ -47,8 +47,25 @@ const SSO_EVENT_BADGE_VARIANTS: Record<SsoEventType, BadgeVariant> = {
   profile_webhook: "outline",
 };
 
+/** 图表/紧凑列表用短标签，避免 Y 轴分类名换行 */
+const SSO_EVENT_SHORT_LABELS: Record<SsoEventType, string> = {
+  authorize: "授权请求",
+  token: "令牌签发",
+  introspect: "令牌校验",
+  userinfo: "用户信息",
+  backchannel_logout: "回登通知",
+  profile_webhook: "资料推送",
+  logout: "登出",
+  consent: "授权确认",
+  status_change: "状态变更",
+};
+
 export function formatSsoEvent(event: string): string {
   return SSO_EVENT_LABELS[event as SsoEventType] ?? event;
+}
+
+export function formatSsoEventShort(event: string): string {
+  return SSO_EVENT_SHORT_LABELS[event as SsoEventType] ?? formatSsoEvent(event);
 }
 
 export function getSsoEventBadgeVariant(event: string): BadgeVariant {

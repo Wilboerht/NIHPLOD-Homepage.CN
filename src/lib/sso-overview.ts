@@ -18,7 +18,7 @@ import {
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const TREND_DAYS = 7;
-const RECENT_FAILURE_LIMIT = 5;
+const FAILURE_GROUP_LIMIT = 5;
 
 export interface SsoOverview {
   activeClients: number;
@@ -51,6 +51,7 @@ export interface SsoClientActivity {
   clientId: string;
   clientName: string | null;
   eventsThisMonth: number;
+  failedEvents: number;
   authorizeTotal: number;
   authorizeFailed: number;
   successRate: number | null;
@@ -58,12 +59,14 @@ export interface SsoClientActivity {
   lastEventAt: string | null;
 }
 
-export interface SsoFailureEvent {
-  id: string;
-  event: string;
+/** 本月失败聚合：Client × 事件，按失败次数排序 */
+export interface SsoFailureGroup {
+  key: string;
   clientId: string | null;
   clientName: string | null;
-  createdAt: string;
+  event: string;
+  count: number;
+  lastAt: string | null;
 }
 
 export interface SsoStatsDetail extends SsoOverview {
@@ -73,7 +76,7 @@ export interface SsoStatsDetail extends SsoOverview {
   monthStart: string;
   daily: SsoTrendPoint[];
   clients: SsoClientActivity[];
-  recentFailures: SsoFailureEvent[];
+  failureGroups: SsoFailureGroup[];
 }
 
 interface SsoClientRow {
@@ -191,7 +194,7 @@ export async function getSsoOverview(): Promise<SsoOverview> {
   return buildOverview(await collectCore(new Date()));
 }
 
-/** 统计页专用：在概览基础上补近 7 日趋势、Client 维度与最近失败事件 */
+/** 统计页专用：在概览基础上补近 7 日趋势、Client 维度与失败聚合 */
 export async function getSsoStatsDetail(): Promise<SsoStatsDetail> {
   const now = new Date();
   const generatedAt = now.toISOString();
@@ -199,23 +202,15 @@ export async function getSsoStatsDetail(): Promise<SsoStatsDetail> {
   const dayStart = getUtc8DayStart(now);
   const trendStart = new Date(dayStart.getTime() - (TREND_DAYS - 1) * DAY_MS);
 
-  const [trendRows, failureRows] = await Promise.all([
-    prisma.$queryRaw<{ day: string; success: bigint; failed: bigint }[]>`
-      SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS day,
-             count(*) FILTER (WHERE "success")::bigint AS success,
-             count(*) FILTER (WHERE NOT "success")::bigint AS failed
-      FROM "SsoAuditEvent"
-      WHERE "createdAt" >= ${trendStart}
-      GROUP BY 1
-      ORDER BY 1
-    `,
-    prisma.ssoAuditEvent.findMany({
-      where: { createdAt: { gte: core.monthStart }, success: false },
-      orderBy: { createdAt: "desc" },
-      take: RECENT_FAILURE_LIMIT,
-      select: { id: true, event: true, clientId: true, clientName: true, createdAt: true },
-    }),
-  ]);
+  const trendRows = await prisma.$queryRaw<{ day: string; success: bigint; failed: bigint }[]>`
+    SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS day,
+           count(*) FILTER (WHERE "success")::bigint AS success,
+           count(*) FILTER (WHERE NOT "success")::bigint AS failed
+    FROM "SsoAuditEvent"
+    WHERE "createdAt" >= ${trendStart}
+    GROUP BY 1
+    ORDER BY 1
+  `;
 
   const trendByDay = new Map(trendRows.map((row) => [row.day, row]));
   const daily: SsoTrendPoint[] = Array.from({ length: TREND_DAYS }, (_, index) => {
@@ -231,18 +226,26 @@ export async function getSsoStatsDetail(): Promise<SsoStatsDetail> {
   const clientNameById = new Map(core.clients.map((client) => [client.clientId, client.name]));
   const perClient = new Map<
     string,
-    { events: number; authorizeTotal: number; authorizeFailed: number; lastEventAt: Date | null }
+    {
+      events: number;
+      failedEvents: number;
+      authorizeTotal: number;
+      authorizeFailed: number;
+      lastEventAt: Date | null;
+    }
   >();
   for (const row of core.monthlyGroups) {
     if (!row.clientId) continue;
     const current = perClient.get(row.clientId) ?? {
       events: 0,
+      failedEvents: 0,
       authorizeTotal: 0,
       authorizeFailed: 0,
       lastEventAt: null,
     };
     const count = row._count._all;
     current.events += count;
+    if (!row.success) current.failedEvents += count;
     if (row.event === "authorize") {
       current.authorizeTotal += count;
       if (!row.success) current.authorizeFailed += count;
@@ -258,6 +261,7 @@ export async function getSsoStatsDetail(): Promise<SsoStatsDetail> {
     if (!perClient.has(clientId)) {
       perClient.set(clientId, {
         events: 0,
+        failedEvents: 0,
         authorizeTotal: 0,
         authorizeFailed: 0,
         lastEventAt: null,
@@ -270,6 +274,7 @@ export async function getSsoStatsDetail(): Promise<SsoStatsDetail> {
       clientId,
       clientName: clientNameById.get(clientId) ?? null,
       eventsThisMonth: agg.events,
+      failedEvents: agg.failedEvents,
       authorizeTotal: agg.authorizeTotal,
       authorizeFailed: agg.authorizeFailed,
       successRate:
@@ -286,15 +291,47 @@ export async function getSsoStatsDetail(): Promise<SsoStatsDetail> {
         a.clientId.localeCompare(b.clientId)
     );
 
+  const failureGroups = new Map<
+    string,
+    { clientId: string | null; event: string; count: number; lastAt: Date | null }
+  >();
+  for (const row of core.monthlyGroups) {
+    if (row.success) continue;
+    const key = `${row.clientId ?? "unknown"}:${row.event}`;
+    const current = failureGroups.get(key) ?? {
+      clientId: row.clientId,
+      event: row.event,
+      count: 0,
+      lastAt: null,
+    };
+    current.count += row._count._all;
+    const last = row._max.createdAt;
+    if (last && (!current.lastAt || last > current.lastAt)) {
+      current.lastAt = last;
+    }
+    failureGroups.set(key, current);
+  }
+
+  const topFailureGroups: SsoFailureGroup[] = [...failureGroups.entries()]
+    .sort(
+      ([, a], [, b]) => b.count - a.count || (b.lastAt?.getTime() ?? 0) - (a.lastAt?.getTime() ?? 0)
+    )
+    .slice(0, FAILURE_GROUP_LIMIT)
+    .map(([key, group]) => ({
+      key,
+      clientId: group.clientId,
+      clientName: group.clientId ? (clientNameById.get(group.clientId) ?? null) : null,
+      event: group.event,
+      count: group.count,
+      lastAt: group.lastAt?.toISOString() ?? null,
+    }));
+
   return {
     ...buildOverview(core),
     generatedAt,
     monthStart: getUtc8DateKey(core.monthStart),
     daily,
     clients,
-    recentFailures: failureRows.map((row) => ({
-      ...row,
-      createdAt: row.createdAt.toISOString(),
-    })),
+    failureGroups: topFailureGroups,
   };
 }

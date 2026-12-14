@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { BarChart3, MessageCircle, RefreshCw, Star, Users } from "lucide-react";
-import { Empty, PanelCard, StaticTable } from "@/components/admin";
+import { Empty, PanelCard, StaticTable, StatStrip } from "@/components/admin";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { Select } from "@/components/ui/Select";
@@ -34,31 +34,6 @@ interface KpiResponse {
 
 function fmt(value: number): string {
   return new Intl.NumberFormat("zh-CN").format(value);
-}
-
-function MetricCard({
-  icon,
-  label,
-  value,
-  hint,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  value: string;
-  hint: string;
-}) {
-  return (
-    <PanelCard padding="sm">
-      <div className="flex items-center gap-2 text-xs text-ink-muted">
-        <span className="inline-flex h-6 w-6 items-center justify-center rounded-control bg-surface-muted text-ink-muted">
-          {icon}
-        </span>
-        {label}
-      </div>
-      <div className="mt-3 text-2xl font-semibold tabular-nums text-ink">{value}</div>
-      <div className="mt-1 text-xs text-ink-muted">{hint}</div>
-    </PanelCard>
-  );
 }
 
 export function CustomerServiceKpiModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -130,11 +105,7 @@ export function CustomerServiceKpiModal({ open, onClose }: { open: boolean; onCl
 
         {loading ? (
           <div className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {Array.from({ length: 4 }).map((_, index) => (
-                <Skeleton key={index} className="h-24 rounded-card" />
-              ))}
-            </div>
+            <Skeleton className="h-24 rounded-card" />
             <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
               <Skeleton className="h-56 rounded-card" />
               <Skeleton className="h-56 rounded-card" />
@@ -152,32 +123,37 @@ export function CustomerServiceKpiModal({ open, onClose }: { open: boolean; onCl
           />
         ) : (
           <>
-            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <MetricCard
-                icon={<MessageCircle className="h-4 w-4" />}
-                label="新增会话"
-                value={fmt(data.totals.conversations)}
-                hint={`近 ${data.range.days} 天`}
+            <PanelCard padding="sm">
+              <StatStrip
+                items={[
+                  {
+                    label: "新增会话",
+                    value: fmt(data.totals.conversations),
+                    icon: <MessageCircle className="h-4 w-4" />,
+                    description: `近 ${data.range.days} 天`,
+                  },
+                  {
+                    label: "人工回复",
+                    value: fmt(data.totals.adminReplies),
+                    icon: <BarChart3 className="h-4 w-4" />,
+                    description: `关闭 ${fmt(data.totals.closed)} 个会话`,
+                  },
+                  {
+                    label: "待人工 / 已接待未读",
+                    value: `${fmt(data.totals.handoffPending)} / ${fmt(data.totals.activeUnread)}`,
+                    icon: <Users className="h-4 w-4" />,
+                    description: "当前实时积压",
+                  },
+                  {
+                    label: "CSAT 满意度",
+                    value:
+                      data.totals.csatAvg === null ? "—" : `${data.totals.csatAvg.toFixed(2)} / 5`,
+                    icon: <Star className="h-4 w-4" />,
+                    description: `${fmt(data.totals.csatCount)} 条评价`,
+                  },
+                ]}
               />
-              <MetricCard
-                icon={<BarChart3 className="h-4 w-4" />}
-                label="人工回复"
-                value={fmt(data.totals.adminReplies)}
-                hint={`关闭 ${fmt(data.totals.closed)} 个会话`}
-              />
-              <MetricCard
-                icon={<Users className="h-4 w-4" />}
-                label="待人工 / 已接待未读"
-                value={`${fmt(data.totals.handoffPending)} / ${fmt(data.totals.activeUnread)}`}
-                hint="当前实时积压"
-              />
-              <MetricCard
-                icon={<Star className="h-4 w-4" />}
-                label="CSAT 满意度"
-                value={data.totals.csatAvg === null ? "—" : `${data.totals.csatAvg.toFixed(2)} / 5`}
-                hint={`${fmt(data.totals.csatCount)} 条评价`}
-              />
-            </div>
+            </PanelCard>
 
             <div className="grid gap-4 xl:grid-cols-[320px_minmax(0,1fr)]">
               <PanelCard title="满意度分布" description="1-5 分评价数量">
