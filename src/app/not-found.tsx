@@ -18,7 +18,7 @@ export default function NotFound() {
       </p>
       <h1 className="mb-3 font-sans text-xl font-normal md:text-2xl">页面未找到</h1>
       <p className="mb-8 max-w-md text-[14px] font-light leading-relaxed text-brand-charcoal-light">
-        您访问的页面可能已被移动或暂时不可用。不如回到首页，继续探索 NIHPLOD 的护肤世界。
+        抱歉，此页面不存在或已被移除。返回首页继续浏览。
       </p>
       <Link
         href="/"
