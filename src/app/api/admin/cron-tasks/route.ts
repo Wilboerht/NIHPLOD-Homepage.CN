@@ -13,6 +13,7 @@ import { apiConsole } from "@/lib/logger";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { isLocalCronEnabled, listCronTasks, runCronTask } from "@/lib/cron-tasks";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -197,8 +198,9 @@ export async function POST(request: NextRequest) {
     const stepUpResponse = await requireAdminStepUp(request, admin);
     if (stepUpResponse) return stepUpResponse;
 
-    const body = await request.json();
-    const parsed = triggerSchema.safeParse(body);
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsed = triggerSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_PARAMS", message: "参数错误" } },

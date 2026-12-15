@@ -13,6 +13,7 @@ import { apiConsole } from "@/lib/logger";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { discardNotificationOutbox, requeueNotificationOutbox } from "@/lib/notification-outbox";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -166,7 +167,9 @@ export async function POST(request: NextRequest) {
     const stepUpResponse = await requireAdminStepUp(request, admin);
     if (stepUpResponse) return stepUpResponse;
 
-    const parsed = actionSchema.safeParse(await request.json());
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsed = actionSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_PARAMS", message: "参数错误" } },

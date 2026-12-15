@@ -1,3 +1,5 @@
+export type EmailStepUpRunner = <T>(action: () => Promise<T>) => Promise<T | null>;
+
 export interface EmailAccountSummary {
   id: string;
   address: string;

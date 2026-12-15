@@ -21,6 +21,7 @@ import { verifyRefreshToken, verifyOAuthAccessToken } from "@/lib/jwt";
 import { revokeRefreshToken } from "@/lib/auth-security";
 import { revokeAccessToken } from "@/lib/token-blacklist";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
+import { normalizeRateLimitIdentifier } from "@/lib/client-ip";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import {
   isBodyTooLargeError,
@@ -107,7 +108,9 @@ export async function POST(request: NextRequest) {
     const client = verifyResult.client;
 
     // 已认证阶段：client 级桶，避免共享出口 IP 的子站服务端互相挤占配额
-    const clientBucket = client.isPublic ? `client:${client_id}:${ip}` : `client:${client_id}`;
+    const clientBucket = client.isPublic
+      ? `client:${client_id}:${normalizeRateLimitIdentifier(ip)}`
+      : `client:${client_id}`;
     const clientLimitResult = await rateLimit(clientBucket, "oauth-revoke");
     if (!clientLimitResult.success) {
       return resJson({ error: "rate_limited", error_description: "子项目请求过于频繁" }, 429);

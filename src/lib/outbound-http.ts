@@ -24,13 +24,18 @@ export function isPublicAddress(address: string): boolean {
     ) {
       return false;
     }
-    const [a, b] = parts;
+    const [a, b, c] = parts;
     if (a === 0 || a === 10 || a === 127) return false;
     if (a === 169 && b === 254) return false;
     if (a === 172 && b >= 16 && b <= 31) return false;
     if (a === 192 && b === 168) return false;
     if (a === 100 && b >= 64 && b <= 127) return false;
     if (a === 198 && (b === 18 || b === 19)) return false;
+    if (a === 192 && b === 0 && c === 0) return false;
+    if (a === 192 && b === 0 && c === 2) return false;
+    if (a === 198 && b === 51 && c === 100) return false;
+    if (a === 203 && b === 0 && c === 113) return false;
+    if (a === 192 && b === 88 && c === 99) return false;
     if (a >= 224) return false;
     return true;
   }
@@ -43,7 +48,14 @@ export function isPublicAddress(address: string): boolean {
       normalized.startsWith("fd") ||
       normalized.startsWith("fe80:") ||
       normalized.startsWith("ff") ||
-      normalized.startsWith("2001:db8:")
+      normalized.startsWith("2001:db8:") ||
+      normalized.startsWith("2001:0:") ||
+      normalized.startsWith("2001:2:") ||
+      normalized.startsWith("2001:10:") ||
+      normalized.startsWith("2001:20:") ||
+      normalized.startsWith("64:ff9b:") ||
+      normalized.startsWith("2002:") ||
+      normalized.startsWith("100:")
     ) {
       return false;
     }
@@ -80,6 +92,115 @@ async function resolvePublicHostname(
     address: preferred.address,
     family: preferred.family === 6 ? 6 : 4,
   };
+}
+
+export interface FetchPublicHttpsOptions {
+  maxResponseBytes?: number;
+  timeoutMs?: number;
+  maxRedirects?: number;
+  allowedHost?: (hostname: string) => boolean;
+}
+
+/**
+ * 通用公网 HTTPS 抓取：仅 https、拒绝内嵌凭据、DNS pin、逐跳手动校验重定向、
+ * 流式响应大小上限。供头像镜像等不受信任外链抓取复用。
+ */
+export async function fetchPublicHttps(
+  rawUrl: string,
+  init: RequestInit = {},
+  options: FetchPublicHttpsOptions = {}
+): Promise<Response> {
+  const maxBytes = options.maxResponseBytes ?? MAX_RESPONSE_BYTES;
+  const maxRedirects = options.maxRedirects ?? 3;
+  let current: URL;
+  try {
+    current = new URL(rawUrl);
+  } catch {
+    throw new Error("OUTBOUND_INVALID_URL");
+  }
+
+  for (let hop = 0; hop <= maxRedirects; hop += 1) {
+    if (current.protocol !== "https:") throw new Error("OUTBOUND_HTTPS_ONLY");
+    if (current.username || current.password) throw new Error("OUTBOUND_CREDENTIALS_FORBIDDEN");
+    if (options.allowedHost && !options.allowedHost(current.hostname)) {
+      throw new Error("OUTBOUND_HOST_NOT_ALLOWED");
+    }
+
+    const pinned = await resolvePublicHostname(current.hostname);
+    const dispatcher = new Agent({
+      connect: {
+        lookup: (_hostname, _options, callback) => {
+          callback(null, pinned.address, pinned.family);
+        },
+      },
+    });
+    let response: Response;
+    try {
+      response = await fetch(current, {
+        ...init,
+        redirect: "manual",
+        dispatcher,
+        signal: init.signal ?? AbortSignal.timeout(options.timeoutMs ?? 10000),
+      } as RequestInit);
+    } finally {
+      await dispatcher.close().catch(() => {});
+    }
+
+    if ([301, 302, 303, 307, 308].includes(response.status)) {
+      const location = response.headers.get("location");
+      if (!location) throw new Error("OUTBOUND_REDIRECT_INVALID");
+      if (hop === maxRedirects) throw new Error("OUTBOUND_TOO_MANY_REDIRECTS");
+      current = new URL(location, current);
+      continue;
+    }
+
+    const contentLength = Number(response.headers.get("content-length") || 0);
+    if (Number.isFinite(contentLength) && contentLength > maxBytes) {
+      throw new Error("OUTBOUND_RESPONSE_TOO_LARGE");
+    }
+
+    if (!response.body) {
+      const body = await response.arrayBuffer();
+      if (body.byteLength > maxBytes) throw new Error("OUTBOUND_RESPONSE_TOO_LARGE");
+      return new Response(body, {
+        status: response.status,
+        statusText: response.statusText,
+        headers: response.headers,
+      });
+    }
+
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => {});
+          throw new Error("OUTBOUND_RESPONSE_TOO_LARGE");
+        }
+        chunks.push(value);
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    const body = new Uint8Array(total);
+    let offset = 0;
+    for (const chunk of chunks) {
+      body.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    });
+  }
+
+  throw new Error("OUTBOUND_TOO_MANY_REDIRECTS");
 }
 
 export async function postPublicHttps(rawUrl: string, init: RequestInit): Promise<Response> {

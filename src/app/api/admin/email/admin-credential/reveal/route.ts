@@ -12,6 +12,7 @@ import {
   sanitizeEmailConsoleUrl,
 } from "@/lib/email/accounts";
 import { isEmailCredentialKeyConfigured } from "@/lib/email/credentials";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -45,7 +46,9 @@ export async function POST(request: NextRequest) {
       return jsonError("EMAIL_NOT_CONFIGURED", "邮件服务未配置加密密钥", 503);
     }
 
-    const parsed = RevealSchema.safeParse(await request.json());
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsed = RevealSchema.safeParse(bodyResult.data);
     if (!parsed.success) return jsonError("INVALID_PARAMS", "请输入有效的验证码");
 
     const totpFailure = await requireFreshAdminTotp(admin.id, parsed.data.totpCode);

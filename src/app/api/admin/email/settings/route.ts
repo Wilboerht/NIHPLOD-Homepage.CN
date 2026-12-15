@@ -3,6 +3,7 @@ import { z } from "zod";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
+import { requireAdminStepUp } from "@/lib/admin-totp";
 import { createAuditLogTx } from "@/lib/audit";
 import { parseAdminJsonBody } from "@/lib/request-body";
 import { prisma } from "@/lib/prisma";
@@ -112,6 +113,8 @@ export async function PUT(request: NextRequest) {
     if (!validateCSRFToken(request)) return csrfForbiddenResponse();
     const limited = await checkAdminRateLimit(request, "email:settings", admin.id);
     if (limited) return limited;
+    const stepUp = await requireAdminStepUp(request, admin);
+    if (stepUp) return stepUp;
 
     const body = await parseAdminJsonBody<unknown>(request);
     if (!body.ok) return body.response;

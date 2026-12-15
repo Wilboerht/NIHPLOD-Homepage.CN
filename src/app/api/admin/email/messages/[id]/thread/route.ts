@@ -6,6 +6,7 @@ import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
 import { canAccessEmailAccount } from "@/lib/email/access";
 import { resolveThreadRoot } from "@/lib/email/threads";
+import { auditEmailRead } from "@/lib/email/read-audit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -87,6 +88,26 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         _count: { select: { attachments: true } },
       },
     });
+
+    try {
+      await auditEmailRead({
+        admin,
+        request,
+        action: "email_message_view",
+        targetId: current.id,
+        targetLabel: current.messageId || current.id,
+        detail: { thread: true, messageCount: messages.length },
+      });
+    } catch (error) {
+      apiConsole.error("[AdminEmail] 邮件会话读取审计失败:", error);
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝查看邮件会话" },
+        },
+        { status: 503, headers: NO_STORE_HEADERS }
+      );
+    }
 
     return NextResponse.json(
       {

@@ -12,6 +12,7 @@ import type { UploadResult } from "@/lib/upload";
 import { cleanupAvatarUpload } from "@/lib/avatar-assets";
 import { isSocialAvatarHost, isSocialAvatarUrl } from "@/lib/avatar-url";
 import { apiConsole } from "@/lib/logger";
+import { fetchPublicHttps } from "@/lib/outbound-http";
 import { processAndSaveAvatar, validateFileBuffer } from "@/lib/upload";
 
 export { isSocialAvatarUrl };
@@ -37,27 +38,23 @@ export async function mirrorSocialAvatarForLogin(
   if (!shouldAdoptMirroredAvatar(currentAvatar)) return null;
 
   try {
-    const response = await fetch(remoteUrl, {
-      redirect: "follow",
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-      headers: {
-        Accept: "image/*",
-        "User-Agent": "NIHPLOD-Avatar-Mirror/1.0",
+    // 仅 https、DNS pin、逐跳校验重定向仍为社交头像域、流式读取限制 2MB。
+    const response = await fetchPublicHttps(
+      remoteUrl,
+      {
+        headers: {
+          Accept: "image/*",
+          "User-Agent": "NIHPLOD-Avatar-Mirror/1.0",
+        },
       },
-    });
-    if (!response.ok) return null;
-
-    // 跟随重定向后再次校验最终域名，避免被重定向到内网/任意外链
-    if (response.url) {
-      try {
-        if (!isSocialAvatarHost(new URL(response.url).hostname)) return null;
-      } catch {
-        return null;
+      {
+        maxResponseBytes: MAX_REMOTE_AVATAR_BYTES,
+        timeoutMs: FETCH_TIMEOUT_MS,
+        maxRedirects: 2,
+        allowedHost: isSocialAvatarHost,
       }
-    }
-
-    const contentLength = Number(response.headers.get("content-length") || 0);
-    if (contentLength > MAX_REMOTE_AVATAR_BYTES) return null;
+    );
+    if (!response.ok) return null;
 
     const contentType = (response.headers.get("content-type") || "")
       .split(";")[0]

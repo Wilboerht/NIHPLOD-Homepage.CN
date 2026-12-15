@@ -11,6 +11,7 @@ import { getOAuthCorsHeaders } from "@/lib/oauth-cors";
 import { scheduleSsoEvent } from "@/lib/sso-audit";
 import { authenticateOAuthResourceRequest, isM2mPayload } from "@/lib/oauth-resource-auth";
 import { guardOAuthUserActive } from "@/lib/oauth-user-guard";
+import { isOAuthClientAllowed } from "@/lib/oauth-constants";
 import { uploadSpentProofFile, isSpentProofMultipartTooLarge } from "@/lib/spent-adjustment-files";
 import { rateLimit } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
@@ -28,6 +29,17 @@ export async function POST(request: NextRequest) {
     if (isM2mPayload(payload)) {
       return resJson(
         { error: "invalid_request", error_description: "client_credentials token 无用户身份" },
+        403
+      );
+    }
+
+    if (
+      !isOAuthClientAllowed("OAUTH_SPENT_PII_ALLOWED_CLIENTS", payload.client_id, [
+        "wechat-mp-points",
+      ])
+    ) {
+      return resJson(
+        { error: "insufficient_scope", error_description: "该客户端未被允许上传消费补录凭证" },
         403
       );
     }

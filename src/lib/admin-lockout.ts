@@ -3,6 +3,7 @@
  * （从 /api/admin/login 路由提取：Next.js route 文件不允许导出非 HTTP 方法的符号）
  */
 import prisma from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { hashIdentifier } from "@/lib/auth-security";
 import { normalizeAdminEmail } from "@/lib/admin-email";
 
@@ -36,9 +37,14 @@ function evaluateAdminLockout(failures: Date[], now = Date.now()): AdminLockoutS
   return { locked: false, remainingMinutes: 0 };
 }
 
-export async function checkAdminLockout(email: string): Promise<AdminLockoutStatus> {
+type AdminLockoutReader = Pick<Prisma.TransactionClient, "loginAttempt">;
+
+export async function checkAdminLockout(
+  email: string,
+  db: AdminLockoutReader = prisma
+): Promise<AdminLockoutStatus> {
   const identifier = hashIdentifier(normalizeAdminEmail(email));
-  const recentFailures = await prisma.loginAttempt.findMany({
+  const recentFailures = await db.loginAttempt.findMany({
     where: { identifier, type: "admin", success: false },
     orderBy: { createdAt: "desc" },
     take: ADMIN_MAX_ATTEMPTS,
@@ -86,8 +92,32 @@ export async function getAdminLockoutStatuses(
   return statuses;
 }
 
-export async function clearAdminLoginLockout(email: string): Promise<number> {
-  const result = await prisma.loginAttempt.deleteMany({
+export async function getRecentAdminFailedIps(email: string): Promise<string[]> {
+  const rows = await prisma.loginAttempt.findMany({
+    where: {
+      identifier: hashIdentifier(normalizeAdminEmail(email)),
+      type: "admin",
+      success: false,
+      createdAt: { gte: new Date(Date.now() - ADMIN_LOCKOUT_MS) },
+      ipAddress: { not: null },
+    },
+    select: { ipAddress: true },
+  });
+  return Array.from(
+    new Set(
+      rows
+        .map((row) => row.ipAddress)
+        .filter((ip): ip is string => typeof ip === "string" && ip.length > 0)
+    )
+  );
+}
+
+export async function clearAdminLoginLockout(
+  email: string,
+  tx?: Prisma.TransactionClient
+): Promise<number> {
+  const db = tx ?? prisma;
+  const result = await db.loginAttempt.deleteMany({
     where: {
       identifier: hashIdentifier(normalizeAdminEmail(email)),
       type: "admin",

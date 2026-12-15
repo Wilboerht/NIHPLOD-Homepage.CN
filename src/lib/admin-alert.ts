@@ -7,6 +7,7 @@ import { prisma } from "./prisma";
 import { apiConsole } from "./logger";
 import { maskPhone } from "./mask-phone";
 import { notifyWithCooldown } from "./alert-notify";
+import { escapeWecomInline } from "./wecom";
 import type { ReconciliationReport } from "./admin-reconciliation";
 
 const MINUTE = 60 * 1000;
@@ -140,7 +141,9 @@ export function notifyAccountDeletionFailure(params: {
         select: { nickname: true, phone: true },
       })
       .catch(() => null);
-    const userLabel = user ? user.nickname || maskPhone(user.phone) : params.userId;
+    const userLabel = escapeWecomInline(
+      user ? user.nickname || maskPhone(user.phone) : params.userId
+    );
 
     notifyWithCooldown({
       eventKey: "account_deletion.failed",
@@ -153,7 +156,7 @@ export function notifyAccountDeletionFailure(params: {
         `- 用户：${userLabel}`,
         `- 注销申请：${params.requestId}`,
         `- 已尝试：${params.attempts} 次（已达自动重试上限）`,
-        `- 原因：${truncate(params.error)}`,
+        `- 原因：${escapeWecomInline(truncate(params.error))}`,
         `- 时间：${nowText()}`,
         "- 请前往「注销申请」人工处理",
       ],

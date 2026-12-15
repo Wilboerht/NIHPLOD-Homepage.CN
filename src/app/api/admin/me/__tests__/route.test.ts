@@ -24,7 +24,11 @@ vi.mock("@/lib/prisma", () => {
       findUnique: vi.fn(),
       update: vi.fn(),
     },
+    loginAttempt: {
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
   };
+  prisma.$transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma));
   return { prisma, default: prisma };
 });
 
@@ -49,6 +53,7 @@ vi.mock("@/lib/auth-security", () => ({
   checkAccountLockout: vi.fn(),
   recordLoginAttempt: vi.fn().mockResolvedValue(undefined),
   clearLoginAttempts: vi.fn().mockResolvedValue(undefined),
+  hashIdentifier: vi.fn((value: string) => `hash:${value}`),
 }));
 
 vi.mock("bcryptjs", () => {
@@ -56,11 +61,15 @@ vi.mock("bcryptjs", () => {
   return { default: { compare }, compare };
 });
 
-vi.mock("@/lib/audit", () => ({
-  createAuditLog: vi.fn().mockResolvedValue(true),
-  beginAuditLog: vi.fn().mockResolvedValue("audit-1"),
-  finishAuditLog: vi.fn().mockResolvedValue(true),
-}));
+vi.mock("@/lib/audit", () => {
+  const finish = vi.fn().mockResolvedValue(true);
+  return {
+    createAuditLog: vi.fn().mockResolvedValue(true),
+    beginAuditLog: vi.fn().mockResolvedValue("audit-1"),
+    finishAuditLog: finish,
+    finishAuditLogTx: (_tx: unknown, ...args: unknown[]) => finish(...args),
+  };
+});
 
 vi.mock("@/lib/admin-totp", () => ({
   requireMoneyOperationTotp: vi.fn(),

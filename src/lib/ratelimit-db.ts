@@ -107,6 +107,22 @@ export async function rateLimitDB(
   }
 }
 
+export function clearFallbackRateLimit(identifier: string): void {
+  fallbackCache.delete(identifier);
+}
+
+export async function clearRateLimitDB(identifier: string): Promise<number> {
+  try {
+    const result = await prisma.rateLimitRecord.deleteMany({
+      where: { key: identifier },
+    });
+    return result.count;
+  } catch (error) {
+    apiConsole.error("[ClearRateLimitDB] 清除失败:", error);
+    return 0;
+  }
+}
+
 /**
  * 清理过期的限流记录
  * @returns 清理的记录数

@@ -121,6 +121,16 @@ function formatAccountAge(createdAt: string): string {
   return `${Math.floor(months / 12)} 年`;
 }
 
+function collectWechatUnionIds(detailUser: UserDetail): string[] {
+  const values = [
+    detailUser.wechatUnionId,
+    ...(detailUser.externalIdentities ?? [])
+      .filter((identity) => identity.provider.startsWith("wechat"))
+      .map((identity) => identity.unionId),
+  ].filter((value): value is string => Boolean(value));
+  return [...new Set(values)];
+}
+
 function getLevelProgress(level: string | null, totalSpent: number | null) {
   const current = MEMBERSHIP_LEVEL_ORDER.includes(level as MembershipLevelKey)
     ? (level as MembershipLevelKey)
@@ -1178,6 +1188,8 @@ export function UserDetailDrawer({
     .sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime())
     .slice(0, 6);
 
+  const wechatUnionIds = detailUser ? collectWechatUnionIds(detailUser) : [];
+
   return (
     <>
       {/* 用户详情抽屉（对齐 Co-data Sheet：透明内容区 + 独立悬浮卡片） */}
@@ -1433,27 +1445,46 @@ export function UserDetailDrawer({
                           {formatDate(detailUser.updatedAt)}
                         </DescriptionItem>
                         <DescriptionItem label="微信 UnionID" span={2}>
-                          {detailUser.wechatUnionId ? (
-                            <div className="flex min-w-0 items-center gap-1.5">
-                              <code
-                                className="min-w-0 truncate font-mono text-xs text-ink-secondary"
-                                title={detailUser.wechatUnionId}
-                              >
-                                {detailUser.wechatUnionId}
-                              </code>
-                              <Tooltip content="复制 UnionID" side="top">
-                                <IconButton
-                                  label="复制微信 UnionID"
-                                  onClick={() =>
-                                    void copyText(detailUser.wechatUnionId ?? "", "微信 UnionID")
-                                  }
-                                >
-                                  <Copy className="h-3.5 w-3.5" />
-                                </IconButton>
-                              </Tooltip>
+                          {wechatUnionIds.length > 0 ? (
+                            <div className="space-y-1.5">
+                              {wechatUnionIds.map((unionId) => (
+                                <div key={unionId} className="flex min-w-0 items-center gap-1.5">
+                                  <code
+                                    className="min-w-0 truncate font-mono text-xs text-ink-secondary"
+                                    title={unionId}
+                                  >
+                                    {unionId}
+                                  </code>
+                                  {!unionId.includes("*") && (
+                                    <Tooltip content="复制 UnionID" side="top">
+                                      <IconButton
+                                        label="复制微信 UnionID"
+                                        onClick={() => void copyText(unionId, "微信 UnionID")}
+                                      >
+                                        <Copy className="h-3.5 w-3.5" />
+                                      </IconButton>
+                                    </Tooltip>
+                                  )}
+                                </div>
+                              ))}
+                              {wechatUnionIds.length > 1 && (
+                                <p className="flex items-start gap-1.5 text-xs text-status-warning-strong">
+                                  <Info
+                                    className="mt-0.5 h-3.5 w-3.5 shrink-0"
+                                    aria-hidden="true"
+                                  />
+                                  存在多个不同 UnionID，请核对绑定来源
+                                </p>
+                              )}
                             </div>
                           ) : (
-                            <span className="text-ink-muted">未绑定</span>
+                            <div className="space-y-1">
+                              <span className="text-ink-muted">未获取</span>
+                              <p className="text-xs leading-5 text-ink-muted">
+                                小程序需绑定微信开放平台账号后重新登录，微信才会返回
+                                UnionID，系统会在登录时自动回填。
+                              </p>
+                            </div>
                           )}
                         </DescriptionItem>
                       </DescriptionList>
@@ -1529,6 +1560,32 @@ export function UserDetailDrawer({
                                     </Tooltip>
                                   )}
                                 </div>
+                                {identity.unionId ? (
+                                  <div className="mt-1.5 flex min-h-8 min-w-0 items-center gap-1 rounded-control bg-surface-subtle px-2 py-1">
+                                    <code
+                                      className="min-w-0 flex-1 truncate font-mono text-xs text-ink-muted"
+                                      title={`UnionID: ${identity.unionId}`}
+                                    >
+                                      {identity.unionId}
+                                    </code>
+                                    {!identity.unionId.includes("*") && (
+                                      <Tooltip content="复制 UnionID" side="top">
+                                        <IconButton
+                                          label="复制 UnionID"
+                                          onClick={() =>
+                                            void copyText(identity.unionId ?? "", "UnionID")
+                                          }
+                                        >
+                                          <Copy className="h-3.5 w-3.5" />
+                                        </IconButton>
+                                      </Tooltip>
+                                    )}
+                                  </div>
+                                ) : identity.provider.startsWith("wechat") ? (
+                                  <p className="mt-1.5 text-xs text-ink-muted">
+                                    未获取 UnionID（小程序需绑定微信开放平台后重新登录）
+                                  </p>
+                                ) : null}
                               </div>
                             );
                           })}

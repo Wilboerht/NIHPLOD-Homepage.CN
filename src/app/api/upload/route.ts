@@ -106,7 +106,9 @@ export async function POST(request: NextRequest) {
       categories: "categories:write",
       jobs: "jobs:write",
     };
-    const requiredFolderPermission = folderPermissionMap[folder];
+    // PDF 实际保存到 files 目录，权限必须按实际存储目录收敛
+    const effectiveFolder = file.type === "application/pdf" ? "files" : folder;
+    const requiredFolderPermission = folderPermissionMap[effectiveFolder];
     if (!requiredFolderPermission) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_FOLDER", message: "不支持的上传目录" } },

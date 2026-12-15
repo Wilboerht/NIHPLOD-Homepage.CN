@@ -6,8 +6,10 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
+import { ApiError } from "@/lib/api-client";
 import { downloadFromUrl } from "@/lib/client-download";
 import { formatDateTime } from "@/lib/format";
+import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { POINT_LEDGER_TYPE_OPTIONS } from "@/lib/point-meta";
 import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useListQuery } from "@/hooks/useListQuery";
@@ -56,7 +58,9 @@ const columns: Column<LedgerItem>[] = [
     title: "时间",
     width: "150px",
     render: (_, row) => (
-      <span className="text-xs text-ink-muted">{formatDateTime(row.createdAt)}</span>
+      <span className="whitespace-nowrap text-xs tabular-nums text-ink-muted">
+        {formatDateTime(row.createdAt)}
+      </span>
     ),
   },
   {
@@ -109,9 +113,14 @@ const columns: Column<LedgerItem>[] = [
   {
     key: "reference",
     title: "Reference",
-    width: "220px",
+    width: "240px",
     render: (_, row) => (
-      <span className="break-all font-mono text-xs text-ink-secondary">{row.reference}</span>
+      <span
+        className="line-clamp-2 whitespace-normal break-all font-mono text-xs text-ink-secondary"
+        title={row.reference}
+      >
+        {row.reference}
+      </span>
     ),
   },
   {
@@ -119,15 +128,20 @@ const columns: Column<LedgerItem>[] = [
     title: "备注",
     width: "220px",
     render: (_, row) => (
-      <span className="line-clamp-2 text-xs text-ink-muted">{row.note ?? "—"}</span>
+      <span
+        className="line-clamp-2 whitespace-normal break-words text-xs text-ink-muted"
+        title={row.note ?? undefined}
+      >
+        {row.note ?? "—"}
+      </span>
     ),
   },
   {
     key: "expiresAt",
     title: "过期时间",
-    width: "140px",
+    width: "150px",
     render: (_, row) => (
-      <span className="text-xs text-ink-muted">
+      <span className="whitespace-nowrap text-xs tabular-nums text-ink-muted">
         {row.expiresAt ? formatDateTime(row.expiresAt) : "—"}
       </span>
     ),
@@ -138,6 +152,7 @@ const EMPTY_LEDGER_ITEMS: LedgerItem[] = [];
 
 function PointsLedgerContent() {
   const toast = useToast();
+  const { requireTotp, totpModal } = useTotpConfirm();
   const { get, getNumber, update } = useListQuery();
   const page = getNumber("page", 1);
   const search = get("search");
@@ -180,10 +195,15 @@ function PointsLedgerContent() {
       if (reference) params.set("reference", reference);
       if (dateFrom) params.set("dateFrom", dateFrom);
       if (dateTo) params.set("dateTo", dateTo);
-      await downloadFromUrl(
-        `/api/admin/points-ledger/export?${params.toString()}`,
-        "points-ledger.csv"
-      );
+      const url = `/api/admin/points-ledger/export?${params.toString()}`;
+      try {
+        await downloadFromUrl(url, "points-ledger.csv");
+      } catch (error) {
+        if (!isTotpRequired(error)) throw error;
+        const verified = await requireTotp(error instanceof ApiError ? error.code : undefined);
+        if (!verified) return;
+        await downloadFromUrl(url, "points-ledger.csv");
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "导出失败，请稍后重试");
     } finally {
@@ -323,6 +343,7 @@ function PointsLedgerContent() {
           </div>
         )}
       />
+      {totpModal}
     </PageStack>
   );
 }

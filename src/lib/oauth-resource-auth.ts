@@ -13,6 +13,8 @@ import { rateLimit, getClientIP } from "@/lib/ratelimit";
 import { scheduleSsoEvent } from "@/lib/sso-audit";
 import { validateDPoPProof, computeDPoPAth, dpopNonceHeader, getDPoPHtu } from "@/lib/dpop";
 import { getIssuer } from "@/lib/oauth-constants";
+import { getConsentStatus } from "@/lib/consent-status";
+import { oauthRouteRequiresConsent } from "@/lib/consent-route-policy";
 import type { OAuthAccessTokenPayload } from "@/types/auth";
 
 export function getResourceMetadataUrl(): string {
@@ -232,6 +234,40 @@ export async function authenticateOAuthResourceRequest(
           { error: "invalid_dpop_proof", error_description: "DPoP 密钥与 token 绑定的密钥不匹配" },
           401,
           { "WWW-Authenticate": buildDPoPChallenge('error="invalid_token"') }
+        ),
+      };
+    }
+  }
+
+  // 法务同意策略统一在资源鉴权层强制执行（fail-closed），
+  // 覆盖直接调用本函数的 userinfo / membership / spent-adjustments 等端点。
+  const pathname = request.nextUrl?.pathname;
+  if (pathname && !isM2mPayload(payload) && oauthRouteRequiresConsent(pathname)) {
+    const consent = await getConsentStatus(payload.id);
+    if (consent.required) {
+      scheduleSsoEvent({
+        event: "userinfo",
+        userId: payload.id,
+        clientId: payload.client_id,
+        ip,
+        success: false,
+        detail: { reason: "legal_consent_required" },
+      });
+      const base =
+        process.env.NEXT_PUBLIC_APP_URL ||
+        process.env.NEXT_PUBLIC_BASE_URL ||
+        request.nextUrl.origin;
+      const consentUrl = new URL("/consent", base);
+      consentUrl.searchParams.set("return_to", "/");
+      return {
+        ok: false,
+        response: resJson(
+          {
+            error: "consent_required",
+            error_description: "需要先完成主站隐私政策和服务条款同意",
+            consent_uri: consentUrl.toString(),
+          },
+          403
         ),
       };
     }

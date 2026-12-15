@@ -19,6 +19,7 @@ vi.mock("@/lib/prisma", () => {
       },
       // 事务 mock：直接以 txClient 执行回调
       $transaction: vi.fn(async (fn: (tx: typeof txClient) => Promise<unknown>) => fn(txClient)),
+      __tx: txClient,
     },
   };
 });
@@ -82,6 +83,9 @@ import { findUserByIdentity, findUserByUnionId, upsertIdentity } from "@/lib/ext
 import { resolveWechatBinding, issueOAuthTokens } from "@/lib/wechat-binding";
 import { checkUserStatus } from "@/lib/auth";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
+import { logAuthEvent } from "@/lib/auth-logger";
+import { apiConsole } from "@/lib/logger";
+import { resetMiniprogramUnionIdWarningState } from "@/lib/wechat-unionid-warning";
 import { POST } from "@/app/api/auth/wechat/miniprogram-login/route";
 
 const mockRateLimit = rateLimit as ReturnType<typeof vi.fn>;
@@ -98,6 +102,9 @@ const mockIssueOAuthTokens = issueOAuthTokens as ReturnType<typeof vi.fn>;
 const mockGetOAuthClient = getOAuthClientByClientId as ReturnType<typeof vi.fn>;
 const mockUserFindFirst = (prisma.user as unknown as { findFirst: ReturnType<typeof vi.fn> })
   .findFirst;
+const mockTx = (prisma as unknown as { __tx: { user: { update: ReturnType<typeof vi.fn> } } }).__tx;
+const mockWarn = apiConsole.warn as ReturnType<typeof vi.fn>;
+const mockLogAuthEvent = logAuthEvent as ReturnType<typeof vi.fn>;
 
 const MP_CLIENT = {
   clientId: "wechat-mp-skin",
@@ -125,6 +132,7 @@ function createRequest(body: unknown): NextRequest {
 describe("POST /api/auth/wechat/miniprogram-login", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetMiniprogramUnionIdWarningState();
     mockRateLimit.mockResolvedValue({ success: true });
     (getClientIP as ReturnType<typeof vi.fn>).mockReturnValue("127.0.0.1");
     mockGetOAuthClient.mockResolvedValue(MP_CLIENT);
@@ -197,6 +205,57 @@ describe("POST /api/auth/wechat/miniprogram-login", () => {
     const data = await res.json();
 
     expect(data.data.needBinding).toBe(true);
+  });
+
+  it("code2session 未返回 unionid 时输出节流告警", async () => {
+    mockCode2session.mockResolvedValue({
+      openid: "openid-new",
+      unionid: undefined,
+      sessionKey: "sk",
+    });
+    mockFindByIdentity.mockResolvedValue(null);
+    mockUserFindFirst.mockResolvedValue(null);
+    (signWechatBindToken as ReturnType<typeof vi.fn>).mockResolvedValue("bind-token-1");
+
+    await POST(createRequest({ code: "wx-code" }));
+    await POST(createRequest({ code: "wx-code" }));
+
+    expect(mockWarn).toHaveBeenCalledTimes(1);
+    expect(mockWarn).toHaveBeenCalledWith(
+      "[MiniprogramLogin] code2session 未返回 unionid，请确认该小程序已绑定到微信开放平台账号",
+      { clientId: "wechat-mp-skin", appId: DEFAULT_CREDENTIALS.appId }
+    );
+  });
+
+  it("已有账户 wechatUnionId 与本次返回不一致时保留旧值并告警", async () => {
+    mockCode2session.mockResolvedValue({
+      openid: "openid-1",
+      unionid: "union-new",
+      sessionKey: "sk",
+    });
+    mockFindByIdentity.mockResolvedValue({
+      id: "user-1",
+      phone: "13800138000",
+      nickname: "测试用户",
+      avatar: null,
+      wechatUnionId: "union-old",
+    });
+    mockCheckStatus.mockResolvedValue({ valid: true });
+
+    const res = await POST(createRequest({ code: "wx-code" }));
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.data.needBinding).toBe(false);
+    expect(mockTx.user.update).not.toHaveBeenCalled();
+    expect(mockWarn).toHaveBeenCalledWith(
+      "[MiniprogramLogin] 微信 UnionID 与账户现有值不一致，保留原值",
+      { userId: "user-1", clientId: "wechat-mp-skin" }
+    );
+    expect(mockLogAuthEvent).toHaveBeenCalledWith(
+      "user_login",
+      expect.objectContaining({ unionIdConflict: true })
+    );
   });
 
   it("封禁账户应返回 403 ACCOUNT_DISABLED", async () => {

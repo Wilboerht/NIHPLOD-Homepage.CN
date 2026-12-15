@@ -27,6 +27,7 @@ import {
 } from "@/lib/account-deletion";
 import { apiConsole } from "@/lib/logger";
 import { invalidateAdminStats } from "@/lib/admin-stats-invalidate";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -177,8 +178,9 @@ export async function POST(request: NextRequest) {
     const stepUpResponse = await requireAdminStepUp(request, admin);
     if (stepUpResponse) return stepUpResponse;
 
-    const body = await request.json();
-    const parsed = retrySchema.safeParse(body);
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsed = retrySchema.safeParse(bodyResult.data);
     if (!parsed.success || !validateCUID(parsed.data.id)) {
       return invalidIdResponse();
     }

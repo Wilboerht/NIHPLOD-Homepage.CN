@@ -9,6 +9,7 @@ import { createAuditLog, createAuditLogStrict, createAuditLogTx } from "./audit"
 import { hasAdminPermission } from "./admin-permissions";
 import { requireFreshAdminTotp } from "./admin-totp";
 import { notifyOperationalEvent, notifyWithCooldown } from "./alert-notify";
+import { escapeWecomInline } from "./wecom";
 import type { WecomEventKey } from "./wecom-events";
 import { apiConsole } from "./logger";
 import { maskPhone } from "./mask-phone";
@@ -844,13 +845,13 @@ export async function createApprovalRequest(input: CreateApprovalRequestInput) {
   notifyApprovalEvent("approval.requested", `${request.id}:created`, "新的 Owner 审批申请", [
     `- 操作：${policy.label}`,
     `- 审批单：${request.id}`,
-    `- 申请人：${input.admin.name || input.admin.email}（${input.admin.role}）`,
-    `- 对象：${target.targetLabel ?? target.targetId ?? "-"}`,
+    `- 申请人：${escapeWecomInline(input.admin.name || input.admin.email)}（${escapeWecomInline(input.admin.role)}）`,
+    `- 对象：${escapeWecomInline(target.targetLabel ?? target.targetId ?? "-")}`,
     ...summary.fields
       .filter((field) => !duplicatedLabels.has(field.label))
-      .map((field) => `- ${field.label}：${field.value}`),
-    ...summary.riskNotes.map((note) => `- 风险：${note}`),
-    `- 原因：${reason}`,
+      .map((field) => `- ${field.label}：${escapeWecomInline(field.value)}`),
+    ...summary.riskNotes.map((note) => `- 风险：${escapeWecomInline(note)}`),
+    `- 原因：${escapeWecomInline(reason)}`,
     `- 过期：${expiresAt.toISOString()}`,
     approvalNotificationLink(request.id),
   ]);
@@ -900,10 +901,7 @@ export async function listApprovalRequests(admin: AdminUser, options: ApprovalLi
   const countsWhere: Prisma.AdminApprovalRequestWhereInput = options.expiringSoon
     ? baseWhere
     : {
-        AND: [
-          baseWhere,
-          { OR: [{ status: { not: "PENDING" } }, { expiresAt: { gt: now } }] },
-        ],
+        AND: [baseWhere, { OR: [{ status: { not: "PENDING" } }, { expiresAt: { gt: now } }] }],
       };
 
   const [items, total, statusCounts, expiringSoonCount] = await Promise.all([
@@ -1533,9 +1531,9 @@ export async function rejectApprovalRequest(input: ApprovalDecisionInput) {
   notifyApprovalEvent("approval.rejected", `${request.id}:rejected`, "审批被拒绝", [
     `- 操作：${APPROVAL_POLICIES[request.policyKey as ApprovalPolicyKey]?.label ?? request.policyKey}`,
     `- 审批单：${request.id}`,
-    `- 申请人：${request.requesterName || request.requesterEmail || request.requesterId}`,
-    `- 对象：${request.targetLabel ?? request.targetId ?? "-"}`,
-    `- 原因：${input.note?.trim() || "未填写"}`,
+    `- 申请人：${escapeWecomInline(request.requesterName || request.requesterEmail || request.requesterId)}`,
+    `- 对象：${escapeWecomInline(request.targetLabel ?? request.targetId ?? "-")}`,
+    `- 原因：${escapeWecomInline(input.note?.trim() || "未填写")}`,
     approvalNotificationLink(request.id),
   ]);
 
@@ -1616,11 +1614,7 @@ export async function executeRequesterApproval(admin: AdminUser, id: string, tot
 }
 
 /** 补偿执行前即失败且不可自动恢复的错误码：直接落 EXECUTION_FAILED，允许 owner 改派重试。 */
-const RECONCILE_TERMINAL_CODES = new Set([
-  "APPROVER_INACTIVE",
-  "PAYLOAD_CHANGED",
-  "NOT_APPROVED",
-]);
+const RECONCILE_TERMINAL_CODES = new Set(["APPROVER_INACTIVE", "PAYLOAD_CHANGED", "NOT_APPROVED"]);
 
 async function markApprovedExecutionFailed(
   requestId: string,

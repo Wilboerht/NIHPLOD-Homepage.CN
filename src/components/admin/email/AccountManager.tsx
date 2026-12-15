@@ -20,7 +20,12 @@ import {
   type EmailSignatureConfig,
 } from "@/lib/email/signature";
 import { AdminCredentialCard } from "./AdminCredentialCard";
-import type { EmailAccountSummary, EmailAdminCredentialInfo, EmailSettings } from "./types";
+import type {
+  EmailAccountSummary,
+  EmailAdminCredentialInfo,
+  EmailSettings,
+  EmailStepUpRunner,
+} from "./types";
 import { EMAIL_ACCOUNT_ROLES } from "@/lib/email/access";
 
 const ROLE_LABELS: Record<string, string> = {
@@ -44,6 +49,7 @@ interface AccountManagerProps {
   onSettingsChanged: (settings: EmailSettings) => void;
   onCredentialChanged: () => void;
   onSyncAccount: (accountId: string) => Promise<void>;
+  withStepUp?: EmailStepUpRunner;
 }
 
 interface Draft {
@@ -137,6 +143,7 @@ export function AccountManager({
   onSettingsChanged,
   onCredentialChanged,
   onSyncAccount,
+  withStepUp = async (action) => action(),
 }: AccountManagerProps) {
   const toast = useToast();
   const [draft, setDraft] = useState<Draft | null>(null);
@@ -219,11 +226,12 @@ export function AccountManager({
 
     setSaving(true);
     try {
-      if (draft.id) {
-        await apiPatch(`/api/admin/email/accounts/${draft.id}`, payload);
-      } else {
-        await apiPost("/api/admin/email/accounts", payload);
-      }
+      const saved = await withStepUp(() =>
+        draft.id
+          ? apiPatch(`/api/admin/email/accounts/${draft.id}`, payload)
+          : apiPost("/api/admin/email/accounts", payload)
+      );
+      if (saved === null) return;
       toast.success(draft.id ? "邮箱已更新" : "邮箱已添加");
       setDraft(null);
       onChanged();
@@ -247,10 +255,13 @@ export function AccountManager({
   const test = async (id: string) => {
     setTestingId(id);
     try {
-      const result = await apiPost<{
-        imap: { ok: boolean; error?: string };
-        smtp: { ok: boolean; error?: string };
-      }>(`/api/admin/email/accounts/${id}`, undefined, { timeoutMs: 90000 });
+      const result = await withStepUp(() =>
+        apiPost<{
+          imap: { ok: boolean; error?: string };
+          smtp: { ok: boolean; error?: string };
+        }>(`/api/admin/email/accounts/${id}`, undefined, { timeoutMs: 90000 })
+      );
+      if (result === null) return;
       if (result.imap.ok && result.smtp.ok) {
         toast.success("IMAP / SMTP 连接正常");
       } else {
@@ -270,7 +281,10 @@ export function AccountManager({
   const disable = async (account: EmailAccountSummary) => {
     if (!window.confirm(`确认停用 ${account.address}？停用后不再自动收信。`)) return;
     try {
-      await apiDelete("/api/admin/email/accounts", { id: account.id });
+      const disabled = await withStepUp(() =>
+        apiDelete("/api/admin/email/accounts", { id: account.id })
+      );
+      if (disabled === null) return;
       toast.success("邮箱已停用");
       onChanged();
     } catch (error) {
@@ -286,18 +300,21 @@ export function AccountManager({
     }
     setSavingSignature(true);
     try {
-      const result = await apiPut<EmailSettings>("/api/admin/email/settings", {
-        signatureEnabled: signatureForm.enabled,
-        brandName: signatureForm.brandName,
-        tagline: signatureForm.tagline,
-        website: signatureForm.website,
-        contactEmail: signatureForm.contactEmail,
-        contactPhone: signatureForm.contactPhone,
-        contactWechat: signatureForm.contactWechat,
-        address: signatureForm.address,
-        footerText: signatureForm.footerText,
-        accentColor: signatureForm.accentColor,
-      });
+      const result = await withStepUp(() =>
+        apiPut<EmailSettings>("/api/admin/email/settings", {
+          signatureEnabled: signatureForm.enabled,
+          brandName: signatureForm.brandName,
+          tagline: signatureForm.tagline,
+          website: signatureForm.website,
+          contactEmail: signatureForm.contactEmail,
+          contactPhone: signatureForm.contactPhone,
+          contactWechat: signatureForm.contactWechat,
+          address: signatureForm.address,
+          footerText: signatureForm.footerText,
+          accentColor: signatureForm.accentColor,
+        })
+      );
+      if (result === null) return;
       onSettingsChanged(result);
       setSignatureForm(toSignatureConfig(result));
       toast.success("公司签名已保存");

@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { BODY_LIMITS } from "@/lib/body-limits";
+import { readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { revalidatePath } from "next/cache";
 import { verifyAuth } from "@/lib/auth";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
@@ -32,7 +34,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = await request.json();
+    const body = await readJsonBodyCappedOrNull(request, BODY_LIMITS.internalApi);
     const parsed = revalidateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

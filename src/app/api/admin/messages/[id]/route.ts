@@ -10,6 +10,7 @@ import { beginAuditLog, createAuditLog, finishAuditLog } from "@/lib/audit";
 import { maskPhone } from "@/lib/mask-phone";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { requireAdminStepUp } from "@/lib/admin-totp";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 // 更新留言 Schema
 const UpdateSchema = z.object({
@@ -111,8 +112,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const rateLimitResponse = await checkAdminRateLimit(request);
     if (rateLimitResponse) return rateLimitResponse;
 
-    const body = await request.json();
-    const validated = UpdateSchema.parse(body);
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const validated = UpdateSchema.parse(bodyResult.data);
 
     // 检查是否存在
     const existing = await prisma.contactMessage.findUnique({ where: { id } });

@@ -244,6 +244,7 @@ export type AuditAction =
   | "admin_approval_stale"
   | "admin_approval_result_unknown"
   | "legal_document_published"
+  | "legal_document_draft_saved"
   | "legal_document_draft_discarded"
   | "legal_document_version_restored"
   | "legal_document_seeded"
@@ -255,6 +256,8 @@ export type AuditAction =
   | "email_settings_update"
   | "email_admin_credential_view"
   | "email_admin_credential_update"
+  | "email_message_view"
+  | "email_attachment_download"
   | "email_sync_manual"
   | "email_attachment_repair"
   | "admin_stats_refresh";
@@ -525,6 +528,7 @@ export const AUDIT_ACTIONS = [
   "admin_approval_stale",
   "admin_approval_result_unknown",
   "legal_document_published",
+  "legal_document_draft_saved",
   "legal_document_draft_discarded",
   "legal_document_version_restored",
   "legal_document_seeded",
@@ -536,6 +540,8 @@ export const AUDIT_ACTIONS = [
   "email_settings_update",
   "email_admin_credential_view",
   "email_admin_credential_update",
+  "email_message_view",
+  "email_attachment_download",
   "email_sync_manual",
   "email_attachment_repair",
   "admin_stats_refresh",
@@ -813,6 +819,46 @@ export async function finishAuditLog(
   } catch (error) {
     apiConsole.error("[AuditLog] 完成审计更新失败:", error);
     return false;
+  }
+}
+
+/**
+ * 在业务事务内完成 PENDING 审计；失败会抛错并回滚业务事务。
+ * 用于必须与业务变更保持原子的管理员高风险操作。
+ */
+export async function finishAuditLogTx(
+  tx: Prisma.TransactionClient,
+  id: string,
+  outcome: Exclude<AuditOutcome, "PENDING">,
+  detail?: Record<string, unknown>,
+  targetId?: string
+): Promise<void> {
+  let mergedDetail: Record<string, unknown> | undefined;
+  if (detail) {
+    const existing =
+      typeof tx.auditLog.findFirst === "function"
+        ? await tx.auditLog.findFirst({
+            where: { id },
+            select: { detail: true },
+          })
+        : null;
+    const previous =
+      existing?.detail && typeof existing.detail === "object" && !Array.isArray(existing.detail)
+        ? (existing.detail as Record<string, unknown>)
+        : {};
+    mergedDetail = { ...previous, ...detail };
+  }
+  const result = await tx.auditLog.updateMany({
+    where: { id },
+    data: {
+      outcome,
+      finalizedAt: new Date(),
+      ...(targetId ? { targetId } : {}),
+      ...(mergedDetail ? { detail: prepareDetail(mergedDetail) } : {}),
+    },
+  });
+  if (result.count !== 1) {
+    throw new Error(`[AuditLog] 未找到待完成的审计记录: ${id}`);
   }
 }
 

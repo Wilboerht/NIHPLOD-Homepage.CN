@@ -3,7 +3,12 @@
  * 使用内存 LRU 缓存实现简单的 IP 限流
  */
 import { LRUCache } from "lru-cache";
-import { rateLimitDB, cleanupRateLimitRecords } from "./ratelimit-db";
+import {
+  rateLimitDB,
+  cleanupRateLimitRecords,
+  clearRateLimitDB,
+  clearFallbackRateLimit,
+} from "./ratelimit-db";
 export { getClientIP } from "./client-ip";
 import { normalizeRateLimitIdentifier } from "./client-ip";
 
@@ -304,6 +309,19 @@ export async function rateLimit(
       limit: opts.maxRequests,
     };
   });
+}
+
+export async function clearRateLimit(
+  identifier: string,
+  type: keyof typeof RATE_LIMIT_PRESETS = "default"
+): Promise<number> {
+  const normalizedIdentifier = normalizeRateLimitIdentifier(identifier);
+  const cacheKey = `${type}:${normalizedIdentifier}`;
+  const removedFromMemory = rateLimitCache.delete(cacheKey) ? 1 : 0;
+  if (process.env.RATE_LIMIT_STORAGE !== "database") return removedFromMemory;
+
+  clearFallbackRateLimit(cacheKey);
+  return clearRateLimitDB(cacheKey);
 }
 
 export { cleanupRateLimitRecords };

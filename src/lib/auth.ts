@@ -20,6 +20,7 @@ import { isTokenBlacklisted } from "@/lib/token-blacklist";
 import { getConsentStatus } from "@/lib/consent-status";
 import { userRouteRequiresConsent } from "@/lib/consent-route-policy";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
+import { normalizeRateLimitIdentifier } from "@/lib/client-ip";
 import { resolveAdminPermissions } from "@/lib/admin-permissions";
 
 const CSRF_SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -300,7 +301,9 @@ export async function checkAdminRateLimit(
   const ip = getClientIP(request);
   // 有管理员身份时按 adminId 分桶，避免办公室 NAT 下多个 HR 共享同一个 IP 桶；
   // 无身份时（登录/SSO 等）仍按 IP。
-  const identifier = subject ? `${key}:admin:${subject}` : `${key}:${ip}`;
+  const identifier = subject
+    ? `${key}:admin:${subject}`
+    : `${key}:${normalizeRateLimitIdentifier(ip)}`;
   const result = await rateLimit(identifier, "default", {
     maxRequests: options?.maxRequests ?? 30,
     windowMs: options?.windowMs ?? 60 * 1000,

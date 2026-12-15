@@ -54,7 +54,8 @@ import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
-import { apiGet, apiPatch, apiPost } from "@/lib/api-client";
+import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
+import { apiGet, apiPatch, apiPost, ApiError } from "@/lib/api-client";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -90,6 +91,21 @@ function AdminEmailContent() {
   const canWrite = can("email:write");
   const canManageAccounts = can("email:accounts:write");
   const canViewCredential = can("email:credentials:read");
+  const { requireTotp, totpModal } = useTotpConfirm();
+
+  const withStepUp = useCallback(
+    async <T,>(action: () => Promise<T>): Promise<T | null> => {
+      try {
+        return await action();
+      } catch (error) {
+        if (!isTotpRequired(error)) throw error;
+        const verified = await requireTotp(error instanceof ApiError ? error.code : undefined);
+        if (!verified) return null;
+        return action();
+      }
+    },
+    [requireTotp]
+  );
 
   const [accounts, setAccounts] = useState<EmailAccountSummary[]>([]);
   const [settings, setSettings] = useState<EmailSettings>({
@@ -366,10 +382,13 @@ function AdminEmailContent() {
     }
     setSyncing(true);
     try {
-      const result = await apiPost<{ started: boolean; message?: string }>(
-        "/api/admin/email/sync",
-        accountId ? { accountId } : {}
+      const result = await withStepUp(() =>
+        apiPost<{ started: boolean; message?: string }>(
+          "/api/admin/email/sync",
+          accountId ? { accountId } : {}
+        )
       );
+      if (!result) return;
       toast.success(result.message || "同步已开始，稍后自动刷新");
       startSyncPolling();
     } catch (error) {
@@ -383,9 +402,10 @@ function AdminEmailContent() {
     if (repairingAttachments) return;
     setRepairingAttachments(true);
     try {
-      const result = await apiPost<{ started: boolean; message?: string }>(
-        "/api/admin/email/attachments/repair"
+      const result = await withStepUp(() =>
+        apiPost<{ started: boolean; message?: string }>("/api/admin/email/attachments/repair")
       );
+      if (!result) return;
       toast.success(result.message || "附件修复与补扫已开始");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "附件维护启动失败");
@@ -397,17 +417,19 @@ function AdminEmailContent() {
   const syncAccountById = useCallback(
     async (id: string) => {
       try {
-        const result = await apiPost<{ started: boolean; message?: string }>(
-          "/api/admin/email/sync",
-          { accountId: id }
+        const result = await withStepUp(() =>
+          apiPost<{ started: boolean; message?: string }>("/api/admin/email/sync", {
+            accountId: id,
+          })
         );
+        if (!result) return;
         toast.success(result.message || "同步已开始，稍后自动刷新");
         startSyncPolling();
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "同步失败");
       }
     },
-    [startSyncPolling, toast]
+    [startSyncPolling, toast, withStepUp]
   );
 
   const toggleRemoteImages = () => {
@@ -465,7 +487,10 @@ function AdminEmailContent() {
     form.set("inReplyToId", detail.message.id);
     setSendingReply(true);
     try {
-      await apiPost("/api/admin/email/send", form, { timeoutMs: 120000 });
+      const sent = await withStepUp(() =>
+        apiPost("/api/admin/email/send", form, { timeoutMs: 120000 })
+      );
+      if (sent === null) return;
       toast.success("回复已发送");
       setReplyText("");
       await loadDetail(detail.message.id);
@@ -1187,6 +1212,7 @@ function AdminEmailContent() {
         accounts={accounts}
         defaultAccountId={defaultAccountId}
         initial={composeInitial}
+        withStepUp={withStepUp}
         onSent={() => {
           void loadMessages({ silent: true });
           if (selectedId) void loadDetail(selectedId);
@@ -1197,6 +1223,7 @@ function AdminEmailContent() {
         open={sendQueueOpen}
         onClose={() => setSendQueueOpen(false)}
         canRetry={canWrite}
+        withStepUp={withStepUp}
       />
 
       <ThreadDialog
@@ -1244,7 +1271,9 @@ function AdminEmailContent() {
         onSettingsChanged={(next) => setSettings(next)}
         onCredentialChanged={() => void loadCredential()}
         onSyncAccount={syncAccountById}
+        withStepUp={withStepUp}
       />
+      {totpModal}
     </PageStack>
   );
 }

@@ -10,13 +10,20 @@ const mocks = vi.hoisted(() => {
     jti: "session-1",
     ver: 2,
   };
+  const prisma = {
+    admin: { findUnique: vi.fn(), count: vi.fn() },
+    $transaction: vi.fn(),
+  };
+  prisma.$transaction.mockImplementation(async (fn: (tx: typeof prisma) => Promise<unknown>) =>
+    fn(prisma)
+  );
   return {
     admin,
+    prisma,
     requireTotp: vi.fn(),
     beginAudit: vi.fn(),
     finishAudit: vi.fn(),
     createRecovery: vi.fn(),
-    findUnique: vi.fn(),
   };
 });
 
@@ -45,8 +52,8 @@ vi.mock("@/lib/validation", () => ({
 }));
 
 vi.mock("@/lib/prisma", () => ({
-  default: { admin: { findUnique: mocks.findUnique } },
-  prisma: { admin: { findUnique: mocks.findUnique } },
+  default: mocks.prisma,
+  prisma: mocks.prisma,
 }));
 
 vi.mock("@/lib/admin-totp", () => ({
@@ -56,6 +63,7 @@ vi.mock("@/lib/admin-totp", () => ({
 vi.mock("@/lib/audit", () => ({
   beginAuditLog: mocks.beginAudit,
   finishAuditLog: mocks.finishAudit,
+  finishAuditLogTx: (_tx: unknown, ...args: unknown[]) => mocks.finishAudit(...args),
 }));
 
 vi.mock("@/lib/admin-totp-recovery", () => ({
@@ -85,9 +93,10 @@ describe("POST /api/admin/admins/[id]/totp-recovery", () => {
     mocks.admin.id = "owner-1";
     mocks.admin.role = "owner";
     mocks.requireTotp.mockResolvedValue(null);
+    mocks.prisma.admin.count.mockResolvedValue(2);
     mocks.beginAudit.mockResolvedValue("audit-1");
     mocks.finishAudit.mockResolvedValue(true);
-    mocks.findUnique.mockResolvedValue({
+    mocks.prisma.admin.findUnique.mockResolvedValue({
       id: "target-1",
       email: "target@test.com",
       status: "ACTIVE",
@@ -114,7 +123,12 @@ describe("POST /api/admin/admins/[id]/totp-recovery", () => {
         targetId: "target-1",
       })
     );
-    expect(mocks.finishAudit).toHaveBeenCalledWith("audit-1", "SUCCESS", expect.any(Object));
+    expect(mocks.finishAudit).toHaveBeenCalledWith(
+      "audit-1",
+      "SUCCESS",
+      expect.any(Object),
+      "target-1"
+    );
   });
 
   it("非 owner 拒绝", async () => {
@@ -136,7 +150,7 @@ describe("POST /api/admin/admins/[id]/totp-recovery", () => {
   });
 
   it("目标未启用 TOTP 时拒绝", async () => {
-    mocks.findUnique.mockResolvedValue({
+    mocks.prisma.admin.findUnique.mockResolvedValue({
       id: "target-1",
       email: "target@test.com",
       status: "ACTIVE",
@@ -146,6 +160,58 @@ describe("POST /api/admin/admins/[id]/totp-recovery", () => {
     const res = await POST(request({ reason: "手机丢失且备用码不可用" }), context);
 
     expect(res.status).toBe(400);
+    expect(mocks.createRecovery).not.toHaveBeenCalled();
+  });
+
+  it("仅 2 名在职 owner 时允许直接为其他 owner 签发恢复码", async () => {
+    mocks.prisma.admin.count.mockResolvedValue(2);
+    mocks.prisma.admin.findUnique.mockResolvedValue({
+      id: "target-1",
+      email: "owner2@test.com",
+      status: "ACTIVE",
+      role: "owner",
+      totpEnabled: true,
+      totpResetRequired: false,
+    });
+
+    const res = await POST(
+      request({ reason: "手机丢失且备用码不可用", totpCode: "123456" }),
+      context
+    );
+
+    expect(res.status).toBe(200);
+    expect(mocks.createRecovery).toHaveBeenCalledWith(
+      expect.objectContaining({
+        adminId: "target-1",
+        createdBy: "owner-1",
+        tx: expect.anything(),
+      })
+    );
+    expect(mocks.finishAudit).toHaveBeenCalledWith(
+      "audit-1",
+      "SUCCESS",
+      expect.objectContaining({ ownerRecoveryMode: "two_owner_direct" }),
+      "target-1"
+    );
+  });
+
+  it("至少 3 名在职 owner 时为其他 owner 签发恢复码仍需审批", async () => {
+    mocks.prisma.admin.count.mockResolvedValue(3);
+    mocks.prisma.admin.findUnique.mockResolvedValue({
+      id: "target-1",
+      email: "owner2@test.com",
+      status: "ACTIVE",
+      role: "owner",
+      totpEnabled: true,
+      totpResetRequired: false,
+    });
+
+    const res = await POST(
+      request({ reason: "手机丢失且备用码不可用", totpCode: "123456" }),
+      context
+    );
+
+    expect(res.status).toBe(403);
     expect(mocks.createRecovery).not.toHaveBeenCalled();
   });
 

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
+import { requireAdminStepUp } from "@/lib/admin-totp";
 import { createAuditLogStrict, createAuditLogTx } from "@/lib/audit";
 import { parseAdminJsonBody } from "@/lib/request-body";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
@@ -69,6 +70,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!validateCSRFToken(request)) return csrfForbiddenResponse();
     const limited = await checkAdminRateLimit(request, "email:accounts", admin.id);
     if (limited) return limited;
+    const stepUp = await requireAdminStepUp(request, admin);
+    if (stepUp) return stepUp;
     if (!isEmailCredentialKeyConfigured()) {
       return NextResponse.json(
         {
@@ -186,6 +189,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!validateCSRFToken(request)) return csrfForbiddenResponse();
     const limited = await checkAdminRateLimit(request, "email:test", admin.id);
     if (limited) return limited;
+    const stepUp = await requireAdminStepUp(request, admin);
+    if (stepUp) return stepUp;
     if (!isEmailCredentialKeyConfigured()) {
       return NextResponse.json(
         {

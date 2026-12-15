@@ -1,31 +1,46 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
-const mocks = vi.hoisted(() => ({
-  findAdmin: vi.fn(),
-  verifyPassword: vi.fn(),
-  verifyTOTP: vi.fn(),
-  consumeBackup: vi.fn(),
-  consumeRecovery: vi.fn(),
-  signSetupToken: vi.fn(),
-  beginAudit: vi.fn(),
-  finishAudit: vi.fn(),
-  createAudit: vi.fn(),
-  clearLoginAttempts: vi.fn(),
-  recordAttempt: vi.fn(),
-  revokeStepUp: vi.fn(),
-}));
+const mocks = vi.hoisted(() => {
+  const prisma = {
+    admin: { findUnique: vi.fn(), findFirst: vi.fn() },
+    loginAttempt: { create: vi.fn() },
+    $executeRaw: vi.fn(),
+    $transaction: vi.fn(),
+  };
+  prisma.$transaction.mockImplementation(async (fn: (tx: typeof prisma) => Promise<unknown>) =>
+    fn(prisma)
+  );
+  return {
+    prisma,
+    findAdmin: prisma.admin.findUnique,
+    verifyPassword: vi.fn(),
+    verifyTOTP: vi.fn(),
+    consumeBackup: vi.fn(),
+    consumeRecovery: vi.fn(),
+    signSetupToken: vi.fn(),
+    beginAudit: vi.fn(),
+    finishAudit: vi.fn(),
+    createAudit: vi.fn(),
+    clearLoginAttempts: vi.fn(),
+    recordAttempt: prisma.loginAttempt.create,
+    revokeStepUp: vi.fn(),
+  };
+});
 
 vi.mock("@/lib/prisma", () => ({
-  default: {
-    admin: { findUnique: mocks.findAdmin },
-    loginAttempt: { create: mocks.recordAttempt },
-  },
+  default: mocks.prisma,
+  prisma: mocks.prisma,
 }));
 
-vi.mock("@/lib/password", () => ({
-  verifyPassword: mocks.verifyPassword,
-}));
+vi.mock("@/lib/password", async () => {
+  const { z } = await import("zod");
+  return {
+    verifyPassword: mocks.verifyPassword,
+    hashPassword: vi.fn().mockResolvedValue("new-hash"),
+    passwordSchema: z.string().min(8),
+  };
+});
 
 vi.mock("@/lib/jwt", () => ({
   signToken: vi.fn().mockResolvedValue("admin-token"),
@@ -133,6 +148,7 @@ describe("POST /api/admin/login TOTP recovery", () => {
     mocks.recordAttempt.mockResolvedValue({});
     mocks.revokeStepUp.mockResolvedValue(undefined);
     mocks.clearLoginAttempts.mockResolvedValue(undefined);
+    mocks.prisma.$executeRaw.mockResolvedValue([]);
   });
 
   it("恢复码登录后只下发 setup cookie，不建立后台会话", async () => {

@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBodyCappedOrDefault } from "@/lib/request-body";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
@@ -30,7 +31,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (rateLimitResponse) return rateLimitResponse;
 
   try {
-    const body = (await request.json().catch(() => ({}))) as { totpCode?: string };
+    const body = await readJsonBodyCappedOrDefault<{ totpCode?: string }>(request, {});
     const totpFailure = await requireFreshAdminTotp(admin.id, body.totpCode);
     if (totpFailure) return totpFailure;
     const { id } = await params;

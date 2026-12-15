@@ -6,6 +6,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { withAuth } from "@/lib/auth";
 import prisma from "@/lib/prisma";
 import { isAdminTotpRebindActive } from "@/lib/admin-totp-rebind";
+import { isAdminTotpReady } from "@/lib/admin-totp-state";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -16,12 +17,15 @@ export const GET = withAuth(async (request: NextRequest, adminPayload) => {
       where: { id: adminPayload.id },
       select: {
         totpEnabled: true,
+        totpSecret: true,
+        totpResetRequired: true,
         totpEnabledAt: true,
         totpBackupCodes: true,
         tokenVersion: true,
         totpRebind: { select: { id: true, expiresAt: true, tokenVersion: true } },
       },
     });
+    const totpReady = admin ? isAdminTotpReady(admin) : false;
 
     // 备用码使用后会从数组中移除，剩余数量即可用数量
     let backupCodesRemaining = 0;
@@ -36,8 +40,8 @@ export const GET = withAuth(async (request: NextRequest, adminPayload) => {
 
     // 历史管理员可能已启用 TOTP 但 totpEnabledAt 为空：回退到最近一次成功启用审计记录，
     // 只做读取回填，不在 GET 请求里写库。
-    let totpEnabledAt = admin?.totpEnabledAt?.toISOString() ?? null;
-    if (admin?.totpEnabled && !totpEnabledAt) {
+    let totpEnabledAt = totpReady ? (admin?.totpEnabledAt?.toISOString() ?? null) : null;
+    if (totpReady && !totpEnabledAt) {
       const enabledAudit = await prisma.auditLog.findFirst({
         where: {
           action: "update_admin",
@@ -53,14 +57,14 @@ export const GET = withAuth(async (request: NextRequest, adminPayload) => {
     }
 
     const rebindActive =
-      Boolean(admin?.totpEnabled) &&
+      totpReady &&
       admin?.totpRebind?.tokenVersion === admin?.tokenVersion &&
       isAdminTotpRebindActive(admin?.totpRebind);
 
     const response = NextResponse.json({
       success: true,
       data: {
-        totpEnabled: admin?.totpEnabled ?? false,
+        totpEnabled: totpReady,
         totpEnabledAt,
         backupCodesRemaining,
         rebindPending: rebindActive,

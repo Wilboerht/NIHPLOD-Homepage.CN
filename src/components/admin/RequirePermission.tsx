@@ -32,13 +32,28 @@ interface RequirePermissionProps {
   permission?: AdminPermission;
   /** 任一权限点满足即可访问（与 permission 二选一） */
   permissions?: AdminPermission[];
+  /** 需要同时满足的全部权限点（优先级高于 permissions） */
+  allOfPermissions?: AdminPermission[];
   children: ReactNode;
 }
 
-export function RequirePermission({ permission, permissions, children }: RequirePermissionProps) {
+export function RequirePermission({
+  permission,
+  permissions,
+  allOfPermissions,
+  children,
+}: RequirePermissionProps) {
   const { can, loading, redirecting, error, refresh } = useAdminSession();
-  const required = permissions?.length ? permissions : permission ? [permission] : [];
-  const allowed = required.length === 0 || required.some((item) => can(item));
+  const required = allOfPermissions?.length
+    ? allOfPermissions
+    : permissions?.length
+      ? permissions
+      : permission
+        ? [permission]
+        : [];
+  const allowed = allOfPermissions?.length
+    ? required.every((item) => can(item))
+    : required.length === 0 || required.some((item) => can(item));
 
   if (loading || redirecting) {
     return (

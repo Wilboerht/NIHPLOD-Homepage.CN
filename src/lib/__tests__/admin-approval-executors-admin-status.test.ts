@@ -107,7 +107,7 @@ describe("executeApprovalPolicy admin.status", () => {
     expect(prismaMock.admin.update).not.toHaveBeenCalled();
   });
 
-  it("只有 2 名在职 owner 时禁用另一个 owner 被拒", async () => {
+  it("只有 2 名在职 owner 时允许禁用另一个 owner（保留 1 名）", async () => {
     prismaMock.admin.findUnique
       .mockResolvedValueOnce({
         id: TARGET_ID,
@@ -120,15 +120,19 @@ describe("executeApprovalPolicy admin.status", () => {
       .mockResolvedValueOnce({ role: "owner", status: "ACTIVE" });
     prismaMock.admin.count.mockResolvedValue(2);
 
-    await expect(
-      executeApprovalPolicy(
-        context({
-          targetSnapshot: { role: "owner", status: "ACTIVE" },
-          payload: { adminId: TARGET_ID, status: "DISABLED" },
-        })
-      )
-    ).rejects.toMatchObject({ code: "LAST_OWNER" });
-    expect(prismaMock.admin.update).not.toHaveBeenCalled();
+    const result = await executeApprovalPolicy(
+      context({
+        targetSnapshot: { role: "owner", status: "ACTIVE" },
+        payload: { adminId: TARGET_ID, status: "DISABLED" },
+      })
+    );
+
+    expect(result.resultMeta).toMatchObject({
+      adminId: TARGET_ID,
+      previousStatus: "ACTIVE",
+      newStatus: "DISABLED",
+    });
+    expect(prismaMock.admin.update).toHaveBeenCalled();
   });
 
   it("目标状态已变化时标记 STALE", async () => {

@@ -21,6 +21,7 @@ import {
 import QRCode from "qrcode";
 import { beginAuditLog, finishAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -33,15 +34,12 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
     const rateLimitResponse = await checkAdminRateLimit(request);
     if (rateLimitResponse) return rateLimitResponse;
 
-    let body: Record<string, unknown>;
-    try {
-      body = await request.json();
-    } catch {
-      return NextResponse.json(
-        { success: false, error: { code: "INVALID_JSON", message: "请求体格式错误" } },
-        { status: 400 }
-      );
-    }
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const body =
+      bodyResult.data && typeof bodyResult.data === "object"
+        ? (bodyResult.data as Record<string, unknown>)
+        : {};
     const password = typeof body.password === "string" ? body.password : "";
 
     if (!password) {

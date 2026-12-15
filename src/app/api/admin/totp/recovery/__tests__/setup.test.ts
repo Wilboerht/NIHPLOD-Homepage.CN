@@ -62,6 +62,7 @@ vi.mock("qrcode", () => ({
 vi.mock("@/lib/audit", () => ({
   beginAuditLog: mocks.beginAudit,
   finishAuditLog: mocks.finishAudit,
+  finishAuditLogTx: (_tx: unknown, ...args: unknown[]) => mocks.finishAudit(...args),
 }));
 
 vi.mock("@/lib/token-blacklist", () => ({

@@ -201,4 +201,19 @@ describe("normalizeRateLimitIdentifier", () => {
   it("sms-ip 复合 key 也归一化", () => {
     expect(normalizeRateLimitIdentifier("sms-ip:2001:DB8::1")).toBe("sms-ip:2001:db8:0:0::/64");
   });
+
+  it("其它复合 key 嵌入的 IPv6 同样按 /64 归一，无法通过地址轮换绕过", () => {
+    expect(normalizeRateLimitIdentifier("admin-login:2001:DB8::1")).toBe(
+      "admin-login:2001:db8:0:0::/64"
+    );
+    expect(normalizeRateLimitIdentifier("admin-login:2001:db8:0:0:abcd::99")).toBe(
+      "admin-login:2001:db8:0:0::/64"
+    );
+    expect(normalizeRateLimitIdentifier("end-session:2001:DB8::1")).toBe(
+      "end-session:2001:db8:0:0::/64"
+    );
+    expect(normalizeRateLimitIdentifier("admin-sso-token-2001:DB8::1")).toBe(
+      "admin-sso-token-2001:db8:0:0::/64"
+    );
+  });
 });

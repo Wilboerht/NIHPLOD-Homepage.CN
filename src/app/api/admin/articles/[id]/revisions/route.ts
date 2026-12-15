@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { z } from "zod";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
@@ -106,7 +107,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
 
-    const body = RestoreSchema.safeParse(await request.json().catch(() => null));
+    const body = RestoreSchema.safeParse(await readJsonBodyCappedOrNull(request));
     if (!body.success || !validateCUID(body.data.revisionId)) {
       return NextResponse.json(
         { success: false, error: { code: "VALIDATION_ERROR", message: "版本参数错误" } },

@@ -276,7 +276,8 @@ vi.mock("@/schemas/api", async () => {
     AdminLoginSchema: z.object({
       email: z.string().email("请输入有效的邮箱地址"),
       password: z.string().min(1),
-      totpCode: z.string().length(6, "二次验证码为6位数字").optional(),
+      newPassword: z.string().min(1).optional(),
+      totpCode: z.string().length(6, "验证码为6位数字").optional(),
     }),
   };
 });
@@ -645,6 +646,212 @@ describe("管理端 API 集成测试", () => {
       expect(mockSignToken).not.toHaveBeenCalled();
     });
 
+    it("历史大写邮箱兼容查询应优先命中在职账号", async () => {
+      mockValidateCSRFToken.mockReturnValue(true);
+      mockPrisma.admin.findUnique.mockResolvedValue(null);
+      mockPrisma.admin.findFirst.mockResolvedValueOnce({
+        id: "admin-legacy",
+        email: "Legacy@Test.com",
+        password: "$2a$12$hash",
+        name: "Legacy",
+        role: "admin",
+        status: "ACTIVE",
+        deletedAt: null,
+        totpEnabled: false,
+        totpSecret: null,
+        totpBackupCodes: null,
+        tokenVersion: 1,
+      });
+
+      const { POST } = await import("@/app/api/admin/login/route");
+      const req = createRequest("/api/admin/login", {
+        method: "POST",
+        body: { email: "legacy@test.com", password: "Admin123" },
+        headers: { origin: "https://nihplod.cn" },
+      });
+      const res = await POST(req);
+      const data = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(data.data.totpSetupRequired).toBe(true);
+      expect(mockPrisma.admin.findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            email: { equals: "legacy@test.com", mode: "insensitive" },
+            status: "ACTIVE",
+            deletedAt: null,
+          }),
+        })
+      );
+    });
+
+    it("强制改密账号未提供新密码应返回 428 且不建立会话", async () => {
+      mockValidateCSRFToken.mockReturnValue(true);
+      mockPrisma.admin.findUnique.mockResolvedValue({
+        id: "admin-1",
+        email: "admin@test.com",
+        password: "$2a$12$hash",
+        name: "Admin",
+        role: "admin",
+        status: "ACTIVE",
+        deletedAt: null,
+        totpEnabled: false,
+        totpSecret: null,
+        totpBackupCodes: null,
+        mustChangePassword: true,
+        tokenVersion: 2,
+      });
+
+      const { POST } = await import("@/app/api/admin/login/route");
+      const req = createRequest("/api/admin/login", {
+        method: "POST",
+        body: { email: "admin@test.com", password: "TempPassw0rd!" },
+        headers: { origin: "https://nihplod.cn" },
+      });
+      const res = await POST(req);
+      const data = await res.json();
+
+      expect(res.status).toBe(428);
+      expect(data.error.code).toBe("PASSWORD_CHANGE_REQUIRED");
+      expect(data.data.passwordChangeRequired).toBe(true);
+      expect(mockSignToken).not.toHaveBeenCalled();
+      expect(mockPrisma.admin.updateMany).not.toHaveBeenCalled();
+    });
+
+    it("强制改密账号提交新密码后改密并进入 TOTP 注册", async () => {
+      mockValidateCSRFToken.mockReturnValue(true);
+      mockPrisma.admin.findUnique
+        .mockResolvedValueOnce({
+          id: "admin-1",
+          email: "admin@test.com",
+          password: "$2a$12$hash",
+          name: "Admin",
+          role: "admin",
+          status: "ACTIVE",
+          deletedAt: null,
+          totpEnabled: false,
+          totpSecret: null,
+          totpBackupCodes: null,
+          mustChangePassword: true,
+          tokenVersion: 2,
+        })
+        .mockResolvedValueOnce({ tokenVersion: 3 });
+      mockVerifyPassword.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      mockHashPassword.mockResolvedValue("$2a$12$new-hash");
+      mockPrisma.admin.updateMany.mockResolvedValue({ count: 1 });
+
+      const { POST } = await import("@/app/api/admin/login/route");
+      const req = createRequest("/api/admin/login", {
+        method: "POST",
+        body: {
+          email: "admin@test.com",
+          password: "TempPassw0rd!",
+          newPassword: "NewPassw0rd!",
+        },
+        headers: { origin: "https://nihplod.cn" },
+      });
+      const res = await POST(req);
+      const data = await res.json();
+
+      expect(res.status).toBe(200);
+      expect(data.data.totpSetupRequired).toBe(true);
+      expect(data.data.passwordChanged).toBe(true);
+      expect(mockPrisma.admin.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: "admin-1",
+            tokenVersion: 2,
+            mustChangePassword: true,
+          }),
+          data: expect.objectContaining({
+            password: "$2a$12$new-hash",
+            mustChangePassword: false,
+            tokenVersion: { increment: 1 },
+          }),
+        })
+      );
+      expect(mockCreateAuditLog).toHaveBeenCalledWith(
+        expect.objectContaining({
+          action: "update_admin",
+          detail: expect.objectContaining({ stage: "login_password_change" }),
+        })
+      );
+      // 仅下发 TOTP 注册凭证，不签发正常后台会话
+      expect(mockSignToken).not.toHaveBeenCalled();
+    });
+
+    it("强制改密后已启用 TOTP：先暂存新密码，待 TOTP 通过后再提交", async () => {
+      mockValidateCSRFToken.mockReturnValue(true);
+      const pendingAdmin = {
+        id: "admin-1",
+        email: "admin@test.com",
+        password: "$2a$12$hash",
+        name: "Admin",
+        role: "admin",
+        status: "ACTIVE",
+        deletedAt: null,
+        totpEnabled: true,
+        totpSecret: "encrypted-secret",
+        totpBackupCodes: "[]",
+        mustChangePassword: true,
+        tokenVersion: 2,
+      };
+      mockPrisma.admin.findUnique.mockImplementation(
+        (args: { select?: { tokenVersion?: boolean } }) =>
+          Promise.resolve(args?.select?.tokenVersion ? { tokenVersion: 3 } : pendingAdmin)
+      );
+      mockVerifyPassword.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      mockHashPassword.mockResolvedValue("$2a$12$new-hash");
+      mockPrisma.admin.updateMany.mockResolvedValue({ count: 1 });
+      mockSignToken.mockResolvedValue("mock-jwt-token-admin-1");
+
+      const { POST } = await import("@/app/api/admin/login/route");
+      const first = await POST(
+        createRequest("/api/admin/login", {
+          method: "POST",
+          body: {
+            email: "admin@test.com",
+            password: "TempPassw0rd!",
+            newPassword: "NewPassw0rd!",
+          },
+          headers: { origin: "https://nihplod.cn" },
+        })
+      );
+      const firstBody = await first.json();
+      expect(first.status).toBe(401);
+      expect(firstBody.error.code).toBe("TOTP_REQUIRED");
+      expect(firstBody.data).toMatchObject({ totpRequired: true });
+      expect(firstBody.data.passwordChanged).toBeUndefined();
+      expect(mockPrisma.admin.updateMany).not.toHaveBeenCalled();
+      expect(mockSignToken).not.toHaveBeenCalled();
+
+      mockVerifyPassword.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+      const second = await POST(
+        createRequest("/api/admin/login", {
+          method: "POST",
+          body: {
+            email: "admin@test.com",
+            password: "TempPassw0rd!",
+            newPassword: "NewPassw0rd!",
+            totpCode: "123456",
+          },
+          headers: { origin: "https://nihplod.cn" },
+        })
+      );
+      const secondBody = await second.json();
+      expect(second.status).toBe(200);
+      expect(secondBody.success).toBe(true);
+      expect(mockPrisma.admin.updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: expect.objectContaining({
+            password: "$2a$12$new-hash",
+            mustChangePassword: false,
+          }),
+        })
+      );
+      expect(mockSignToken).toHaveBeenCalled();
+    });
+
     it("TOTP 验证码正确且首次消费应登录成功", async () => {
       mockValidateCSRFToken.mockReturnValue(true);
       mockPrisma.admin.findUnique.mockResolvedValue({
@@ -737,7 +944,7 @@ describe("管理端 API 集成测试", () => {
 
   describe("GET /api/admin/users/:id", () => {
     it("用户详情响应应包含 externalIdentities 多平台身份列表", async () => {
-      const req = createRequest("/api/admin/users/user-1");
+      const req = createRequest("/api/admin/users/user-1?reveal=1");
       mockAdminAuth({ id: "admin-1", email: "admin@test.com", name: "Admin", role: "owner" }, req);
       mockPrisma.user.findUnique.mockResolvedValue({
         id: "user-1",
@@ -798,7 +1005,7 @@ describe("管理端 API 集成测试", () => {
         subjectId: "dy-openid",
         unionId: "dy-union",
       });
-      // owner 拥有 users:sensitive:read，详情返回完整手机号（脱敏场景见下一个用例）
+      // 显式 reveal=1 且通过 step-up 后才返回完整敏感信息
       expect(data.data.user.phone).toBe("13800138000");
       // 聚合分区：积分/地址/消费记录
       expect(data.data.points).toEqual({
@@ -811,6 +1018,19 @@ describe("管理端 API 集成测试", () => {
       // 等级成长字段
       expect(data.data.user.goldActivatedAt).toBe("2026-08-10T00:00:00.000Z");
       expect(data.data.user.diamondActivatedAt).toBeNull();
+
+      // 未显式 reveal=1 时即使 owner 也只返回脱敏数据
+      const maskedReq = createRequest("/api/admin/users/user-1");
+      mockAdminAuth(
+        { id: "admin-1", email: "admin@test.com", name: "Admin", role: "owner" },
+        maskedReq
+      );
+      const maskedRes = await GET(maskedReq, { params: Promise.resolve({ id: "user-1" }) });
+      const maskedData = await maskedRes.json();
+      expect(maskedRes.status).toBe(200);
+      expect(maskedData.data.user.phone).toBe("138****8000");
+      expect(maskedData.data.user.wechatOpenId).toBeNull();
+      expect(maskedData.data.user.externalIdentities[0].subjectId).not.toBe("dy-openid");
     });
 
     it("外部身份含 mpClientId 时应解析并返回来源小程序名称 clientName", async () => {
@@ -962,7 +1182,10 @@ describe("管理端 API 集成测试", () => {
     it("显示完整手机号：POST 返回明文并写入敏感操作审计", async () => {
       const req = createRequest("/api/admin/users/user-1", { method: "POST" });
       mockAdminAuth({ id: "admin-1", email: "admin@test.com", name: "Admin", role: "owner" }, req);
-      mockPrisma.user.findUnique.mockResolvedValue({ phone: "13800138000" });
+      mockPrisma.user.findUnique.mockResolvedValue({
+        phone: "13800138000",
+        nickname: "测试用户",
+      });
 
       const { POST } = await import("@/app/api/admin/users/[id]/route");
       const { createAuditLogStrict } = await import("@/lib/audit");
@@ -977,7 +1200,7 @@ describe("管理端 API 集成测试", () => {
           action: "user_detail_sensitive_view",
           targetType: "user",
           targetId: "user-1",
-          detail: { field: "phone" },
+          detail: expect.objectContaining({ field: "phone", sensitive: true }),
         })
       );
     });

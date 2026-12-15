@@ -19,6 +19,7 @@ import { z } from "zod";
 import { beginAuditLog, finishAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { revokeAllAdminStepUpGrants } from "@/lib/admin-step-up";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 const regenerateSchema = z.object({
   password: z.string().min(1, "请输入密码"),
@@ -36,8 +37,9 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
     const rateLimitResponse = await checkAdminRateLimit(request);
     if (rateLimitResponse) return rateLimitResponse;
 
-    const body = await request.json();
-    const result = regenerateSchema.safeParse(body);
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const result = regenerateSchema.safeParse(bodyResult.data);
     if (!result.success) {
       return NextResponse.json(
         {

@@ -76,6 +76,10 @@ vi.mock("@/lib/client-ip", () => ({
   getClientIP: vi.fn().mockReturnValue("127.0.0.1"),
 }));
 
+vi.mock("@/lib/logger", () => ({
+  apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn(), log: vi.fn() },
+}));
+
 const mockAuditNicknameBlocked = vi.fn().mockResolvedValue(undefined);
 vi.mock("@/lib/nickname-audit", () => ({
   auditNicknameBlocked: (...args: unknown[]) => mockAuditNicknameBlocked(...args),
@@ -85,6 +89,8 @@ import { prisma } from "@/lib/prisma";
 import { verifySmsCodeWithLimit, recordSmsCodeFailure } from "@/lib/sms";
 import { signUserToken, signRefreshToken, signOAuthAccessToken } from "@/lib/jwt";
 import { saveRefreshToken } from "@/lib/auth-security";
+import { logAuthEvent } from "@/lib/auth-logger";
+import { apiConsole } from "@/lib/logger";
 import {
   resolveWechatBinding,
   type WechatBindingInput,
@@ -97,6 +103,8 @@ const mockSignUserToken = signUserToken as ReturnType<typeof vi.fn>;
 const mockSignRefreshToken = signRefreshToken as ReturnType<typeof vi.fn>;
 const mockSignOAuthAccessToken = signOAuthAccessToken as ReturnType<typeof vi.fn>;
 const mockSaveRefreshToken = saveRefreshToken as ReturnType<typeof vi.fn>;
+const mockLogAuthEvent = logAuthEvent as ReturnType<typeof vi.fn>;
+const mockWarn = apiConsole.warn as ReturnType<typeof vi.fn>;
 
 type TxClient = {
   user: {
@@ -377,6 +385,55 @@ describe("resolveWechatBinding provider 写入语义", () => {
     // update 载荷中不应出现 wechatOpenId（保持原值）
     expect("wechatOpenId" in updateData).toBe(false);
     expect(updateData.wechatUnionId).toBe("union-1");
+    expect(mockWarn).not.toHaveBeenCalled();
+  });
+
+  it("已有不同 wechatUnionId 时保留旧值并记录冲突告警", async () => {
+    mockPrisma.__tx.user.findUnique.mockResolvedValue({
+      ...createdUser,
+      wechatOpenId: "open-platform-openid",
+      wechatUnionId: "union-existing",
+    });
+    mockPrisma.__tx.user.update.mockResolvedValue({
+      ...createdUser,
+      wechatOpenId: "open-platform-openid",
+      wechatUnionId: "union-existing",
+    });
+
+    const result = await resolveWechatBinding(buildInput("wechat_miniprogram"));
+
+    expect(result.success).toBe(true);
+    expect(mockPrisma.__tx.user.update.mock.calls[0][0].data.wechatUnionId).toBe("union-existing");
+    expect(mockLogAuthEvent).toHaveBeenCalledWith(
+      "wechat_bind",
+      expect.objectContaining({ unionIdConflict: true, userId: "user-1" })
+    );
+    expect(mockWarn).toHaveBeenCalledWith(
+      "[WechatBind] 微信 UnionID 与账户现有值不一致，保留原值",
+      { userId: "user-1", provider: "wechat_miniprogram" }
+    );
+  });
+
+  it("已有相同 wechatUnionId 时不记录冲突告警", async () => {
+    mockPrisma.__tx.user.findUnique.mockResolvedValue({
+      ...createdUser,
+      wechatOpenId: "open-platform-openid",
+      wechatUnionId: "union-1",
+    });
+    mockPrisma.__tx.user.update.mockResolvedValue({
+      ...createdUser,
+      wechatOpenId: "open-platform-openid",
+      wechatUnionId: "union-1",
+    });
+
+    const result = await resolveWechatBinding(buildInput("wechat_miniprogram"));
+
+    expect(result.success).toBe(true);
+    expect(mockWarn).not.toHaveBeenCalled();
+    expect(mockLogAuthEvent).toHaveBeenCalledWith(
+      "wechat_bind",
+      expect.not.objectContaining({ unionIdConflict: true })
+    );
   });
 });
 

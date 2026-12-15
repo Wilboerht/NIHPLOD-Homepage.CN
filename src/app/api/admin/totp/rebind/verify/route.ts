@@ -12,6 +12,7 @@ import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
 import { signToken } from "@/lib/jwt";
 import { AUTH_COOKIE_NAME, COOKIE_OPTIONS } from "@/types/auth";
 import { apiConsole } from "@/lib/logger";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,9 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
     const rateLimitResponse = await checkAdminRateLimit(request, "admin-totp-rebind-verify");
     if (rateLimitResponse) return rateLimitResponse;
 
-    const parsed = verifySchema.safeParse(await request.json());
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsed = verifySchema.safeParse(bodyResult.data);
     if (!parsed.success) {
       return NextResponse.json(
         {

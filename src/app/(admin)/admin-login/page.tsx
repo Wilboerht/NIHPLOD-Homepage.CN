@@ -16,6 +16,8 @@ import { Alert } from "@/components/admin";
 interface FormErrors {
   email?: string;
   password?: string;
+  newPassword?: string;
+  confirmNewPassword?: string;
   totpCode?: string;
 }
 
@@ -41,6 +43,9 @@ export default function LoginPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [passwordChangeRequired, setPasswordChangeRequired] = useState(false);
+  const [newPassword, setNewPassword] = useState("");
+  const [confirmNewPassword, setConfirmNewPassword] = useState("");
   const [totpCode, setTotpCode] = useState("");
   const [step, setStep] = useState<AuthStep>("credentials");
   const [stepPhase, setStepPhase] = useState<StepPhase>("idle");
@@ -165,6 +170,21 @@ export default function LoginPage() {
         errors.password = "请输入密码";
       }
 
+      if (step === "credentials" && passwordChangeRequired) {
+        if (!newPassword) {
+          errors.newPassword = "请输入新密码";
+        } else if (newPassword.length < 8) {
+          errors.newPassword = "新密码至少需要 8 位";
+        } else if (newPassword === password) {
+          errors.newPassword = "新密码不能与当前密码相同";
+        }
+        if (!confirmNewPassword) {
+          errors.confirmNewPassword = "请再次输入新密码";
+        } else if (confirmNewPassword !== newPassword) {
+          errors.confirmNewPassword = "两次输入的新密码不一致";
+        }
+      }
+
       if (step === "totp") {
         const code = (codeOverride ?? totpCode).trim();
         if (totpMode === "otp") {
@@ -177,7 +197,16 @@ export default function LoginPage() {
       setFieldErrors(errors);
       return Object.keys(errors).length === 0;
     },
-    [email, password, step, totpCode, totpMode]
+    [
+      email,
+      password,
+      passwordChangeRequired,
+      newPassword,
+      confirmNewPassword,
+      step,
+      totpCode,
+      totpMode,
+    ]
   );
 
   const submitLogin = useCallback(
@@ -199,17 +228,30 @@ export default function LoginPage() {
 
       const code = (codeOverride ?? totpCode).trim();
       const isTotpStep = step === "totp";
+      // 强制改密会延迟到 TOTP 校验通过后才提交，因此第二步仍需携带新密码；
+      // 密码字段保持初始/临时密码，直到服务端确认改密成功。
+      const submittedNewPassword = passwordChangeRequired ? newPassword : undefined;
 
       submittingRef.current = true;
       setIsLoading(true);
       if (isTotpStep) setTotpStatus("loading");
 
       try {
-        const data = await apiPost<{ totpSetupRequired?: boolean }>("/api/admin/login", {
-          email,
-          password,
-          ...(code ? { totpCode: code } : {}),
-        });
+        const data = await apiPost<{ totpSetupRequired?: boolean; passwordChanged?: boolean }>(
+          "/api/admin/login",
+          {
+            email,
+            password,
+            ...(submittedNewPassword ? { newPassword: submittedNewPassword } : {}),
+            ...(code ? { totpCode: code } : {}),
+          }
+        );
+        if (submittedNewPassword && (data.passwordChanged || !data.totpSetupRequired)) {
+          setPassword(submittedNewPassword);
+          setPasswordChangeRequired(false);
+          setNewPassword("");
+          setConfirmNewPassword("");
+        }
         if (data.totpSetupRequired) {
           // 站内跳转走客户端路由；末尾的 redirectTo 仍用 window.location 以支持站外绝对地址
           router.push("/admin-login/totp-recovery");
@@ -224,9 +266,18 @@ export default function LoginPage() {
           window.location.href = redirectTo;
         }, 650);
       } catch (err) {
-        const message = err instanceof Error ? err.message : "网络错误，请检查网络连接";
-        // ACCOUNT_LOCKED / 限流时服务端会返回"请 N 分钟后再试"，启动按钮冷却
+        const message = err instanceof Error ? err.message : "登录失败，请稍后重试";
+        // ACCOUNT_LOCKED / 限流时后端会返回"请 N 分钟后重试"，启动按钮冷却
         startCooldownFromMessage(message);
+        const passwordChanged = err instanceof ApiError && getErrorDataFlag(err, "passwordChanged");
+        if (submittedNewPassword && passwordChanged) {
+          setPassword(submittedNewPassword);
+          setPasswordChangeRequired(false);
+          setNewPassword("");
+          setConfirmNewPassword("");
+        } else if (err instanceof ApiError && err.code === "PASSWORD_CHANGE_REQUIRED") {
+          setPasswordChangeRequired(true);
+        }
         const needsTotp =
           err instanceof ApiError &&
           (err.code === "TOTP_REQUIRED" ||
@@ -279,6 +330,8 @@ export default function LoginPage() {
       email,
       loginSuccess,
       password,
+      passwordChangeRequired,
+      newPassword,
       redirectTo,
       router,
       shakeForm,
@@ -303,12 +356,17 @@ export default function LoginPage() {
   const handleEmailChange = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       setEmail(e.target.value);
+      if (passwordChangeRequired) {
+        setPasswordChangeRequired(false);
+        setNewPassword("");
+        setConfirmNewPassword("");
+      }
       if (fieldErrors.email) {
         setFieldErrors((prev) => ({ ...prev, email: undefined }));
       }
       if (error) setError("");
     },
-    [error, fieldErrors.email]
+    [error, fieldErrors.email, passwordChangeRequired]
   );
 
   const handlePasswordChange = useCallback(
@@ -559,6 +617,55 @@ export default function LoginPage() {
                     </button>
                   }
                 />
+
+                {passwordChangeRequired && (
+                  <>
+                    <Alert tone="warning" density="sm">
+                      首次登录或密码被重置后，必须先设置新密码才能继续登录。
+                    </Alert>
+                    <Input
+                      id="newPassword"
+                      label="新密码"
+                      type="password"
+                      value={newPassword}
+                      onChange={(e) => {
+                        setNewPassword(e.target.value);
+                        if (fieldErrors.newPassword) {
+                          setFieldErrors((prev) => ({ ...prev, newPassword: undefined }));
+                        }
+                        if (error) setError("");
+                      }}
+                      required
+                      autoComplete="new-password"
+                      disabled={isLoading || loginSuccess}
+                      minLength={8}
+                      placeholder="请输入新密码"
+                      error={fieldErrors.newPassword}
+                    />
+                    <Input
+                      id="confirmNewPassword"
+                      label="确认新密码"
+                      type="password"
+                      value={confirmNewPassword}
+                      onChange={(e) => {
+                        setConfirmNewPassword(e.target.value);
+                        if (fieldErrors.confirmNewPassword) {
+                          setFieldErrors((prev) => ({
+                            ...prev,
+                            confirmNewPassword: undefined,
+                          }));
+                        }
+                        if (error) setError("");
+                      }}
+                      required
+                      autoComplete="new-password"
+                      disabled={isLoading || loginSuccess}
+                      minLength={8}
+                      placeholder="请再次输入新密码"
+                      error={fieldErrors.confirmNewPassword}
+                    />
+                  </>
+                )}
               </>
             )}
 
@@ -601,7 +708,9 @@ export default function LoginPage() {
                     ? `请 ${Math.ceil(cooldownSeconds / 60)} 分钟后再试（${String(Math.floor(cooldownSeconds / 60)).padStart(2, "0")}:${String(cooldownSeconds % 60).padStart(2, "0")}）`
                     : step === "totp"
                       ? "验证并登录"
-                      : "登录"}
+                      : passwordChangeRequired
+                        ? "修改密码并继续"
+                        : "登录"}
             </Button>
 
             {step === "totp" && !loginSuccess ? (

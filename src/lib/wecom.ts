@@ -238,6 +238,17 @@ export function escapeWecomMarkdown(text: string): string {
   return String(text).replace(/([\\`*[\]()#+\-.!~>|])/g, "\\$1");
 }
 
+/**
+ * 行内动态字段转义：仅中和会破坏 Markdown 结构/构造链接的字符，
+ * 保留日期、订单号、证书编号中的 `- . + #` 等正常字符。
+ */
+export function escapeWecomInline(value: string | null | undefined): string {
+  return String(value ?? "")
+    .trim()
+    .replace(/\s+/g, " ")
+    .replace(/([\\`_[\]()<>~|])/g, "\\$1");
+}
+
 /** 群消息默认脱敏手机号；设 WECOM_REDACT_PII=false 可保留完整号码（需确认群成员范围） */
 function redactPiiEnabled(): boolean {
   const raw = process.env.WECOM_REDACT_PII;

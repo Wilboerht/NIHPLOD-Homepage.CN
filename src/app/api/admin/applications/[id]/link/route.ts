@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { z } from "zod";
 import { requireAdminSupportAccess, supportError, supportReasonSchema } from "@/lib/admin-support";
 import { linkRecordToUser, RecordLinkError } from "@/lib/record-account-links";
@@ -21,7 +22,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!access.ok) return access.response;
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
-    const parsed = schema.safeParse(await request.json().catch(() => null));
+    const parsed = schema.safeParse(await readJsonBodyCappedOrNull(request));
     if (!parsed.success) return supportError("INVALID_PARAMS", "参数错误");
     const result = await linkRecordToUser({
       kind: "application",

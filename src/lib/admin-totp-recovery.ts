@@ -114,7 +114,8 @@ export async function consumeAdminTotpRecoveryCode(
  */
 export async function consumeAdminTotpRecoveryAndReset(
   adminId: string,
-  code: string
+  code: string,
+  options?: { newPasswordHash?: string }
 ): Promise<{ tokenVersion: number } | null> {
   const normalized = code.trim().toLowerCase();
   if (!isAdminTotpRecoveryCodeFormat(normalized)) return null;
@@ -139,6 +140,9 @@ export async function consumeAdminTotpRecoveryAndReset(
         totpSecret: null,
         totpBackupCodes: null,
         tokenVersion: { increment: 1 },
+        ...(options?.newPasswordHash
+          ? { password: options.newPasswordHash, mustChangePassword: false }
+          : {}),
       },
       select: { tokenVersion: true },
     });

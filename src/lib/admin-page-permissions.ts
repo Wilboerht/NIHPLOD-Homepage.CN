@@ -38,7 +38,7 @@ function isJobEditPath(pathname: string): boolean {
 }
 
 function isLegalDocumentPath(pathname: string): boolean {
-  return /^\/admin\/legal\/(terms|privacy)\/?$/.test(pathname);
+  return /^\/admin\/legal\/[^/]+\/?$/.test(pathname);
 }
 
 function isArticleEditPath(pathname: string): boolean {

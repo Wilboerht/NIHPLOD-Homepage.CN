@@ -2069,6 +2069,7 @@ model Admin {
   // 会话版本：改密/改角色/改权限/禁用/删除时递增，JWT 中 ver 不匹配即视为失效。
   // 取代历史上的“用户级 token 黑名单”，避免新登录也被拦截、旧 token 在黑名单过期后复活。
   tokenVersion      Int         @default(0)
+  mustChangePassword Boolean    @default(false) // 新建/管理员重置后首次登录须先改密
   status            AdminStatus @default(ACTIVE) // 账号状态
   deletedAt         DateTime? // 软删除时间
   deletedBy         String? // 软删除操作者 adminId（不设 FK，保留操作者删除后的归因）

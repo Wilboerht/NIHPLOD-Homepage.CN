@@ -11,6 +11,7 @@
  * - 操作写入审计（user_password_reset）
  */
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBodyCappedOrDefault } from "@/lib/request-body";
 import { z } from "zod";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
@@ -90,7 +91,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     // 请求体可选（历史客户端不带 body），但携带时必须通过 schema 校验
-    const body = await request.json().catch(() => ({}));
+    const body = await readJsonBodyCappedOrDefault<Record<string, unknown>>(request, {});
     const parsed = resetPasswordSchema.safeParse(body ?? {});
     if (!parsed.success) {
       return NextResponse.json(

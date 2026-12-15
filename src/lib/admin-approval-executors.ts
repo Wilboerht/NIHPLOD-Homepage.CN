@@ -1,6 +1,11 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
-import { createAuditLogStrict, createAuditLogTx, type AuditAction, type AuditTargetType } from "./audit";
+import {
+  createAuditLogStrict,
+  createAuditLogTx,
+  type AuditAction,
+  type AuditTargetType,
+} from "./audit";
 import { adjustPoints } from "./points-ledger";
 import { cancelRedemption } from "./point-gifts";
 import { refundAfterSales } from "./redemption-state-machine";
@@ -672,10 +677,10 @@ async function executeAdminStatus(ctx: ApprovalExecutorContext): Promise<Approva
       const ownerCount = await tx.admin.count({
         where: { role: "owner", status: "ACTIVE", deletedAt: null },
       });
-      if (ownerCount < 3) {
+      if (ownerCount < 2) {
         throw new AdminApprovalError(
           "LAST_OWNER",
-          "禁用在职 owner 至少需要 3 名在职 owner，且操作后至少保留 2 名",
+          "禁用在职 owner 至少需要 2 名在职 owner，且操作后至少保留 1 名",
           409
         );
       }

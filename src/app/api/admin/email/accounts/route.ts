@@ -3,8 +3,10 @@ import { z } from "zod";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
+import { requireAdminStepUp } from "@/lib/admin-totp";
 import { createAuditLogTx } from "@/lib/audit";
 import { parseAdminJsonBody } from "@/lib/request-body";
+import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { apiConsole } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { isEmailCredentialKeyConfigured } from "@/lib/email/credentials";
@@ -95,6 +97,8 @@ export async function POST(request: NextRequest) {
     if (!validateCSRFToken(request)) return csrfForbiddenResponse();
     const limited = await checkAdminRateLimit(request, "email:accounts", admin.id);
     if (limited) return limited;
+    const stepUp = await requireAdminStepUp(request, admin);
+    if (stepUp) return stepUp;
     if (!isEmailCredentialKeyConfigured()) {
       return NextResponse.json(
         {
@@ -170,16 +174,15 @@ export async function DELETE(request: NextRequest) {
       return forbidden("权限不足：邮箱账号管理");
     }
     if (!validateCSRFToken(request)) return csrfForbiddenResponse();
+    const limited = await checkAdminRateLimit(request, "email:accounts", admin.id);
+    if (limited) return limited;
+    const stepUp = await requireAdminStepUp(request, admin);
+    if (stepUp) return stepUp;
     const body = await parseAdminJsonBody<unknown>(request);
     if (!body.ok) return body.response;
     const payload = body.data as { id?: unknown } | null;
     const id = typeof payload?.id === "string" ? payload.id : "";
-    if (!id) {
-      return NextResponse.json(
-        { success: false, error: { code: "INVALID_PARAMS", message: "缺少账号 ID" } },
-        { status: 400, headers: NO_STORE_HEADERS }
-      );
-    }
+    if (!id || !validateCUID(id)) return invalidIdResponse();
     const existing = await prisma.emailAccount.findUnique({ where: { id } });
     if (!existing) {
       return NextResponse.json(

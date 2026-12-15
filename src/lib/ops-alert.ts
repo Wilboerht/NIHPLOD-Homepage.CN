@@ -8,6 +8,7 @@ import { prisma } from "./prisma";
 import { apiConsole } from "./logger";
 import { maskPhone } from "./mask-phone";
 import { notifyWithCooldown } from "./alert-notify";
+import { escapeWecomInline } from "./wecom";
 import { getUtc8DayRange } from "./audit-integrity";
 import { APPROVAL_EXPIRING_SOON_MS } from "./admin-approval-policy";
 import { SITE_URL } from "./site-url";
@@ -129,8 +130,8 @@ export async function sendRedemptionExpiryReminders(now = new Date()): Promise<v
         `- 检查时间：${nowText(now)}`,
         "",
         ...items.map((item) => {
-          const user = item.user.nickname || maskPhone(item.user.phone);
-          return `- ${user} · ${item.productName} · ${item.points} 积分 · 申请于 ${dayText(item.createdAt)}`;
+          const user = escapeWecomInline(item.user.nickname || maskPhone(item.user.phone));
+          return `- ${user} · ${escapeWecomInline(item.productName)} · ${item.points} 积分 · 申请于 ${dayText(item.createdAt)}`;
         }),
         total > items.length ? `- 其余 ${total - items.length} 笔省略` : "",
       ].filter(Boolean),
@@ -199,7 +200,12 @@ export function notifySpentOrderConflicts(result: SpentOrderConflictResult): voi
       `- 发现：${result.count} 个订单号${result.truncated ? "（已截断）" : ""}`,
       `- 扫描范围：最近 ${result.since}`,
       "",
-      ...result.items.slice(0, 10).map((item) => `- ${item.orderNo} · ${item.sources.join(" + ")}`),
+      ...result.items
+        .slice(0, 10)
+        .map(
+          (item) =>
+            `- ${escapeWecomInline(item.orderNo)} · ${escapeWecomInline(item.sources.join(" + "))}`
+        ),
       result.count > 10 ? `- 其余 ${result.count - 10} 个省略` : "",
       "- 请人工核对并处理重复入账",
     ].filter(Boolean),
@@ -293,8 +299,8 @@ export async function sendAfterSalesAgingAlert(now = new Date()): Promise<void> 
     },
     at: Date | null
   ): string => {
-    const user = item.user.nickname || maskPhone(item.user.phone);
-    return `- ${user} · ${item.productName} · ${item.points} 积分 · 已等待 ${formatAge(at, now)}`;
+    const user = escapeWecomInline(item.user.nickname || maskPhone(item.user.phone));
+    return `- ${user} · ${escapeWecomInline(item.productName)} · ${item.points} 积分 · 已等待 ${formatAge(at, now)}`;
   };
 
   notifyWithCooldown({
@@ -631,15 +637,9 @@ export async function sendOpsDailyDigest(now = new Date()): Promise<void> {
     "",
     `## ${periodLabel}新增`,
     `- 留言：${fmt(messagesToday)}（${compare(messagesToday, messagesPrev)}）`,
-    `- 简历：${fmt(applicationsToday)}（${compare(
-      applicationsToday,
-      applicationsPrev
-    )}）`,
+    `- 简历：${fmt(applicationsToday)}（${compare(applicationsToday, applicationsPrev)}）`,
     `- 消费补录申请：${fmt(spentToday)}（${compare(spentToday, spentPrev)}）`,
-    `- 兑换申请：${fmt(redemptionsToday)}（${compare(
-      redemptionsToday,
-      redemptionsPrev
-    )}）`,
+    `- 兑换申请：${fmt(redemptionsToday)}（${compare(redemptionsToday, redemptionsPrev)}）`,
     `- 新增用户：${fmt(usersToday)}（${compare(usersToday, usersPrev)}）`,
     "",
     `## ${periodLabel}资金`,

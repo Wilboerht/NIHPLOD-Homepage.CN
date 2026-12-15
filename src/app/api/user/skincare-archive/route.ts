@@ -16,6 +16,8 @@
  * 子站不可达时返回 502 契约错误（前端展示错误条 + 重试）。
  */
 import { NextRequest, NextResponse } from "next/server";
+import { BODY_LIMITS } from "@/lib/body-limits";
+import { readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { withUserAuth } from "@/lib/auth";
 import { advisorRequest, mapAdvisorError, resolveClientIp } from "@/lib/advisor-internal";
 import { upsertSkincareDiary } from "@/lib/skincare-diary";
@@ -56,7 +58,7 @@ export const GET = withUserAuth(async (request: NextRequest, payload) => {
 });
 
 export const POST = withUserAuth(async (request: NextRequest, payload) => {
-  const body = await request.json().catch(() => null);
+  const body = await readJsonBodyCappedOrNull(request, BODY_LIMITS.defaultJson);
   if (!body || typeof body !== "object") {
     return NextResponse.json(
       { success: false, error: { code: "INVALID_BODY", message: "请求格式错误" } },

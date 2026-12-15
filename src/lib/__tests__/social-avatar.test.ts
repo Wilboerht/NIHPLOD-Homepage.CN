@@ -5,6 +5,12 @@ const mocks = vi.hoisted(() => ({
   save: vi.fn(),
 }));
 
+vi.mock("node:dns", () => ({
+  promises: {
+    lookup: vi.fn().mockResolvedValue([{ address: "93.184.216.34", family: 4 }]),
+  },
+}));
+
 vi.mock("@/lib/upload", () => ({
   validateFileBuffer: mocks.validate,
   processAndSaveAvatar: mocks.save,
@@ -84,7 +90,7 @@ describe("social avatar 镜像", () => {
     );
 
     const upload = await mirrorSocialAvatarForLogin(
-      "http://thirdwx.qlogo.cn/mmopen/a.png",
+      "https://thirdwx.qlogo.cn/mmopen/a.png",
       null,
       "wechat"
     );

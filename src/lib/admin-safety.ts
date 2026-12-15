@@ -92,7 +92,7 @@ export async function deleteAdminsSafely(params: {
 
     if (ownerTargets.length > 0) {
       // 只统计仍可登录的 ACTIVE owner：DISABLED owner 不能被算作“还有后备 owner”。
-      // 删除在职 owner 前要求至少 3 名在职 owner，且删除后至少保留 2 名；
+      // 删除在职 owner 前要求至少 2 名在职 owner，且删除后至少保留 1 名；
       // 删除已禁用 owner 不减少在职 owner，不受此阈值限制。
       const activeOwnerTargets = ownerTargets.filter((t) => t.status !== "DISABLED");
       if (activeOwnerTargets.length > 0) {
@@ -100,11 +100,11 @@ export async function deleteAdminsSafely(params: {
           where: { role: "owner", status: "ACTIVE", deletedAt: null },
         });
         const remainingActiveOwners = ownerCount - activeOwnerTargets.length;
-        if (ownerCount < 3 || remainingActiveOwners < 2) {
+        if (ownerCount < 2 || remainingActiveOwners < 1) {
           return {
             ok: false,
             code: "LAST_OWNER",
-            message: "删除在职 owner 账号至少需要 3 名在职 owner，且操作后至少保留 2 名",
+            message: "删除在职 owner 账号至少需要 2 名在职 owner，且操作后至少保留 1 名",
             status: 409,
           };
         }
@@ -146,6 +146,7 @@ export async function deleteAdminsSafely(params: {
           totpEnabledAt: null,
           totpResetRequired: false,
           totpBackupCodes: null,
+          mustChangePassword: false,
           permissions: [],
           // 旧 token 立即永久失效；新登录被 deletedAt/status 拦截
           tokenVersion: { increment: 1 },

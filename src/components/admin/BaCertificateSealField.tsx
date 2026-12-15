@@ -16,6 +16,7 @@ export interface BaCertificateSealFieldProps {
   value: string;
   onChange: (url: string) => void;
   onUploadingChange?: (uploading: boolean) => void;
+  runWithStepUp?: <T>(action: () => Promise<T>) => Promise<T | null>;
   disabled?: boolean;
   className?: string;
 }
@@ -24,6 +25,7 @@ export function BaCertificateSealField({
   value,
   onChange,
   onUploadingChange,
+  runWithStepUp,
   disabled = false,
   className,
 }: BaCertificateSealFieldProps) {
@@ -69,12 +71,14 @@ export function BaCertificateSealField({
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const data = await apiRequest<{ url: string }>("/api/admin/subsites/ba/certificates/seal", {
-        method: "POST",
-        body: formData,
-        timeoutMs: 60000,
-      });
-      if (!mountedRef.current) return;
+      const upload = () =>
+        apiRequest<{ url: string }>("/api/admin/subsites/ba/certificates/seal", {
+          method: "POST",
+          body: formData,
+          timeoutMs: 60000,
+        });
+      const data = runWithStepUp ? await runWithStepUp(upload) : await upload();
+      if (!data || !mountedRef.current) return;
       if (!data.url || !data.url.startsWith("/uploads/")) {
         throw new Error("签章上传返回地址异常");
       }

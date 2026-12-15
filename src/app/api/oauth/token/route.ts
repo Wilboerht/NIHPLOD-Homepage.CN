@@ -40,6 +40,7 @@ import {
   saveRefreshToken,
 } from "@/lib/auth-security";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
+import { normalizeRateLimitIdentifier } from "@/lib/client-ip";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import {
   isBodyTooLargeError,
@@ -170,7 +171,9 @@ export async function POST(request: NextRequest) {
     // 合法 client 的全局流量仍受此桶塑形（60 次/分钟）。
     // Public Client 无 secret，任何人都能冒充其 client_id；桶必须绑定来源 IP，
     // 否则攻击者可耗尽受害 client 的配额。
-    const clientBucket = client.isPublic ? `client:${client_id}:${ip}` : `client:${client_id}`;
+    const clientBucket = client.isPublic
+      ? `client:${client_id}:${normalizeRateLimitIdentifier(ip)}`
+      : `client:${client_id}`;
     const clientLimitResult = await rateLimit(clientBucket, "oauth-token");
     if (!clientLimitResult.success) {
       return resJson({ error: "rate_limited", error_description: "子项目请求过于频繁" }, 429);

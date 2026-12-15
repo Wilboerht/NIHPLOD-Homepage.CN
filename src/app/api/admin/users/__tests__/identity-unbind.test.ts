@@ -156,7 +156,25 @@ describe("DELETE /api/admin/users/[id]/identities/[identityId]", () => {
 
   it("仍有同系身份引用 UnionID 时保留 wechatUnionId 旧列", async () => {
     txMock.externalIdentity.findMany.mockResolvedValue([
-      { subjectId: "mp-openid", unionId: "union-1" },
+      { provider: "wechat_miniprogram", subjectId: "mp-openid", unionId: "union-1" },
+    ]);
+
+    const res = await DELETE(createRequest(), context);
+
+    expect(res.status).toBe(200);
+    expect(txMock.user.update).toHaveBeenCalledWith({
+      where: { id: "user-1" },
+      data: { wechatOpenId: null },
+    });
+  });
+
+  it("小程序身份即使 subjectId 与旧列相同也不作为 wechatOpenId 引用来源", async () => {
+    txMock.user.findUnique.mockResolvedValue({
+      wechatOpenId: "openid-1",
+      wechatUnionId: null,
+    });
+    txMock.externalIdentity.findMany.mockResolvedValue([
+      { provider: "wechat_miniprogram", subjectId: "openid-1", unionId: null },
     ]);
 
     const res = await DELETE(createRequest(), context);

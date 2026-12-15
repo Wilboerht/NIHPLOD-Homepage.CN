@@ -46,6 +46,8 @@ describe("GET /api/admin/totp/status", () => {
     const expiresAt = new Date(Date.now() + 60_000);
     mocks.findUnique.mockResolvedValue({
       totpEnabled: true,
+      totpSecret: "encrypted-secret",
+      totpResetRequired: false,
       totpEnabledAt: enabledAt,
       totpBackupCodes: JSON.stringify(["hash-1", "hash-2"]),
       tokenVersion: 0,
@@ -71,6 +73,8 @@ describe("GET /api/admin/totp/status", () => {
   it("pending 过期后不再报告 rebindPending", async () => {
     mocks.findUnique.mockResolvedValue({
       totpEnabled: true,
+      totpSecret: "encrypted-secret",
+      totpResetRequired: false,
       totpEnabledAt: enabledAt,
       totpBackupCodes: null,
       tokenVersion: 0,
@@ -88,6 +92,8 @@ describe("GET /api/admin/totp/status", () => {
   it("tokenVersion 变化后隐藏旧的 pending", async () => {
     mocks.findUnique.mockResolvedValue({
       totpEnabled: true,
+      totpSecret: "encrypted-secret",
+      totpResetRequired: false,
       totpEnabledAt: enabledAt,
       totpBackupCodes: null,
       tokenVersion: 2,

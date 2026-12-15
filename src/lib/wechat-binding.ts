@@ -149,6 +149,16 @@ async function verifyAndConsumeSmsCode(phone: string, code: string, ip: string) 
 // 与 /api/oauth/token 的 MAX_OAUTH_SESSIONS_PER_CLIENT 口径一致
 const MAX_OAUTH_SESSIONS_PER_CLIENT = 10;
 
+function mergeWechatUnionId(
+  existing: string | null | undefined,
+  incoming: string | undefined
+): { value: string | null; conflict: boolean } {
+  if (!incoming) return { value: existing ?? null, conflict: false };
+  if (!existing) return { value: incoming, conflict: false };
+  if (existing === incoming) return { value: existing, conflict: false };
+  return { value: existing, conflict: true };
+}
+
 /**
  * OAuth 口径签发双 Token（供小程序登录等无授权码场景复用）。
  * 模式与 /api/oauth/token 的 authorization_code 签发段一致：
@@ -397,6 +407,7 @@ export async function resolveWechatBinding(
 
   // 3-5. 在事务中原子化执行用户查找、冲突解决、创建/更新，消除竞态窗口
   let user;
+  let unionIdConflict = false;
   try {
     user = await prisma.$transaction(async (tx) => {
       const oldWechatUser = await tx.user.findFirst({
@@ -434,6 +445,10 @@ export async function resolveWechatBinding(
                 allowInactive: true,
               });
             }
+            const upgradedUnionId = isWechatProvider
+              ? mergeWechatUnionId(oldWechatUser.wechatUnionId, wechatInfo.unionid)
+              : null;
+            if (upgradedUnionId?.conflict) unionIdConflict = true;
             foundUser = await tx.user.update({
               where: { id: oldWechatUser.id },
               data: {
@@ -446,8 +461,8 @@ export async function resolveWechatBinding(
                 avatar: upgradedAvatar,
                 ...(writesLegacyWechatColumn ? { wechatOpenId: wechatInfo.openid } : {}),
                 // 非微信系 provider 完全不触碰 wechatUnionId 列（保持原值）
-                ...(isWechatProvider
-                  ? { wechatUnionId: wechatInfo.unionid || oldWechatUser.wechatUnionId }
+                ...(isWechatProvider && upgradedUnionId
+                  ? { wechatUnionId: upgradedUnionId.value }
                   : {}),
               },
             });
@@ -478,14 +493,16 @@ export async function resolveWechatBinding(
             allowInactive: true,
           });
         }
+        const mergedUnionId = isWechatProvider
+          ? mergeWechatUnionId(foundUser.wechatUnionId, wechatInfo.unionid)
+          : null;
+        if (mergedUnionId?.conflict) unionIdConflict = true;
         foundUser = await tx.user.update({
           where: { id: foundUser.id },
           data: {
             ...(writesLegacyWechatColumn ? { wechatOpenId: wechatInfo.openid } : {}),
             // 非微信系 provider 完全不触碰 wechatUnionId 列（保持原值）
-            ...(isWechatProvider
-              ? { wechatUnionId: wechatInfo.unionid || foundUser.wechatUnionId }
-              : {}),
+            ...(isWechatProvider && mergedUnionId ? { wechatUnionId: mergedUnionId.value } : {}),
             // 仅当用户尚无密码时才设置（新用户/临时账户升级）；已有密码的用户不受影响
             password: foundUser.password || hashedPassword,
             nickname: foundUser.nickname || providerNickname || fallbackNickname,
@@ -582,6 +599,13 @@ export async function resolveWechatBinding(
     await discardMirroredAvatar(mirroredAvatar);
   }
 
+  if (unionIdConflict) {
+    apiConsole.warn("[WechatBind] 微信 UnionID 与账户现有值不一致，保留原值", {
+      userId: user.id,
+      provider,
+    });
+  }
+
   if (providerNicknameResult.blocked && providerNicknameResult.reason) {
     await auditNicknameBlocked({
       request,
@@ -626,6 +650,7 @@ export async function resolveWechatBinding(
     identifier: user.phone,
     success: true,
     ip: getClientIP(request),
+    ...(unionIdConflict ? { unionIdConflict: true } : {}),
   });
 
   return {

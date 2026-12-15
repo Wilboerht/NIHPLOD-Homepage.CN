@@ -234,6 +234,8 @@ function IdentityBindModal({
   const save = async () => {
     if (!subjectId.trim() || reason.trim().length < 2)
       return toast.error("请填写平台身份标识和操作原因");
+    if (provider === "wechat_miniprogram" && !mpClientId.trim())
+      return toast.error("小程序身份必须填写来源小程序 client_id");
     setSaving(true);
     try {
       const result = await runWithStepUp(() =>
@@ -285,7 +287,11 @@ function IdentityBindModal({
               onChange={(e) => setUnionId(e.target.value.trim())}
             />
             <Input
-              label="来源小程序 client_id（选填）"
+              label={
+                provider === "wechat_miniprogram"
+                  ? "来源小程序 client_id（必填）"
+                  : "来源小程序 client_id（选填）"
+              }
               value={mpClientId}
               onChange={(e) => setMpClientId(e.target.value.trim())}
             />

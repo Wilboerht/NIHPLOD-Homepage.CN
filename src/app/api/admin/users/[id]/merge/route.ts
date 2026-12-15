@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { z } from "zod";
 import { requireAdminSupportAccess, supportError, supportReasonSchema } from "@/lib/admin-support";
 import { AccountSecurityError } from "@/lib/admin-account-security";
@@ -66,7 +67,7 @@ export async function POST(request: NextRequest, { params }: Context) {
     }
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
-    const parsed = mergeSchema.safeParse(await request.json().catch(() => null));
+    const parsed = mergeSchema.safeParse(await readJsonBodyCappedOrNull(request));
     if (!parsed.success)
       return supportError("INVALID_PARAMS", parsed.error.issues[0]?.message || "参数错误");
     const result = await mergeUserAccounts({

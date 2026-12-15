@@ -204,6 +204,7 @@ export async function saveLegalDraft(input: {
   content: { description: string; lastUpdated?: string; sections: NormalizedSectionInput[] };
   expectedRevision: number;
   admin: LegalAdminActor;
+  request?: Request;
 }): Promise<LegalAdminDocumentDetail> {
   const row = await prisma.legalDocument.findUnique({ where: { slug: input.slug } });
   const published = row ? parsePublishedContent(row.publishedContent) : null;
@@ -223,37 +224,67 @@ export async function saveLegalDraft(input: {
     draftUpdatedByName: actorName,
   };
 
-  if (row) {
-    const updated = await prisma.legalDocument.updateMany({
-      where: { slug: input.slug, draftRevision: input.expectedRevision },
-      data,
-    });
-    if (updated.count === 0) {
-      throw new LegalDocumentError("STALE_UPDATE", "草稿已被其他管理员修改，请刷新后重试", 409);
-    }
-  } else {
-    if (input.expectedRevision !== 0) {
-      throw new LegalDocumentError("STALE_UPDATE", "草稿已被其他管理员修改，请刷新后重试", 409);
-    }
-    try {
-      await prisma.legalDocument.create({
-        data: {
-          slug: input.slug,
-          draftContent: toInputJson(content),
-          draftRevision: 1,
-          draftUpdatedAt: now,
-          draftUpdatedById: input.admin.id,
-          draftUpdatedByEmail: input.admin.email ?? null,
-          draftUpdatedByName: actorName,
-        },
-      });
-    } catch (error) {
-      if (isUniqueConstraintError(error)) {
-        throw new LegalDocumentError("STALE_UPDATE", "草稿已被其他管理员创建，请刷新后重试", 409);
+  const contentHash = hashLegalContent(content);
+  await prisma.$transaction(
+    async (tx) => {
+      let documentId = row?.id ?? null;
+      if (row) {
+        const updated = await tx.legalDocument.updateMany({
+          where: { slug: input.slug, draftRevision: input.expectedRevision },
+          data,
+        });
+        if (updated.count === 0) {
+          throw new LegalDocumentError("STALE_UPDATE", "草稿已被其他管理员修改，请刷新后重试", 409);
+        }
+      } else {
+        if (input.expectedRevision !== 0) {
+          throw new LegalDocumentError("STALE_UPDATE", "草稿已被其他管理员修改，请刷新后重试", 409);
+        }
+        try {
+          const created = await tx.legalDocument.create({
+            data: {
+              slug: input.slug,
+              draftContent: toInputJson(content),
+              draftRevision: 1,
+              draftUpdatedAt: now,
+              draftUpdatedById: input.admin.id,
+              draftUpdatedByEmail: input.admin.email ?? null,
+              draftUpdatedByName: actorName,
+            },
+            select: { id: true },
+          });
+          documentId = created.id;
+        } catch (error) {
+          if (isUniqueConstraintError(error)) {
+            throw new LegalDocumentError(
+              "STALE_UPDATE",
+              "草稿已被其他管理员创建，请刷新后重试",
+              409
+            );
+          }
+          throw error;
+        }
       }
-      throw error;
-    }
-  }
+
+      await createAuditLogTx(tx, {
+        action: "legal_document_draft_saved",
+        targetType: "legal_document",
+        targetId: documentId ?? input.slug,
+        targetLabel: LEGAL_DOCUMENT_TITLES[input.slug],
+        detail: {
+          slug: input.slug,
+          revision: input.expectedRevision + 1,
+          sectionCount: content.sections.length,
+          contentHash,
+        },
+        adminId: input.admin.id,
+        actorEmail: input.admin.email ?? undefined,
+        actorName: actorName ?? undefined,
+        request: input.request,
+      });
+    },
+    { timeout: 30_000, maxWait: 10_000 }
+  );
 
   return getAdminLegalDocument(input.slug);
 }
@@ -269,8 +300,7 @@ export async function publishLegalDocument(input: {
   request?: Request;
 }): Promise<LegalAdminDocumentDetail> {
   const materiality =
-    input.materiality ??
-    (input.requiresReconsent === true ? "MATERIAL" : "NON_MATERIAL");
+    input.materiality ?? (input.requiresReconsent === true ? "MATERIAL" : "NON_MATERIAL");
   const requiresReconsent = materiality === "MATERIAL";
   const note = input.note.trim();
   if (note.length < 2) {

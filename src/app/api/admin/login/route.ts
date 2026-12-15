@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
-import { verifyPassword } from "@/lib/password";
+import { hashPassword, passwordSchema, verifyPassword } from "@/lib/password";
 import bcrypt from "bcryptjs";
 import { signToken } from "@/lib/jwt";
 import { AdminLoginSchema } from "@/schemas/api";
@@ -94,7 +94,8 @@ async function tryAdminTotpRecovery(
   request: NextRequest,
   admin: { id: string; email: string; name: string; role: string },
   totpCode: string | undefined,
-  email: string
+  email: string,
+  pendingPasswordHash?: string | null
 ): Promise<NextResponse | null> {
   if (!totpCode || !isAdminTotpRecoveryCodeFormat(totpCode)) return null;
 
@@ -123,7 +124,11 @@ async function tryAdminTotpRecovery(
   }
 
   try {
-    const reset = await consumeAdminTotpRecoveryAndReset(admin.id, totpCode);
+    const reset = pendingPasswordHash
+      ? await consumeAdminTotpRecoveryAndReset(admin.id, totpCode, {
+          newPasswordHash: pendingPasswordHash,
+        })
+      : await consumeAdminTotpRecoveryAndReset(admin.id, totpCode);
     if (!reset) {
       await finishAuditLog(recoveryAuditId, "FAILURE", {
         ...recoveryAuditDetail,
@@ -149,6 +154,7 @@ async function tryAdminTotpRecovery(
       data: {
         totpSetupRequired: true,
         totpSetupMode: "recovery",
+        ...(pendingPasswordHash ? { passwordChanged: true } : {}),
         user: {
           id: admin.id,
           email: admin.email,
@@ -274,55 +280,103 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { password, totpCode } = result.data;
+    const { password, totpCode, newPassword } = result.data;
     const email = normalizeAdminEmail(result.data.email);
 
-    // 4. 账户级防爆破检查（基于 email，持久化到数据库）
-    const lockout = await checkAdminLockout(email);
-    if (lockout.locked) {
+    // 4. 账户级防爆破检查 + 密码校验 + 失败记录在同一账号级事务锁内完成，
+    // 防止并发请求同时读到未达阈值后并行爆破。
+    const loginAttemptResult = await prisma.$transaction(
+      async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`admin_login:${hashEmail(email)}`})::bigint)`;
+
+        const lockout = await checkAdminLockout(email, tx);
+        if (lockout.locked) {
+          return { status: "locked" as const, lockout };
+        }
+
+        // 查找管理员：优先规范化邮箱精确匹配；若命中禁用/软删旧行，继续寻找同名 ACTIVE 账号。
+        let candidate = await tx.admin.findUnique({
+          where: { email },
+        });
+        if (
+          (!candidate || candidate.status !== "ACTIVE" || candidate.deletedAt !== null) &&
+          typeof tx.admin.findFirst === "function"
+        ) {
+          const active = await tx.admin.findFirst({
+            where: {
+              email: { equals: email, mode: "insensitive" },
+              status: "ACTIVE",
+              deletedAt: null,
+            },
+            orderBy: { createdAt: "desc" },
+          });
+          if (active) candidate = active;
+        }
+        if (!candidate && typeof tx.admin.findFirst === "function") {
+          candidate = await tx.admin.findFirst({
+            where: { email: { equals: email, mode: "insensitive" } },
+            orderBy: { createdAt: "desc" },
+          });
+        }
+
+        const adminDisabled = Boolean(
+          candidate && (candidate.status !== "ACTIVE" || candidate.deletedAt !== null)
+        );
+        const targetHash = candidate && !adminDisabled ? candidate.password : getDummyHash();
+        const isPasswordValid = await verifyPassword(password, targetHash);
+
+        if (!candidate || adminDisabled || !isPasswordValid) {
+          try {
+            await tx.loginAttempt.create({
+              data: {
+                identifier: hashEmail(email),
+                type: "admin",
+                success: false,
+                ipAddress: ip,
+                userAgent: request.headers.get("user-agent"),
+              },
+            });
+          } catch (error) {
+            apiConsole.error("[Login] 记录登录尝试失败:", error);
+          }
+          return {
+            status: "invalid" as const,
+            admin: candidate,
+            adminDisabled,
+          };
+        }
+
+        return { status: "ok" as const, admin: candidate };
+      },
+      { maxWait: 5000, timeout: 15000 }
+    );
+
+    if (loginAttemptResult.status === "locked") {
+      const lockout = loginAttemptResult.lockout;
       return NextResponse.json(
         {
           success: false,
           error: {
             code: "ACCOUNT_LOCKED",
-            message: `账户已锁定，请 ${lockout.remainingMinutes} 分钟后再试；也可联系其他管理员在「管理员管理」中解除锁定`,
+            message: `账户已锁定，请 ${lockout.remainingMinutes} 分钟后再试；也可联系其他管理员在「管理员管理」中解除锁定，解除后请刷新登录页重试`,
           },
         },
         { status: 429 }
       );
     }
 
-    // 查找管理员：优先规范化邮箱精确匹配；兼容历史未规范化的大小写邮箱记录
-    let admin = await prisma.admin.findUnique({
-      where: { email },
-    });
-    if (!admin && typeof prisma.admin.findFirst === "function") {
-      admin = await prisma.admin.findFirst({
-        where: { email: { equals: email, mode: "insensitive" } },
-      });
-    }
-
-    // 账号已被禁用或软删除：对外与"管理员不存在/密码错误"统一返回 INVALID_CREDENTIALS
-    //（防账号枚举），禁用事实仅写入服务端审计日志
-    const adminDisabled = Boolean(admin && (admin.status !== "ACTIVE" || admin.deletedAt !== null));
-
-    // 使用恒定时间比较防御时序攻击：无论用户是否存在、是否被禁用都执行一次 bcrypt
-    //（禁用账号用 dummy 哈希，避免跳过比较产生时序差异泄露账号存在性）
-    const targetHash = admin && !adminDisabled ? admin.password : getDummyHash();
-    const isPasswordValid = await verifyPassword(password, targetHash);
-
-    // 使用通用错误信息，避免泄露用户是否存在或是否被禁用
-    if (!admin || adminDisabled || !isPasswordValid) {
-      await recordAdminAttempt(email, false, request);
+    if (loginAttemptResult.status === "invalid") {
       await auditAdminAuthFailure(
         request,
         email,
-        adminDisabled ? "account_disabled" : "invalid_credentials",
+        loginAttemptResult.adminDisabled ? "account_disabled" : "invalid_credentials",
         "admin_login_failed",
-        admin
+        loginAttemptResult.admin
       );
-      if (admin && adminDisabled) {
-        apiConsole.warn(`[AdminLogin] 已禁用/已删除账号尝试登录: adminId=${admin.id}`);
+      if (loginAttemptResult.admin && loginAttemptResult.adminDisabled) {
+        apiConsole.warn(
+          `[AdminLogin] 已禁用/已删除账号尝试登录: adminId=${loginAttemptResult.admin.id}`
+        );
       }
       return NextResponse.json(
         {
@@ -333,12 +387,185 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    let admin = loginAttemptResult.admin;
+
+    // 3.4 首次登录/管理员重置密码后的强制改密：暂存新密码哈希，
+    // 必须在完成二次验证后再原子落库，避免未通过 MFA 就修改凭证。
+    let passwordChangedInLogin = false;
+    let pendingPasswordHash: string | null = null;
+    let pendingPasswordTokenVersion: number | null = null;
+
+    const auditPasswordChangedInLogin = async () => {
+      await createAuditLog({
+        action: "update_admin",
+        targetType: "admin",
+        targetId: admin.id,
+        targetLabel: `${admin.name} (${admin.email})`,
+        actorType: "ADMIN",
+        actorEmail: admin.email,
+        actorName: admin.name,
+        actorRole: admin.role,
+        authMethod: "password",
+        detail: {
+          action: "password_changed",
+          stage: "login_password_change",
+          passwordChanged: true,
+          tokensRevoked: true,
+        },
+        adminId: admin.id,
+        request,
+      });
+    };
+
+    const commitPendingPasswordChange = async (): Promise<NextResponse | null> => {
+      const nextPasswordHash = pendingPasswordHash;
+      if (!nextPasswordHash) return null;
+      const currentAdminId = admin.id;
+      const currentTokenVersion = pendingPasswordTokenVersion ?? admin.tokenVersion ?? 0;
+      let nextTokenVersion: number;
+      try {
+        nextTokenVersion = await prisma.$transaction(async (tx) => {
+          const updated = await tx.admin.updateMany({
+            where: {
+              id: currentAdminId,
+              status: "ACTIVE",
+              deletedAt: null,
+              tokenVersion: currentTokenVersion,
+              mustChangePassword: true,
+            },
+            data: {
+              password: nextPasswordHash,
+              mustChangePassword: false,
+              tokenVersion: { increment: 1 },
+            },
+          });
+          if (updated.count !== 1) throw new Error("ADMIN_STATE_CHANGED");
+          const fresh = await tx.admin.findUnique({
+            where: { id: currentAdminId },
+            select: { tokenVersion: true },
+          });
+          if (!fresh) throw new Error("ADMIN_STATE_CHANGED");
+          return fresh.tokenVersion;
+        });
+      } catch (error) {
+        if (error instanceof Error && error.message === "ADMIN_STATE_CHANGED") {
+          return NextResponse.json(
+            {
+              success: false,
+              error: {
+                code: "ADMIN_STATE_CHANGED",
+                message: "账号安全状态已变更，请重新登录后重试",
+              },
+              data: { passwordChangeRequired: true },
+            },
+            { status: 409, headers: { "Cache-Control": "no-store, private" } }
+          );
+        }
+        throw error;
+      }
+      admin = {
+        ...admin,
+        password: nextPasswordHash,
+        mustChangePassword: false,
+        tokenVersion: nextTokenVersion,
+      };
+      pendingPasswordHash = null;
+      passwordChangedInLogin = true;
+      await auditPasswordChangedInLogin();
+      return null;
+    };
+
+    const finalizeRecoveryResponse = async (
+      recoveryResponse: NextResponse
+    ): Promise<NextResponse> => {
+      if (recoveryResponse.status === 200 && pendingPasswordHash) {
+        pendingPasswordHash = null;
+        passwordChangedInLogin = true;
+        admin = { ...admin, mustChangePassword: false };
+        await auditPasswordChangedInLogin();
+      }
+      return recoveryResponse;
+    };
+
+    if (admin.mustChangePassword === true) {
+      if (!newPassword) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: "PASSWORD_CHANGE_REQUIRED",
+              message: "首次登录或密码被重置后必须先修改初始密码",
+            },
+            data: { passwordChangeRequired: true },
+          },
+          { status: 428, headers: { "Cache-Control": "no-store, private" } }
+        );
+      }
+      const passwordCheck = passwordSchema.safeParse(newPassword);
+      if (!passwordCheck.success) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: "PASSWORD_CHANGE_INVALID",
+              message: passwordCheck.error.issues[0]?.message || "新密码不符合安全要求",
+            },
+            data: { passwordChangeRequired: true },
+          },
+          { status: 400, headers: { "Cache-Control": "no-store, private" } }
+        );
+      }
+      if (await verifyPassword(newPassword, admin.password)) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: "PASSWORD_REUSE",
+              message: "新密码不能与当前初始密码相同",
+            },
+            data: { passwordChangeRequired: true },
+          },
+          { status: 400, headers: { "Cache-Control": "no-store, private" } }
+        );
+      }
+      pendingPasswordHash = await hashPassword(newPassword);
+      pendingPasswordTokenVersion = admin.tokenVersion ?? 0;
+    }
+
     // 3.5 TOTP 二次验证
     // 恢复码已消费但尚未重新绑定时，只允许继续用恢复码进入绑定流程，
     // 绝不能仅凭密码建立正常后台会话。
     if (admin.totpResetRequired) {
-      const recoveryResponse = await tryAdminTotpRecovery(request, admin, totpCode, email);
-      if (recoveryResponse) return recoveryResponse;
+      const recoveryLimit = await rateLimit(`totp:${email}`, "admin-totp");
+      if (!recoveryLimit.success) {
+        await auditAdminAuthFailure(
+          request,
+          email,
+          "totp_rate_limited",
+          "admin_totp_failed",
+          admin
+        );
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: "TOTP_RATE_LIMITED",
+              message: "二次验证尝试过于频繁，请 5 分钟后再试",
+            },
+            data: { totpRequired: true, recoveryRequired: true },
+          },
+          { status: 429 }
+        );
+      }
+
+      const recoveryResponse = await tryAdminTotpRecovery(
+        request,
+        admin,
+        totpCode,
+        email,
+        pendingPasswordHash
+      );
+      if (recoveryResponse) return finalizeRecoveryResponse(recoveryResponse);
 
       await auditAdminAuthFailure(request, email, "recovery_required", "admin_totp_failed", admin);
       return NextResponse.json(
@@ -348,13 +575,20 @@ export async function POST(request: NextRequest) {
             code: "TOTP_RECOVERY_REQUIRED",
             message: "请使用管理员签发的恢复码完成二次验证重新绑定",
           },
-          data: { totpRequired: true, recoveryRequired: true },
+          data: {
+            totpRequired: true,
+            recoveryRequired: true,
+            ...(passwordChangedInLogin ? { passwordChanged: true } : {}),
+          },
         },
         { status: 401 }
       );
     }
 
     if (!admin.totpEnabled) {
+      const commitError = await commitPendingPasswordChange();
+      if (commitError) return commitError;
+
       const setupToken = await signAdminTotpSetupToken({
         adminId: admin.id,
         tokenVersion: admin.tokenVersion ?? 0,
@@ -380,6 +614,7 @@ export async function POST(request: NextRequest) {
         data: {
           totpSetupRequired: true,
           totpSetupMode: "enroll",
+          ...(passwordChangedInLogin ? { passwordChanged: true } : {}),
           user: {
             id: admin.id,
             email: admin.email,
@@ -401,6 +636,72 @@ export async function POST(request: NextRequest) {
       // fail-closed：已启用 TOTP 但密钥缺失（迁移/人工清理异常）时禁止登录，
       // 绝不能静默跳过二次验证（与资金操作 requireMoneyOperationTotp 口径一致）
       if (!admin.totpSecret) {
+        // 已启用 TOTP 但密钥缺失（历史/迁移异常）：密码正确时仍允许用 owner 签发的恢复码
+        // 进入重绑流程，避免管理员恢复码无法使用的死锁。不得仅凭密码建立会话。
+        if (!totpCode) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: {
+                code: "TOTP_REQUIRED",
+                message: "二次验证配置异常，请输入管理员签发的恢复码",
+              },
+              data: {
+                totpRequired: true,
+                recoveryRequired: true,
+                ...(passwordChangedInLogin ? { passwordChanged: true } : {}),
+              },
+            },
+            { status: 401 }
+          );
+        }
+        if (isAdminTotpRecoveryCodeFormat(totpCode)) {
+          const totpLimit = await rateLimit(`totp:${email}`, "admin-totp");
+          if (!totpLimit.success) {
+            await auditAdminAuthFailure(
+              request,
+              email,
+              "totp_rate_limited",
+              "admin_totp_failed",
+              admin
+            );
+            return NextResponse.json(
+              {
+                success: false,
+                error: {
+                  code: "TOTP_RATE_LIMITED",
+                  message: "二次验证尝试过于频繁，请 5 分钟后再试",
+                },
+                data: {
+                  totpRequired: true,
+                  recoveryRequired: true,
+                  ...(passwordChangedInLogin ? { passwordChanged: true } : {}),
+                },
+              },
+              { status: 429 }
+            );
+          }
+          const recoveryResponse = await tryAdminTotpRecovery(
+            request,
+            admin,
+            totpCode,
+            email,
+            pendingPasswordHash
+          );
+          if (recoveryResponse) return finalizeRecoveryResponse(recoveryResponse);
+          return NextResponse.json(
+            {
+              success: false,
+              error: { code: "TOTP_INVALID", message: "恢复码无效或已过期" },
+              data: {
+                totpRequired: true,
+                recoveryRequired: true,
+                ...(passwordChangedInLogin ? { passwordChanged: true } : {}),
+              },
+            },
+            { status: 401 }
+          );
+        }
         apiConsole.error(`[AdminLogin] 管理员 ${admin.id} 已启用 TOTP 但密钥缺失，拒绝登录`);
         await auditAdminAuthFailure(
           request,
@@ -417,6 +718,7 @@ export async function POST(request: NextRequest) {
               code: "TOTP_MISCONFIGURED",
               message: "二次验证配置异常，请联系超级管理员重置二次验证",
             },
+            data: passwordChangedInLogin ? { passwordChanged: true } : undefined,
           },
           { status: 500 }
         );
@@ -428,7 +730,10 @@ export async function POST(request: NextRequest) {
           {
             success: false,
             error: { code: "TOTP_REQUIRED", message: "请输入二次验证码" },
-            data: { totpRequired: true },
+            data: {
+              totpRequired: true,
+              ...(passwordChangedInLogin ? { passwordChanged: true } : {}),
+            },
           },
           { status: 401 }
         );
@@ -448,7 +753,10 @@ export async function POST(request: NextRequest) {
           {
             success: false,
             error: { code: "TOTP_RATE_LIMITED", message: "二次验证尝试过于频繁，请 5 分钟后再试" },
-            data: { totpRequired: true },
+            data: {
+              totpRequired: true,
+              ...(passwordChangedInLogin ? { passwordChanged: true } : {}),
+            },
           },
           { status: 429 }
         );
@@ -488,8 +796,14 @@ export async function POST(request: NextRequest) {
 
       // 尝试 owner 签发的一次性恢复码：成功时进入重新绑定流程
       if (!totpValid) {
-        const recoveryResponse = await tryAdminTotpRecovery(request, admin, totpCode, email);
-        if (recoveryResponse) return recoveryResponse;
+        const recoveryResponse = await tryAdminTotpRecovery(
+          request,
+          admin,
+          totpCode,
+          email,
+          pendingPasswordHash
+        );
+        if (recoveryResponse) return finalizeRecoveryResponse(recoveryResponse);
       }
 
       if (!totpValid) {
@@ -499,15 +813,21 @@ export async function POST(request: NextRequest) {
           {
             success: false,
             error: { code: "TOTP_INVALID", message: "二次验证码错误" },
-            data: { totpRequired: true },
+            data: {
+              totpRequired: true,
+              ...(passwordChangedInLogin ? { passwordChanged: true } : {}),
+            },
           },
           { status: 401 }
         );
       }
     }
 
+    const pendingCommitError = await commitPendingPasswordChange();
+    if (pendingCommitError) return pendingCommitError;
+
     // 登录成功
-    // 清除该账号的历史失败计数：锁定期内成功登录后不应再被旧失败记录拖入锁定。
+    // 清除该账号的历史失败计数：锁定期内成功登录后不应再被旧失败记录拖入锁定，
     // 同时清除历史用户级黑名单（旧版改密/改角色逻辑可能留下 24h 记录），
     // 新会话是否有效由 Admin.tokenVersion 校验，不依赖用户级黑名单。
     await clearLoginAttempts(email, "admin");

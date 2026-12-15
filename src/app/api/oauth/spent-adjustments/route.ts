@@ -21,6 +21,7 @@ import {
 } from "@/lib/spent-adjustment-applications";
 import { MAX_PENDING_PER_USER } from "@/lib/spent-adjustment-meta";
 import { guardOAuthUserActive } from "@/lib/oauth-user-guard";
+import { isOAuthClientAllowed } from "@/lib/oauth-constants";
 import { rateLimit } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import { isBodyTooLargeError, payloadTooLargeResponse, readJsonBody } from "@/lib/request-body";
@@ -39,6 +40,17 @@ export async function GET(request: NextRequest) {
     // M2M token：无用户身份，仅返回 sub
     if (isM2mPayload(payload)) {
       return resJson({ sub: payload.id });
+    }
+
+    if (
+      !isOAuthClientAllowed("OAUTH_SPENT_PII_ALLOWED_CLIENTS", payload.client_id, [
+        "wechat-mp-points",
+      ])
+    ) {
+      return resJson(
+        { error: "insufficient_scope", error_description: "该客户端未被允许读取消费补录信息" },
+        403
+      );
     }
 
     const scopes = (payload.scope || "").split(" ").filter(Boolean);
@@ -97,6 +109,17 @@ export async function POST(request: NextRequest) {
     if (isM2mPayload(payload)) {
       return resJson(
         { error: "invalid_request", error_description: "client_credentials token 无用户身份" },
+        403
+      );
+    }
+
+    if (
+      !isOAuthClientAllowed("OAUTH_SPENT_PII_ALLOWED_CLIENTS", payload.client_id, [
+        "wechat-mp-points",
+      ])
+    ) {
+      return resJson(
+        { error: "insufficient_scope", error_description: "该客户端未被允许提交消费补录信息" },
         403
       );
     }

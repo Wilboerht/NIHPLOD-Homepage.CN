@@ -136,6 +136,7 @@ interface AdminRowActionsProps {
   canManage: boolean;
   isOwnerActor: boolean;
   canRequestApproval: boolean;
+  ownerDirectRecoveryAllowed: boolean;
   actorPermissions: ReadonlySet<string>;
   togglingStatusId: string | null;
   unlockingLoginId: string | null;
@@ -159,6 +160,7 @@ function AdminRowActions({
   canManage,
   isOwnerActor,
   canRequestApproval,
+  ownerDirectRecoveryAllowed,
   actorPermissions,
   togglingStatusId,
   unlockingLoginId,
@@ -189,6 +191,7 @@ function AdminRowActions({
     isOwnerActor &&
     !isSelf &&
     admin.role === "owner" &&
+    !ownerDirectRecoveryAllowed &&
     (admin.totpEnabled || admin.totpResetRequired);
   const needsRequesterRecovery =
     !isOwnerActor &&
@@ -215,9 +218,12 @@ function AdminRowActions({
       disabled: togglingStatusId === admin.id,
       onClick: () => onToggleStatus(admin),
     });
-    if ((admin.totpEnabled || admin.totpResetRequired) && admin.role !== "owner") {
+    if (
+      (admin.totpEnabled || admin.totpResetRequired) &&
+      (admin.role !== "owner" || ownerDirectRecoveryAllowed)
+    ) {
       menuItems.push({
-        label: "重置二次验证",
+        label: admin.role === "owner" ? "生成恢复码" : "重置二次验证",
         icon: <KeyRound className="h-4 w-4" />,
         onClick: () => onResetTotp(admin),
       });
@@ -380,6 +386,10 @@ function AdminAdminsContent() {
   );
   const { guardClose } = useUnsavedChanges(isModalDirty);
   const isEditingSelf = !!editing && editing.id === currentAdminId;
+  const isEditingOtherOwner =
+    !!editing && editing.role === "owner" && editing.id !== currentAdminId;
+  const targetOwnerTotpProtected =
+    !!editing && (editing.totpEnabled === true || editing.totpResetRequired === true);
   const [submitting, setSubmitting] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<AdminItem | null>(null);
   const [deleteReason, setDeleteReason] = useState("");
@@ -435,6 +445,7 @@ function AdminAdminsContent() {
     setData,
   } = useAdminListQuery<{
     admins: AdminItem[];
+    ownerRecoveryMode?: "direct" | "approval";
     pagination: { page: number; pageSize: number; total: number; totalPages: number };
   }>({
     path: "/api/admin/admins",
@@ -449,6 +460,9 @@ function AdminAdminsContent() {
     },
   });
   const admins = useMemo(() => (Array.isArray(data?.admins) ? data.admins : EMPTY_ADMINS), [data]);
+  const ownerDirectRecoveryAllowed = isOwnerActor && data?.ownerRecoveryMode === "direct";
+  const canEditOtherOwnerCredential =
+    !isEditingOtherOwner || targetOwnerTotpProtected || ownerDirectRecoveryAllowed;
   const pagination = data?.pagination ?? EMPTY_ADMIN_PAGINATION;
   const initialLoading = loading && !data;
   const refreshing = loading && !!data;
@@ -604,8 +618,8 @@ function AdminAdminsContent() {
           delete body.password;
           // 非 owner 自助编辑：服务端禁止任何 email 字段，未修改的 email 也要省略
           if (!isOwnerActor) delete body.email;
-        } else if (!isOwnerActor) {
-          // 非 owner 不能修改他人邮箱/密码（服务端强制），提交时省略避免误报 403
+        } else if (!isOwnerActor || (isEditingOtherOwner && !canEditOtherOwnerCredential)) {
+          // 非 owner 不能修改他人邮箱/密码；目标 owner 无 TOTP 保护时也不能改其凭证
           delete body.email;
           delete body.password;
         }
@@ -936,6 +950,7 @@ function AdminAdminsContent() {
           canManage={canManage}
           isOwnerActor={isOwnerActor}
           canRequestApproval={canRequestApproval}
+          ownerDirectRecoveryAllowed={ownerDirectRecoveryAllowed}
           actorPermissions={myPermissions}
           togglingStatusId={togglingStatusId}
           unlockingLoginId={unlockingLoginId}
@@ -1126,6 +1141,7 @@ function AdminAdminsContent() {
                     canManage={canManage}
                     isOwnerActor={isOwnerActor}
                     canRequestApproval={canRequestApproval}
+                    ownerDirectRecoveryAllowed={ownerDirectRecoveryAllowed}
                     actorPermissions={myPermissions}
                     togglingStatusId={togglingStatusId}
                     unlockingLoginId={unlockingLoginId}
@@ -1194,7 +1210,9 @@ function AdminAdminsContent() {
                   spellCheck={false}
                   required={isOwnerActor || !editing}
                   value={form.email}
-                  disabled={!!editing && !isEditingSelf && !isOwnerActor}
+                  disabled={
+                    !canEditOtherOwnerCredential || (!!editing && !isEditingSelf && !isOwnerActor)
+                  }
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                 />
               </div>
@@ -1253,8 +1271,16 @@ function AdminAdminsContent() {
                     autoComplete="new-password"
                     required={!editing}
                     minLength={8}
-                    disabled={isEditingSelf || (!!editing && !isOwnerActor)}
-                    hint={editing && isOwnerActor && !isEditingSelf ? "留空则不修改" : undefined}
+                    disabled={
+                      isEditingSelf || !canEditOtherOwnerCredential || (!!editing && !isOwnerActor)
+                    }
+                    hint={
+                      editing && isOwnerActor && !isEditingSelf
+                        ? isEditingOtherOwner
+                          ? "留空则不修改；重置后对方首次登录须改密"
+                          : "留空则不修改"
+                        : undefined
+                    }
                     value={form.password}
                     error={passwordError}
                     onChange={(e) => {
@@ -1276,6 +1302,19 @@ function AdminAdminsContent() {
               {!isEditingSelf && !!editing && !isOwnerActor && (
                 <Alert tone="warning" density="sm">
                   仅超级管理员可修改其他管理员的邮箱、密码、角色或权限。
+                </Alert>
+              )}
+              {isEditingOtherOwner && !targetOwnerTotpProtected && (
+                <Alert tone="warning" density="sm">
+                  {ownerDirectRecoveryAllowed
+                    ? "目标主管理员尚未启用 TOTP；当前不足 3 名在职 owner，仍可由你重置其邮箱/密码（会吊销其会话并强制首次改密），对方下次登录需完成 TOTP 绑定。"
+                    : "目标主管理员未启用 TOTP 或待重新绑定 TOTP，暂不能修改其邮箱/密码；请先完成 TOTP 绑定/恢复流程。"}
+                </Alert>
+              )}
+              {isEditingOtherOwner && targetOwnerTotpProtected && (
+                <Alert tone="warning" density="sm">
+                  修改其他主管理员的邮箱或密码会立即吊销其全部会话，并要求其首次登录修改密码；
+                  对方仍需使用自己的 TOTP 才能登录。
                 </Alert>
               )}
               {!!editing &&

@@ -19,6 +19,7 @@ export interface BaCertificateIssueDialogProps {
   certificate: BaCertificateListItem | null;
   /** BA 子站提供的授权平台列表；为空时不显示平台选择 */
   channels?: string[];
+  runWithStepUp?: <T>(action: () => Promise<T>) => Promise<T | null>;
   onClose: () => void;
   onConfirm: (payload: {
     draft: BaCertificateDraft;
@@ -30,6 +31,7 @@ export function BaCertificateIssueDialog({
   open,
   certificate,
   channels = [],
+  runWithStepUp,
   onClose,
   onConfirm,
 }: BaCertificateIssueDialogProps) {
@@ -125,6 +127,7 @@ export function BaCertificateIssueDialog({
         </div>
 
         <BaCertificateSealField
+          runWithStepUp={runWithStepUp}
           value={sealImage}
           onChange={(url) => {
             setSealImage(url);

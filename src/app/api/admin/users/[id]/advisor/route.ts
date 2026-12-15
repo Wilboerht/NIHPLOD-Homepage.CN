@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { z } from "zod";
 import prisma from "@/lib/prisma";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
@@ -207,7 +208,7 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
     const { id } = await context.params;
     if (!validateCUID(id)) return invalidIdResponse();
 
-    const body = await request.json().catch(() => null);
+    const body = await readJsonBodyCappedOrNull(request);
     const parsed = updateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

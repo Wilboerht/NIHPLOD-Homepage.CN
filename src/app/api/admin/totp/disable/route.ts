@@ -24,6 +24,7 @@ import {
 } from "@/lib/admin-step-up";
 import { AUTH_COOKIE_NAME, COOKIE_OPTIONS } from "@/types/auth";
 import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 const disableSchema = z.object({
   password: z.string().min(1, "请输入密码"),
@@ -41,8 +42,9 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
     const rateLimitResponse = await checkAdminRateLimit(request);
     if (rateLimitResponse) return rateLimitResponse;
 
-    const body = await request.json();
-    const result = disableSchema.safeParse(body);
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const result = disableSchema.safeParse(bodyResult.data);
     if (!result.success) {
       return NextResponse.json(
         {

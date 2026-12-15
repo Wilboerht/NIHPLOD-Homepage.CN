@@ -6,6 +6,7 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { createAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
+import { parseAdminJsonBody } from "@/lib/request-body";
 import {
   isWecomTargetConfigured,
   sendWecomNotificationToTarget,
@@ -40,7 +41,9 @@ export async function POST(request: NextRequest) {
     );
     if (rateLimitResponse) return rateLimitResponse;
 
-    const parsed = bodySchema.safeParse(await request.json());
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsed = bodySchema.safeParse(bodyResult.data);
     if (!parsed.success) return jsonError("INVALID_PARAMS", "参数错误");
     const target = parsed.data.target as WecomTargetId;
     if (target === "main" && admin.role !== "owner") {

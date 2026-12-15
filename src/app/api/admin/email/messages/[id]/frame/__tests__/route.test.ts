@@ -26,6 +26,9 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), log: vi.fn(), debug: vi.fn() },
 }));
+vi.mock("@/lib/email/read-audit", () => ({
+  auditEmailRead: vi.fn().mockResolvedValue(undefined),
+}));
 
 import { GET } from "../route";
 

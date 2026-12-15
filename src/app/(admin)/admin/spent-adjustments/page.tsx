@@ -235,10 +235,15 @@ function AdminSpentAdjustmentsContent() {
       const dateTo = get("dateTo");
       if (dateFrom) params.set("dateFrom", dateFrom);
       if (dateTo) params.set("dateTo", dateTo);
-      await downloadFromUrl(
-        `/api/admin/spent-adjustments/export?${params.toString()}`,
-        "spent-adjustments.csv"
-      );
+      const url = `/api/admin/spent-adjustments/export?${params.toString()}`;
+      try {
+        await downloadFromUrl(url, "spent-adjustments.csv");
+      } catch (error) {
+        if (!isTotpRequired(error)) throw error;
+        const verified = await requireTotp(error instanceof ApiError ? error.code : undefined);
+        if (!verified) return;
+        await downloadFromUrl(url, "spent-adjustments.csv");
+      }
     } catch (error) {
       showError(error instanceof Error ? error.message : "导出失败，请稍后重试");
     } finally {

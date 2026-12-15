@@ -294,10 +294,13 @@ export function getVisibleNavGroups(permissions: readonly string[]): NavGroup[] 
         .map((item) => {
           if (!item.section) return item;
           const section = ADMIN_SECTIONS[item.section];
+          const ownTab = section.tabs.find((tab) => tab.href === item.href);
+          // 当前入口本身可访问时保持原链接，避免被改写到域中心首个页签（如告警历史 -> 审计日志）
+          if (!ownTab || canSeeTab(ownTab, permissions)) return item;
           const accessibleTab = section.tabs.find((tab) => canSeeTab(tab, permissions));
-          if (!accessibleTab || accessibleTab.href === item.href) return item;
-          // 仅有域内子页权限时，入口指向第一个可访问页签，避免点击落入 403
-          return { ...item, href: accessibleTab.href };
+          if (!accessibleTab) return item;
+          // 当前入口对应页签无权访问时，指向第一个可访问页签，避免点击落入 403
+          return { ...item, href: accessibleTab.href, activePrefixes: undefined };
         }),
     }))
     .filter((group) => group.items.length > 0);

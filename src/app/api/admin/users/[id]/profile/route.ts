@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { revalidateTag } from "next/cache";
 import { apiConsole } from "@/lib/logger";
 import { updateProfileSchema } from "@/lib/profile-schema";
@@ -34,7 +35,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     if (!access.ok) return access.response;
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
-    const rawBody = await request.json().catch(() => null);
+    const rawBody = await readJsonBodyCappedOrNull<Record<string, unknown>>(request);
 
     // 昵称内容风控：先于 schema 校验检查，保证命中时返回明确错误码并写审计
     const rawNickname =

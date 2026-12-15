@@ -228,6 +228,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   user_identity_bind: "管理员绑定外部身份",
   user_accounts_merge: "合并用户账户",
   legal_document_published: "发布法务文档新版本",
+  legal_document_draft_saved: "保存法务文档草稿",
   legal_document_draft_discarded: "丢弃法务文档草稿",
   legal_document_version_restored: "恢复法务文档历史版本为草稿",
   admin_stats_refresh: "手动刷新后台统计缓存",
@@ -240,6 +241,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   email_settings_update: "更新邮件服务设置",
   email_admin_credential_view: "查看邮箱管理员凭据",
   email_admin_credential_update: "更新邮箱管理员凭据",
+  email_message_view: "查看邮件详情与正文",
+  email_attachment_download: "下载或预览邮件附件",
   email_sync_manual: "手动同步邮箱",
   email_attachment_repair: "邮件附件维护",
 };

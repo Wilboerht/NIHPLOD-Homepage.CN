@@ -11,13 +11,14 @@ import prisma from "@/lib/prisma";
 import { verifyTOTP, decryptTOTPSecret } from "@/lib/totp";
 import { consumeAccessTokenOnce } from "@/lib/token-blacklist";
 import { z } from "zod";
-import { beginAuditLog, finishAuditLog } from "@/lib/audit";
+import { beginAuditLog, finishAuditLog, finishAuditLogTx } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { revokeAllAdminStepUpGrants } from "@/lib/admin-step-up";
 import { rateLimit } from "@/lib/ratelimit";
 import { signToken } from "@/lib/jwt";
 import { AUTH_COOKIE_NAME, COOKIE_OPTIONS } from "@/types/auth";
 import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 const verifySchema = z.object({
   code: z.string().length(6, "请输入6位验证码"),
@@ -34,8 +35,9 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
     const rateLimitResponse = await checkAdminRateLimit(request);
     if (rateLimitResponse) return rateLimitResponse;
 
-    const body = await request.json();
-    const result = verifySchema.safeParse(body);
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const result = verifySchema.safeParse(bodyResult.data);
     if (!result.success) {
       return NextResponse.json(
         {
@@ -100,19 +102,8 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
       );
     }
 
-    // 跨实例防重放：与登录/资金操作同口径（原子消费，存储故障 fail-closed）
+    // 跨实例防重放：在审计可用且 CAS 成功后再消费验证码，避免失败时误烧用户验证码
     const replayKey = `totp:${admin.id}:${result.data.code}`;
-    if (!(await consumeAccessTokenOnce(replayKey))) {
-      apiConsole.warn("[TOTP Verify Setup] 检测到 TOTP 重放或存储不可用:", admin.id);
-      return NextResponse.json(
-        {
-          success: false,
-          error: { code: "TOTP_INVALID", message: "验证码已被使用，请等待刷新后重试" },
-        },
-        { status: 400 }
-      );
-    }
-
     const auditId = await beginAuditLog({
       action: "update_admin",
       targetType: "admin",
@@ -160,12 +151,17 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
         if (updated.count !== 1) {
           throw new Error("ADMIN_STATE_CHANGED");
         }
+        if (!(await consumeAccessTokenOnce(replayKey))) {
+          apiConsole.warn("[TOTP Verify Setup] 检测到 TOTP 重放或存储不可用:", admin.id);
+          throw new Error("TOTP_INVALID");
+        }
         await tx.adminTotpRebind.deleteMany({ where: { adminId: admin.id } });
         const fresh = await tx.admin.findUnique({
           where: { id: admin.id },
           select: { tokenVersion: true },
         });
         if (!fresh) throw new Error("ADMIN_STATE_CHANGED");
+        await finishAuditLogTx(tx, auditId, "SUCCESS", { action: "totp_enabled" }, admin.id);
         return fresh;
       });
     } catch (error) {
@@ -177,6 +173,15 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
             error: { code: "ADMIN_STATE_CHANGED", message: "账号安全状态已变更，请刷新后重试" },
           },
           { status: 409 }
+        );
+      }
+      if (error instanceof Error && error.message === "TOTP_INVALID") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: "TOTP_INVALID", message: "验证码已被使用，请等待刷新后重试" },
+          },
+          { status: 400 }
         );
       }
       throw error;
@@ -194,8 +199,6 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
       "TOTP Verify Setup",
       { reason: "admin_totp_enabled" }
     );
-
-    await finishAuditLog(auditId, "SUCCESS", { action: "totp_enabled" });
 
     // 重新签发当前会话，避免管理员在启用 2FA 后被动退出；其他旧会话已因版本递增失效。
     const token = await signToken({

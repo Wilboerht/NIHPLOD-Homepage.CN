@@ -11,6 +11,7 @@ import { canAccessEmailAccount } from "@/lib/email/access";
 import { isEmailAttachmentBlocked } from "@/lib/email/antivirus";
 import { hasRemoteImages } from "@/lib/email/html-images";
 import { parseAdminJsonBody } from "@/lib/request-body";
+import { auditEmailRead } from "@/lib/email/read-audit";
 import { runAfterResponse } from "@/lib/alert-notify";
 
 async function syncFlagsWithRetry(input: Parameters<typeof setEmailMessageFlags>[0]) {
@@ -95,6 +96,31 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       return NextResponse.json(
         { success: false, error: { code: "FORBIDDEN", message: "无权查看该邮箱邮件" } },
         { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    try {
+      await auditEmailRead({
+        admin,
+        request,
+        action: "email_message_view",
+        targetId: message.id,
+        targetLabel: message.subject?.slice(0, 200) || message.id,
+        detail: {
+          accountId: message.accountId,
+          folder: message.folder,
+          attachmentCount: message.attachments.length,
+          hasRemoteImages: hasRemoteImages(message.htmlBody),
+        },
+      });
+    } catch (error) {
+      apiConsole.error("[AdminEmail] 邮件详情读取审计失败，拒绝返回正文:", error);
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝查看邮件" },
+        },
+        { status: 503, headers: NO_STORE_HEADERS }
       );
     }
 

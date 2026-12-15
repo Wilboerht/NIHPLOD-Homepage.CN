@@ -1,5 +1,6 @@
 import { getStatusLabel } from "./admin-status";
 import { SITE_URL } from "./site-url";
+import { escapeWecomInline } from "./wecom";
 
 const ADMIN_LIST_PATH = "/admin/subsites/ba/certificates";
 
@@ -11,12 +12,8 @@ export function isBaCertificateAlertEnabled(): boolean {
 }
 
 function safe(value: string | null | undefined): string {
-  // 结构化字段不转义 Markdown，避免把日期/证书编号中的 - 转成 \-
-  return (
-    String(value ?? "")
-      .trim()
-      .replace(/\s+/g, " ") || "-"
-  );
+  const escaped = escapeWecomInline(value);
+  return escaped || "-";
 }
 
 export interface BaCertificatePendingReviewMessageInput {

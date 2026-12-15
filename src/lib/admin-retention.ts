@@ -52,6 +52,7 @@ export async function anonymizeDeletedAdmins(limit = 50): Promise<AnonymizeResul
             totpEnabledAt: null,
             totpResetRequired: false,
             totpBackupCodes: null,
+            mustChangePassword: false,
             permissions: [],
             deletionReason: null,
             status: "DISABLED",

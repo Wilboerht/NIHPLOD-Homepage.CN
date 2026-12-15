@@ -116,7 +116,7 @@ export async function GET(request: NextRequest) {
         success: false,
         error: {
           code: "SIGNATURE_ERROR",
-          message: error instanceof Error ? error.message : "获取签名失败",
+          message: "获取签名失败，请稍后重试",
         },
       },
       { status: 500 }

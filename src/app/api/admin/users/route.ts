@@ -271,9 +271,10 @@ export async function POST(request: NextRequest) {
             reference: `status:${u.id}:${status}:${Date.now()}`,
           }).catch((error) => apiConsole.warn("[AdminUsersBatch] 用户通知入队失败:", error));
         } catch (error) {
+          apiConsole.error(`[AdminUsersBatch] 批量更新用户 ${u.id} 失败:`, error);
           failed.push({
             id: u.id,
-            message: error instanceof Error ? error.message.slice(0, 200) : "更新失败",
+            message: "更新失败，请稍后重试",
           });
         }
       }

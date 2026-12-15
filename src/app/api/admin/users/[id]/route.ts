@@ -56,10 +56,23 @@ export async function GET(request: NextRequest, context: RouteContext) {
       );
     }
 
-    const rateLimitResponse = await checkAdminRateLimit(request, "user:read");
+    const rateLimitResponse = await checkAdminRateLimit(request, "user:read", admin.id);
     if (rateLimitResponse) return rateLimitResponse;
 
     const canReadSensitive = hasAdminPermission(admin, "users:sensitive:read");
+    const revealSensitiveRequested = new URL(request.url).searchParams.get("reveal") === "1";
+    if (revealSensitiveRequested && !canReadSensitive) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "权限不足：查看敏感信息" } },
+        { status: 403 }
+      );
+    }
+    let revealSensitive = false;
+    if (revealSensitiveRequested) {
+      const stepUpResponse = await requireAdminStepUp(request, admin);
+      if (stepUpResponse) return stepUpResponse;
+      revealSensitive = true;
+    }
 
     const { id } = await context.params;
 
@@ -212,46 +225,69 @@ export async function GET(request: NextRequest, context: RouteContext) {
       }),
     ]);
 
-    // 查看用户详情（含积分/地址等敏感档案）记审计——同一管理员 5 分钟内重复查看合并为一条。
-    // 拥有 users:sensitive:read 时返回完整联系方式。
-    const auditAction = canReadSensitive ? "user_detail_sensitive_view" : "user_detail_view";
-    const recentView = await prisma.auditLog.findFirst({
-      where: {
-        action: auditAction,
-        targetType: "user",
-        targetId: id,
-        adminId: admin.id,
-        createdAt: { gte: new Date(Date.now() - DETAIL_VIEW_AUDIT_WINDOW_MS) },
-      },
-      select: { id: true },
-    });
-    if (!recentView) {
-      if (canReadSensitive) {
-        // 完整 PII 返回前审计必须落库；失败时拒绝返回，避免“敏感读取无审计”。
-        try {
-          await createAuditLogStrict({
-            action: auditAction,
-            targetType: "user",
-            targetId: id,
-            detail: { phone: maskPhone(user.phone), sensitive: true },
-            adminId: admin.id,
-            request,
-          });
-        } catch {
-          return NextResponse.json(
-            {
-              success: false,
-              error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝返回敏感信息" },
-            },
-            { status: 503 }
-          );
-        }
-      } else {
-        await createAuditLog({
-          action: auditAction,
+    if (revealSensitive) {
+      // 完整 PII 返回前审计必须落库；每次显式揭示都留痕，失败时拒绝返回。
+      try {
+        await createAuditLogStrict({
+          action: "user_detail_sensitive_view",
           targetType: "user",
           targetId: id,
+          targetLabel: user.nickname || maskPhone(user.phone) || id,
+          detail: {
+            phone: maskPhone(user.phone),
+            sensitive: true,
+            revealedFields: [
+              "phone",
+              "wechatIdentities",
+              "addresses",
+              "redemptions",
+              "orderNo",
+              "reviewNote",
+              "loginIp",
+            ],
+          },
+          actorType: "ADMIN",
+          actorEmail: admin.email,
+          actorName: admin.name,
+          actorRole: admin.role,
+          authMethod: "step_up",
+          sessionJti: admin.jti,
+          adminId: admin.id,
+          request,
+        });
+      } catch {
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝返回敏感信息" },
+          },
+          { status: 503 }
+        );
+      }
+    } else {
+      const recentView = await prisma.auditLog.findFirst({
+        where: {
+          action: "user_detail_view",
+          targetType: "user",
+          targetId: id,
+          adminId: admin.id,
+          createdAt: { gte: new Date(Date.now() - DETAIL_VIEW_AUDIT_WINDOW_MS) },
+        },
+        select: { id: true },
+      });
+      if (!recentView) {
+        await createAuditLog({
+          action: "user_detail_view",
+          targetType: "user",
+          targetId: id,
+          targetLabel: user.nickname || maskPhone(user.phone) || id,
           detail: { phone: maskPhone(user.phone), sensitive: false },
+          actorType: "ADMIN",
+          actorEmail: admin.email,
+          actorName: admin.name,
+          actorRole: admin.role,
+          authMethod: "session",
+          sessionJti: admin.jti,
           adminId: admin.id,
           request,
         });
@@ -287,7 +323,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
         data: {
           user: {
             id: user.id,
-            phone: canReadSensitive ? user.phone : maskPhone(user.phone),
+            phone: revealSensitive ? user.phone : maskPhone(user.phone),
             phoneVerified: user.phoneVerified,
             nickname: user.nickname,
             avatar: user.avatar,
@@ -298,8 +334,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
             silverActivatedAt: user.silverActivatedAt?.toISOString() ?? null,
             goldActivatedAt: user.goldActivatedAt?.toISOString() ?? null,
             diamondActivatedAt: user.diamondActivatedAt?.toISOString() ?? null,
-            wechatOpenId: canReadSensitive ? user.wechatOpenId : maskIdentifier(user.wechatOpenId),
-            wechatUnionId: canReadSensitive
+            wechatOpenId: revealSensitive ? user.wechatOpenId : maskIdentifier(user.wechatOpenId),
+            wechatUnionId: revealSensitive
               ? user.wechatUnionId
               : maskIdentifier(user.wechatUnionId),
             birthday: user.birthday?.toISOString() ?? null,
@@ -311,8 +347,8 @@ export async function GET(request: NextRequest, context: RouteContext) {
               return {
                 id: i.id,
                 provider: i.provider,
-                subjectId: canReadSensitive ? i.subjectId : maskIdentifier(i.subjectId),
-                unionId: canReadSensitive ? i.unionId : maskIdentifier(i.unionId),
+                subjectId: revealSensitive ? i.subjectId : maskIdentifier(i.subjectId),
+                unionId: revealSensitive ? i.unionId : maskIdentifier(i.unionId),
                 // 来源小程序标识与名称（存量行无 mpClientId，返回 null）
                 mpClientId,
                 clientName: mpClientId ? (clientNameMap.get(mpClientId) ?? null) : null,
@@ -344,9 +380,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
               status: r.status,
               carrier: r.carrier,
               waybillNo: r.waybillNo,
-              recipient: canReadSensitive ? r.recipient : maskIdentifier(r.recipient),
-              phone: canReadSensitive ? r.phone : r.phone ? maskPhone(r.phone) : r.phone,
-              address: canReadSensitive ? r.address : maskAddress(r.address),
+              recipient: revealSensitive ? r.recipient : maskIdentifier(r.recipient),
+              phone: revealSensitive ? r.phone : r.phone ? maskPhone(r.phone) : r.phone,
+              address: revealSensitive ? r.address : maskAddress(r.address),
               fulfilledAt: r.fulfilledAt?.toISOString() ?? null,
               createdAt: r.createdAt.toISOString(),
             })),
@@ -354,10 +390,10 @@ export async function GET(request: NextRequest, context: RouteContext) {
           },
           addresses: addresses.map((a) => ({
             id: a.id,
-            recipient: canReadSensitive ? a.recipient : maskIdentifier(a.recipient),
-            phone: canReadSensitive ? a.phone : maskPhone(a.phone),
+            recipient: revealSensitive ? a.recipient : maskIdentifier(a.recipient),
+            phone: revealSensitive ? a.phone : maskPhone(a.phone),
             region: a.region,
-            detail: canReadSensitive ? a.detail : maskAddress(a.detail),
+            detail: revealSensitive ? a.detail : maskAddress(a.detail),
             isDefault: a.isDefault,
             createdAt: a.createdAt.toISOString(),
           })),
@@ -365,13 +401,13 @@ export async function GET(request: NextRequest, context: RouteContext) {
             items: adjustments.map((a) => ({
               id: a.id,
               channel: a.channel,
-              orderNo: canReadSensitive ? a.orderNo : maskIdentifier(a.orderNo),
+              orderNo: revealSensitive ? a.orderNo : maskIdentifier(a.orderNo),
               amountClaimed: a.amountClaimed,
               status: a.status,
               source: a.source,
               createdByAdminName: a.createdByAdmin?.name ?? null,
               reviewAmount: a.reviewAmount,
-              reviewNote: canReadSensitive ? a.reviewNote : a.reviewNote ? "[已脱敏]" : null,
+              reviewNote: revealSensitive ? a.reviewNote : a.reviewNote ? "[已脱敏]" : null,
               createdAt: a.createdAt.toISOString(),
             })),
             total: adjustmentTotal,
@@ -388,9 +424,9 @@ export async function GET(request: NextRequest, context: RouteContext) {
             type: a.type,
             success: a.success,
             reason: a.reason,
-            // IP/UA 属敏感数据，仅 users:sensitive:read 可见
-            ipAddress: canReadSensitive ? a.ipAddress : null,
-            userAgent: canReadSensitive ? a.userAgent : null,
+            // IP/UA 属敏感数据，仅显式 step-up 揭示时可见
+            ipAddress: revealSensitive ? a.ipAddress : null,
+            userAgent: revealSensitive ? a.userAgent : null,
             clientId: a.clientId,
             createdAt: a.createdAt.toISOString(),
           })),
@@ -425,15 +461,21 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
-    if (!hasAdminPermission(admin, "users:sensitive:read")) {
+    if (
+      !hasAdminPermission(admin, "users:read") ||
+      !hasAdminPermission(admin, "users:sensitive:read")
+    ) {
       return NextResponse.json(
         { success: false, error: { code: "FORBIDDEN", message: "权限不足：查看完整手机号" } },
         { status: 403 }
       );
     }
 
-    const rateLimitResponse = await checkAdminRateLimit(request, "user:read");
+    const rateLimitResponse = await checkAdminRateLimit(request, "user:read", admin.id);
     if (rateLimitResponse) return rateLimitResponse;
+
+    const stepUpResponse = await requireAdminStepUp(request, admin);
+    if (stepUpResponse) return stepUpResponse;
 
     const { id } = await context.params;
     if (!validateCUID(id)) {
@@ -442,7 +484,7 @@ export async function POST(request: NextRequest, context: RouteContext) {
 
     const user = await prisma.user.findUnique({
       where: { id },
-      select: { phone: true },
+      select: { phone: true, nickname: true },
     });
     if (!user) {
       return NextResponse.json(
@@ -451,14 +493,31 @@ export async function POST(request: NextRequest, context: RouteContext) {
       );
     }
 
-    await createAuditLogStrict({
-      action: "user_detail_sensitive_view",
-      targetType: "user",
-      targetId: id,
-      detail: { field: "phone" },
-      adminId: admin.id,
-      request,
-    });
+    try {
+      await createAuditLogStrict({
+        action: "user_detail_sensitive_view",
+        targetType: "user",
+        targetId: id,
+        targetLabel: user.nickname || maskPhone(user.phone) || id,
+        detail: { field: "phone", phone: maskPhone(user.phone), sensitive: true },
+        actorType: "ADMIN",
+        actorEmail: admin.email,
+        actorName: admin.name,
+        actorRole: admin.role,
+        authMethod: "step_up",
+        sessionJti: admin.jti,
+        adminId: admin.id,
+        request,
+      });
+    } catch {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝查看完整手机号" },
+        },
+        { status: 503 }
+      );
+    }
 
     return NextResponse.json(
       { success: true, data: { phone: user.phone } },

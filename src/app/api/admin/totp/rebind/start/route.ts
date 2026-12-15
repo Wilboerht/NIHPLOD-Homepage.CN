@@ -21,6 +21,7 @@ import { rateLimit } from "@/lib/ratelimit";
 import { beginAuditLog, finishAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { adminTotpRebindExpiresAt } from "@/lib/admin-totp-rebind";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -36,7 +37,9 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
     const rateLimitResponse = await checkAdminRateLimit(request, "admin-totp-rebind-start");
     if (rateLimitResponse) return rateLimitResponse;
 
-    const parsed = startSchema.safeParse(await request.json());
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsed = startSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
       return NextResponse.json(
         {
@@ -114,9 +117,6 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
     let totpValid = false;
     try {
       totpValid = verifyTOTP(parsed.data.totpCode, decryptTOTPSecret(admin.totpSecret));
-      if (totpValid) {
-        totpValid = await consumeAccessTokenOnce(`totp:${admin.id}:${parsed.data.totpCode}`);
-      }
     } catch {
       totpValid = false;
     }
@@ -189,6 +189,11 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
             tx
           );
           if (!consumed.ok) throw new Error("TOTP_INVALID");
+        } else if (
+          !(await consumeAccessTokenOnce(`totp:${admin.id}:${parsed.data.totpCode}`))
+        ) {
+          // 审计可用且账号状态 CAS 通过后再消费动态码，失败时不白烧验证码
+          throw new Error("TOTP_INVALID");
         }
         await tx.adminTotpRebind.deleteMany({ where: { adminId: admin.id } });
         const pending = await tx.adminTotpRebind.create({

@@ -9,6 +9,7 @@ import { apiConsole } from "@/lib/logger";
 import { beginAuditLog, createAuditLog, finishAuditLog } from "@/lib/audit";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { cuidSchema } from "@/lib/validation";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 // 批量操作 Schema
 const BatchSchema = z.object({
@@ -37,8 +38,9 @@ export async function POST(request: NextRequest) {
     const rateLimitResponse = await checkAdminRateLimit(request);
     if (rateLimitResponse) return rateLimitResponse;
 
-    const body = await request.json();
-    const { ids, action } = BatchSchema.parse(body);
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const { ids, action } = BatchSchema.parse(bodyResult.data);
 
     // 批量删除需 messages:delete，标记读/未读需 messages:write
     if (action === "delete" && !hasAdminPermission(admin, "messages:delete")) {

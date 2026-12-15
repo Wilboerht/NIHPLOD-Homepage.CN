@@ -12,6 +12,7 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { requireAdminStepUp, requireFreshAdminTotp } from "@/lib/admin-totp";
 import { createAuditLogTx } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
+import { parseAdminJsonBody } from "@/lib/request-body";
 import { getWecomEventAllowedTargets, getWecomEventDefinition } from "@/lib/wecom-events";
 import {
   buildWecomRoutingMatrix,
@@ -164,7 +165,9 @@ export async function PATCH(request: NextRequest) {
     );
     if (rateLimitResponse) return rateLimitResponse;
 
-    const parsed = updateSchema.safeParse(await request.json());
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsed = updateSchema.safeParse(bodyResult.data);
     if (!parsed.success) return jsonError("INVALID_PARAMS", "参数错误");
     const body = parsed.data;
     const event = getWecomEventDefinition(body.eventKey);

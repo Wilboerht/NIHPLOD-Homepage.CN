@@ -14,6 +14,7 @@ import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
 import { useToast } from "@/components/ui/Toast";
 import { apiDelete, apiGet } from "@/lib/api-client";
 import { deferInEffect } from "@/hooks/deferInEffect";
+import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -51,6 +52,8 @@ export function MediaLibraryDialog({
   onPick?: (item: { url: string; filename: string | null }) => void;
 }) {
   const { success, error: showError } = useToast();
+  const { can } = useAdminPermissions();
+  const canDelete = can("articles:delete");
   const [items, setItems] = useState<MediaItem[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -226,7 +229,7 @@ export function MediaLibraryDialog({
                           选择
                         </Button>
                       )}
-                      {mode === "manage" && canWrite && (
+                      {mode === "manage" && canWrite && canDelete && (
                         <Button
                           size="sm"
                           variant="ghost"

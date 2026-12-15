@@ -49,6 +49,7 @@ import { BODY_LIMITS } from "@/lib/body-limits";
 import { isBodyTooLargeError, payloadTooLargeResponse, readJsonBody } from "@/lib/request-body";
 import { logAuthEvent } from "@/lib/auth-logger";
 import { apiConsole } from "@/lib/logger";
+import { warnMiniprogramUnionIdMissing } from "@/lib/wechat-unionid-warning";
 
 const PROVIDER = "wechat_miniprogram";
 
@@ -186,6 +187,9 @@ export async function POST(request: NextRequest) {
     }
     // session_key 立即丢弃：不解密手机号、不落库、不进日志
     const { openid, unionid } = session;
+    if (!unionid) {
+      warnMiniprogramUnionIdMissing(clientId, credentials.appId);
+    }
 
     // 1.5 一键登录：携带 phoneCode 时，微信已证明手机号归属，
     //     直接复用绑定核心逻辑完成 查找/创建/合并 + 双 Token 签发，无需短信验证码
@@ -331,6 +335,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const unionIdConflict = Boolean(
+      unionid && user.wechatUnionId && user.wechatUnionId !== unionid
+    );
+
     // 5. 双写 ExternalIdentity（unionid 聚合后 openid 归属到已有账户）+ UnionID 补写，同事务保证一致性；
     //    metadata 同步回填来源小程序（存量行无该字段，登录时自愈），小程序渠道不采集昵称/头像
     await prisma.$transaction(async (tx) => {
@@ -355,6 +363,13 @@ export async function POST(request: NextRequest) {
         });
       }
     });
+
+    if (unionIdConflict) {
+      apiConsole.warn("[MiniprogramLogin] 微信 UnionID 与账户现有值不一致，保留原值", {
+        userId: user.id,
+        clientId,
+      });
+    }
 
     // 6. 签发 OAuth 双 Token：RS256 access token（aud=clientId，携带 sid；
     //    撤销 OAuthSession 后主站 verifyOAuthAccessToken/introspect 立即失效，
@@ -383,6 +398,7 @@ export async function POST(request: NextRequest) {
       method: "wechat_miniprogram",
       clientId,
       ip: clientIP,
+      ...(unionIdConflict ? { unionIdConflict: true } : {}),
     });
 
     return NextResponse.json({

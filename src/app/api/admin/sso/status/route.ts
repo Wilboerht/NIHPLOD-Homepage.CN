@@ -7,6 +7,7 @@ import {
   resolveClientRole,
 } from "@/lib/admin-sso-clients";
 import { prisma } from "@/lib/prisma";
+import { isAdminTotpReady } from "@/lib/admin-totp-state";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
 import { createAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
@@ -80,6 +81,8 @@ export async function POST(request: NextRequest) {
         status: true,
         deletedAt: true,
         totpEnabled: true,
+        totpSecret: true,
+        totpResetRequired: true,
       },
     });
 
@@ -101,7 +104,8 @@ export async function POST(request: NextRequest) {
           clientRole,
           advisorRole: client.roleResolver === "advisor" ? clientRole : undefined,
           baRole: client.roleResolver === "ba" ? clientRole : undefined,
-          totpEnabled: admin.totpEnabled,
+          // 与 SSO token 签发同一口径：仅“已绑定密钥且不处于待重置”才视为已启用 2FA
+          totpEnabled: isAdminTotpReady(admin),
           ver: admin.tokenVersion,
           status: admin.status,
           deletedAt: admin.deletedAt,

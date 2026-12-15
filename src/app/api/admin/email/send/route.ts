@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
+import { requireAdminStepUp } from "@/lib/admin-totp";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
@@ -62,6 +63,8 @@ export async function POST(request: NextRequest) {
     if (!validateCSRFToken(request)) return csrfForbiddenResponse();
     const limited = await checkAdminRateLimit(request, "email:send", admin.id);
     if (limited) return limited;
+    const stepUp = await requireAdminStepUp(request, admin);
+    if (stepUp) return stepUp;
 
     let formData: FormData;
     try {
@@ -288,10 +291,6 @@ export async function POST(request: NextRequest) {
     if (success) {
       return jsonError("INTERNAL_ERROR", "邮件已发送，但返回结果处理失败", 500);
     }
-    return jsonError(
-      "EMAIL_SEND_FAILED",
-      error instanceof Error ? error.message.slice(0, 300) : "邮件发送失败",
-      502
-    );
+    return jsonError("EMAIL_SEND_FAILED", "邮件发送失败，请稍后重试或联系管理员", 502);
   }
 }

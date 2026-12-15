@@ -867,7 +867,7 @@ function verifyWebhookSignature(rawBody, signatureHeader, secret) {
 ### 前置条件（微信平台侧）
 
 1. 新小程序完成注册与类目审核（「积分兑换」类目资质请提前确认）；
-2. **绑定同一微信开放平台账号**——UnionID 聚合的前提，官网/其它小程序的老用户可直接静默登录；未绑定时首次登录会要求手机号绑定（账号仍会正确合并）；
+2. **绑定同一微信开放平台账号**——UnionID 聚合的前提，官网/其它小程序的老用户可直接静默登录；未绑定时首次登录会要求手机号绑定（账号仍会正确合并）。绑定入口：微信开发者平台 → 我的业务 → 开放平台 → 绑定关系 → 小程序（注意不是「小程序 → 绑定关系 → 开放平台」）；绑定生效后用户需在小程序重新登录一次，服务端会自动回填历史空值；
 3. 配置 request 合法域名：官网 API 域名（如 `https://nihplod.cn`）；
 4. 一键手机号（`getPhoneNumber`）需非个人主体，并在「用户隐私保护指引」中声明收集手机号与收货地址。
 
@@ -955,6 +955,27 @@ function verifyWebhookSignature(rawBody, signatureHeader, secret) {
 | 403 | `insufficient_scope` | 资源端点 scope 不足（如资料编辑缺 `profile:write`） |
 | 403 | `birthday_locked` | 生日已设置过（或已锁定），如需修改请联系客服 |
 | 500 | `OAUTH_CLIENT_MISSING` | 官网后台未创建 public client 或 scopes 无交集（部署配置问题） |
+
+### UnionID 排查与回填
+
+- 现象：管理端「微信 UnionID」显示「未获取」，但「第三方平台绑定」中已有小程序身份。此时通常是 `code2session` 未返回 `unionid`（小程序未绑定微信开放平台，或绑定在用户首次登录之后才生效），并非绑定失败。
+- 核对：确认各小程序绑定在同一微信开放平台账号；服务端在 `code2session` 未返回 `unionid` 时输出按 `clientId` 每小时节流的告警日志 `[MiniprogramLogin] code2session 未返回 unionid...`。
+- 自动回填：平台绑定生效后，用户在小程序内重新登录（`POST /api/auth/wechat/miniprogram-login`）时，服务端回填 `User.wechatUnionId` 与 `ExternalIdentity.unionId`；若账户已有不同的 `wechatUnionId`，保留原值并记录冲突告警，不静默覆盖。
+- 巡检（只读）：
+
+  ```bash
+  npm run check:unionid
+  ```
+
+  输出按 `provider + identityNamespace` 的 UnionID 缺失覆盖率，以及旧列为空、冲突、不可离线回填（旧列与身份行均为空）的账号清单；存在冲突或旧列不一致时退出码为 1。
+- 旧列回填（仅处理 `User.wechatUnionId` 为空且微信身份恰有一个非空 UnionID 的账号）：
+
+  ```bash
+  npm run unionid:backfill            # dry-run
+  npm run unionid:backfill -- --apply # 执行写入
+  ```
+
+  旧列与身份行均为空的历史账号无法离线获取 UnionID，需用户所属小程序绑定开放平台后重新登录。
 
 ### 订阅消息（可选）
 

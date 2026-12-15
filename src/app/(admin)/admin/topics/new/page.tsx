@@ -29,7 +29,7 @@ function NewTopicContent() {
 
 export default function NewTopicPage() {
   return (
-    <RequirePermission permission="articles:write">
+    <RequirePermission allOfPermissions={["articles:read", "articles:write"]}>
       <NewTopicContent />
     </RequirePermission>
   );

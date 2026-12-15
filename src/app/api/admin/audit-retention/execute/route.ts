@@ -18,6 +18,7 @@ import {
 import { prisma } from "@/lib/prisma";
 import { createAuditLogTx } from "@/lib/audit";
 import { apiLogger, apiConsole } from "@/lib/logger";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" } as const;
 
@@ -69,7 +70,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const body = schema.parse(await request.json());
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const body = schema.parse(bodyResult.data);
     const totp = await requireFreshAdminTotp(admin.id, body.totpCode);
     if (totp) return totp;
 

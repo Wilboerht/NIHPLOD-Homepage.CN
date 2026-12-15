@@ -78,7 +78,7 @@ export async function GET(request: NextRequest) {
         success: false,
         error: {
           code: "INTERNAL_ERROR",
-          message: error instanceof Error ? error.message : "服务器错误",
+          message: "服务器错误",
         },
       },
       { status: 500 }

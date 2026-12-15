@@ -56,7 +56,10 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   } catch (error) {
     apiConsole.error("[BaCertificateDownload] 审计写入失败", error);
     return NextResponse.json(
-      { success: false, error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝下载" } },
+      {
+        success: false,
+        error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝下载" },
+      },
       { status: 503, headers: NO_STORE }
     );
   }
@@ -68,10 +71,12 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   );
   const length = stream.response.headers.get("content-length");
   if (length) headers.set("Content-Length", length);
-  headers.set(
-    "Content-Disposition",
-    `attachment; filename="${detail.data.certificate.certNumber}.${format}"`
-  );
+  const safeBaseName =
+    String(detail.data.certificate.certNumber || "certificate")
+      .replace(/[\r\n"\\/:*?<>|]/g, "_")
+      .replace(/[^\x20-\x7E]/g, "_")
+      .slice(0, 100) || "certificate";
+  headers.set("Content-Disposition", `attachment; filename="${safeBaseName}.${format}"`);
   headers.set("Cache-Control", "private, no-store");
   headers.set("X-Content-Type-Options", "nosniff");
   return new Response(stream.response.body, { status: 200, headers });

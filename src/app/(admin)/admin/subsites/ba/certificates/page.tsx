@@ -135,6 +135,7 @@ function CertificatesContent() {
   const [detail, setDetail] = useState<BaCertificateDetail | null>(null);
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
+  const [revealingPhone, setRevealingPhone] = useState(false);
   const [detailImageState, setDetailImageState] = useState<"loading" | "loaded" | "error">(
     "loading"
   );
@@ -424,6 +425,30 @@ function CertificatesContent() {
         detailLoadingRef.current = null;
         setDetailLoading(false);
       }
+    }
+  };
+
+  const toggleCertificatePhone = async () => {
+    if (!detail) return;
+    if (phoneReveal.revealed) {
+      phoneReveal.hide();
+      return;
+    }
+    if (revealingPhone) return;
+    setRevealingPhone(true);
+    try {
+      const data = await withStepUp(() =>
+        apiGet<BaCertificateDetail>(
+          `/api/admin/subsites/ba/certificates/${encodeURIComponent(detail.certificate.id)}?reveal=1`
+        )
+      );
+      if (!data) return;
+      setDetail(data);
+      phoneReveal.reveal();
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "获取完整手机号失败"));
+    } finally {
+      setRevealingPhone(false);
     }
   };
 
@@ -783,6 +808,7 @@ function CertificatesContent() {
         {formMode === "issue" && canIssue && (
           <BaCertificateSealField
             key={sealFieldSessionKey}
+            runWithStepUp={withStepUp}
             value={draft.sealImage ?? ""}
             onChange={(url) => updateDraft("sealImage", url)}
             onUploadingChange={setSealUploading}
@@ -1001,18 +1027,19 @@ function CertificatesContent() {
                         ? detail.certificate.phone
                         : (detail.certificate.phoneMasked ?? "-")}
                     </span>
-                    {detail.certificate.phone && (
+                    {(detail.certificate.phone || detail.certificate.phoneMasked) && (
                       <Button
                         type="button"
                         variant="ghost"
                         size="sm"
-                        onClick={() =>
-                          phoneReveal.revealed ? phoneReveal.hide() : phoneReveal.reveal()
-                        }
+                        disabled={revealingPhone}
+                        onClick={() => void toggleCertificatePhone()}
                       >
                         {phoneReveal.revealed
                           ? `隐藏（${phoneReveal.remainingSeconds}s）`
-                          : "查看完整手机号"}
+                          : revealingPhone
+                            ? "验证中..."
+                            : "查看完整手机号"}
                       </Button>
                     )}
                   </span>
@@ -1237,6 +1264,7 @@ function CertificatesContent() {
         open={issueOpen}
         certificate={issueCertificate}
         channels={channels}
+        runWithStepUp={withStepUp}
         onClose={() => {
           setIssueOpen(false);
           setIssueCertificate(null);

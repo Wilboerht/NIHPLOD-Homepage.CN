@@ -143,7 +143,7 @@ function AdminPointGiftsContent() {
   const isOwnerActor = role === "owner";
   const canGiftWrite = canAdmin("gifts:write");
   const canGiftRead = canAdmin("gifts:read");
-  const canRedeemRead = canAdmin("redemptions:read");
+  const canRedeemRead = canAdmin("redemptions:read") || canAdmin("redemptions:after-sales");
   const canFulfill = canAdmin("redemptions:fulfill");
   const canCancelRedemption = canAdmin("redemptions:cancel");
   const canRequestApproval = canAdmin("approvals:request");
@@ -320,10 +320,15 @@ function AdminPointGiftsContent() {
       if (redemptionSearchParam) params.set("search", redemptionSearchParam);
       if (redemptionDateFrom) params.set("dateFrom", redemptionDateFrom);
       if (redemptionDateTo) params.set("dateTo", redemptionDateTo);
-      await downloadFromUrl(
-        `/api/admin/point-redemptions/export?${params.toString()}`,
-        "point-redemptions.csv"
-      );
+      const url = `/api/admin/point-redemptions/export?${params.toString()}`;
+      try {
+        await downloadFromUrl(url, "point-redemptions.csv");
+      } catch (error) {
+        if (!isTotpRequired(error)) throw error;
+        const verified = await requireTotp(error instanceof ApiError ? error.code : undefined);
+        if (!verified) return;
+        await downloadFromUrl(url, "point-redemptions.csv");
+      }
     } catch (error) {
       showError(error instanceof Error ? error.message : "导出失败，请稍后重试");
     } finally {

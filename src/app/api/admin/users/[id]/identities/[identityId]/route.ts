@@ -6,6 +6,7 @@
  * 用于错误绑定（如微信绑错账号）的客服纠正；写审计 user_identity_unbind。
  */
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBodyCappedOrDefault } from "@/lib/request-body";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
@@ -103,7 +104,7 @@ export async function DELETE(
       );
     }
 
-    const parsed = unbindSchema.safeParse(await request.json().catch(() => ({})));
+    const parsed = unbindSchema.safeParse(await readJsonBodyCappedOrDefault(request, {}));
     if (!parsed.success) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_PARAMS", message: "请填写解绑原因或工单号" } },
@@ -154,9 +155,13 @@ export async function DELETE(
         if (user && (user.wechatOpenId || user.wechatUnionId)) {
           const remaining = await tx.externalIdentity.findMany({
             where: { userId: id, provider: { startsWith: "wechat" } },
-            select: { subjectId: true, unionId: true },
+            select: { provider: true, subjectId: true, unionId: true },
           });
-          const openIdReferenced = remaining.some((r) => r.subjectId === user.wechatOpenId);
+          const openIdReferenced = remaining.some(
+            (r) =>
+              (r.provider === "wechat_open" || r.provider === "wechat_mp") &&
+              r.subjectId === user.wechatOpenId
+          );
           const unionIdReferenced = remaining.some(
             (r) => !!r.unionId && r.unionId === user.wechatUnionId
           );

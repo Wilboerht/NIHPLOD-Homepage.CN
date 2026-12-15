@@ -164,6 +164,7 @@ describe("admin legal routes", () => {
       content: expect.objectContaining({ description: "描述" }),
       expectedRevision: 3,
       admin: { id: ADMIN.id, email: ADMIN.email, name: ADMIN.name },
+      request: expect.anything(),
     });
   });
 

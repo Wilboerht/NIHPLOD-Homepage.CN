@@ -227,10 +227,16 @@ function AfterSalesContent() {
       if (search) params.set("search", search);
       if (dateFrom) params.set("dateFrom", dateFrom);
       if (dateTo) params.set("dateTo", dateTo);
-      await downloadFromUrl(
-        `/api/admin/point-redemptions/export?${params.toString()}`,
-        `point-redemptions-after-sales-${tab}.csv`
-      );
+      const url = `/api/admin/point-redemptions/export?${params.toString()}`;
+      const filename = `point-redemptions-after-sales-${tab}.csv`;
+      try {
+        await downloadFromUrl(url, filename);
+      } catch (error) {
+        if (!isTotpRequired(error)) throw error;
+        const verified = await requireTotp(error instanceof ApiError ? error.code : undefined);
+        if (!verified) return;
+        await downloadFromUrl(url, filename);
+      }
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "导出失败，请稍后重试");
     } finally {

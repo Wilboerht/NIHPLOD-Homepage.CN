@@ -28,8 +28,10 @@ import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Pagination } from "@/components/ui/Pagination";
 import { useToast } from "@/components/ui/Toast";
+import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useListQuery } from "@/hooks/useListQuery";
+import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { deferInEffect } from "@/hooks/deferInEffect";
 
 type AlertTransition = "ACTIVATED" | "RESOLVED";
@@ -122,6 +124,8 @@ function EventsSkeleton() {
 
 /** 系统告警触发/恢复时间线与当前活跃告警。 */
 export function AlertEventsView() {
+  const { can } = useAdminPermissions();
+  const { requireTotp, totpModal } = useTotpConfirm();
   const { get, getNumber, update } = useListQuery();
   const takeLatest = useLatestRequest();
   const { success, error: showError } = useToast();
@@ -202,9 +206,7 @@ export function AlertEventsView() {
     if (restoringKey) return;
     setRestoringKey(targetKey);
     try {
-      await apiDelete(
-        `/api/admin/system-alerts/dismiss?alertKey=${encodeURIComponent(targetKey)}`
-      );
+      await apiDelete(`/api/admin/system-alerts/dismiss?alertKey=${encodeURIComponent(targetKey)}`);
       window.dispatchEvent(new Event("admin:nav-counts-refresh"));
       success("已恢复该告警提醒");
       await load();
@@ -265,10 +267,16 @@ export function AlertEventsView() {
       if (startDate) query.set("startDate", startDate);
       if (endDate) query.set("endDate", endDate);
       const suffix = query.toString();
-      await downloadFromUrl(
-        `/api/admin/alerts/events/export${suffix ? `?${suffix}` : ""}`,
-        `system-alert-events-${new Date().toISOString().slice(0, 10)}.csv`
-      );
+      const url = `/api/admin/alerts/events/export${suffix ? `?${suffix}` : ""}`;
+      const filename = `system-alert-events-${new Date().toISOString().slice(0, 10)}.csv`;
+      try {
+        await downloadFromUrl(url, filename);
+      } catch (err) {
+        if (!isTotpRequired(err)) throw err;
+        const verified = await requireTotp(err instanceof ApiError ? err.code : undefined);
+        if (!verified) return;
+        await downloadFromUrl(url, filename);
+      }
     } catch (err) {
       showError(err instanceof ApiError ? err.message : "导出告警历史失败");
     } finally {
@@ -291,6 +299,7 @@ export function AlertEventsView() {
 
   return (
     <div className="flex flex-col gap-4">
+      {totpModal}
       <ListToolbar
         heading={<AdminHubTabs section="audit" />}
         activeCount={activeFilterCount}
@@ -302,15 +311,17 @@ export function AlertEventsView() {
                 更新于 {formatDateTime(generatedAt)}
               </span>
             )}
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => void exportCsv()}
-              loading={exporting}
-              leftIcon={<Download className="h-4 w-4" />}
-            >
-              导出 CSV
-            </Button>
+            {can("audit:export") && (
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => void exportCsv()}
+                loading={exporting}
+                leftIcon={<Download className="h-4 w-4" />}
+              >
+                导出 CSV
+              </Button>
+            )}
             <Button
               variant="outline"
               size="sm"

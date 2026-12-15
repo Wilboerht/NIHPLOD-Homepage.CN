@@ -14,6 +14,8 @@ export const AdminLoginSchema = z.object({
   // 登录只校验非空：密码强度规则（passwordSchema）仅用于创建/修改密码，
   // 否则弱密码会在登录口被 400 拦截，既不记录失败也不计入锁定。
   password: z.string().min(1, "请输入密码"),
+  // 新建管理员/管理员重置密码后，首次登录必须同时提交新密码
+  newPassword: z.string().min(1, "请输入新密码").max(256, "新密码过长").optional(),
   // 兼容 6 位 TOTP 动态码与 6-20 位字母数字备用码（备用码为 16 位 hex）
   totpCode: z
     .string()

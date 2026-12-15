@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { BODY_LIMITS } from "@/lib/body-limits";
+import { readJsonBodyCappedOrDefault } from "@/lib/request-body";
 import { z } from "zod";
 import { withUserAuth } from "@/lib/auth";
 import { getClientIP } from "@/lib/client-ip";
@@ -34,7 +36,11 @@ export const POST = withUserAuth(async (request: NextRequest, payload) => {
   if (!validateCSRFToken(request)) return csrfForbiddenResponse();
 
   try {
-    const body = await request.json().catch(() => ({}));
+    const body = await readJsonBodyCappedOrDefault<Record<string, unknown>>(
+      request,
+      {},
+      BODY_LIMITS.authJson
+    );
     const parsed = submitSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

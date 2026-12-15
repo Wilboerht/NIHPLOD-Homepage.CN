@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { canAccessEmailAccount } from "@/lib/email/access";
 import { renderEmailMessageDocument } from "@/lib/email/message-render";
+import { auditEmailRead } from "@/lib/email/read-audit";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -70,6 +71,19 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     }
 
     const allowRemoteImages = request.nextUrl.searchParams.get("images") === "1";
+    try {
+      await auditEmailRead({
+        admin,
+        request,
+        action: "email_message_view",
+        targetId: message.id,
+        targetLabel: message.subject?.slice(0, 200) || message.id,
+        detail: { frame: true, allowRemoteImages },
+      });
+    } catch (error) {
+      apiConsole.error("[AdminEmailFrame] 邮件正文读取审计失败:", error);
+      return jsonError("AUDIT_UNAVAILABLE", "审计服务不可用，已拒绝查看邮件正文", 503);
+    }
     const html = await renderEmailMessageDocument({
       html: message.htmlBody,
       text: message.textBody,

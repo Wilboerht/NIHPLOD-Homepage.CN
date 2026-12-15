@@ -90,9 +90,9 @@ export default function AdvisorSessionReportPage() {
             variant="outline"
             size="sm"
             leftIcon={<ArrowLeft className="h-4 w-4" />}
-            onClick={() => router.push("/admin/subsites/advisor")}
+            onClick={() => router.push("/admin/subsites/advisor/reports")}
           >
-            返回测肤子站
+            返回测肤报告
           </Button>
         }
       />
@@ -121,7 +121,7 @@ export default function AdvisorSessionReportPage() {
       ) : detail ? (
         <AdvisorReportDetailView
           detail={detail}
-          onBack={() => router.push("/admin/subsites/advisor")}
+          onBack={() => router.push("/admin/subsites/advisor/reports")}
         />
       ) : (
         <Empty title="报告不存在或已归档" className="py-12" />

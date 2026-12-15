@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBodyCappedOrDefault } from "@/lib/request-body";
 import { apiConsole } from "@/lib/logger";
 import { beginAuditLog, finishAuditLog } from "@/lib/audit";
 import { forceLogoutDevice } from "@/lib/security-devices";
@@ -18,7 +19,7 @@ export async function DELETE(
     if (!access.ok) return access.response;
     const { id, deviceId } = await params;
     if (!validateCUID(id) || !validateCUID(deviceId)) return invalidIdResponse();
-    const body = (await request.json().catch(() => ({}))) as { reason?: unknown };
+    const body = await readJsonBodyCappedOrDefault<{ reason?: unknown }>(request, {});
     const parsed = supportReasonSchema.safeParse(body.reason);
     if (!parsed.success) return supportError("INVALID_PARAMS", "请填写操作原因或工单号");
     const auditId = await beginAuditLog({

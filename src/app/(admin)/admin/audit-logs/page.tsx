@@ -811,6 +811,9 @@ function AuditLogsContent() {
               <RiskBadge risk={detail.riskLevel} />
               <span className="text-sm text-ink-muted">
                 {TARGET_TYPE_LABELS[detail.targetType] || detail.targetType}
+                {detail.targetLabel && (
+                  <span className="ml-1 text-ink-secondary">{detail.targetLabel}</span>
+                )}
                 {detail.targetId && (
                   <span className="ml-1 font-mono text-xs text-ink-muted">({detail.targetId})</span>
                 )}

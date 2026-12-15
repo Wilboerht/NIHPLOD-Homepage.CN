@@ -143,6 +143,27 @@ export async function readJsonBodyOrDefault<T>(
   }
 }
 
+/** 有上限的可选 JSON body：非法 JSON / 超限都按 fallback 处理（仍受流式上限保护）。 */
+export async function readJsonBodyCappedOrDefault<T>(
+  request: Request,
+  fallback: T,
+  maxBytes: number = BODY_LIMITS.adminJson
+): Promise<T> {
+  try {
+    return await readJsonBody<T>(request, maxBytes);
+  } catch {
+    return fallback;
+  }
+}
+
+/** 有上限的可选 JSON body：非法 JSON / 超限返回 null。 */
+export async function readJsonBodyCappedOrNull<T = unknown>(
+  request: Request,
+  maxBytes: number = BODY_LIMITS.adminJson
+): Promise<T | null> {
+  return readJsonBodyCappedOrDefault<T | null>(request, null, maxBytes);
+}
+
 export async function readFormDataBody(request: Request, maxBytes: number): Promise<FormData> {
   const bytes = await readBytes(request, maxBytes);
   const contentType = request.headers.get("content-type");

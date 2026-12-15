@@ -212,8 +212,7 @@ describe("legal document service", () => {
   });
 
   it("保存草稿在无文档时创建 revision 1", async () => {
-    prismaMock.prisma.legalDocument.findUnique.mockResolvedValue(null);
-    prismaMock.prisma.legalDocument.create.mockResolvedValue({ id: "doc-1" });
+    prismaMock.tx.legalDocument.findUnique.mockResolvedValue(null);
     prismaMock.prisma.legalDocument.findUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(
       publishedRow({
         draftContent: content,
@@ -235,9 +234,16 @@ describe("legal document service", () => {
       admin: ADMIN,
     });
 
-    expect(prismaMock.prisma.legalDocument.create).toHaveBeenCalledWith(
+    expect(prismaMock.tx.legalDocument.create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({ slug: "terms", draftRevision: 1 }),
+      })
+    );
+    expect(auditMock.createAuditLogTx).toHaveBeenCalledWith(
+      prismaMock.tx,
+      expect.objectContaining({
+        action: "legal_document_draft_saved",
+        adminId: ADMIN.id,
       })
     );
   });

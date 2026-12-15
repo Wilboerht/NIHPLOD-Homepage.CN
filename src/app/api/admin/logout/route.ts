@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { checkAdminRateLimit, getTokenFromRequest } from "@/lib/auth";
+import { getTokenFromRequest } from "@/lib/auth";
 import { verifyToken } from "@/lib/jwt";
 import { revokeAccessToken } from "@/lib/token-blacklist";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
@@ -7,10 +7,7 @@ import { AUTH_COOKIE_NAME, COOKIE_OPTIONS } from "@/types/auth";
 import { createAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
-import {
-  revokeSubsiteAdminSessions,
-  type SubsiteRevokeResult,
-} from "@/lib/subsites-admin-session";
+import { revokeSubsiteAdminSessions, type SubsiteRevokeResult } from "@/lib/subsites-admin-session";
 import {
   ADMIN_STEP_UP_COOKIE_NAME,
   ADMIN_STEP_UP_COOKIE_OPTIONS,
@@ -59,20 +56,8 @@ export async function POST(request: NextRequest) {
   };
 
   try {
-    // 先做限流，但即使被限流也必须清 Cookie，避免管理员无法退出。
-    const rateLimitResponse = await checkAdminRateLimit(request, "admin-logout");
-    if (rateLimitResponse) {
-      return clearAuthCookies(
-        NextResponse.json({
-          success: true,
-          data: {
-            message: "本地已登出，但请求过于频繁，服务端会话撤销未执行",
-            revocationFailed: true,
-          },
-        })
-      );
-    }
-
+    // 登出必须始终执行服务端会话吊销；限流不能阻止 jti/tokenVersion 撤销，
+    // 因此这里仅保留下方会话吊销逻辑，不再因 IP 限流提前返回。
     let allDevices = false;
     try {
       const body = await readJsonBodyOrDefault<unknown>(request, BODY_LIMITS.adminJson, {});
@@ -179,7 +164,9 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    const failedSubsites = subsiteResults.filter((result) => !result.ok).map((result) => result.target);
+    const failedSubsites = subsiteResults
+      .filter((result) => !result.ok)
+      .map((result) => result.target);
 
     return clearAuthCookies(
       NextResponse.json({

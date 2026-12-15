@@ -1,4 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
+import { BODY_LIMITS } from "@/lib/body-limits";
+import { readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -53,7 +55,9 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       { status: 429 }
     );
   }
-  const parsed = BodySchema.safeParse(await request.json().catch(() => null));
+  const parsed = BodySchema.safeParse(
+    await readJsonBodyCappedOrNull(request, BODY_LIMITS.defaultJson)
+  );
   if (!parsed.success) {
     return NextResponse.json(
       {

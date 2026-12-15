@@ -7,6 +7,8 @@
  * 业务核心见 src/lib/phone-rebind.ts（与 OAuth 资源端点 /api/oauth/phone/send-code 共用）。
  */
 import { NextRequest, NextResponse } from "next/server";
+import { BODY_LIMITS } from "@/lib/body-limits";
+import { readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { withUserAuth } from "@/lib/auth";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { rateLimit, getClientIP as getRateLimitClientIP } from "@/lib/ratelimit";
@@ -44,7 +46,7 @@ export const POST = withUserAuth(async (request: NextRequest, payload) => {
   }
 
   try {
-    const body = await request.json();
+    const body = await readJsonBodyCappedOrNull(request, BODY_LIMITS.authJson);
     const parsed = sendRebindCodeSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

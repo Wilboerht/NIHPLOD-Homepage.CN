@@ -16,6 +16,8 @@
  *   匿名占位手机号不符合 1[3-9]\d{9} 格式，登录/发码侧天然拒绝。
  */
 import { NextRequest, NextResponse } from "next/server";
+import { BODY_LIMITS } from "@/lib/body-limits";
+import { readJsonBodyCappedOrDefault } from "@/lib/request-body";
 import { z } from "zod";
 import { withUserAuth } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -64,7 +66,11 @@ export const POST = withUserAuth(async (request: NextRequest, payload) => {
       );
     }
 
-    const body = await request.json().catch(() => ({}));
+    const body = await readJsonBodyCappedOrDefault<Record<string, unknown>>(
+      request,
+      {},
+      BODY_LIMITS.defaultJson
+    );
     const parsed = requestSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

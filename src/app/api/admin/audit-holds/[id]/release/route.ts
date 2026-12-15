@@ -6,6 +6,7 @@ import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { requireFreshAdminTotp } from "@/lib/admin-totp";
 import { createAuditLogTx } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" } as const;
 
@@ -36,7 +37,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
   if (rateLimitResponse) return rateLimitResponse;
 
   try {
-    const body = schema.parse(await request.json());
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const body = schema.parse(bodyResult.data);
     const totp = await requireFreshAdminTotp(admin.id, body.totpCode);
     if (totp) return totp;
 

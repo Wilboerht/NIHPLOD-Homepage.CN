@@ -10,7 +10,7 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { useToast } from "@/components/ui/Toast";
 import { apiGet, apiPost } from "@/lib/api-client";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
-import type { EmailSendJobItem } from "./types";
+import type { EmailSendJobItem, EmailStepUpRunner } from "./types";
 
 const STATUS_META: Record<
   EmailSendJobItem["status"],
@@ -26,10 +26,12 @@ export function SendQueueDialog({
   open,
   onClose,
   canRetry,
+  withStepUp = async (action) => action(),
 }: {
   open: boolean;
   onClose: () => void;
   canRetry: boolean;
+  withStepUp?: EmailStepUpRunner;
 }) {
   const toast = useToast();
   const [items, setItems] = useState<EmailSendJobItem[]>([]);
@@ -76,7 +78,8 @@ export function SendQueueDialog({
     if (retryingId) return;
     setRetryingId(job.id);
     try {
-      await apiPost(`/api/admin/email/send/jobs/${job.id}/retry`);
+      const retried = await withStepUp(() => apiPost(`/api/admin/email/send/jobs/${job.id}/retry`));
+      if (retried === null) return;
       toast.success("已重新加入发送队列");
       await load();
     } catch (error) {

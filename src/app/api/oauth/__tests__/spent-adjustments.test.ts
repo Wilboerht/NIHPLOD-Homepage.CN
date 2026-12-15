@@ -8,6 +8,14 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
+vi.mock("@/lib/consent-status", () => ({
+  getConsentStatus: vi.fn().mockResolvedValue({
+    required: false,
+    missing: [],
+    versions: { privacy: "2026-11-19", terms: "2026-11-19" },
+  }),
+}));
+
 // === Mock ratelimit ===
 vi.mock("@/lib/ratelimit", () => ({
   rateLimit: vi.fn().mockResolvedValue({ success: true }),
@@ -91,6 +99,7 @@ function makeRequest(method: "GET" | "POST", body?: unknown): NextRequest {
 describe("/api/oauth/spent-adjustments", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.OAUTH_SPENT_PII_ALLOWED_CLIENTS = "test-client";
     mockIsBlacklisted.mockReturnValue(false);
     mockVerifyOAuthAccessToken.mockResolvedValue(null);
     prismaMock.$transaction.mockImplementation((cb: (tx: unknown) => unknown) => cb(prismaMock));

@@ -10,7 +10,7 @@ import dynamic from "next/dynamic";
 import { useToast } from "@/components/ui/Toast";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { apiPatch, apiPost } from "@/lib/api-client";
-import type { EmailAccountSummary } from "./types";
+import type { EmailAccountSummary, EmailStepUpRunner } from "./types";
 
 export interface ComposeInitial {
   draftId?: string;
@@ -37,6 +37,7 @@ interface ComposeDialogProps {
   defaultAccountId?: string;
   initial?: ComposeInitial;
   onSent: () => void;
+  withStepUp?: EmailStepUpRunner;
 }
 
 const RichTextEditor = dynamic(
@@ -78,6 +79,7 @@ export function ComposeDialog({
   defaultAccountId,
   initial,
   onSent,
+  withStepUp = async (action) => action(),
 }: ComposeDialogProps) {
   const toast = useToast();
   const enabledAccounts = accounts.filter((account) => account.isEnabled);
@@ -354,11 +356,12 @@ export function ComposeDialog({
 
     setSending(true);
     try {
-      const result = await apiPost<{ queued?: boolean; jobId?: string }>(
-        "/api/admin/email/send",
-        form,
-        { timeoutMs: 120000 }
+      const result = await withStepUp(() =>
+        apiPost<{ queued?: boolean; jobId?: string }>("/api/admin/email/send", form, {
+          timeoutMs: 120000,
+        })
       );
+      if (result === null) return;
       if (result?.queued) {
         toast.success("邮件已加入发送队列，完成后会出现在已发送");
       } else {

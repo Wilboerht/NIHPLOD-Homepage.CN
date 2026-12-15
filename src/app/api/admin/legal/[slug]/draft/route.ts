@@ -55,6 +55,7 @@ export async function PUT(request: NextRequest, { params }: RouteParams) {
       content: parsed.content,
       expectedRevision: parsed.expectedRevision,
       admin: { id: admin.id, email: admin.email, name: admin.name },
+      request,
     });
 
     return NextResponse.json(

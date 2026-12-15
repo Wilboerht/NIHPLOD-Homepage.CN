@@ -19,14 +19,14 @@ import {
 } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { hashPassword, passwordSchema } from "@/lib/password";
-import { beginAuditLog, finishAuditLog } from "@/lib/audit";
+import { beginAuditLog, finishAuditLog, finishAuditLogTx } from "@/lib/audit";
 import { deleteAdminsSafely } from "@/lib/admin-safety";
 import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
 import { adminEmailReuseCutoff, getAdminEmailReuseCooldownDays } from "@/lib/admin-email";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { isAdminApprovalEnforced } from "@/lib/admin-approval-guard";
 import { normalizeAdminEmail } from "@/lib/admin-email";
-import { getAdminLockoutStatuses } from "@/lib/admin-lockout";
+import { clearAdminLoginLockout, getAdminLockoutStatuses } from "@/lib/admin-lockout";
 import { cuidSchema } from "@/lib/validation";
 import { parseAdminJsonBody } from "@/lib/request-body";
 import { z } from "zod";
@@ -137,7 +137,7 @@ export const GET = withAuth(async (request, admin) => {
     }
     if (and.length > 0) where.AND = and;
 
-    const [admins, total] = await Promise.all([
+    const [admins, total, activeOwnerCount] = await Promise.all([
       prisma.admin.findMany({
         where,
         skip: (params.page - 1) * params.pageSize,
@@ -158,6 +158,7 @@ export const GET = withAuth(async (request, admin) => {
         },
       }),
       prisma.admin.count({ where }),
+      prisma.admin.count({ where: { role: "owner", status: "ACTIVE", deletedAt: null } }),
     ]);
 
     const lockoutStatuses = await getAdminLockoutStatuses(admins.map((a) => a.email)).catch(
@@ -181,6 +182,9 @@ export const GET = withAuth(async (request, admin) => {
             loginLockoutRemainingMinutes: lockout?.remainingMinutes ?? 0,
           };
         }),
+        // 两名 owner 的组织允许 owner 之间直接恢复凭证/TOTP（操作者仍需 step-up TOTP）；
+        // 三名及以上 owner 时维持双人审批/目标 TOTP 保护。
+        ownerRecoveryMode: activeOwnerCount < 3 ? "direct" : "approval",
         pagination: {
           page: params.page,
           pageSize: params.pageSize,
@@ -271,7 +275,8 @@ export const POST = withAuth(async (request, admin) => {
           );
         }
 
-        // 委派边界 + owner 保护 + 最后 owner 原子保护统一在 deleteAdminsSafely 内完成
+        // 委派边界 + owner 保护 + 最后 owner 原子保护统一在 deleteAdminsSafely 内完成。
+        // 成功审计在删除事务内完成，避免“已删除但审计仍 PENDING/缺失”。
         let result: Awaited<ReturnType<typeof deleteAdminsSafely>>;
         try {
           result = await deleteAdminsSafely({
@@ -280,6 +285,20 @@ export const POST = withAuth(async (request, admin) => {
             actorOverrides: admin.permissionOverrides ?? [],
             targetIds: batch.ids,
             reason: batch.reason,
+            onDeleted: async (tx, deleted) => {
+              await finishAuditLogTx(
+                tx,
+                auditId,
+                "SUCCESS",
+                {
+                  ids: deleted.map((t) => t.id),
+                  count: deleted.length,
+                  selfSkipped: batch.ids.filter((id) => id === admin.id).length,
+                  reason: batch.reason ?? null,
+                },
+                deleted.length === 1 ? deleted[0]?.id : undefined
+              );
+            },
           });
         } catch (error) {
           await finishAuditLog(auditId, "FAILURE", { error: "EXCEPTION" });
@@ -319,13 +338,10 @@ export const POST = withAuth(async (request, admin) => {
           )
         );
 
-        await finishAuditLog(auditId, "SUCCESS", {
-          ids: result.deleted.map((t) => t.id),
-          count: result.deleted.length,
-          selfSkipped: result.selfSkipped,
-          reason: batch.reason ?? null,
-          subsiteRevocations,
-        });
+        // 成功审计已在事务内落库；这里仅补充外部子站撤销结果（失败不影响已成功的审计）
+        if (subsiteRevocations.length > 0) {
+          await finishAuditLog(auditId, "SUCCESS", { subsiteRevocations });
+        }
 
         return NextResponse.json({
           success: true,
@@ -428,40 +444,53 @@ export const POST = withAuth(async (request, admin) => {
     }
 
     const hashedPassword = await hashPassword(data.password);
-    const newAdmin = await prisma.admin
-      .create({
-        data: {
-          email: data.email,
-          name: data.name,
-          password: hashedPassword,
-          role: data.role,
-          permissions: permissionOverrides,
-        },
-        select: {
-          id: true,
-          email: true,
-          name: true,
-          role: true,
-          permissions: true,
-          createdAt: true,
-        },
-      })
-      .catch(async (error) => {
-        await finishAuditLog(auditId, "FAILURE", { error: "CREATE_FAILED" });
-        throw error;
+    let newAdmin: {
+      id: string;
+      email: string;
+      name: string;
+      role: AdminRoleValue;
+      permissions: string[];
+      createdAt: Date;
+    };
+    try {
+      newAdmin = await prisma.$transaction(async (tx) => {
+        const created = await tx.admin.create({
+          data: {
+            email: data.email,
+            name: data.name,
+            password: hashedPassword,
+            role: data.role,
+            permissions: permissionOverrides,
+            mustChangePassword: true,
+          },
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            role: true,
+            permissions: true,
+            createdAt: true,
+          },
+        });
+        await finishAuditLogTx(
+          tx,
+          auditId,
+          "SUCCESS",
+          {
+            email: created.email,
+            name: created.name,
+            role: created.role,
+            permissionOverrides,
+            mustChangePassword: true,
+          },
+          created.id
+        );
+        return created;
       });
-
-    await finishAuditLog(
-      auditId,
-      "SUCCESS",
-      {
-        email: newAdmin.email,
-        name: newAdmin.name,
-        role: newAdmin.role,
-        permissionOverrides,
-      },
-      newAdmin.id
-    );
+    } catch (error) {
+      await finishAuditLog(auditId, "FAILURE", { error: "CREATE_FAILED" });
+      throw error;
+    }
 
     return NextResponse.json({ success: true, data: newAdmin });
   } catch (error) {
@@ -553,7 +582,17 @@ export const PUT = withAuth(async (request, admin) => {
     // 目标管理员必须存在且未删除（避免 update 抛 P2025 变成 500）
     const targetAdmin = await prisma.admin.findUnique({
       where: { id: data.id, deletedAt: null },
-      select: { id: true, email: true, name: true, role: true, status: true, permissions: true },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        role: true,
+        status: true,
+        permissions: true,
+        totpEnabled: true,
+        totpSecret: true,
+        totpResetRequired: true,
+      },
     });
     if (!targetAdmin) {
       return NextResponse.json(
@@ -571,6 +610,43 @@ export const PUT = withAuth(async (request, admin) => {
         },
         { status: 403 }
       );
+    }
+
+    // owner 可协助其他 owner 重置密码/邮箱（用于忘记密码恢复），但目标必须具备 TOTP 保护：
+    // 已启用可用 TOTP，或已进入“待重新绑定 TOTP”状态（该状态登录必须持有恢复码）。
+    // 禁止修改既无 TOTP 也未进入恢复流程的 owner 凭证，防止直接接管无 2FA 账号。
+    const changesOtherOwnerCredential =
+      targetAdmin.role === "owner" &&
+      targetAdmin.id !== admin.id &&
+      (data.password !== undefined ||
+        (data.email !== undefined && data.email !== normalizeAdminEmail(targetAdmin.email)));
+    let ownerCredentialRecoveryMode: "target_totp" | "two_owner_direct" | undefined;
+    if (changesOtherOwnerCredential) {
+      // 目标已启用 TOTP（含密钥异常待恢复）或处于 TOTP 待重置状态时，登录仍需第二因子/恢复码；
+      // 未启用 TOTP 的目标仅在不足 3 名在职 owner 时允许另一名 owner 直接重置凭证。
+      const targetHasTotpProtection =
+        targetAdmin.totpEnabled === true || targetAdmin.totpResetRequired === true;
+      if (targetHasTotpProtection) {
+        ownerCredentialRecoveryMode = "target_totp";
+      } else {
+        const activeOwnerCount = await prisma.admin.count({
+          where: { role: "owner", status: "ACTIVE", deletedAt: null },
+        });
+        if (activeOwnerCount >= 3) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: {
+                code: "TARGET_TOTP_REQUIRED",
+                message:
+                  "目标主管理员未启用 TOTP 或待重新绑定 TOTP，不能由其他 owner 修改密码或邮箱；请先完成 TOTP 绑定/恢复流程",
+              },
+            },
+            { status: 409 }
+          );
+        }
+        ownerCredentialRecoveryMode = "two_owner_direct";
+      }
     }
 
     // 非 owner 的启用/禁用必须走审批中心（禁用会立即吊销目标全部会话）
@@ -611,8 +687,8 @@ export const PUT = withAuth(async (request, admin) => {
       }
     }
 
-    // owner 账号保护：降级/禁用 ACTIVE owner 前要求至少 3 名在职 owner，
-    // 操作后至少保留 2 名在职 owner；已禁用 owner 的普通整理不受此限制。
+    // owner 账号保护：降级/禁用 ACTIVE owner 前要求至少 2 名在职 owner，
+    // 操作后至少保留 1 名在职 owner；已禁用 owner 的普通整理不受此限制。
     if (
       targetAdmin.role === "owner" &&
       targetAdmin.status !== "DISABLED" &&
@@ -621,13 +697,13 @@ export const PUT = withAuth(async (request, admin) => {
       const ownerCount = await prisma.admin.count({
         where: { role: "owner", status: "ACTIVE", deletedAt: null },
       });
-      if (ownerCount < 3) {
+      if (ownerCount < 2) {
         return NextResponse.json(
           {
             success: false,
             error: {
               code: "LAST_OWNER",
-              message: "修改在职 owner 账号至少需要 3 名在职 owner，且操作后至少保留 2 名",
+              message: "修改在职 owner 账号至少需要 2 名在职 owner，且操作后至少保留 1 名",
             },
           },
           { status: 409 }
@@ -719,7 +795,10 @@ export const PUT = withAuth(async (request, admin) => {
           { status: 409 }
         );
       }
-      if (data.email !== targetAdmin.email && getAdminEmailReuseCooldownDays() > 0) {
+      if (
+        data.email !== normalizeAdminEmail(targetAdmin.email) &&
+        getAdminEmailReuseCooldownDays() > 0
+      ) {
         const recentUse = await prisma.adminEmailHistory.findFirst({
           where: {
             email: { equals: data.email, mode: "insensitive" },
@@ -782,7 +861,10 @@ export const PUT = withAuth(async (request, admin) => {
     if (emailChanged) updateData.email = data.email;
     if (nameChanged) updateData.name = data.name;
     if (roleChanged) updateData.role = data.role;
-    if (passwordChanged) updateData.password = await hashPassword(data.password!);
+    if (passwordChanged) {
+      updateData.password = await hashPassword(data.password!);
+      updateData.mustChangePassword = true;
+    }
     if (permissionsChanged) updateData.permissions = permissionOverrides;
     if (statusChanged) updateData.status = data.status;
 
@@ -815,6 +897,7 @@ export const PUT = withAuth(async (request, admin) => {
         permissionOverrides: permissionOverrides ?? null,
         passwordChanged: Boolean(data.password),
         tokensRevoked: invalidatesSessions,
+        ...(ownerCredentialRecoveryMode ? { ownerCredentialRecoveryMode } : {}),
       },
       actorType: "ADMIN",
       actorEmail: admin.email,
@@ -835,8 +918,10 @@ export const PUT = withAuth(async (request, admin) => {
     }
 
     // owner 角色/状态变更在事务内加 advisory lock 二次校验，避免并发修改导致
-    // 降为不足 2 名在职 owner（与 admin-safety.ts 的删除路径使用同一锁名）。
+    // 降为 0 名在职 owner（与 admin-safety.ts 的删除路径使用同一锁名）。
+    // 业务更新、密码重置后的锁定清理与成功审计在同一事务内完成。
     const touchesOwnerGuard = data.role !== undefined || data.status !== undefined;
+    let clearedLoginAttempts = 0;
     const updatedAdmin = await prisma
       .$transaction(async (tx) => {
         if (emailChanged) {
@@ -867,16 +952,20 @@ export const PUT = withAuth(async (request, admin) => {
             const ownerCount = await tx.admin.count({
               where: { role: "owner", status: "ACTIVE", deletedAt: null },
             });
-            if (ownerCount < 3) {
+            if (ownerCount < 2) {
               throw new AdminUpdateError(
                 "LAST_OWNER",
-                "修改在职 owner 账号至少需要 3 名在职 owner，且操作后至少保留 2 名",
+                "修改在职 owner 账号至少需要 2 名在职 owner，且操作后至少保留 1 名",
                 409
               );
             }
           }
         }
-        return tx.admin.update({
+        // 重置密码或重新启用账号后清空失败记录，避免新凭据/新状态仍被旧锁定拦截
+        if (passwordChanged || (statusChanged && data.status === "ACTIVE")) {
+          clearedLoginAttempts = await clearAdminLoginLockout(targetAdmin.email, tx);
+        }
+        const updated = await tx.admin.update({
           where: { id: data.id, deletedAt: null },
           data: updateData,
           select: {
@@ -890,6 +979,25 @@ export const PUT = withAuth(async (request, admin) => {
             updatedAt: true,
           },
         });
+        await finishAuditLogTx(
+          tx,
+          auditId,
+          "SUCCESS",
+          {
+            updatedFields: Object.keys(updateData).filter((k) => k !== "password"),
+            roleBefore: targetAdmin.role,
+            roleAfter: updated.role,
+            permissionsChanged,
+            permissionOverrides: permissionOverrides ?? null,
+            passwordChanged: Boolean(data.password),
+            mustChangePassword: Boolean(data.password),
+            clearedLoginAttempts,
+            tokensRevoked: invalidatesSessions,
+            ...(ownerCredentialRecoveryMode ? { ownerCredentialRecoveryMode } : {}),
+          },
+          updated.id
+        );
+        return updated;
       })
       .catch(async (error) => {
         await finishAuditLog(auditId, "FAILURE", { error: "UPDATE_FAILED" });
@@ -922,21 +1030,9 @@ export const PUT = withAuth(async (request, admin) => {
         )
       : [];
 
-    await finishAuditLog(
-      auditId,
-      "SUCCESS",
-      {
-        updatedFields: Object.keys(updateData).filter((k) => k !== "password"),
-        roleBefore: targetAdmin.role,
-        roleAfter: updatedAdmin.role,
-        permissionsChanged,
-        permissionOverrides: permissionOverrides ?? null,
-        passwordChanged: Boolean(data.password),
-        tokensRevoked: invalidatesSessions,
-        subsiteRevocations,
-      },
-      updatedAdmin.id
-    );
+    if (subsiteRevocations.length > 0) {
+      await finishAuditLog(auditId, "SUCCESS", { subsiteRevocations });
+    }
 
     return NextResponse.json({ success: true, data: updatedAdmin });
   } catch (error) {

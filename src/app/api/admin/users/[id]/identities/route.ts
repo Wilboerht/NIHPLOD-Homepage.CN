@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -26,7 +27,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!access.ok) return access.response;
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
-    const parsed = schema.safeParse(await request.json().catch(() => null));
+    const parsed = schema.safeParse(await readJsonBodyCappedOrNull(request));
     if (!parsed.success)
       return supportError("INVALID_PARAMS", parsed.error.issues[0]?.message || "参数错误");
     const input = parsed.data;
@@ -66,14 +67,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         select: { id: true, userId: true },
       });
       if (occupied && occupied.userId !== id) throw new Error("IDENTITY_OCCUPIED");
-      if (
-        user.wechatOpenId &&
-        user.wechatOpenId !== input.subjectId &&
-        input.provider.startsWith("wechat")
-      ) {
+      const writesLegacyWechatOpenId =
+        input.provider === "wechat_open" || input.provider === "wechat_mp";
+      const isWechatProvider = input.provider.startsWith("wechat");
+      if (writesLegacyWechatOpenId && user.wechatOpenId && user.wechatOpenId !== input.subjectId) {
         throw new Error("LEGACY_IDENTITY_CONFLICT");
       }
-      if (user.wechatUnionId && input.unionId && user.wechatUnionId !== input.unionId) {
+      if (
+        isWechatProvider &&
+        user.wechatUnionId &&
+        input.unionId &&
+        user.wechatUnionId !== input.unionId
+      ) {
         throw new Error("UNION_ID_CONFLICT");
       }
       const identity =
@@ -88,14 +93,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
             metadata: input.mpClientId ? { mpClientId: input.mpClientId } : undefined,
           },
         }));
-      if (input.provider.startsWith("wechat")) {
-        await tx.user.update({
-          where: { id },
-          data: {
-            ...(!user.wechatOpenId ? { wechatOpenId: input.subjectId } : {}),
-            ...(!user.wechatUnionId && input.unionId ? { wechatUnionId: input.unionId } : {}),
-          },
-        });
+      if (isWechatProvider) {
+        const legacyUpdate: { wechatOpenId?: string; wechatUnionId?: string } = {};
+        if (writesLegacyWechatOpenId && !user.wechatOpenId) {
+          legacyUpdate.wechatOpenId = input.subjectId;
+        }
+        if (!user.wechatUnionId && input.unionId) {
+          legacyUpdate.wechatUnionId = input.unionId;
+        }
+        if (Object.keys(legacyUpdate).length > 0) {
+          await tx.user.update({ where: { id }, data: legacyUpdate });
+        }
       }
       await createAuditLogTx(tx, {
         action: "user_identity_bind",

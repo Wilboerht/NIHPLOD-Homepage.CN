@@ -41,6 +41,7 @@ vi.mock("@/lib/prisma", () => {
     adminTotpRebind: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
     adminStepUpGrant: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
     adminSsoCode: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    loginAttempt: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
   };
   // 删除安全策略使用交互式事务 + advisory lock
   prisma.$transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma));
@@ -69,11 +70,15 @@ vi.mock("@/lib/password", () => ({
   hashPassword: vi.fn().mockResolvedValue("hashed-password"),
 }));
 
-vi.mock("@/lib/audit", () => ({
-  createAuditLog: vi.fn().mockResolvedValue(true),
-  beginAuditLog: vi.fn().mockResolvedValue("audit-1"),
-  finishAuditLog: vi.fn().mockResolvedValue(true),
-}));
+vi.mock("@/lib/audit", () => {
+  const finish = vi.fn().mockResolvedValue(true);
+  return {
+    createAuditLog: vi.fn().mockResolvedValue(true),
+    beginAuditLog: vi.fn().mockResolvedValue("audit-1"),
+    finishAuditLog: finish,
+    finishAuditLogTx: (_tx: unknown, ...args: unknown[]) => finish(...args),
+  };
+});
 
 vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn(), log: vi.fn() },
@@ -383,6 +388,44 @@ describe("owner 账号保护（委派管理员越权防护）", () => {
     expect(prisma.admin.update).not.toHaveBeenCalled();
   });
 
+  it("创建管理员时设置首次改密标记并在事务内写入成功审计", async () => {
+    (prisma.admin.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue(null);
+    (prisma.admin.create as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: TARGET_ID,
+      email: "new@example.com",
+      name: "New",
+      role: "ops",
+      permissions: [],
+      createdAt: new Date(),
+    });
+
+    const res = await POST(
+      createPostRequest({
+        email: " New@Example.com ",
+        name: "New",
+        password: "NewPassw0rd!",
+        role: "ops",
+      }),
+      OWNER as never
+    );
+
+    expect(res.status).toBe(200);
+    expect(prisma.admin.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          email: "new@example.com",
+          mustChangePassword: true,
+        }),
+      })
+    );
+    expect(finishAuditLog).toHaveBeenCalledWith(
+      "audit-1",
+      "SUCCESS",
+      expect.objectContaining({ email: "new@example.com", mustChangePassword: true }),
+      TARGET_ID
+    );
+  });
+
   it("owner 批量删除其他 owner（3 名在职 owner 时允许）", async () => {
     (prisma.admin.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([
       { id: TARGET_ID, role: "owner" },
@@ -399,11 +442,26 @@ describe("owner 账号保护（委派管理员越权防护）", () => {
     expect(prisma.adminEmailHistory.create).toHaveBeenCalled();
   });
 
-  it("只有 2 名在职 owner 时拒绝直接删除另一个 owner", async () => {
+  it("只有 2 名在职 owner 时允许直接删除另一个 owner（保留 1 名）", async () => {
     (prisma.admin.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([
       { id: TARGET_ID, role: "owner", status: "ACTIVE" },
     ]);
     (prisma.admin.count as ReturnType<typeof vi.fn>).mockResolvedValue(2);
+
+    const res = await POST(
+      createPostRequest({ ids: [TARGET_ID], action: "delete" }),
+      OWNER as never
+    );
+
+    expect(res.status).toBe(200);
+    expect(prisma.admin.update).toHaveBeenCalled();
+  });
+
+  it("只剩 1 名在职 owner 时拒绝删除最后一个 owner", async () => {
+    (prisma.admin.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([
+      { id: TARGET_ID, role: "owner", status: "ACTIVE" },
+    ]);
+    (prisma.admin.count as ReturnType<typeof vi.fn>).mockResolvedValue(1);
 
     const res = await POST(
       createPostRequest({ ids: [TARGET_ID], action: "delete" }),
@@ -453,6 +511,8 @@ describe("凭证类变更收归 owner", () => {
       id: TARGET_ID,
       role: "admin",
       permissions: [],
+      email: "target@test.com",
+      status: "ACTIVE",
     });
     (prisma.admin.count as ReturnType<typeof vi.fn>).mockResolvedValue(2);
     (prisma.admin.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue(null);
@@ -486,7 +546,7 @@ describe("凭证类变更收归 owner", () => {
     expect(prisma.admin.update).not.toHaveBeenCalled();
   });
 
-  it("owner 修改他人密码允许（并吊销会话）", async () => {
+  it("owner 修改他人密码允许（并吊销会话、清除锁定、要求首次改密）", async () => {
     const res = await PUT(
       createRequest({ id: TARGET_ID, password: "NewPassw0rd!" }),
       OWNER as never
@@ -495,9 +555,198 @@ describe("凭证类变更收归 owner", () => {
     expect(res.status).toBe(200);
     expect(prisma.admin.update).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ tokenVersion: { increment: 1 } }),
+        data: expect.objectContaining({
+          tokenVersion: { increment: 1 },
+          mustChangePassword: true,
+        }),
       })
     );
+    expect(prisma.loginAttempt.deleteMany).toHaveBeenCalledWith({
+      where: { identifier: expect.any(String), type: "admin", success: false },
+    });
+    expect(finishAuditLog).toHaveBeenCalledWith(
+      "audit-1",
+      "SUCCESS",
+      expect.objectContaining({ clearedLoginAttempts: 0 }),
+      TARGET_ID
+    );
+  });
+
+  it("目标 owner 未启用 TOTP 时拒绝修改其密码或邮箱", async () => {
+    (prisma.admin.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: TARGET_ID,
+      email: "owner2@test.com",
+      role: "owner",
+      status: "ACTIVE",
+      permissions: [],
+      totpEnabled: false,
+      totpSecret: null,
+      totpResetRequired: false,
+    });
+    (prisma.admin.count as ReturnType<typeof vi.fn>).mockResolvedValue(3);
+
+    for (const body of [
+      { id: TARGET_ID, password: "NewPassw0rd!" },
+      { id: TARGET_ID, email: "owner2-new@test.com" },
+    ]) {
+      const res = await PUT(createRequest(body), OWNER as never);
+      const data = await res.json();
+      expect(res.status).toBe(409);
+      expect(data.error.code).toBe("TARGET_TOTP_REQUIRED");
+    }
+    expect(prisma.admin.update).not.toHaveBeenCalled();
+  });
+
+  it("不足 3 名 owner 时允许重置未启用 TOTP 的其他 owner 密码", async () => {
+    (prisma.admin.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: TARGET_ID,
+      email: "owner2@test.com",
+      role: "owner",
+      status: "ACTIVE",
+      permissions: [],
+      totpEnabled: false,
+      totpSecret: null,
+      totpResetRequired: false,
+    });
+    (prisma.admin.count as ReturnType<typeof vi.fn>).mockResolvedValue(2);
+    (prisma.admin.update as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: TARGET_ID,
+      email: "owner2@test.com",
+      name: "Owner 2",
+      role: "owner",
+      permissions: [],
+      status: "ACTIVE",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const res = await PUT(
+      createRequest({ id: TARGET_ID, password: "NewPassw0rd!" }),
+      OWNER as never
+    );
+
+    expect(res.status).toBe(200);
+    expect(prisma.admin.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          tokenVersion: { increment: 1 },
+          mustChangePassword: true,
+        }),
+      })
+    );
+    expect(finishAuditLog).toHaveBeenCalledWith(
+      "audit-1",
+      "SUCCESS",
+      expect.objectContaining({ ownerCredentialRecoveryMode: "two_owner_direct" }),
+      TARGET_ID
+    );
+  });
+
+  it("目标 owner 已启用 TOTP 时允许其他 owner 修改其密码和邮箱", async () => {
+    (prisma.admin.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: TARGET_ID,
+      email: "owner2@test.com",
+      role: "owner",
+      status: "ACTIVE",
+      permissions: [],
+      totpEnabled: true,
+      totpSecret: "encrypted-secret",
+      totpResetRequired: false,
+    });
+    (prisma.admin.count as ReturnType<typeof vi.fn>).mockResolvedValue(3);
+    (prisma.admin.update as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: TARGET_ID,
+      email: "owner2-new@test.com",
+      name: "Owner 2",
+      role: "owner",
+      permissions: [],
+      status: "ACTIVE",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const passwordRes = await PUT(
+      createRequest({ id: TARGET_ID, password: "NewPassw0rd!" }),
+      OWNER as never
+    );
+    expect(passwordRes.status).toBe(200);
+    expect(prisma.admin.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          tokenVersion: { increment: 1 },
+          mustChangePassword: true,
+        }),
+      })
+    );
+
+    const emailRes = await PUT(
+      createRequest({ id: TARGET_ID, email: "owner2-new@test.com" }),
+      OWNER as never
+    );
+    expect(emailRes.status).toBe(200);
+    expect(prisma.adminEmailHistory.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ adminId: TARGET_ID, email: "owner2@test.com" }),
+      })
+    );
+  });
+
+  it("目标 owner 处于 TOTP 待重置状态时仍允许重置密码（登录仍需恢复码）", async () => {
+    (prisma.admin.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: TARGET_ID,
+      email: "owner2@test.com",
+      role: "owner",
+      status: "ACTIVE",
+      permissions: [],
+      totpEnabled: false,
+      totpSecret: null,
+      totpResetRequired: true,
+    });
+    (prisma.admin.count as ReturnType<typeof vi.fn>).mockResolvedValue(3);
+    (prisma.admin.update as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: TARGET_ID,
+      email: "owner2@test.com",
+      name: "Owner 2",
+      role: "owner",
+      permissions: [],
+      status: "ACTIVE",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const res = await PUT(
+      createRequest({ id: TARGET_ID, password: "NewPassw0rd!" }),
+      OWNER as never
+    );
+
+    expect(res.status).toBe(200);
+    expect(prisma.admin.update).toHaveBeenCalled();
+  });
+
+  it("owner 仍可修改其他 owner 的姓名（非凭证变更）", async () => {
+    (prisma.admin.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: TARGET_ID,
+      email: "owner2@test.com",
+      role: "owner",
+      status: "ACTIVE",
+      permissions: [],
+    });
+    (prisma.admin.count as ReturnType<typeof vi.fn>).mockResolvedValue(3);
+    (prisma.admin.update as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: TARGET_ID,
+      email: "owner2@test.com",
+      name: "Owner 2",
+      role: "owner",
+      permissions: [],
+      status: "ACTIVE",
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const res = await PUT(createRequest({ id: TARGET_ID, name: "Owner 2" }), OWNER as never);
+
+    expect(res.status).toBe(200);
+    expect(prisma.admin.update).toHaveBeenCalled();
   });
 });
 
@@ -507,6 +756,8 @@ describe("PUT /api/admin/admins（自锁与凭证安全）", () => {
     (prisma.admin.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: TARGET_ID,
       role: "admin",
+      email: "target@test.com",
+      status: "ACTIVE",
     });
     (prisma.admin.count as ReturnType<typeof vi.fn>).mockResolvedValue(2);
     (prisma.admin.findFirst as ReturnType<typeof vi.fn>).mockResolvedValue(null);
@@ -658,6 +909,33 @@ describe("PUT /api/admin/admins（自锁与凭证安全）", () => {
     expect(res.status).toBe(409);
     expect(data.error.code).toBe("LAST_OWNER");
     expect(prisma.admin.update).not.toHaveBeenCalled();
+  });
+
+  it("只有 2 名在职 owner 时允许降级另一个 owner（保留 1 名）", async () => {
+    (prisma.admin.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: TARGET_ID,
+      role: "owner",
+      status: "ACTIVE",
+    });
+    (prisma.admin.count as ReturnType<typeof vi.fn>).mockResolvedValue(2);
+    (prisma.admin.update as ReturnType<typeof vi.fn>).mockResolvedValue({
+      id: TARGET_ID,
+      email: "target@test.com",
+      name: "Target",
+      role: "admin",
+      permissions: [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const res = await PUT(createRequest({ id: TARGET_ID, role: "admin" }), OWNER as never);
+
+    expect(res.status).toBe(200);
+    expect(prisma.admin.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ tokenVersion: { increment: 1 } }),
+      })
+    );
   });
 
   it("已禁用 owner 的普通角色整理不受 3 owner 阈值误拦", async () => {

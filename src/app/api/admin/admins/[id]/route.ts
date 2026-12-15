@@ -6,7 +6,7 @@ import { NextResponse } from "next/server";
 import { withAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
-import { beginAuditLog, finishAuditLog } from "@/lib/audit";
+import { beginAuditLog, finishAuditLog, finishAuditLogTx } from "@/lib/audit";
 import { deleteAdminsSafely } from "@/lib/admin-safety";
 import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
 import { requireAdminStepUp } from "@/lib/admin-totp";
@@ -97,7 +97,8 @@ export const DELETE = withAuth(
         );
       }
 
-      // 委派边界 + owner 保护 + 最后 owner 原子保护统一在 deleteAdminsSafely 内完成
+      // 委派边界 + owner 保护 + 最后 owner 原子保护统一在 deleteAdminsSafely 内完成；
+      // 成功审计在同一事务内完成，避免“已删除但审计缺失”。
       let result: Awaited<ReturnType<typeof deleteAdminsSafely>>;
       try {
         result = await deleteAdminsSafely({
@@ -106,6 +107,22 @@ export const DELETE = withAuth(
           actorOverrides: admin.permissionOverrides ?? [],
           targetIds: [id],
           reason,
+          onDeleted: async (tx, deleted) => {
+            const target = deleted[0];
+            if (!target) return;
+            await finishAuditLogTx(
+              tx,
+              auditId,
+              "SUCCESS",
+              {
+                email: target.email,
+                name: target.name,
+                role: target.role,
+                reason: reason || null,
+              },
+              target.id
+            );
+          },
         });
       } catch (error) {
         await finishAuditLog(auditId, "FAILURE", { error: "EXCEPTION" });
@@ -145,13 +162,9 @@ export const DELETE = withAuth(
         }
       );
 
-      await finishAuditLog(auditId, "SUCCESS", {
-        email: deletedAdmin.email,
-        name: deletedAdmin.name,
-        role: deletedAdmin.role,
-        reason: reason || null,
-        subsiteRevocations,
-      });
+      if (subsiteRevocations.length > 0) {
+        await finishAuditLog(auditId, "SUCCESS", { subsiteRevocations });
+      }
 
       return NextResponse.json({ success: true });
     } catch (error) {

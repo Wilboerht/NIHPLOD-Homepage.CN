@@ -8,6 +8,7 @@ import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
 import { canAccessEmailAccount } from "@/lib/email/access";
 import { isEmailAttachmentBlocked } from "@/lib/email/antivirus";
+import { auditEmailRead } from "@/lib/email/read-audit";
 import { apiConsole } from "@/lib/logger";
 import {
   buildContentDisposition,
@@ -44,9 +45,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       request,
       inline ? "email:inline" : "email:attachment",
       admin.id,
-      inline
-        ? { maxRequests: 600, windowMs: 60 * 1000 }
-        : { maxRequests: 120, windowMs: 60 * 1000 }
+      inline ? { maxRequests: 600, windowMs: 60 * 1000 } : { maxRequests: 120, windowMs: 60 * 1000 }
     );
     if (limited) return limited;
 
@@ -61,7 +60,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         storageKey: true,
         scanStatus: true,
         scanSignature: true,
-        message: { select: { account: { select: { allowedRoles: true } } } },
+        message: {
+          select: { id: true, subject: true, account: { select: { allowedRoles: true } } },
+        },
       },
     });
     if (!attachment) {
@@ -89,6 +90,26 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           },
         },
         { status: 451, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    try {
+      await auditEmailRead({
+        admin,
+        request,
+        action: "email_attachment_download",
+        targetId: attachment.message.id,
+        targetLabel: attachment.filename?.slice(0, 200) || attachment.message.id,
+        detail: { attachmentId: id, inline, contentType: attachment.contentType },
+      });
+    } catch (error) {
+      apiConsole.error("[AdminEmail] 附件读取审计失败:", error);
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝下载附件" },
+        },
+        { status: 503, headers: NO_STORE_HEADERS }
       );
     }
 

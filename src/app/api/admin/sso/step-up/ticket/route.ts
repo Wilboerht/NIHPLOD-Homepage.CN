@@ -1,9 +1,14 @@
 ﻿import { NextRequest, NextResponse } from "next/server";
+import { readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { z } from "zod";
 import { withAuth, getCurrentAdminSession } from "@/lib/auth";
 import { getAdminSsoClient } from "@/lib/admin-sso-clients";
 import { signAdminStepUpTicket } from "@/lib/admin-sso";
-import { BA_STEP_UP_ACTION_LABELS, isBaStepUpAction, baStepUpPermission } from "@/lib/admin-step-up-actions";
+import {
+  BA_STEP_UP_ACTION_LABELS,
+  isBaStepUpAction,
+  baStepUpPermission,
+} from "@/lib/admin-step-up-actions";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { requireFreshAdminTotp } from "@/lib/admin-totp";
 import { createAuditLog, createAuditLogStrict } from "@/lib/audit";
@@ -35,7 +40,7 @@ export const POST = withAuth(async (request: NextRequest, admin) => {
 
   let parsed: z.infer<typeof bodySchema>;
   try {
-    parsed = bodySchema.parse(await request.json());
+    parsed = bodySchema.parse(await readJsonBodyCappedOrNull(request));
   } catch {
     return jsonError("INVALID_PARAMS", "二次验证请求参数无效", 400);
   }
@@ -146,6 +151,3 @@ export const POST = withAuth(async (request: NextRequest, admin) => {
     { headers: { "Cache-Control": "no-store" } }
   );
 });
-
-
-

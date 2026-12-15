@@ -5,7 +5,7 @@ import { withAuth, checkAdminRateLimit } from "@/lib/auth";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { requireAdminStepUp } from "@/lib/admin-totp";
-import { beginAuditLog, finishAuditLog } from "@/lib/audit";
+import { beginAuditLog, finishAuditLog, finishAuditLogTx } from "@/lib/audit";
 import {
   ADMIN_TOTP_RECOVERY_TTL_MINUTES,
   createAdminTotpRecovery,
@@ -106,18 +106,27 @@ export const POST = withAuth<NextRequest, { params: Promise<{ id: string }> }, N
         );
       }
 
+      let ownerRecoveryMode: "two_owner_direct" | undefined;
       if (target.role === "owner") {
-        return NextResponse.json(
-          {
-            success: false,
-            error: {
-              code: "APPROVAL_REQUIRED",
-              message: "为其他 owner 签发恢复码需要另一名 owner 审批",
-              details: { policyKey: "totp.recovery.issue", adminId: target.id },
+        const activeOwnerCount = await prisma.admin.count({
+          where: { role: "owner", status: "ACTIVE", deletedAt: null },
+        });
+        if (activeOwnerCount >= 3) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: {
+                code: "APPROVAL_REQUIRED",
+                message: "为其他 owner 签发恢复码需要另一名 owner 审批",
+                details: { policyKey: "totp.recovery.issue", adminId: target.id },
+              },
             },
-          },
-          { status: 403 }
-        );
+            { status: 403 }
+          );
+        }
+        // 不足 3 名在职 owner（实际为 2 名）时，允许另一名 owner 直接签发恢复码；
+        // 操作者仍需通过 step-up TOTP，且恢复码登录仍必须持有目标密码。
+        ownerRecoveryMode = "two_owner_direct";
       }
 
       // 恢复码签发属于管理员安全操作：始终要求 step-up，不受资金开关影响
@@ -128,6 +137,7 @@ export const POST = withAuth<NextRequest, { params: Promise<{ id: string }> }, N
         targetEmail: target.email,
         reason: parsed.data.reason,
         expiresInMinutes: ADMIN_TOTP_RECOVERY_TTL_MINUTES,
+        ...(ownerRecoveryMode ? { ownerRecoveryMode } : {}),
       };
       const auditId = await beginAuditLog({
         action: "admin_totp_recovery_issued",
@@ -153,16 +163,22 @@ export const POST = withAuth<NextRequest, { params: Promise<{ id: string }> }, N
         );
       }
 
-      const recovery = await createAdminTotpRecovery({
-        adminId: target.id,
-        createdBy: admin.id,
-        reason: parsed.data.reason,
-      }).catch(async (error) => {
+      let recovery: { code: string; expiresAt: Date };
+      try {
+        recovery = await prisma.$transaction(async (tx) => {
+          const created = await createAdminTotpRecovery({
+            adminId: target.id,
+            createdBy: admin.id,
+            reason: parsed.data.reason,
+            tx,
+          });
+          await finishAuditLogTx(tx, auditId, "SUCCESS", auditDetail, target.id);
+          return created;
+        });
+      } catch (error) {
         await finishAuditLog(auditId, "FAILURE", auditDetail);
         throw error;
-      });
-
-      await finishAuditLog(auditId, "SUCCESS", auditDetail);
+      }
 
       return NextResponse.json(
         {

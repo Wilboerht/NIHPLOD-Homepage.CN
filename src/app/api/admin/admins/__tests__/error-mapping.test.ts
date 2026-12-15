@@ -21,6 +21,9 @@ const { prismaMock } = vi.hoisted(() => {
       findFirst: vi.fn().mockResolvedValue(null),
       create: vi.fn().mockResolvedValue({}),
     },
+    loginAttempt: {
+      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
   };
   prisma.$transaction = vi.fn(async (fn: (tx: unknown) => Promise<unknown>) => fn(prisma));
   prisma.$executeRaw = vi.fn().mockResolvedValue([]);
@@ -56,11 +59,15 @@ vi.mock("@/lib/password", async () => {
   };
 });
 
-vi.mock("@/lib/audit", () => ({
-  createAuditLog: vi.fn().mockResolvedValue(true),
-  beginAuditLog: vi.fn().mockResolvedValue("audit-1"),
-  finishAuditLog: vi.fn().mockResolvedValue(true),
-}));
+vi.mock("@/lib/audit", () => {
+  const finish = vi.fn().mockResolvedValue(true);
+  return {
+    createAuditLog: vi.fn().mockResolvedValue(true),
+    beginAuditLog: vi.fn().mockResolvedValue("audit-1"),
+    finishAuditLog: finish,
+    finishAuditLogTx: (_tx: unknown, ...args: unknown[]) => finish(...args),
+  };
+});
 vi.mock("@/lib/token-blacklist", () => ({
   blacklistAdminTokens: vi.fn().mockResolvedValue(undefined),
 }));

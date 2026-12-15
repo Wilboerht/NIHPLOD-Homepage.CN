@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBodyCappedOrDefault } from "@/lib/request-body";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
+import { requireAdminStepUp } from "@/lib/admin-totp";
 import { createAuditLog } from "@/lib/audit";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
@@ -36,8 +38,10 @@ export async function POST(request: NextRequest) {
     if (!validateCSRFToken(request)) return csrfForbiddenResponse();
     const limited = await checkAdminRateLimit(request, "email:sync", admin.id);
     if (limited) return limited;
+    const stepUp = await requireAdminStepUp(request, admin);
+    if (stepUp) return stepUp;
 
-    const body = await request.json().catch(() => ({}));
+    const body = await readJsonBodyCappedOrDefault<Record<string, unknown>>(request, {});
     const accountId = typeof body?.accountId === "string" ? body.accountId.trim() : "";
     if (accountId && !validateCUID(accountId)) return invalidIdResponse();
     if (accountId) {

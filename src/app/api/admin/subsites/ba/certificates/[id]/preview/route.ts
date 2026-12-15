@@ -6,6 +6,7 @@ import { baActorStream, baCertificateRequest } from "@/lib/ba-certificate-proxy"
 import { prepareCertificateImage, parsePreviewWidth } from "@/lib/ba-certificate-image";
 import { createAuditLogStrict } from "@/lib/audit";
 import { adminAuditContext } from "@/lib/audit-context";
+import { requireAdminStepUp } from "@/lib/admin-totp";
 import { apiConsole } from "@/lib/logger";
 import type { BaCertificateDetail } from "@/lib/ba-certificates";
 
@@ -48,6 +49,24 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
     );
   }
 
+  const revealSensitiveRequested = request.nextUrl.searchParams.get("reveal") === "1";
+  const canViewSensitive = hasAdminPermission(admin, "ba:certificates:sensitive:read");
+  if (revealSensitiveRequested && !canViewSensitive) {
+    return NextResponse.json(
+      { success: false, error: { code: "FORBIDDEN", message: "无权限预览证书完整手机号" } },
+      { status: 403, headers: { "Cache-Control": "no-store, private" } }
+    );
+  }
+  let revealSensitive = false;
+  if (isDraft && revealSensitiveRequested) {
+    const stepUpResponse = await requireAdminStepUp(request, admin);
+    if (stepUpResponse) return stepUpResponse;
+    revealSensitive = true;
+  }
+  const previewPhone = revealSensitive
+    ? (certificate.phone ?? certificate.phoneMasked ?? undefined)
+    : (certificate.phoneMasked ?? undefined);
+
   const result = isDraft
     ? await baActorStream(admin, "/api/internal/admin/certificates/preview", {
         method: "POST",
@@ -55,7 +74,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           draft: {
             companyName: certificate.companyName,
             shopName: certificate.shopName,
-            phone: certificate.phone ?? certificate.phoneMasked ?? undefined,
+            phone: previewPhone,
             scopeText: certificate.scopeText,
             startDate: certificate.startDate,
             endDate: certificate.endDate,
@@ -75,13 +94,18 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       targetType: "ba_certificate",
       targetId: id,
       targetLabel: certificate.certNumber,
-      detail: { draft: isDraft },
-      ...adminAuditContext(admin, request),
+      detail: { draft: isDraft, revealSensitive },
+      ...adminAuditContext(admin, request, {
+        authMethod: revealSensitive ? "step_up" : "session",
+      }),
     });
   } catch (error) {
     apiConsole.error("[BaCertificatePreview] 审计写入失败", error);
     return NextResponse.json(
-      { success: false, error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝预览" } },
+      {
+        success: false,
+        error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝预览" },
+      },
       { status: 503 }
     );
   }

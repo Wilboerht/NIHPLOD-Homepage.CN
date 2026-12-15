@@ -3,7 +3,8 @@ import prisma from "@/lib/prisma";
 import { withAuth, checkAdminRateLimit } from "@/lib/auth";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { hashPassword, passwordSchema } from "@/lib/password";
-import { beginAuditLog, finishAuditLog } from "@/lib/audit";
+import { beginAuditLog, finishAuditLog, finishAuditLogTx } from "@/lib/audit";
+import { clearAdminLoginLockout } from "@/lib/admin-lockout";
 import { apiConsole } from "@/lib/logger";
 import { resolveAdminPermissions } from "@/lib/admin-permissions";
 import { requireSecurityOperationTotp } from "@/lib/admin-totp";
@@ -11,10 +12,7 @@ import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
 import { checkAccountLockout, recordLoginAttempt, clearLoginAttempts } from "@/lib/auth-security";
 import { AUTH_COOKIE_NAME, COOKIE_OPTIONS } from "@/types/auth";
 import { parseAdminJsonBody } from "@/lib/request-body";
-import {
-  ADMIN_STEP_UP_COOKIE_NAME,
-  ADMIN_STEP_UP_COOKIE_OPTIONS,
-} from "@/lib/admin-step-up";
+import { ADMIN_STEP_UP_COOKIE_NAME, ADMIN_STEP_UP_COOKIE_OPTIONS } from "@/lib/admin-step-up";
 import {
   ADMIN_TOTP_SETUP_COOKIE_NAME,
   ADMIN_TOTP_SETUP_COOKIE_OPTIONS,
@@ -38,8 +36,7 @@ export const GET = withAuth(async (request: NextRequest, admin) => {
           // 有效权限（含个人覆盖），前端据此渲染导航与操作按钮
           permissions: resolveAdminPermissions(admin.role, admin.permissionOverrides),
           // 是否存在个人权限覆盖；用于侧边栏显示“自定义管理”
-          customized:
-            admin.role !== "owner" && (admin.permissionOverrides?.length ?? 0) > 0,
+          customized: admin.role !== "owner" && (admin.permissionOverrides?.length ?? 0) > 0,
         },
       },
     });
@@ -141,6 +138,7 @@ export const PUT = withAuth(async (request: NextRequest, admin) => {
       }
 
       updateData.password = await hashPassword(data.newPassword);
+      updateData.mustChangePassword = false;
       // 改密后递增会话版本：旧 token 立即永久失效（新登录不受影响）
       updateData.tokenVersion = { increment: 1 };
     }
@@ -174,11 +172,25 @@ export const PUT = withAuth(async (request: NextRequest, admin) => {
       );
     }
 
-    const updatedAdmin = await prisma.admin
-      .update({
-        where: { id: admin.id },
-        data: updateData,
-        select: { id: true, email: true, name: true, role: true },
+    let clearedLoginAttempts = 0;
+    const updatedAdmin = await prisma
+      .$transaction(async (tx) => {
+        if (updateData.password) {
+          clearedLoginAttempts = await clearAdminLoginLockout(admin.email, tx);
+        }
+        const updated = await tx.admin.update({
+          where: { id: admin.id },
+          data: updateData,
+          select: { id: true, email: true, name: true, role: true },
+        });
+        await finishAuditLogTx(
+          tx,
+          auditId,
+          "SUCCESS",
+          { ...auditDetail, clearedLoginAttempts },
+          updated.id
+        );
+        return updated;
       })
       .catch(async (error) => {
         await finishAuditLog(auditId, "FAILURE", auditDetail);
@@ -208,10 +220,9 @@ export const PUT = withAuth(async (request: NextRequest, admin) => {
         )
       : [];
 
-    await finishAuditLog(auditId, "SUCCESS", {
-      ...auditDetail,
-      subsiteRevocations,
-    });
+    if (subsiteRevocations.length > 0) {
+      await finishAuditLog(auditId, "SUCCESS", { subsiteRevocations });
+    }
 
     // 修改密码后 tokenVersion 已递增，全部旧会话（含当前会话）失效。
     // 清除当前 Cookie，要求重新登录；不要写用户级黑名单，否则新登录也会被误拦。

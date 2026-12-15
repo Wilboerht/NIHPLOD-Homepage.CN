@@ -170,7 +170,7 @@ export default function AdvisorReportListPage() {
         description="跨用户查看已关联账号的报告摘要；打开详情会写入审计日志。"
         actions={
           <Button asChild variant="outline" size="sm" leftIcon={<ArrowLeft className="h-4 w-4" />}>
-            <Link href="/admin/subsites/advisor">返回测肤概览</Link>
+            <Link href="/admin/users">返回用户列表</Link>
           </Button>
         }
       />

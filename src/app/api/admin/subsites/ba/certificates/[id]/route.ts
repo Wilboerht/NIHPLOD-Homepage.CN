@@ -6,6 +6,7 @@ import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { parseAdminJsonBody } from "@/lib/request-body";
 import { beginAuditLog, createAuditLogStrict, finishAuditLog } from "@/lib/audit";
 import { adminAuditContext } from "@/lib/audit-context";
+import { requireAdminStepUp } from "@/lib/admin-totp";
 import { apiConsole } from "@/lib/logger";
 import { mapBaError } from "@/lib/ba-complaints";
 import { baCertificateRequest } from "@/lib/ba-certificate-proxy";
@@ -39,26 +40,46 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   );
   if (!result.ok) return mapBaError(result);
   const canViewSensitive = hasAdminPermission(admin, "ba:certificates:sensitive:read");
-  if (canViewSensitive) {
+  const revealSensitiveRequested = request.nextUrl.searchParams.get("reveal") === "1";
+  if (revealSensitiveRequested && !canViewSensitive) {
+    return NextResponse.json(
+      { success: false, error: { code: "FORBIDDEN", message: "无权限查看证书完整手机号" } },
+      { status: 403, headers: NO_STORE }
+    );
+  }
+  let revealSensitive = false;
+  if (revealSensitiveRequested) {
+    const stepUpResponse = await requireAdminStepUp(request, admin);
+    if (stepUpResponse) return stepUpResponse;
+    revealSensitive = true;
+  }
+  if (revealSensitive) {
     try {
       await createAuditLogStrict({
         action: "ba_certificate_view",
         targetType: "ba_certificate",
         targetId: id,
         targetLabel: result.data.certificate.certNumber,
-        detail: { sensitive: Boolean(result.data.certificate.phone) },
-        ...adminAuditContext(admin, request),
+        detail: {
+          sensitive: true,
+          reveal: true,
+          phone: result.data.certificate.phoneMasked ?? null,
+        },
+        ...adminAuditContext(admin, request, { authMethod: "step_up" }),
       });
     } catch (error) {
       apiConsole.error("[BaCertificateView] 审计写入失败", error);
       return NextResponse.json(
-        { success: false, error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝查看" } },
+        {
+          success: false,
+          error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝查看" },
+        },
         { status: 503, headers: NO_STORE }
       );
     }
   }
-  // 无敏感权限时在主站 BFF 层剥离完整手机号，避免依赖子站严格脱敏
-  const data = canViewSensitive
+  // 默认剥离完整手机号；仅显式 reveal=1 且通过 step-up 后返回完整值
+  const data = revealSensitive
     ? result.data
     : {
         ...result.data,
@@ -105,7 +126,10 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   });
   if (!auditId) {
     return NextResponse.json(
-      { success: false, error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝修改" } },
+      {
+        success: false,
+        error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝修改" },
+      },
       { status: 503, headers: NO_STORE }
     );
   }
@@ -131,5 +155,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!result.data?.displayStatus || result.data.displayStatus === "PENDING") {
     notifyBaCertificatePendingReview(result.data, idempotencyKey, admin.name);
   }
-  return NextResponse.json({ success: true, data: result.data }, { headers: NO_STORE });
+  const canViewSensitive = hasAdminPermission(admin, "ba:certificates:sensitive:read");
+  const responseData = canViewSensitive ? result.data : { ...result.data, phone: null };
+  return NextResponse.json({ success: true, data: responseData }, { headers: NO_STORE });
 }

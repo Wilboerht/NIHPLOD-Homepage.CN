@@ -7,6 +7,7 @@ import { requireFreshAdminTotp } from "@/lib/admin-totp";
 import { createAuditLogTx } from "@/lib/audit";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store, private" } as const;
 
@@ -94,7 +95,9 @@ export async function POST(request: NextRequest) {
     const rateLimitResponse = await checkAdminRateLimit(request, "admin-write");
     if (rateLimitResponse) return rateLimitResponse;
 
-    const body = createSchema.parse(await request.json());
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const body = createSchema.parse(bodyResult.data);
     if (body.expiresAt && new Date(body.expiresAt).getTime() <= Date.now()) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_PARAMS", message: "到期时间必须晚于当前时间" } },

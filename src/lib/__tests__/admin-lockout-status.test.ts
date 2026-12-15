@@ -19,7 +19,11 @@ vi.mock("@/lib/auth-security", () => ({
   hashIdentifier: (identifier: string) => `hashed:${identifier}`,
 }));
 
-import { clearAdminLoginLockout, getAdminLockoutStatuses } from "../admin-lockout";
+import {
+  clearAdminLoginLockout,
+  getAdminLockoutStatuses,
+  getRecentAdminFailedIps,
+} from "../admin-lockout";
 
 function failuresAgo(minutes: number[]) {
   return [...minutes]
@@ -51,6 +55,28 @@ describe("admin-lockout 批量状态与解锁", () => {
     expect(statuses.get("locked@test.com")?.locked).toBe(true);
     expect(statuses.get("locked@test.com")?.remainingMinutes).toBeGreaterThan(20);
     expect(statuses.get("free@test.com")?.locked).toBe(false);
+  });
+
+  it("查询最近失败登录 IP 并去重、过滤空值", async () => {
+    mocks.findMany.mockResolvedValue([
+      { ipAddress: "1.2.3.4" },
+      { ipAddress: "1.2.3.4" },
+      { ipAddress: null },
+      { ipAddress: "5.6.7.8" },
+    ]);
+
+    const ips = await getRecentAdminFailedIps("OPS@Example.com");
+
+    expect(ips).toEqual(["1.2.3.4", "5.6.7.8"]);
+    expect(mocks.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          identifier: "hashed:ops@example.com",
+          type: "admin",
+          success: false,
+        }),
+      })
+    );
   });
 
   it("清除管理员登录失败记录时按 admin 类型与规范化邮箱匹配", async () => {

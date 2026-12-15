@@ -28,6 +28,13 @@ vi.mock("@/lib/dpop", () => ({
 vi.mock("@/lib/oauth-constants", () => ({
   getIssuer: vi.fn().mockReturnValue("https://nihplod.cn"),
 }));
+vi.mock("@/lib/consent-status", () => ({
+  getConsentStatus: vi.fn().mockResolvedValue({
+    required: false,
+    missing: [],
+    versions: { privacy: "2026-11-19", terms: "2026-11-19" },
+  }),
+}));
 
 import { authenticateOAuthResourceRequest } from "@/lib/oauth-resource-auth";
 

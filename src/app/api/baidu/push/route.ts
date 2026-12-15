@@ -8,6 +8,8 @@
  * 使用前：在百度站长平台 -> 数据引入 -> 链接提交 -> 找到 token
  */
 import { NextRequest, NextResponse } from "next/server";
+import { BODY_LIMITS } from "@/lib/body-limits";
+import { readJsonBodyCappedOrDefault } from "@/lib/request-body";
 import { timingSafeEqual } from "crypto";
 import { pushUrlsToBaidu } from "@/lib/baidu-push";
 import { submitToIndexNow } from "@/lib/indexnow";
@@ -30,7 +32,11 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "未授权" }, { status: 401 });
   }
 
-  const { urls } = (await request.json()) as { urls: string[] };
+  const { urls } = await readJsonBodyCappedOrDefault<{ urls?: string[] }>(
+    request,
+    { urls: [] },
+    BODY_LIMITS.internalApi
+  );
 
   if (!urls || !Array.isArray(urls) || urls.length === 0) {
     return NextResponse.json({ error: "urls 参数必填" }, { status: 400 });

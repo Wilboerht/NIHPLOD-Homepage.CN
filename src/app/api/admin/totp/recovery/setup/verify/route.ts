@@ -10,10 +10,12 @@ import {
 } from "@/lib/admin-totp-recovery";
 import { decryptTOTPSecret, verifyTOTP } from "@/lib/totp";
 import { consumeAccessTokenOnce } from "@/lib/token-blacklist";
+import { rateLimit } from "@/lib/ratelimit";
 import { revokeAllAdminStepUpGrants } from "@/lib/admin-step-up";
-import { beginAuditLog, finishAuditLog } from "@/lib/audit";
+import { beginAuditLog, finishAuditLog, finishAuditLogTx } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -44,7 +46,20 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const parsed = verifySchema.safeParse(await request.json());
+    const totpLimit = await rateLimit(`totp:admin:${subject.adminId}`, "admin-totp");
+    if (!totpLimit.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "TOTP_RATE_LIMITED", message: "验证码尝试过于频繁，请 5 分钟后再试" },
+        },
+        { status: 429, headers: { "Cache-Control": "no-store" } }
+      );
+    }
+
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsed = verifySchema.safeParse(bodyResult.data);
     if (!parsed.success) {
       return NextResponse.json(
         {
@@ -130,16 +145,6 @@ export async function POST(request: NextRequest) {
     }
 
     const replayKey = `totp:${admin.id}:${parsed.data.code}`;
-    if (!(await consumeAccessTokenOnce(replayKey))) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: { code: "TOTP_INVALID", message: "验证码已被使用，请等待刷新后重试" },
-        },
-        { status: 400 }
-      );
-    }
-
     const auditDetail = {
       action: setupPurpose === "enroll" ? "totp_enabled" : "totp_recovery_enabled",
     };
@@ -188,10 +193,15 @@ export async function POST(request: NextRequest) {
         if (updated.count !== 1) {
           throw new Error("ADMIN_STATE_CHANGED");
         }
+        // 通过 CAS 后再消费一次性验证码：审计不可用/状态冲突不会白烧用户的 TOTP 码
+        if (!(await consumeAccessTokenOnce(replayKey))) {
+          throw new Error("TOTP_INVALID");
+        }
         await tx.adminTotpRecovery.deleteMany({
           where: { adminId: admin.id, usedAt: null },
         });
         await tx.adminTotpRebind.deleteMany({ where: { adminId: admin.id } });
+        await finishAuditLogTx(tx, auditId, "SUCCESS", auditDetail, admin.id);
       });
     } catch (error) {
       await finishAuditLog(auditId, "FAILURE", auditDetail);
@@ -204,6 +214,15 @@ export async function POST(request: NextRequest) {
           { status: 409, headers: { "Cache-Control": "no-store" } }
         );
       }
+      if (error instanceof Error && error.message === "TOTP_INVALID") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: "TOTP_INVALID", message: "验证码已被使用，请等待刷新后重试" },
+          },
+          { status: 400, headers: { "Cache-Control": "no-store" } }
+        );
+      }
       throw error;
     }
     await revokeAllAdminStepUpGrants(admin.id).catch((err) =>
@@ -214,7 +233,6 @@ export async function POST(request: NextRequest) {
       "AdminTOTPRecovery",
       { reason: "admin_totp_recovery_reset" }
     );
-    await finishAuditLog(auditId, "SUCCESS", auditDetail);
 
     const response = NextResponse.json(
       { success: true, data: { message: "二次验证已重新启用，请重新登录" } },

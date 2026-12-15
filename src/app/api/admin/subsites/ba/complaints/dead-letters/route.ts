@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { z } from "zod";
 import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
 import { canReadBaComplaints, hasAdminPermission } from "@/lib/admin-permissions";
@@ -45,7 +46,7 @@ export async function POST(request: NextRequest) {
 
   let body: unknown;
   try {
-    body = await request.json();
+    body = await readJsonBodyCappedOrNull(request);
   } catch {
     return jsonError("INVALID_REQUEST", "请求体格式错误", 400);
   }

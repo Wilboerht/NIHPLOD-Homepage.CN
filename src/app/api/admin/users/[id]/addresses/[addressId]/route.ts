@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBodyCappedOrDefault, readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { apiConsole } from "@/lib/logger";
 import { addressFieldsSchema } from "@/lib/user-address";
 import { requireAdminSupportAccess, supportError, supportReasonSchema } from "@/lib/admin-support";
@@ -23,7 +24,7 @@ export async function PATCH(request: NextRequest, { params }: Context) {
     if (!validateCUID(id) || !validateCUID(addressId)) return invalidIdResponse();
     const parsed = addressFieldsSchema
       .extend({ reason: supportReasonSchema })
-      .safeParse(await request.json().catch(() => null));
+      .safeParse(await readJsonBodyCappedOrNull(request));
     if (!parsed.success)
       return supportError("INVALID_PARAMS", parsed.error.issues[0]?.message || "参数错误");
     const address = await updateUserAddressByAdmin(id, addressId, parsed.data, {
@@ -49,7 +50,9 @@ export async function DELETE(request: NextRequest, { params }: Context) {
     if (!access.ok) return access.response;
     const { id, addressId } = await params;
     if (!validateCUID(id) || !validateCUID(addressId)) return invalidIdResponse();
-    const parsed = supportReasonSchema.safeParse((await request.json().catch(() => ({})))?.reason);
+    const parsed = supportReasonSchema.safeParse(
+      (await readJsonBodyCappedOrDefault<{ reason?: unknown }>(request, {}))?.reason
+    );
     if (!parsed.success) return supportError("INVALID_PARAMS", "请填写操作原因或工单号");
     await deleteUserAddressByAdmin(id, addressId, {
       admin: access.admin,

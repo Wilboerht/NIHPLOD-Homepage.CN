@@ -22,10 +22,7 @@ const NO_STORE_HEADERS = {
 
 export const dynamic = "force-dynamic";
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   if (!validateCSRFToken(request)) return csrfForbiddenResponse();
   try {
     const admin = await verifyAuth(request);
@@ -35,7 +32,10 @@ export async function POST(
         { status: 401 }
       );
     }
-    if (!hasAdminPermission(admin, "applications:sensitive:read")) {
+    if (
+      !hasAdminPermission(admin, "applications:read") ||
+      !hasAdminPermission(admin, "applications:sensitive:read")
+    ) {
       return NextResponse.json(
         { success: false, error: { code: "FORBIDDEN", message: "权限不足：候选人敏感信息查看" } },
         { status: 403 }

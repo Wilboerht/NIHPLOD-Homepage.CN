@@ -51,7 +51,10 @@ export async function GET(request: NextRequest) {
   if (!admin) {
     return NextResponse.json({ success: false, error: { code: "UNAUTHORIZED" } }, { status: 401 });
   }
-  if (!hasAdminPermission(admin, "applications:export")) {
+  if (
+    !hasAdminPermission(admin, "applications:read") ||
+    !hasAdminPermission(admin, "applications:export")
+  ) {
     return NextResponse.json({ success: false, error: { code: "FORBIDDEN" } }, { status: 403 });
   }
   const stepUp = await requireAdminStepUp(request, admin);

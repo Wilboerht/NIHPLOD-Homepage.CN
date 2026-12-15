@@ -9,6 +9,8 @@
  * 见 src/lib/spent-adjustment-applications.ts。
  */
 import { NextRequest, NextResponse } from "next/server";
+import { BODY_LIMITS } from "@/lib/body-limits";
+import { readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { withUserAuth } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
 import { apiConsole } from "@/lib/logger";
@@ -53,7 +55,7 @@ export const POST = withUserAuth(async (request: NextRequest, payload) => {
       );
     }
 
-    const body = await request.json();
+    const body = await readJsonBodyCappedOrNull(request, BODY_LIMITS.defaultJson);
     const parsed = createSpentApplicationSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

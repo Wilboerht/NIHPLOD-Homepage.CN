@@ -19,6 +19,7 @@ import { verifyOAuthClientSecret } from "@/lib/oauth-client";
 import { verifyOAuthAccessToken } from "@/lib/jwt";
 import { getIssuer } from "@/lib/oauth-constants";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
+import { normalizeRateLimitIdentifier } from "@/lib/client-ip";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import {
   isBodyTooLargeError,
@@ -100,7 +101,9 @@ export async function POST(request: NextRequest) {
 
     // 已认证阶段：client 级桶。子站服务端通常共享出口 IP，IP 桶只防未认证滥用；
     // 认证通过后的正常 introspection 流量按 client 塑形，避免多个子站互相挤占。
-    const clientBucket = client.isPublic ? `client:${client_id}:${ip}` : `client:${client_id}`;
+    const clientBucket = client.isPublic
+      ? `client:${client_id}:${normalizeRateLimitIdentifier(ip)}`
+      : `client:${client_id}`;
     const clientLimitResult = await rateLimit(clientBucket, "oauth-introspect");
     if (!clientLimitResult.success) {
       return resJson({ error: "rate_limited", error_description: "子项目请求过于频繁" }, 429);

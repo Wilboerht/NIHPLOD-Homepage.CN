@@ -5,9 +5,11 @@ import { RefreshCw, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
-import { apiPost } from "@/lib/api-client";
+import { apiPost, ApiError } from "@/lib/api-client";
 import { formatDateTimeSeconds as formatDate } from "@/lib/format";
 import { useAdminListQuery } from "@/hooks/useAdminListQuery";
+import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import {
   DataTable,
   ErrorState,
@@ -69,6 +71,9 @@ interface VerifyResult {
 
 function IntegrityContent() {
   const toast = useToast();
+  const { can } = useAdminPermissions();
+  const { requireTotp, totpModal } = useTotpConfirm();
+  const canViewSso = can("sso:read");
   const [verifying, setVerifying] = useState<string | null>(null);
   const {
     data,
@@ -84,10 +89,21 @@ function IntegrityContent() {
   const verify = async (stream: "audit" | "sso", day: string) => {
     setVerifying(`${stream}/${day}`);
     try {
-      const result = await apiPost<VerifyResult>("/api/admin/audit-integrity/verify", {
-        stream,
-        day,
-      });
+      const submit = () =>
+        apiPost<VerifyResult>("/api/admin/audit-integrity/verify", {
+          stream,
+          day,
+        });
+      let result: VerifyResult | null;
+      try {
+        result = await submit();
+      } catch (err) {
+        if (!isTotpRequired(err)) throw err;
+        const verified = await requireTotp(err instanceof ApiError ? err.code : undefined);
+        if (!verified) return;
+        result = await submit();
+      }
+      if (!result) return;
       if (result.verified) {
         toast.success(
           `${stream}/${day} 校验通过${result.archiveVerified ? "（归档已校验）" : "（未归档）"}`
@@ -263,7 +279,11 @@ function IntegrityContent() {
       ) : data ? (
         <DataTable
           columns={columns}
-          data={Array.isArray(data.anchors) ? data.anchors : []}
+          data={
+            Array.isArray(data.anchors)
+              ? data.anchors.filter((anchor) => canViewSso || anchor.stream !== "sso")
+              : []
+          }
           loading={loading}
           rowKey="id"
           emptyText="暂无锚点"
@@ -317,6 +337,7 @@ function IntegrityContent() {
           加载中...
         </div>
       )}
+      {totpModal}
     </PageStack>
   );
 }

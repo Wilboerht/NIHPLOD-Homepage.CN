@@ -5,8 +5,14 @@ import { hasAdminPermission, resolveAdminPermissions } from "@/lib/admin-permiss
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { requireAdminStepUp } from "@/lib/admin-totp";
-import { beginAuditLog, finishAuditLog } from "@/lib/audit";
-import { checkAdminLockout, clearAdminLoginLockout } from "@/lib/admin-lockout";
+import { beginAuditLog, finishAuditLog, finishAuditLogTx } from "@/lib/audit";
+import {
+  checkAdminLockout,
+  clearAdminLoginLockout,
+  getRecentAdminFailedIps,
+} from "@/lib/admin-lockout";
+import { normalizeAdminEmail } from "@/lib/admin-email";
+import { clearRateLimit } from "@/lib/ratelimit";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -27,7 +33,7 @@ export const POST = withAuth<NextRequest, { params: Promise<{ id: string }> }, N
         );
       }
 
-      const rateLimitResponse = await checkAdminRateLimit(request, "admin-unlock-login");
+      const rateLimitResponse = await checkAdminRateLimit(request, "admin-unlock-login", admin.id);
       if (rateLimitResponse) return rateLimitResponse;
 
       const { id } = await context.params;
@@ -81,15 +87,36 @@ export const POST = withAuth<NextRequest, { params: Promise<{ id: string }> }, N
       if (stepUpResponse) return stepUpResponse;
 
       const before = await checkAdminLockout(target.email);
+      if (!before.locked) {
+        return NextResponse.json({
+          success: true,
+          data: {
+            unlocked: false,
+            wasLocked: false,
+            clearedAttempts: 0,
+            clearedLoginRateLimitBuckets: 0,
+            clearedTotpRateLimit: false,
+            message: "当前未处于登录锁定状态",
+          },
+        });
+      }
+
+      const failedIps = await getRecentAdminFailedIps(target.email).catch((error) => {
+        apiConsole.warn("[AdminAdmins] 查询失败登录 IP 失败:", error);
+        return [] as string[];
+      });
       const auditId = await beginAuditLog({
         action: "unlock_admin_login",
         targetType: "admin",
         targetId: target.id,
+        targetLabel: `${target.name} (${target.email})`,
         detail: {
           targetEmail: target.email,
           targetName: target.name,
+          targetRole: target.role,
+          targetStatus: target.status,
           wasLocked: before.locked,
-          remainingMinutes: before.remainingMinutes,
+          remainingMinutesBefore: before.remainingMinutes,
         },
         actorType: "ADMIN",
         actorEmail: admin.email,
@@ -110,31 +137,68 @@ export const POST = withAuth<NextRequest, { params: Promise<{ id: string }> }, N
         );
       }
 
+      let clearedAttempts = 0;
       try {
-        const clearedAttempts = await clearAdminLoginLockout(target.email);
-        const unlocked = before.locked;
-        const message = unlocked
-          ? "已解除登录锁定"
-          : clearedAttempts > 0
-            ? "已清除登录失败记录"
-            : "当前未处于登录锁定状态";
-        await finishAuditLog(auditId, "SUCCESS", {
-          wasLocked: before.locked,
-          clearedAttempts,
-        });
-        return NextResponse.json({
-          success: true,
-          data: {
-            unlocked,
-            wasLocked: before.locked,
-            clearedAttempts,
-            message,
-          },
+        // 清除失败登录记录与成功审计同事务，避免“已解锁但审计缺失/仍 PENDING”
+        clearedAttempts = await prisma.$transaction(async (tx) => {
+          const count = await clearAdminLoginLockout(target.email, tx);
+          await finishAuditLogTx(
+            tx,
+            auditId,
+            "SUCCESS",
+            { unlocked: before.locked, clearedAttempts: count },
+            target.id
+          );
+          return count;
         });
       } catch (error) {
         await finishAuditLog(auditId, "FAILURE", { error: "EXCEPTION" });
         throw error;
       }
+
+      let clearedLoginRateLimitBuckets = 0;
+      for (const ip of failedIps) {
+        try {
+          clearedLoginRateLimitBuckets += await clearRateLimit(ip, "admin-login");
+        } catch (error) {
+          apiConsole.warn("[AdminAdmins] 清除管理员登录 IP 限流失败:", error);
+        }
+      }
+      let clearedTotpRateLimit = false;
+      try {
+        const cleared = await clearRateLimit(
+          `totp:${normalizeAdminEmail(target.email)}`,
+          "admin-totp"
+        );
+        clearedTotpRateLimit = cleared > 0;
+      } catch (error) {
+        apiConsole.warn("[AdminAdmins] 清除管理员 TOTP 限流失败:", error);
+      }
+
+      const unlocked = before.locked;
+      const message = unlocked
+        ? "已解除登录锁定"
+        : clearedAttempts > 0
+          ? "已清除登录失败记录"
+          : "当前未处于登录锁定状态";
+      // 成功审计已在事务内落库；此处补充内存/限流桶清理结果（失败不改变已成功状态）
+      await finishAuditLog(auditId, "SUCCESS", {
+        unlocked,
+        clearedAttempts,
+        clearedLoginRateLimitBuckets,
+        clearedTotpRateLimit,
+      });
+      return NextResponse.json({
+        success: true,
+        data: {
+          unlocked,
+          wasLocked: before.locked,
+          clearedAttempts,
+          clearedLoginRateLimitBuckets,
+          clearedTotpRateLimit,
+          message,
+        },
+      });
     } catch (error) {
       apiConsole.error("[AdminAdmins] 解除登录锁定异常:", error);
       return NextResponse.json(

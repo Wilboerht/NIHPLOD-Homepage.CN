@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
+import { requireAdminStepUp } from "@/lib/admin-totp";
 import { createAuditLogStrict } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { repairMissingEmailAttachments } from "@/lib/email/repair";
@@ -30,6 +31,8 @@ export async function POST(request: NextRequest) {
     if (!validateCSRFToken(request)) return csrfForbiddenResponse();
     const limited = await checkAdminRateLimit(request, "email:accounts", admin.id);
     if (limited) return limited;
+    const stepUp = await requireAdminStepUp(request, admin);
+    if (stepUp) return stepUp;
 
     await createAuditLogStrict({
       action: "email_attachment_repair",

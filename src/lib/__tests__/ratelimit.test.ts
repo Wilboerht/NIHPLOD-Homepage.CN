@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { rateLimit, dualRateLimit } from "@/lib/ratelimit";
+import { rateLimit, dualRateLimit, clearRateLimit } from "@/lib/ratelimit";
 import { prisma } from "@/lib/prisma";
 
 vi.mock("@/lib/prisma", () => ({
@@ -100,6 +100,30 @@ describe("rateLimit", () => {
 
     expect(first.success).toBe(true);
     expect(second.success).toBe(false);
+  });
+
+  it("clearRateLimit 清除内存限流桶后恢复额度", async () => {
+    const options = { maxRequests: 1, windowMs: 60000 };
+    const identifier = "clear-memory-1";
+
+    expect((await rateLimit(identifier, "default", options)).success).toBe(true);
+    expect((await rateLimit(identifier, "default", options)).success).toBe(false);
+
+    await clearRateLimit(identifier, "default");
+
+    expect((await rateLimit(identifier, "default", options)).success).toBe(true);
+  });
+
+  it("数据库模式 clearRateLimit 删除对应 RateLimitRecord", async () => {
+    process.env.RATE_LIMIT_STORAGE = "database";
+    vi.mocked(prisma.rateLimitRecord.deleteMany).mockResolvedValue({ count: 2 } as never);
+
+    const cleared = await clearRateLimit("1.2.3.4", "admin-login");
+
+    expect(cleared).toBe(2);
+    expect(prisma.rateLimitRecord.deleteMany).toHaveBeenCalledWith({
+      where: { key: "admin-login:1.2.3.4" },
+    });
   });
 });
 

@@ -3,6 +3,22 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const pkg = require("./package.json");
 
+const aliOssPublicDomain = process.env.ALI_OSS_PUBLIC_DOMAIN?.trim();
+const aliOssBucket = process.env.ALI_OSS_BUCKET?.trim();
+const aliOssRegion = process.env.ALI_OSS_REGION?.trim() || "oss-cn-hangzhou";
+const allowedRemoteImageHosts = [
+  "nihplod.cn",
+  "www.nihplod.cn",
+  ...(aliOssPublicDomain ? [aliOssPublicDomain] : []),
+  ...(aliOssBucket ? [`${aliOssBucket}.${aliOssRegion}.aliyuncs.com`] : []),
+  ...(process.env.NEXT_PUBLIC_APP_URL
+    ? [(() => { try { return new URL(process.env.NEXT_PUBLIC_APP_URL).hostname; } catch { return ""; } })()]
+    : []),
+  ...(process.env.NEXT_PUBLIC_WWW_URL
+    ? [(() => { try { return new URL(process.env.NEXT_PUBLIC_WWW_URL).hostname; } catch { return ""; } })()]
+    : []),
+].filter((host, index, all) => Boolean(host) && all.indexOf(host) === index);
+
 // 安全头配置
 const securityHeaders = [
   {
@@ -117,14 +133,10 @@ const nextConfig = {
     ],
     // 允许的图片域名
     remotePatterns: [
-      {
+      ...allowedRemoteImageHosts.map((hostname) => ({
         protocol: "https",
-        hostname: "**.nihplod.cn",
-      },
-      {
-        protocol: "https",
-        hostname: "nihplod.cn",
-      },
+        hostname,
+      })),
       {
         protocol: "https",
         hostname: "images.unsplash.com",
@@ -132,10 +144,6 @@ const nextConfig = {
       {
         protocol: "https",
         hostname: "wp-cdn.4ce.cn",
-      },
-      {
-        protocol: "https",
-        hostname: "**.aliyuncs.com",
       },
     ],
     // 允许的图片质量（Next 16 默认仅 [75]；商品主图使用 90）

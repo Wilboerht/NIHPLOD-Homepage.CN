@@ -3,6 +3,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { UserDetailDrawer } from "../UserDetailDrawer";
+import type { UserDetail } from "../user-detail-types";
 
 const apiGetMock = vi.fn();
 
@@ -78,7 +79,7 @@ const detail = {
     accountDeletion: null,
     createdAt: "2025-01-01T00:00:00.000Z",
     updatedAt: "2026-12-01T00:00:00.000Z",
-  },
+  } as UserDetail,
   points: {
     available: 1200,
     redemptions: [],
@@ -121,6 +122,8 @@ const detail = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  detail.user.wechatUnionId = null;
+  detail.user.externalIdentities = [];
   Object.defineProperty(window, "matchMedia", {
     writable: true,
     value: vi.fn().mockReturnValue({
@@ -176,5 +179,93 @@ describe("UserDetailDrawer", () => {
     fireEvent.click(screen.getAllByRole("tab", { name: "积分与兑换" })[0]);
     expect(await screen.findByText("积分流水")).toBeInTheDocument();
     expect(screen.queryByText("收货地址")).not.toBeInTheDocument();
+  });
+
+  it("旧列为空但身份行有 UnionID 时回退展示身份 UnionID", async () => {
+    detail.user.externalIdentities = [
+      {
+        id: "ei-1",
+        provider: "wechat_miniprogram",
+        subjectId: "mp-openid-1",
+        unionId: "wx-union-1",
+        metadata: { mpClientId: "wechat-mp-skin" },
+        clientName: "测肤小程序",
+        createdAt: "2026-10-14T07:21:20.000Z",
+      },
+    ];
+
+    render(<UserDetailDrawer open userId="u1" onClose={vi.fn()} />);
+    await screen.findByText("测试用户");
+    fireEvent.click(screen.getAllByRole("tab", { name: "账户与安全" })[0]);
+
+    expect((await screen.findAllByText("wx-union-1")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("未获取")).not.toBeInTheDocument();
+  });
+
+  it("旧列与身份行均无 UnionID 时显示未获取及开放平台提示", async () => {
+    detail.user.externalIdentities = [
+      {
+        id: "ei-1",
+        provider: "wechat_miniprogram",
+        subjectId: "mp-openid-1",
+        unionId: null,
+        metadata: { mpClientId: "wechat-mp-skin" },
+        clientName: "测肤小程序",
+        createdAt: "2026-10-14T07:21:20.000Z",
+      },
+    ];
+
+    render(<UserDetailDrawer open userId="u1" onClose={vi.fn()} />);
+    await screen.findByText("测试用户");
+    fireEvent.click(screen.getAllByRole("tab", { name: "账户与安全" })[0]);
+
+    expect(await screen.findByText("未获取")).toBeInTheDocument();
+    expect(screen.getByText(/小程序需绑定微信开放平台账号后重新登录/)).toBeInTheDocument();
+    expect(
+      screen.getByText("未获取 UnionID（小程序需绑定微信开放平台后重新登录）")
+    ).toBeInTheDocument();
+  });
+
+  it("多个不同微信 UnionID 时展示冲突提示", async () => {
+    detail.user.wechatUnionId = "wx-union-a";
+    detail.user.externalIdentities = [
+      {
+        id: "ei-1",
+        provider: "wechat_miniprogram",
+        subjectId: "mp-openid-1",
+        unionId: "wx-union-b",
+        metadata: { mpClientId: "wechat-mp-skin" },
+        clientName: "测肤小程序",
+        createdAt: "2026-10-14T07:21:20.000Z",
+      },
+    ];
+
+    render(<UserDetailDrawer open userId="u1" onClose={vi.fn()} />);
+    await screen.findByText("测试用户");
+    fireEvent.click(screen.getAllByRole("tab", { name: "账户与安全" })[0]);
+
+    expect((await screen.findAllByText("wx-union-a")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("wx-union-b")).length).toBeGreaterThan(0);
+    expect(screen.getByText("存在多个不同 UnionID，请核对绑定来源")).toBeInTheDocument();
+  });
+
+  it("非微信身份的 UnionID 不计入微信 UnionID 展示", async () => {
+    detail.user.externalIdentities = [
+      {
+        id: "ei-dy",
+        provider: "douyin",
+        subjectId: "dy-openid",
+        unionId: "dy-union-1",
+        metadata: { nickname: "抖音用户" },
+        createdAt: "2026-10-14T07:21:20.000Z",
+      },
+    ];
+
+    render(<UserDetailDrawer open userId="u1" onClose={vi.fn()} />);
+    await screen.findByText("测试用户");
+    fireEvent.click(screen.getAllByRole("tab", { name: "账户与安全" })[0]);
+
+    expect(await screen.findByText("未获取")).toBeInTheDocument();
+    expect(screen.getAllByText("dy-union-1")).toHaveLength(1);
   });
 });

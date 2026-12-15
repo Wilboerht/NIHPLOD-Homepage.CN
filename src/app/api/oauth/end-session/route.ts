@@ -18,6 +18,7 @@ import { revokeOAuthClientSessions } from "@/lib/oauth-session-revoke";
 import { logAuthEvent } from "@/lib/auth-logger";
 import { recordSsoEvent } from "@/lib/sso-audit";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
+import { normalizeRateLimitIdentifier } from "@/lib/client-ip";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -55,7 +56,10 @@ export async function GET(request: NextRequest) {
     const ip = getClientIP(request);
     // 独立限流桶：identifier 加前缀与 check-post-logout-uri 端点隔离配额
     // （限流 key 为 `${type}:${identifier}`，复用同一预设的限流参数但不共享计数）
-    const limitResult = await rateLimit(`end-session:${ip}`, "oauth-check-post-logout-uri");
+    const limitResult = await rateLimit(
+      `end-session:${normalizeRateLimitIdentifier(ip)}`,
+      "oauth-check-post-logout-uri"
+    );
     if (!limitResult.success) {
       return NextResponse.json(
         { error: "rate_limited", error_description: "请求过于频繁" },

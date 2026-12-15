@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { apiConsole } from "@/lib/logger";
 import { addressFieldsSchema } from "@/lib/user-address";
 import { requireAdminSupportAccess, supportError, supportReasonSchema } from "@/lib/admin-support";
@@ -17,7 +18,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     if (!validateCUID(id)) return invalidIdResponse();
     const parsed = addressFieldsSchema
       .extend({ reason: supportReasonSchema })
-      .safeParse(await request.json().catch(() => null));
+      .safeParse(await readJsonBodyCappedOrNull(request));
     if (!parsed.success)
       return supportError("INVALID_PARAMS", parsed.error.issues[0]?.message || "参数错误");
     const address = await createUserAddressByAdmin(id, parsed.data, {

@@ -33,6 +33,27 @@ export interface ClientIPOptions {
  * - IPv4-mapped IPv6（::ffff:1.2.3.4）还原为 IPv4
  * - IPv6 归一到 /64（同一用户通常可轮换 2^64 个地址，按 /128 限流可被轻易绕过）
  */
+function normalizeIpIdentifier(identifier: string): string | null {
+  const value = identifier.trim();
+  const version = isIP(value);
+  if (version === 4) return value;
+  if (version !== 6) return null;
+
+  // IPv6 十六进制大小写不敏感；统一小写，避免大小写轮换绕过同一 /64 限流桶。
+  const normalized = value.toLowerCase();
+  const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(normalized);
+  if (mapped && isIP(mapped[1]) === 4) return mapped[1];
+
+  const halves = normalized.split("::");
+  const head = halves[0] ? halves[0].split(":") : [];
+  const tail = halves.length > 1 && halves[1] ? halves[1].split(":") : [];
+  const missing = 8 - (head.length + tail.length);
+  const groups = [...head, ...Array.from({ length: Math.max(0, missing) }, () => "0"), ...tail].map(
+    (group) => group.replace(/^0+/, "") || "0"
+  );
+  return `${groups.slice(0, 4).join(":")}::/64`;
+}
+
 export function normalizeRateLimitIdentifier(identifier: string): string {
   // 复合 key：sms-ip:<ip> / wechat-ip-<ip> 也必须按 IPv6 /64 归一，否则可轮换地址绕过日上限
   if (identifier.startsWith("sms-ip:")) {
@@ -42,27 +63,28 @@ export function normalizeRateLimitIdentifier(identifier: string): string {
     return `wechat-ip-${normalizeRateLimitIdentifier(identifier.slice("wechat-ip-".length))}`;
   }
 
-  const value = identifier.trim();
-  const version = isIP(value);
+  const direct = normalizeIpIdentifier(identifier);
+  if (direct !== null) return direct;
 
-  if (version === 4) return value;
-
-  if (version === 6) {
-    // IPv6 十六进制大小写不敏感；统一小写，避免大小写轮换绕过同一 /64 限流桶。
-    const normalized = value.toLowerCase();
-    const mapped = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(normalized);
-    if (mapped && isIP(mapped[1]) === 4) return mapped[1];
-
-    const halves = normalized.split("::");
-    const head = halves[0] ? halves[0].split(":") : [];
-    const tail = halves.length > 1 && halves[1] ? halves[1].split(":") : [];
-    const missing = 8 - (head.length + tail.length);
-    const groups = [
-      ...head,
-      ...Array.from({ length: Math.max(0, missing) }, () => "0"),
-      ...tail,
-    ].map((group) => group.replace(/^0+/, "") || "0");
-    return `${groups.slice(0, 4).join(":")}::/64`;
+  // 已知固定前缀的复合 key：归一化末尾 IP 部分。
+  // 注意不能对任意字符串做“后缀是否像 IP”的启发式判断——
+  // IPv6 片段本身可能是合法地址（如 client:abc:2001:db8::1 中的 abc:2001:db8::1），
+  // 含动态 client_id 的 key 由调用方在拼接前显式归一化 IP。
+  const prefixes = [
+    "admin-login:",
+    "end-session:",
+    "admin-sso-token-",
+    "admin-sso-status-",
+    "admin-sso-authorize-",
+    "ba-certificate-notify-",
+    "ba-complaint-notify-",
+  ] as const;
+  for (const prefix of prefixes) {
+    if (identifier.startsWith(prefix)) {
+      const suffix = identifier.slice(prefix.length);
+      const normalizedSuffix = normalizeIpIdentifier(suffix);
+      if (normalizedSuffix !== null) return `${prefix}${normalizedSuffix}`;
+    }
   }
 
   return identifier;

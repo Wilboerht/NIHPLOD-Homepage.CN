@@ -12,6 +12,14 @@ import { join } from "path";
 import { tmpdir } from "os";
 import { NextRequest } from "next/server";
 
+vi.mock("@/lib/consent-status", () => ({
+  getConsentStatus: vi.fn().mockResolvedValue({
+    required: false,
+    missing: [],
+    versions: { privacy: "2026-11-19", terms: "2026-11-19" },
+  }),
+}));
+
 vi.mock("@/lib/ratelimit", () => ({
   rateLimit: vi.fn().mockResolvedValue({ success: true }),
   getClientIP: vi.fn().mockReturnValue("127.0.0.1"),
@@ -104,6 +112,7 @@ function imageRequest(auth = true): NextRequest {
 describe("/api/oauth/spent-adjustments/upload", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.OAUTH_SPENT_PII_ALLOWED_CLIENTS = "test-client";
     mockIsBlacklisted.mockReturnValue(false);
     mockVerifyOAuthAccessToken.mockResolvedValue(null);
     mockUserFindUnique.mockResolvedValue({ status: "ACTIVE" });
@@ -176,6 +185,7 @@ describe("/api/oauth/spent-adjustments/upload", () => {
 describe("/api/oauth/spent-adjustments/image", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    process.env.OAUTH_SPENT_PII_ALLOWED_CLIENTS = "test-client";
     mockIsBlacklisted.mockReturnValue(false);
     mockVerifyOAuthAccessToken.mockResolvedValue(null);
     mockUserFindUnique.mockResolvedValue({ status: "ACTIVE" });

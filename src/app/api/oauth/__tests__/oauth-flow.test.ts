@@ -56,6 +56,14 @@ vi.mock("@/lib/privacy-consent", () => ({
   }),
 }));
 
+vi.mock("@/lib/consent-status", () => ({
+  getConsentStatus: vi.fn().mockResolvedValue({
+    required: false,
+    missing: [],
+    versions: { privacy: "2026-11-19", terms: "2026-11-19" },
+  }),
+}));
+
 vi.mock("@/lib/prisma", () => {
   const _flowPrismaClient = {
     oAuthAuthorizationCode: {
