@@ -53,11 +53,18 @@ export async function anonymizeDeletedAdmins(limit = 50): Promise<AnonymizeResul
             totpResetRequired: false,
             totpBackupCodes: null,
             permissions: [],
+            deletionReason: null,
             status: "DISABLED",
             anonymizedAt: now,
           },
         });
         if (updated.count === 0) return false;
+        await Promise.all([
+          tx.adminTotpRecovery.deleteMany({ where: { adminId: candidate.id } }),
+          tx.adminTotpRebind.deleteMany({ where: { adminId: candidate.id } }),
+          tx.adminStepUpGrant.deleteMany({ where: { adminId: candidate.id } }),
+          tx.adminSsoCode.deleteMany({ where: { adminId: candidate.id } }),
+        ]);
 
         // 兼容本次改造前已软删除、仍保留真实邮箱的历史数据
         if (!isAdminTombstoneEmail(candidate.email)) {

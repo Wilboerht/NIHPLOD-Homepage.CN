@@ -157,6 +157,8 @@ export async function POST(request: NextRequest) {
         status: true,
         deletedAt: true,
         totpEnabled: true,
+        totpSecret: true,
+        totpResetRequired: true,
       },
     })
     .catch((error) => {
@@ -178,7 +180,7 @@ export async function POST(request: NextRequest) {
   if (!clientRole) {
     return deny("no_client_access", "无该子站访问权限", 403);
   }
-  if (!isTotpSatisfied(admin.totpEnabled)) {
+  if (!isTotpSatisfied(admin)) {
     return deny("totp_required", "请先开启二次验证", 403);
   }
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -8,14 +8,16 @@ import { CategoryForm } from "@/components/admin/CategoryForm";
 import { CategoriesTable, type CategoryItem } from "@/components/admin/CategoriesTable";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { useToast } from "@/components/ui/Toast";
-import { apiGet, apiPut, apiDelete, ApiError } from "@/lib/api-client";
+import { apiPut, apiDelete, ApiError } from "@/lib/api-client";
 import { apiConsole } from "@/lib/logger";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { ErrorState } from "@/components/admin/ErrorState";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { PageStack } from "@/components/admin";
+
+const EMPTY_CATEGORIES: CategoryItem[] = [];
 
 function AdminCategoriesContent() {
   const { success, error: showError } = useToast();
@@ -36,9 +38,6 @@ function AdminCategoriesContent() {
     }
   };
 
-  const [categories, setCategories] = useState<CategoryItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editingCategory, setEditingCategory] = useState<CategoryItem | null>(null);
   const [deleteConfirm, setDeleteConfirm] = useState<{
@@ -53,24 +52,18 @@ function AdminCategoriesContent() {
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
   // 获取分类列表
-  const fetchCategories = useCallback(async () => {
-    setLoading(true);
-    try {
-      const data = await apiGet<CategoryItem[]>("/api/admin/categories");
-      setCategories(data);
-      setLoadError(false);
-    } catch (error) {
-      apiConsole.error("获取分类失败:", error);
-      setLoadError(true);
-      showError("加载失败，请刷新重试");
-    } finally {
-      setLoading(false);
-    }
-  }, [showError]);
-
-  useEffect(() => {
-    deferInEffect(fetchCategories);
-  }, [fetchCategories]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: fetchCategories,
+    setData,
+  } = useAdminListQuery<CategoryItem[]>({
+    path: "/api/admin/categories",
+    params: {},
+    onError: (message) => apiConsole.error("获取分类失败:", message),
+  });
+  const categories = useMemo(() => (Array.isArray(data) ? data : EMPTY_CATEGORIES), [data]);
 
   // 打开新增弹窗
   const handleAdd = () => {
@@ -95,7 +88,7 @@ function AdminCategoriesContent() {
       if (result === null) return;
       success("分类已删除");
       setDeleteConfirm({ open: false });
-      fetchCategories();
+      void fetchCategories();
     } catch (err) {
       showError(err instanceof Error ? err.message : "删除失败");
     } finally {
@@ -115,8 +108,10 @@ function AdminCategoriesContent() {
       if (result === null) return;
 
       // 更新本地状态
-      setCategories((prev) =>
-        prev.map((cat) => (cat.id === category.id ? { ...cat, visible: nextVisible } : cat))
+      setData((prev) =>
+        Array.isArray(prev)
+          ? prev.map((cat) => (cat.id === category.id ? { ...cat, visible: nextVisible } : cat))
+          : prev
       );
       success(nextVisible ? "分类已显示" : "分类已隐藏");
     } catch (err) {
@@ -128,7 +123,7 @@ function AdminCategoriesContent() {
 
   // 保存排序（本地先行更新，失败恢复）
   const saveOrder = async (updated: CategoryItem[]) => {
-    setCategories(updated);
+    setData(updated);
     setSavingOrder(true);
     try {
       const result = await withStepUp(() =>
@@ -137,13 +132,13 @@ function AdminCategoriesContent() {
         })
       );
       if (result === null) {
-        fetchCategories();
+        void fetchCategories();
         return;
       }
       success("排序已保存");
     } catch {
       showError("保存排序失败");
-      fetchCategories();
+      void fetchCategories();
     } finally {
       setSavingOrder(false);
     }
@@ -194,12 +189,12 @@ function AdminCategoriesContent() {
       />
 
       {/* 分类列表 */}
-      {loadError ? (
+      {error ? (
         <ErrorState
           title="分类加载失败"
-          description="请检查网络后重试"
+          description={error}
           action={
-            <Button variant="outline" size="sm" onClick={fetchCategories}>
+            <Button variant="outline" size="sm" onClick={() => void fetchCategories()}>
               重新加载
             </Button>
           }
@@ -225,7 +220,7 @@ function AdminCategoriesContent() {
       <CategoryForm
         open={formOpen}
         onClose={() => setFormOpen(false)}
-        onSuccess={fetchCategories}
+        onSuccess={() => void fetchCategories()}
         category={editingCategory}
       />
 

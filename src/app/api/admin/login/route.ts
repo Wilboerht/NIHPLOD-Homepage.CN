@@ -24,6 +24,7 @@ import {
   isAdminTotpRecoveryCodeFormat,
   signAdminTotpSetupToken,
 } from "@/lib/admin-totp-recovery";
+import { normalizeAdminEmail } from "@/lib/admin-email";
 
 // 防时序攻击 dummy 哈希（与 password.ts 中 SALT_ROUNDS = 13 保持一致）
 // 懒加载生成，避免冷启动延迟，同时保证与真实密码哈希相同的盐轮数
@@ -193,11 +194,7 @@ export async function POST(request: NextRequest) {
       );
     }
     // 官方主域始终允许，避免环境变量缺失/测试环境误配导致自有域名被拒
-    const allowedHostnames = new Set([
-      new URL(appUrl).hostname,
-      "nihplod.cn",
-      "www.nihplod.cn",
-    ]);
+    const allowedHostnames = new Set([new URL(appUrl).hostname, "nihplod.cn", "www.nihplod.cn"]);
     // 额外允许的 hostname（通过环境变量逗号分隔）
     const extraHosts = process.env.APP_ALLOWED_HOSTS;
     if (extraHosts) {
@@ -277,7 +274,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { email, password, totpCode } = result.data;
+    const { password, totpCode } = result.data;
+    const email = normalizeAdminEmail(result.data.email);
 
     // 4. 账户级防爆破检查（基于 email，持久化到数据库）
     const lockout = await checkAdminLockout(email);
@@ -287,17 +285,22 @@ export async function POST(request: NextRequest) {
           success: false,
           error: {
             code: "ACCOUNT_LOCKED",
-            message: `账户已锁定，请 ${lockout.remainingMinutes} 分钟后再试`,
+            message: `账户已锁定，请 ${lockout.remainingMinutes} 分钟后再试；也可联系其他管理员在「管理员管理」中解除锁定`,
           },
         },
         { status: 429 }
       );
     }
 
-    // 查找管理员
-    const admin = await prisma.admin.findUnique({
+    // 查找管理员：优先规范化邮箱精确匹配；兼容历史未规范化的大小写邮箱记录
+    let admin = await prisma.admin.findUnique({
       where: { email },
     });
+    if (!admin && typeof prisma.admin.findFirst === "function") {
+      admin = await prisma.admin.findFirst({
+        where: { email: { equals: email, mode: "insensitive" } },
+      });
+    }
 
     // 账号已被禁用或软删除：对外与"管理员不存在/密码错误"统一返回 INVALID_CREDENTIALS
     //（防账号枚举），禁用事实仅写入服务端审计日志

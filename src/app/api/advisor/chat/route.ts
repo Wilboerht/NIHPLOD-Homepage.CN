@@ -10,7 +10,7 @@ import {
   hasAdvisorAccess,
   hasAdvisorHumanAccess,
   listMessagesPage,
-  markConversationReadForUser,
+  markConversationReadForUserUpTo,
   readProfileData,
   serializeSupportMessage,
 } from "@/lib/advisor-support";
@@ -64,7 +64,7 @@ export const GET = withUserOrOAuthAuth(async (_request: NextRequest, payload) =>
   const readLimit = await rateLimit(`advisor-chat-read:${user.id}`, "default", {
     maxRequests: 120,
     windowMs: 60 * 1000,
-    storage: "memory",
+    storage: "database",
   });
   if (!readLimit.success) {
     return NextResponse.json(
@@ -81,8 +81,16 @@ export const GET = withUserOrOAuthAuth(async (_request: NextRequest, payload) =>
     getAdvisorAiConsent(user.id),
     getSupportChatImageQuota(user.id),
   ]);
-  if (conversation.userUnreadCount > 0) {
-    await markConversationReadForUser(conversation.id);
+  const newestLoaded = page.messages[page.messages.length - 1];
+  const oldestLoaded = page.messages[0];
+  if (conversation.userUnreadCount > 0 && newestLoaded) {
+    await markConversationReadForUserUpTo(
+      conversation.id,
+      { id: newestLoaded.id, createdAt: newestLoaded.createdAt },
+      oldestLoaded
+        ? { from: { id: oldestLoaded.id, createdAt: oldestLoaded.createdAt } }
+        : {}
+    );
   }
   const aiConsentGranted = consent?.version === ADVISOR_AI_CONSENT_VERSION;
 

@@ -78,7 +78,7 @@ describe("admin-step-up", () => {
       tokenVersion: 3,
       scope: "sensitive",
       expiresAt: new Date(Date.now() + 60_000),
-      admin: { totpEnabled: true },
+      admin: { totpEnabled: true, totpSecret: "encrypted", totpResetRequired: false },
     };
     mocks.findUnique.mockResolvedValue(validRecord);
 
@@ -99,7 +99,15 @@ describe("admin-step-up", () => {
 
     mocks.findUnique.mockResolvedValue({
       ...validRecord,
-      admin: { totpEnabled: false },
+      admin: { totpEnabled: false, totpSecret: "encrypted", totpResetRequired: false },
+    });
+    await expect(
+      verifyAdminStepUpGrant(requestWithToken(token), { id: "admin-1", ver: 3, jti: "jti-1" })
+    ).resolves.toBe(false);
+
+    mocks.findUnique.mockResolvedValue({
+      ...validRecord,
+      admin: { totpEnabled: true, totpSecret: "encrypted", totpResetRequired: true },
     });
     await expect(
       verifyAdminStepUpGrant(requestWithToken(token), { id: "admin-1", ver: 3, jti: "jti-1" })

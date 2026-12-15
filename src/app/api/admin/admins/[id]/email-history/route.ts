@@ -26,7 +26,7 @@ export const GET = withAuth(
         );
       }
 
-      const rateLimitResponse = await checkAdminRateLimit(request, "admin-read");
+      const rateLimitResponse = await checkAdminRateLimit(request, "admin-read", admin.id);
       if (rateLimitResponse) return rateLimitResponse;
 
       const { id } = await params;

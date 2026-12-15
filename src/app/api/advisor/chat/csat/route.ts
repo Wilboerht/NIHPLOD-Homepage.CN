@@ -45,7 +45,7 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
   const limit = await rateLimit(`advisor-csat:${user.id}`, "default", {
     maxRequests: 10,
     windowMs: 60 * 1000,
-    storage: "memory",
+    storage: "database",
   });
   if (!limit.success) {
     return NextResponse.json(

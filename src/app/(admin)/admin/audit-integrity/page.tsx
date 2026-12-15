@@ -1,14 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import { RefreshCw, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { useToast } from "@/components/ui/Toast";
-import { apiGet, apiPost } from "@/lib/api-client";
+import { apiPost } from "@/lib/api-client";
 import { formatDateTimeSeconds as formatDate } from "@/lib/format";
-import { deferInEffect } from "@/hooks/deferInEffect";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import {
   DataTable,
   ErrorState,
@@ -70,32 +69,17 @@ interface VerifyResult {
 
 function IntegrityContent() {
   const toast = useToast();
-  const [data, setData] = useState<IntegrityData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
   const [verifying, setVerifying] = useState<string | null>(null);
-
-  const takeLatest = useLatestRequest();
-  const load = useCallback(async () => {
-    const isLatest = takeLatest();
-    setLoading(true);
-    try {
-      const result = await apiGet<IntegrityData>("/api/admin/audit-integrity");
-      if (!isLatest()) return;
-      setData(result);
-      setLoadError(false);
-    } catch {
-      if (!isLatest()) return;
-      setLoadError(true);
-      toast.error("加载审计完整性失败");
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [toast, takeLatest]);
-
-  useEffect(() => {
-    deferInEffect(load);
-  }, [load]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: load,
+  } = useAdminListQuery<IntegrityData>({
+    path: "/api/admin/audit-integrity",
+    params: {},
+    fallbackErrorMessage: "加载失败，请检查服务状态后重试",
+  });
 
   const verify = async (stream: "audit" | "sso", day: string) => {
     setVerifying(`${stream}/${day}`);
@@ -220,7 +204,7 @@ function IntegrityContent() {
             variant="outline"
             size="sm"
             leftIcon={<RefreshCw className="h-4 w-4" />}
-            onClick={load}
+            onClick={() => void load()}
           >
             刷新
           </Button>
@@ -267,11 +251,11 @@ function IntegrityContent() {
         />
       </PanelCard>
 
-      {loadError ? (
+      {error ? (
         <ErrorState
-          description="加载失败，请检查服务状态后重试"
+          description={error}
           action={
-            <Button variant="outline" size="sm" onClick={load}>
+            <Button variant="outline" size="sm" onClick={() => void load()}>
               重新加载
             </Button>
           }
@@ -279,7 +263,7 @@ function IntegrityContent() {
       ) : data ? (
         <DataTable
           columns={columns}
-          data={data.anchors}
+          data={Array.isArray(data.anchors) ? data.anchors : []}
           loading={loading}
           rowKey="id"
           emptyText="暂无锚点"

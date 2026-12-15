@@ -308,14 +308,40 @@ export function formatSupportMessageForAi(row: {
   return row.senderType === SUPPORT_SENDER.ADMIN ? `【人工顾问】${text}` : text;
 }
 
+export interface SupportMessageCursor {
+  id: string;
+  createdAt: Date;
+}
+
+function supportMessageRangeWhere(
+  from: SupportMessageCursor | null | undefined,
+  to: SupportMessageCursor
+): Prisma.SupportMessageWhereInput {
+  const upper: Prisma.SupportMessageWhereInput = {
+    OR: [
+      { createdAt: { lt: to.createdAt } },
+      { createdAt: to.createdAt, id: { lte: to.id } },
+    ],
+  };
+  if (!from) return upper;
+  const lower: Prisma.SupportMessageWhereInput = {
+    OR: [
+      { createdAt: { gt: from.createdAt } },
+      { createdAt: from.createdAt, id: { gte: from.id } },
+    ],
+  };
+  return { AND: [lower, upper] };
+}
+
 /**
- * 按消息游标标记管理员已读：只标记该消息（含同一毫秒、id 更小）之前的消息，
- * 避免打开长会话时把未加载的历史未读消息全部吞掉。
+ * 按消息游标标记管理员已读：只标记已加载范围 [from, cursor] 内（含两端）的消息；
+ * 前端会传当前已加载的最早消息作为 from，避免打开长会话时把未加载的历史未读全部吞掉。
  */
 export async function markConversationReadForAdminUpToTx(
   tx: Prisma.TransactionClient,
   conversationId: string,
-  cursor: { id: string; createdAt: Date }
+  cursor: SupportMessageCursor,
+  options: { from?: SupportMessageCursor | null; adminId?: string | null } = {}
 ): Promise<number> {
   await lockConversationRow(tx, conversationId);
   await tx.supportMessage.updateMany({
@@ -323,30 +349,41 @@ export async function markConversationReadForAdminUpToTx(
       conversationId,
       senderType: SUPPORT_SENDER.USER,
       readByAdminAt: null,
-      OR: [
-        { createdAt: { lt: cursor.createdAt } },
-        { createdAt: cursor.createdAt, id: { lte: cursor.id } },
-      ],
+      ...supportMessageRangeWhere(options.from ?? cursor, cursor),
     },
     data: { readByAdminAt: new Date() },
   });
   const unread = await tx.supportMessage.count({
     where: { conversationId, senderType: SUPPORT_SENDER.USER, readByAdminAt: null },
   });
+  const conversation = await tx.supportConversation.findUnique({
+    where: { id: conversationId },
+    select: { status: true, assignedAdminId: true },
+  });
+  const shouldRefreshLease = Boolean(
+    options.adminId &&
+      conversation &&
+      conversation.status === SUPPORT_STATUS.HUMAN_ACTIVE &&
+      conversation.assignedAdminId === options.adminId
+  );
   await tx.supportConversation.update({
     where: { id: conversationId },
-    data: { adminUnreadCount: unread },
+    data: {
+      adminUnreadCount: unread,
+      ...(shouldRefreshLease ? { assignedAdminAt: new Date() } : {}),
+    },
   });
   return unread;
 }
 
 /**
- * 用户侧按游标标记 ADMIN 消息已读，避免只展示最近一页却把所有历史回复都标已读。
+ * 用户侧按游标标记 ADMIN 消息已读，仅标记已加载范围 [from, cursor]，避免只展示最近一页却把历史回复全标已读。
  */
 export async function markConversationReadForUserUpToTx(
   tx: Prisma.TransactionClient,
   conversationId: string,
-  cursor: { id: string; createdAt: Date }
+  cursor: SupportMessageCursor,
+  options: { from?: SupportMessageCursor | null } = {}
 ): Promise<number> {
   await lockConversationRow(tx, conversationId);
   await tx.supportMessage.updateMany({
@@ -354,10 +391,7 @@ export async function markConversationReadForUserUpToTx(
       conversationId,
       senderType: SUPPORT_SENDER.ADMIN,
       readByUserAt: null,
-      OR: [
-        { createdAt: { lt: cursor.createdAt } },
-        { createdAt: cursor.createdAt, id: { lte: cursor.id } },
-      ],
+      ...supportMessageRangeWhere(options.from ?? cursor, cursor),
     },
     data: { readByUserAt: new Date() },
   });
@@ -658,18 +692,20 @@ export async function markConversationReadForAdmin(conversationId: string) {
 
 export async function markConversationReadForAdminUpTo(
   conversationId: string,
-  cursor: { id: string; createdAt: Date }
+  cursor: SupportMessageCursor,
+  options: { from?: SupportMessageCursor | null; adminId?: string | null } = {}
 ) {
   return prisma.$transaction((tx) =>
-    markConversationReadForAdminUpToTx(tx, conversationId, cursor)
+    markConversationReadForAdminUpToTx(tx, conversationId, cursor, options)
   );
 }
 
 export async function markConversationReadForUserUpTo(
   conversationId: string,
-  cursor: { id: string; createdAt: Date }
+  cursor: SupportMessageCursor,
+  options: { from?: SupportMessageCursor | null } = {}
 ) {
   return prisma.$transaction((tx) =>
-    markConversationReadForUserUpToTx(tx, conversationId, cursor)
+    markConversationReadForUserUpToTx(tx, conversationId, cursor, options)
   );
 }

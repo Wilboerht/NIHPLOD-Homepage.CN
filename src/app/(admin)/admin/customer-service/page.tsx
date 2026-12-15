@@ -56,6 +56,7 @@ import { useToast } from "@/components/ui/Toast";
 import { useConfirmDialog } from "@/components/ui/ConfirmProvider";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { isTotpRequired, useTotpConfirm } from "@/hooks/useTotpConfirm";
 import { apiDelete, apiGet, ApiError, apiPatch, apiPost } from "@/lib/api-client";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -318,6 +319,7 @@ function AdminCustomerServiceContent() {
   const { can, id: currentAdminId } = useAdminPermissions();
   const { success, error: showError } = useToast();
   const confirmDialog = useConfirmDialog();
+  const { requireTotp, totpModal } = useTotpConfirm();
   const canWrite = can("support:conversations:write");
   const canReadProfile = can("advisor:profile:read");
   const canReadReport = can("advisor:report:read");
@@ -741,20 +743,26 @@ function AdminCustomerServiceContent() {
   );
 
   const markReadUpTo = useCallback(
-    (conversationId: string, messageId: string | null) => {
+    (conversationId: string, messageId: string | null, fromMessageId?: string | null) => {
       if (!messageId || readInFlightRef.current) return;
-      if (lastMarkedReadMessageIdRef.current === messageId) return;
+      const readKey = `${fromMessageId ?? ""}:${messageId}`;
+      if (lastMarkedReadMessageIdRef.current === readKey) return;
       readInFlightRef.current = true;
       void apiPost(`/api/admin/customer-service/conversations/${conversationId}/read`, {
         upToMessageId: messageId,
+        ...(fromMessageId ? { fromMessageId } : {}),
       })
-        .then(() => {
-          lastMarkedReadMessageIdRef.current = messageId;
+        .then((result) => {
+          lastMarkedReadMessageIdRef.current = readKey;
+          const remaining = (result as { adminUnreadCount?: number } | null)?.adminUnreadCount;
           setDetail((prev) =>
             prev && prev.conversation.id === conversationId
               ? {
                   ...prev,
-                  conversation: { ...prev.conversation, adminUnreadCount: 0 },
+                  conversation: {
+                    ...prev.conversation,
+                    adminUnreadCount: typeof remaining === "number" ? remaining : 0,
+                  },
                 }
               : prev
           );
@@ -780,17 +788,12 @@ function AdminCustomerServiceContent() {
       try {
         const query = new URLSearchParams();
         if (options.before) query.set("before", options.before);
-        if (!options.silent || options.markReadOnOpen) query.set("auditView", "1");
         if (options.before) query.set("limit", "50");
         const suffix = query.toString() ? `?${query.toString()}` : "";
         const data = await apiGet<ConversationDetail>(
           `/api/admin/customer-service/conversations/${id}${suffix}`
         );
         if (seq !== detailSeqRef.current || selectedIdRef.current !== id) return;
-        // 轮询期间又来了新消息：允许下一次滚动/轮询重新标记已读
-        if (data.conversation.adminUnreadCount > 0) {
-          lastMarkedReadMessageIdRef.current = null;
-        }
         setDetail((prev) => {
           if (options.before && prev && prev.conversation.id === id) {
             const existingIds = new Set(prev.messages.map((message) => message.id));
@@ -811,13 +814,13 @@ function AdminCustomerServiceContent() {
           return data;
         });
         const lastIncoming = data.messages[data.messages.length - 1];
+        const firstLoaded = data.messages[0];
         if (
-          !options.before &&
           lastIncoming &&
           data.conversation.adminUnreadCount > 0 &&
-          (!options.silent || options.markReadOnOpen || messagesAtBottomRef.current)
+          (options.before || !options.silent || options.markReadOnOpen || messagesAtBottomRef.current)
         ) {
-          markReadUpTo(id, lastIncoming.id);
+          markReadUpTo(id, lastIncoming.id, firstLoaded?.id ?? null);
         }
         const nextHistory = data.history ?? { hasMore: false, nextCursor: null };
         if (options.before) {
@@ -993,7 +996,8 @@ function AdminCustomerServiceContent() {
     if (!id) return;
     const messages = detailRef.current?.messages;
     const last = messages && messages.length > 0 ? messages[messages.length - 1] : null;
-    if (last) markReadUpTo(id, last.id);
+    const first = messages && messages.length > 0 ? messages[0] : null;
+    if (last) markReadUpTo(id, last.id, first?.id ?? null);
   }, [markReadUpTo]);
 
   const handleMessagesScroll = useCallback(() => {
@@ -1535,9 +1539,16 @@ function AdminCustomerServiceContent() {
     setProfileLoading(true);
     setProfileError("");
     try {
-      const data = await apiGet<AdvisorProfilePayload>(
-        `/api/admin/customer-service/conversations/${conversationId}/profile`
-      );
+      const url = `/api/admin/customer-service/conversations/${conversationId}/profile`;
+      let data: AdvisorProfilePayload;
+      try {
+        data = await apiGet<AdvisorProfilePayload>(url);
+      } catch (error) {
+        if (!isTotpRequired(error)) throw error;
+        const verified = await requireTotp(error instanceof ApiError ? error.code : undefined);
+        if (!verified) return;
+        data = await apiGet<AdvisorProfilePayload>(url);
+      }
       if (seq !== profileSeqRef.current || selectedIdRef.current !== conversationId) return;
       setProfile(data);
     } catch (error) {
@@ -2971,6 +2982,7 @@ function AdminCustomerServiceContent() {
           />
         </div>
       </Modal>
+      {totpModal}
     </PageStack>
   );
 }

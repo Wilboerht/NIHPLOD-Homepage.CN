@@ -20,6 +20,11 @@ export function supportChatImageAbuseDailyLimit(): number {
   return envPositiveInt("ADVISOR_CHAT_IMAGE_ABUSE_DAILY_LIMIT", 100);
 }
 
+/** 客服代发图片每日上限（按客服 + 用户维度，默认 200），与用户额度隔离。 */
+export function supportChatAdminImageDailyLimit(): number {
+  return envPositiveInt("ADVISOR_CHAT_ADMIN_IMAGE_DAILY_LIMIT", 200);
+}
+
 /** 中国时区（Asia/Shanghai）自然日区间，用于每日额度统计。 */
 export function chinaDayBounds(now = new Date()): { start: Date; end: Date } {
   const offsetMs = 8 * 60 * 60 * 1000;
@@ -170,10 +175,29 @@ export async function assertSupportChatImageUploadAllowedTx(
   input: {
     userId: string;
     now?: Date;
+    uploaderAdminId?: string | null;
   }
 ): Promise<void> {
   const now = input.now ?? new Date();
   const { start, end } = chinaDayBounds(now);
+
+  if (input.uploaderAdminId) {
+    // 客服代发图片独立限额，不占用用户总配额/总量额度
+    const adminUploadedToday = await tx.supportChatAttachment.count({
+      where: {
+        userId: input.userId,
+        uploadedByAdminId: input.uploaderAdminId,
+        createdAt: { gte: start, lt: end },
+      },
+    });
+    if (adminUploadedToday >= supportChatAdminImageDailyLimit()) {
+      throw new SupportChatLimitError(
+        "CHAT_IMAGE_DAILY_LIMIT",
+        "今日代发图片次数过多，请明天再试"
+      );
+    }
+    return;
+  }
 
   const uploadedToday = await tx.supportChatAttachment.count({
     where: {
@@ -190,7 +214,7 @@ export async function assertSupportChatImageUploadAllowedTx(
   }
 
   const totalCount = await tx.supportChatAttachment.count({
-    where: { userId: input.userId },
+    where: { userId: input.userId, uploadedByAdminId: null },
   });
   if (totalCount >= supportChatImageTotalCountLimit()) {
     throw new SupportChatLimitError(
@@ -200,7 +224,7 @@ export async function assertSupportChatImageUploadAllowedTx(
   }
 
   const totalBytes = await tx.supportChatAttachment.aggregate({
-    where: { userId: input.userId },
+    where: { userId: input.userId, uploadedByAdminId: null },
     _sum: { sizeBytes: true },
   });
   if ((totalBytes._sum.sizeBytes ?? 0) >= supportChatImageTotalBytesLimit()) {

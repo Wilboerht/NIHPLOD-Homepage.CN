@@ -16,6 +16,16 @@ import {
   ADMIN_STEP_UP_COOKIE_OPTIONS,
   revokeAdminStepUpGrantsForSession,
 } from "@/lib/admin-step-up";
+import {
+  ADMIN_TOTP_SETUP_COOKIE_NAME,
+  ADMIN_TOTP_SETUP_COOKIE_OPTIONS,
+} from "@/lib/admin-totp-recovery";
+import { BODY_LIMITS } from "@/lib/body-limits";
+import {
+  isBodyTooLargeError,
+  payloadTooLargeResponse,
+  readJsonBodyOrDefault,
+} from "@/lib/request-body";
 
 // POST /api/admin/logout - 管理员登出
 // 强制动态渲染，禁止静态预渲染
@@ -41,6 +51,10 @@ export async function POST(request: NextRequest) {
       ...ADMIN_STEP_UP_COOKIE_OPTIONS,
       maxAge: 0,
     });
+    response.cookies.set(ADMIN_TOTP_SETUP_COOKIE_NAME, "", {
+      ...ADMIN_TOTP_SETUP_COOKIE_OPTIONS,
+      maxAge: 0,
+    });
     return response;
   };
 
@@ -57,6 +71,17 @@ export async function POST(request: NextRequest) {
           },
         })
       );
+    }
+
+    let allDevices = false;
+    try {
+      const body = await readJsonBodyOrDefault<unknown>(request, BODY_LIMITS.adminJson, {});
+      allDevices =
+        Boolean(body && typeof body === "object") &&
+        (body as { allDevices?: unknown }).allDevices === true;
+    } catch (error) {
+      if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);
+      throw error;
     }
 
     let revocationFailed = false;
@@ -83,6 +108,21 @@ export async function POST(request: NextRequest) {
               apiConsole.warn("[AdminLogout] token jti 撤销失败:", err);
             }
           );
+        }
+        if (allDevices) {
+          await prisma
+            .$transaction(async (tx) => {
+              await tx.admin.update({
+                where: { id: payload.id },
+                data: { tokenVersion: { increment: 1 } },
+              });
+              await tx.adminStepUpGrant.deleteMany({ where: { adminId: payload.id } });
+              await tx.adminSsoCode.deleteMany({ where: { adminId: payload.id, used: false } });
+            })
+            .catch((err) => {
+              revocationFailed = true;
+              apiConsole.warn("[AdminLogout] 全设备会话版本递增失败:", err);
+            });
         }
         await revokeAdminStepUpGrantsForSession(payload.id, payload.jti ?? null).catch((err) => {
           revocationFailed = true;
@@ -130,6 +170,7 @@ export async function POST(request: NextRequest) {
         sessionJti: adminJti,
         detail: {
           email: adminEmail,
+          allDevices,
           revocationFailed,
           subsiteRevocations: subsiteResults,
         },
@@ -149,7 +190,9 @@ export async function POST(request: NextRequest) {
               ? `本地已登出，但 ${failedSubsites.join(" / ")} 后台会话未能撤销，请稍后确认`
               : revocationFailed
                 ? "本地已登出，但服务端会话撤销未完成，请稍后确认"
-                : "已成功登出",
+                : allDevices
+                  ? "已退出所有设备"
+                  : "已成功登出",
           revocationFailed: revocationFailed || failedSubsites.length > 0,
           failedSubsites,
         },
@@ -169,6 +212,10 @@ export async function POST(request: NextRequest) {
     });
     response.cookies.set(ADMIN_STEP_UP_COOKIE_NAME, "", {
       ...ADMIN_STEP_UP_COOKIE_OPTIONS,
+      maxAge: 0,
+    });
+    response.cookies.set(ADMIN_TOTP_SETUP_COOKIE_NAME, "", {
+      ...ADMIN_TOTP_SETUP_COOKIE_OPTIONS,
       maxAge: 0,
     });
     return response;

@@ -14,7 +14,7 @@ import {
   type Column,
 } from "@/components/admin";
 
-import { useEffect, useMemo, useRef, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   RefreshCw,
@@ -26,6 +26,7 @@ import {
   Copy,
   Power,
   MoreHorizontal,
+  Unlock,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -48,10 +49,9 @@ import {
   type ApprovalInitialValues,
 } from "@/components/admin/ApprovalRequestDialog";
 import type { ApprovalPolicyKey } from "@/lib/admin-approval-policy";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useRowSelection } from "@/hooks/useRowSelection";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
 import {
@@ -123,7 +123,12 @@ interface AdminItem {
   lastLoginAt: string | null;
   createdAt: string;
   updatedAt: string;
+  loginLocked?: boolean;
+  loginLockoutRemainingMinutes?: number;
 }
+
+const EMPTY_ADMINS: AdminItem[] = [];
+const EMPTY_ADMIN_PAGINATION = { page: 1, pageSize: 20, total: 0, totalPages: 0 };
 
 interface AdminRowActionsProps {
   admin: AdminItem;
@@ -131,9 +136,12 @@ interface AdminRowActionsProps {
   canManage: boolean;
   isOwnerActor: boolean;
   canRequestApproval: boolean;
+  actorPermissions: ReadonlySet<string>;
   togglingStatusId: string | null;
+  unlockingLoginId: string | null;
   onEdit: (admin: AdminItem) => void;
   onToggleStatus: (admin: AdminItem) => void;
+  onUnlockLogin: (admin: AdminItem) => void;
   onResetTotp: (admin: AdminItem) => void;
   onDelete: (admin: AdminItem) => void;
   className?: string;
@@ -151,9 +159,12 @@ function AdminRowActions({
   canManage,
   isOwnerActor,
   canRequestApproval,
+  actorPermissions,
   togglingStatusId,
+  unlockingLoginId,
   onEdit,
   onToggleStatus,
+  onUnlockLogin,
   onResetTotp,
   onDelete,
   className,
@@ -168,7 +179,12 @@ function AdminRowActions({
   }
 
   const isSelf = admin.id === currentAdminId;
-  const canEdit = admin.role !== "owner" || isOwnerActor;
+  const targetWithinScope =
+    isOwnerActor ||
+    resolveAdminPermissions(admin.role, admin.permissions).every((permission) =>
+      actorPermissions.has(permission)
+    );
+  const canEdit = (admin.role !== "owner" || isOwnerActor) && targetWithinScope;
   const needsOwnerApprovalRecovery =
     isOwnerActor &&
     !isSelf &&
@@ -181,6 +197,15 @@ function AdminRowActions({
     (admin.totpEnabled || admin.totpResetRequired);
   const needsRequesterDelete = !isOwnerActor && !isSelf && canRequestApproval;
   const menuItems: DropdownItem[] = [];
+
+  if (admin.loginLocked && (isOwnerActor || targetWithinScope)) {
+    menuItems.push({
+      label: "解除登录锁定",
+      icon: <Unlock className="h-4 w-4" />,
+      disabled: Boolean(unlockingLoginId),
+      onClick: () => onUnlockLogin(admin),
+    });
+  }
 
   if (isOwnerActor && !isSelf) {
     menuItems.push({
@@ -307,12 +332,6 @@ function AdminAdminsContent() {
     }
   };
 
-  const [admins, setAdmins] = useState<AdminItem[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
-  const hasLoadedRef = useRef(false);
-  const [loadError, setLoadError] = useState(false);
-  const [pagination, setPagination] = useState({ page: 1, pageSize: 20, total: 0, totalPages: 0 });
   const [showModal, setShowModal] = useState(false);
   const [editing, setEditing] = useState<AdminItem | null>(null);
   const [passwordError, setPasswordError] = useState("");
@@ -337,6 +356,7 @@ function AdminAdminsContent() {
       )
   );
   const canGrantPermission = (permission: string) => isOwnerActor || myPermissions.has(permission);
+  const canCreateAdmin = canManage && (isOwnerActor || assignableRoles.length > 0);
   const [form, setForm] = useState({
     email: "",
     name: "",
@@ -407,57 +427,31 @@ function AdminAdminsContent() {
   const [showBatchDelete, setShowBatchDelete] = useState(false);
   const [batchDeleting, setBatchDeleting] = useState(false);
 
-  const takeLatestAdmins = useLatestRequest();
-  const fetchAdmins = useCallback(async () => {
-    const isLatest = takeLatestAdmins();
-    if (hasLoadedRef.current) setRefreshing(true);
-    else setLoading(true);
-    try {
-      const data = await apiGet<{ admins: AdminItem[]; pagination: typeof pagination }>(
-        "/api/admin/admins",
-        {
-          page,
-          pageSize: pageSizeParam,
-          search,
-          status: statusFilter || undefined,
-          role: roleFilter || undefined,
-          totp: totpFilter || undefined,
-          customized: customizedFilter ? "1" : undefined,
-        }
-      );
-      if (!isLatest()) return;
-      setAdmins(data.admins);
-      setPagination(data.pagination);
-      setLoadError(false);
-      hasLoadedRef.current = true;
-    } catch (err) {
-      if (!isLatest()) return;
-      if (err instanceof ApiError && err.status === 401) {
-        router.push("/admin-login?reauth=1");
-        return;
-      }
-      setLoadError(true);
-    } finally {
-      if (isLatest()) {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    }
-  }, [
-    page,
-    pageSizeParam,
-    search,
-    statusFilter,
-    roleFilter,
-    totpFilter,
-    customizedFilter,
-    router,
-    takeLatestAdmins,
-  ]);
-
-  useEffect(() => {
-    deferInEffect(fetchAdmins);
-  }, [fetchAdmins]);
+  const {
+    data,
+    loading,
+    error: loadError,
+    refresh: fetchAdmins,
+    setData,
+  } = useAdminListQuery<{
+    admins: AdminItem[];
+    pagination: { page: number; pageSize: number; total: number; totalPages: number };
+  }>({
+    path: "/api/admin/admins",
+    params: {
+      page,
+      pageSize: pageSizeParam,
+      search,
+      status: statusFilter || undefined,
+      role: roleFilter || undefined,
+      totp: totpFilter || undefined,
+      customized: customizedFilter ? "1" : undefined,
+    },
+  });
+  const admins = useMemo(() => (Array.isArray(data?.admins) ? data.admins : EMPTY_ADMINS), [data]);
+  const pagination = data?.pagination ?? EMPTY_ADMIN_PAGINATION;
+  const initialLoading = loading && !data;
+  const refreshing = loading && !!data;
 
   const updateParams = (newParams: Record<string, string>) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -477,6 +471,10 @@ function AdminAdminsContent() {
   }, [page, pagination.totalPages]);
 
   const openCreate = () => {
+    if (!isOwnerActor && assignableRoles.length === 0) {
+      error("当前权限无法创建管理员，请先由超级管理员分配可委派角色");
+      return;
+    }
     // 默认选中第一个「可委派」角色并按自身权限取交集，避免预填必然被服务端拒绝的权限组合
     const role = (assignableRoles[0] ?? "admin") as AdminRoleValue;
     const nextForm = { email: "", name: "", password: "", role };
@@ -494,6 +492,19 @@ function AdminAdminsContent() {
   };
 
   const openEdit = (admin: AdminItem) => {
+    if (admin.role === "owner" && !isOwnerActor) {
+      error("仅超级管理员可编辑 owner 账号");
+      return;
+    }
+    const withinScope =
+      isOwnerActor ||
+      resolveAdminPermissions(admin.role, admin.permissions).every((permission) =>
+        myPermissions.has(permission)
+      );
+    if (!withinScope) {
+      error("不能编辑权限高于当前账号的管理员");
+      return;
+    }
     const nextForm = {
       email: admin.email,
       name: admin.name,
@@ -573,8 +584,8 @@ function AdminAdminsContent() {
       // 权限覆盖：相对角色模板的差异（追加授权 / "!权限点" 撤销）
       const permissions = buildPermissionOverrides(form.role, Array.from(selectedPermissions));
       const base = {
-        email: form.email,
-        name: form.name,
+        email: form.email.trim(),
+        name: form.name.trim(),
         role: form.role,
         permissions,
       };
@@ -607,7 +618,7 @@ function AdminAdminsContent() {
       );
       if (saved === null) return;
       closeModal();
-      fetchAdmins();
+      void fetchAdmins();
       success(editing ? "更新成功" : "创建成功");
     } catch (err) {
       error(err instanceof Error ? err.message : "网络错误");
@@ -617,6 +628,39 @@ function AdminAdminsContent() {
   };
 
   const [togglingStatusId, setTogglingStatusId] = useState<string | null>(null);
+  const [unlockingLoginId, setUnlockingLoginId] = useState<string | null>(null);
+
+  const handleUnlockLogin = async (target: AdminItem) => {
+    if (unlockingLoginId) return;
+    setUnlockingLoginId(target.id);
+    try {
+      const res = await withStepUp(() =>
+        apiPost<{ unlocked: boolean; clearedAttempts: number; message: string }>(
+          `/api/admin/admins/${target.id}/unlock-login`,
+          {}
+        )
+      );
+      if (res === null) return;
+      setData((prev) =>
+        prev && Array.isArray(prev.admins)
+          ? {
+              ...prev,
+              admins: prev.admins.map((item) =>
+                item.id === target.id
+                  ? { ...item, loginLocked: false, loginLockoutRemainingMinutes: 0 }
+                  : item
+              ),
+            }
+          : prev
+      );
+      success(res.message || "已解除登录锁定");
+      await fetchAdmins();
+    } catch (err) {
+      error(err instanceof Error ? err.message : "解除登录锁定失败");
+    } finally {
+      setUnlockingLoginId(null);
+    }
+  };
 
   const applyAdminStatus = async (target: AdminItem, nextStatus: "ACTIVE" | "DISABLED") => {
     if (togglingStatusId) return;
@@ -626,8 +670,15 @@ function AdminAdminsContent() {
         apiPut(`/api/admin/admins`, { id: target.id, status: nextStatus })
       );
       if (result === null) return;
-      setAdmins((prev) =>
-        prev.map((item) => (item.id === target.id ? { ...item, status: nextStatus } : item))
+      setData((prev) =>
+        prev && Array.isArray(prev.admins)
+          ? {
+              ...prev,
+              admins: prev.admins.map((item) =>
+                item.id === target.id ? { ...item, status: nextStatus } : item
+              ),
+            }
+          : prev
       );
       setStatusConfirmTarget(null);
       success(nextStatus === "ACTIVE" ? "管理员已启用" : "管理员已禁用，目标会话已失效");
@@ -816,9 +867,22 @@ function AdminAdminsContent() {
     {
       key: "status",
       title: "状态",
-      width: "64px",
+      width: "96px",
       align: "center",
-      render: (_value, admin) => <AdminStatusIcon status={admin.status} />,
+      render: (_value, admin) => (
+        <div className="flex flex-col items-center gap-1">
+          <AdminStatusIcon status={admin.status} />
+          {admin.loginLocked && (
+            <Badge
+              variant="danger"
+              size="sm"
+              title={`登录失败次数过多，剩余 ${admin.loginLockoutRemainingMinutes ?? 0} 分钟`}
+            >
+              登录锁定
+            </Badge>
+          )}
+        </div>
+      ),
     },
     {
       key: "totp",
@@ -872,9 +936,12 @@ function AdminAdminsContent() {
           canManage={canManage}
           isOwnerActor={isOwnerActor}
           canRequestApproval={canRequestApproval}
+          actorPermissions={myPermissions}
           togglingStatusId={togglingStatusId}
+          unlockingLoginId={unlockingLoginId}
           onEdit={openEdit}
           onToggleStatus={requestToggleAdminStatus}
+          onUnlockLogin={(target) => void handleUnlockLogin(target)}
           onResetTotp={openRecovery}
           onDelete={setDeleteTarget}
         />
@@ -896,11 +963,11 @@ function AdminAdminsContent() {
                 size="sm"
                 leftIcon={<RefreshCw className="h-4 w-4" />}
                 loading={refreshing}
-                onClick={fetchAdmins}
+                onClick={() => void fetchAdmins()}
               >
                 刷新
               </Button>
-              {canManage && (
+              {canCreateAdmin && (
                 <Button size="sm" leftIcon={<Plus className="h-4 w-4" />} onClick={openCreate}>
                   新增管理员
                 </Button>
@@ -991,13 +1058,13 @@ function AdminAdminsContent() {
         <DataTable
           columns={columns}
           data={admins}
-          loading={loading}
-          error={loadError ? "加载失败，请稍后重试" : null}
-          onRetry={fetchAdmins}
+          loading={initialLoading}
+          error={loadError}
+          onRetry={() => void fetchAdmins()}
           rowKey="id"
           minWidth="900px"
           emptyText="暂无管理员"
-          emptyAction={canManage ? { label: "新增管理员", onClick: openCreate } : undefined}
+          emptyAction={canCreateAdmin ? { label: "新增管理员", onClick: openCreate } : undefined}
           isFiltered={hasFilters}
           ariaLabel="管理员列表"
           pagination={{
@@ -1035,6 +1102,15 @@ function AdminAdminsContent() {
                         resetRequired={admin.totpResetRequired}
                         showLabel
                       />
+                      {admin.loginLocked && (
+                        <Badge
+                          variant="danger"
+                          size="sm"
+                          title={`登录失败次数过多，剩余 ${admin.loginLockoutRemainingMinutes ?? 0} 分钟`}
+                        >
+                          登录锁定 {admin.loginLockoutRemainingMinutes ?? 0} 分钟
+                        </Badge>
+                      )}
                       <Badge variant={advisor.variant}>测肤 {advisor.label}</Badge>
                       <Badge variant={ba.variant}>验真 {ba.label}</Badge>
                     </div>
@@ -1050,9 +1126,12 @@ function AdminAdminsContent() {
                     canManage={canManage}
                     isOwnerActor={isOwnerActor}
                     canRequestApproval={canRequestApproval}
+                    actorPermissions={myPermissions}
                     togglingStatusId={togglingStatusId}
+                    unlockingLoginId={unlockingLoginId}
                     onEdit={openEdit}
                     onToggleStatus={requestToggleAdminStatus}
+                    onUnlockLogin={(target) => void handleUnlockLogin(target)}
                     onResetTotp={openRecovery}
                     onDelete={setDeleteTarget}
                   />

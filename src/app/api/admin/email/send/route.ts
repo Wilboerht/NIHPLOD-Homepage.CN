@@ -10,12 +10,17 @@ import { adminAuditContext } from "@/lib/audit-context";
 import { isValidEmailAddress, normalizeEmailAddress, splitEmailList } from "@/lib/email/address";
 import { sanitizeEmailComposeHtml } from "@/lib/html-sanitize";
 import { sendEmailMessage, type OutgoingAttachment } from "@/lib/email/smtp-send";
-import { enqueueEmailSendJob, processEmailSendJobs } from "@/lib/email/send-queue";
+import {
+  cancelQueuedEmailSendJob,
+  enqueueEmailSendJob,
+  processEmailSendJobs,
+} from "@/lib/email/send-queue";
 import { canAccessEmailAccount } from "@/lib/email/access";
 import { scanOutgoingAttachments } from "@/lib/email/antivirus";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import { isBodyTooLargeError, payloadTooLargeResponse, readFormDataBody } from "@/lib/request-body";
 import { sanitizeEmailAttachmentFilename } from "@/lib/email/attachments";
+import { consumeEmailDraft } from "@/lib/email/drafts";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -95,6 +100,8 @@ export async function POST(request: NextRequest) {
     );
     const inReplyToId = String(formData.get("inReplyToId") ?? "").trim() || null;
     if (inReplyToId && !validateCUID(inReplyToId)) return invalidIdResponse();
+    const draftId = String(formData.get("draftId") ?? "").trim() || null;
+    if (draftId && !validateCUID(draftId)) return invalidIdResponse();
 
     const files = formData
       .getAll("attachments")
@@ -172,7 +179,13 @@ export async function POST(request: NextRequest) {
         });
       } catch (error) {
         apiConsole.error("[AdminEmail] 队列发送审计写入失败:", error);
-        return jsonError("AUDIT_UNAVAILABLE", "审计服务不可用，请稍后确认发送状态", 503);
+        await cancelQueuedEmailSendJob(jobId).catch(() => undefined);
+        return jsonError("AUDIT_UNAVAILABLE", "审计服务不可用，请稍后重试", 503);
+      }
+      if (draftId) {
+        await consumeEmailDraft(draftId, admin).catch((error) => {
+          apiConsole.warn("[AdminEmail] 邮箱草稿清理失败:", error);
+        });
       }
       success = true;
       void processEmailSendJobs(1).catch((error) => {
@@ -220,7 +233,7 @@ export async function POST(request: NextRequest) {
     await createAuditLogStrict({
       action: "email_send",
       targetType: "email_message",
-      targetId: result.messageId,
+      targetId: result.messageId || inReplyToId || "email-sent",
       targetLabel: subject.slice(0, 200),
       detail: {
         account: normalizeEmailAddress(account.address),
@@ -228,17 +241,30 @@ export async function POST(request: NextRequest) {
         cc: cc.length,
         bcc: bcc.length,
         attachments: attachments.length,
+        persisted: result.persisted !== false,
+        ...(result.rejectedRecipients && result.rejectedRecipients.length > 0
+          ? { rejectedRecipients: result.rejectedRecipients }
+          : {}),
       },
       ...adminAuditContext(admin, request),
     });
+
+    if (draftId) {
+      await consumeEmailDraft(draftId, admin).catch((error) => {
+        apiConsole.warn("[AdminEmail] 邮箱草稿清理失败:", error);
+      });
+    }
 
     return NextResponse.json(
       {
         success: true,
         data: {
           queued: false,
-          messageId: result.messageId,
+          messageId: result.messageId || null,
           internetMessageId: result.internetMessageId,
+          ...(result.rejectedRecipients && result.rejectedRecipients.length > 0
+            ? { rejectedRecipients: result.rejectedRecipients }
+            : {}),
         },
       },
       { headers: NO_STORE_HEADERS }

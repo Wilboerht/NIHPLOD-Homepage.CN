@@ -56,7 +56,14 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
 
     const admin = await prisma.admin.findUnique({
       where: { id: adminPayload.id },
-      select: { id: true, email: true, totpEnabled: true, password: true },
+      select: {
+        id: true,
+        email: true,
+        totpEnabled: true,
+        totpResetRequired: true,
+        tokenVersion: true,
+        password: true,
+      },
     });
 
     if (!admin) {
@@ -95,6 +102,15 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
       return NextResponse.json(
         { success: false, error: { code: "TOTP_ALREADY_ENABLED", message: "二次验证已启用" } },
         { status: 400 }
+      );
+    }
+    if (admin.totpResetRequired) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "TOTP_RESET_REQUIRED", message: "请使用恢复码完成二次验证重新绑定" },
+        },
+        { status: 409 }
       );
     }
 
@@ -138,21 +154,40 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
       );
     }
 
-    await prisma
-      .$transaction(async (tx) => {
-        await tx.admin.update({
-          where: { id: admin.id },
+    try {
+      await prisma.$transaction(async (tx) => {
+        const updated = await tx.admin.updateMany({
+          where: {
+            id: admin.id,
+            status: "ACTIVE",
+            deletedAt: null,
+            tokenVersion: admin.tokenVersion,
+            totpEnabled: false,
+            totpResetRequired: false,
+          },
           data: {
             totpSecret: encryptedSecret,
             totpBackupCodes: JSON.stringify(hashedBackupCodes),
           },
         });
+        if (updated.count !== 1) {
+          throw new Error("ADMIN_STATE_CHANGED");
+        }
         await tx.adminTotpRebind.deleteMany({ where: { adminId: admin.id } });
-      })
-      .catch(async (error) => {
-        await finishAuditLog(auditId, "FAILURE", { action: "totp_setup_initiated" });
-        throw error;
       });
+    } catch (error) {
+      await finishAuditLog(auditId, "FAILURE", { action: "totp_setup_initiated" });
+      if (error instanceof Error && error.message === "ADMIN_STATE_CHANGED") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: "ADMIN_STATE_CHANGED", message: "账号安全状态已变更，请刷新后重试" },
+          },
+          { status: 409 }
+        );
+      }
+      throw error;
+    }
 
     await finishAuditLog(auditId, "SUCCESS", { action: "totp_setup_initiated" });
 

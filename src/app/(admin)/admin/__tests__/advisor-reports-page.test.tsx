@@ -62,13 +62,11 @@ describe("测肤报告列表页", () => {
       "href",
       "/admin/subsites/advisor/reports/session-1?userId=user-1"
     );
-    expect(apiGetMock).toHaveBeenCalledWith("/api/admin/subsites/advisor/reports", {
-      q: undefined,
-      days: "30",
-      source: "all",
-      page: 1,
-      limit: 20,
-    });
+    expect(apiGetMock).toHaveBeenCalledWith(
+      "/api/admin/subsites/advisor/reports",
+      expect.objectContaining({ days: "30", source: "all", page: 1, limit: 20 }),
+      expect.objectContaining({ signal: expect.any(Object) })
+    );
   });
 
   it("切换文案来源和搜索条件会写入 URL", async () => {

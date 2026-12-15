@@ -7,6 +7,10 @@
 
 const TOMBSTONE_DOMAIN = "deleted.invalid";
 
+export function normalizeAdminEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
 export function adminTombstoneEmail(adminId: string): string {
   return `deleted+${adminId}@${TOMBSTONE_DOMAIN}`;
 }

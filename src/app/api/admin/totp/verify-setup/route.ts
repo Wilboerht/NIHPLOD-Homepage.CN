@@ -48,7 +48,14 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
 
     const admin = await prisma.admin.findUnique({
       where: { id: adminPayload.id },
-      select: { id: true, email: true, totpSecret: true, totpEnabled: true },
+      select: {
+        id: true,
+        email: true,
+        totpSecret: true,
+        totpEnabled: true,
+        totpResetRequired: true,
+        tokenVersion: true,
+      },
     });
 
     if (!admin || !admin.totpSecret) {
@@ -62,6 +69,15 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
       return NextResponse.json(
         { success: false, error: { code: "TOTP_ALREADY_ENABLED", message: "二次验证已启用" } },
         { status: 400 }
+      );
+    }
+    if (admin.totpResetRequired) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "TOTP_RESET_REQUIRED", message: "请使用恢复码完成二次验证重新绑定" },
+        },
+        { status: 409 }
       );
     }
 
@@ -122,24 +138,49 @@ export const POST = withAuth(async (request: NextRequest, adminPayload) => {
 
     // 启用 TOTP 时递增 tokenVersion：使启用前窃取的旧会话立即失效，
     // 避免旧会话绕过“本会话是否完成过 TOTP”直接使用 SSO 等能力。
-    const updatedAdmin = await prisma
-      .$transaction(async (tx) => {
-        const updated = await tx.admin.update({
-          where: { id: admin.id },
+    let updatedAdmin: { tokenVersion: number };
+    try {
+      updatedAdmin = await prisma.$transaction(async (tx) => {
+        const updated = await tx.admin.updateMany({
+          where: {
+            id: admin.id,
+            status: "ACTIVE",
+            deletedAt: null,
+            tokenVersion: admin.tokenVersion,
+            totpEnabled: false,
+            totpResetRequired: false,
+            totpSecret: admin.totpSecret,
+          },
           data: {
             totpEnabled: true,
             totpEnabledAt: new Date(),
             tokenVersion: { increment: 1 },
           },
+        });
+        if (updated.count !== 1) {
+          throw new Error("ADMIN_STATE_CHANGED");
+        }
+        await tx.adminTotpRebind.deleteMany({ where: { adminId: admin.id } });
+        const fresh = await tx.admin.findUnique({
+          where: { id: admin.id },
           select: { tokenVersion: true },
         });
-        await tx.adminTotpRebind.deleteMany({ where: { adminId: admin.id } });
-        return updated;
-      })
-      .catch(async (error) => {
-        await finishAuditLog(auditId, "FAILURE", { action: "totp_enabled" });
-        throw error;
+        if (!fresh) throw new Error("ADMIN_STATE_CHANGED");
+        return fresh;
       });
+    } catch (error) {
+      await finishAuditLog(auditId, "FAILURE", { action: "totp_enabled" });
+      if (error instanceof Error && error.message === "ADMIN_STATE_CHANGED") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: "ADMIN_STATE_CHANGED", message: "账号安全状态已变更，请刷新后重试" },
+          },
+          { status: 409 }
+        );
+      }
+      throw error;
+    }
     await revokeAllAdminStepUpGrants(admin.id).catch((err) =>
       apiConsole.warn("[TOTP Verify Setup] step-up grant 清理失败:", err)
     );

@@ -6,7 +6,7 @@
  * 权限：查看需 spent:read，代客填写需 spent:create，审核/撤销需 spent:review，
  * Excel 导入需 spent:import；操作写入审计日志。
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   CheckCircle2,
   Clock3,
@@ -29,11 +29,11 @@ import { Textarea } from "@/components/ui/Textarea";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
-import { apiGet, apiPost, ApiError } from "@/lib/api-client";
+import { apiPost, ApiError } from "@/lib/api-client";
 import { downloadFromUrl } from "@/lib/client-download";
 import { cn } from "@/lib/utils";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useListQuery } from "@/hooks/useListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
@@ -51,7 +51,6 @@ import { SegmentedControl } from "@/components/admin/SegmentedControl";
 import { DateRangeFilter } from "@/components/admin/DateRangeFilter";
 import { ApprovalRequestAction } from "@/components/admin/ApprovalRequestAction";
 import { APPROVAL_THRESHOLDS } from "@/lib/admin-approval-policy";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
 import {
   formatDateNumeric as formatDate,
   formatDateTimeNumeric as formatDateTime,
@@ -143,11 +142,10 @@ const TABS: { key: StatusFilter; label: string }[] = [
   { key: "ALL", label: "全部" },
 ];
 
+const EMPTY_SPENT_APPLICATIONS: ApplicationItem[] = [];
+
 function AdminSpentAdjustmentsContent() {
   const { get, getNumber, update } = useListQuery();
-  const [data, setData] = useState<ListData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
   const [exporting, setExporting] = useState(false);
   const tabParam = get("status", "PENDING");
   const tab: StatusFilter = TABS.some((item) => item.key === tabParam)
@@ -202,37 +200,23 @@ function AdminSpentAdjustmentsContent() {
       reviewAmount !== (detail.amountClaimed != null ? String(detail.amountClaimed) : ""));
   const { guardClose: guardCloseReview } = useUnsavedChanges(isReviewDirty);
 
-  const takeLatestSpent = useLatestRequest();
-  const fetchData = useCallback(async () => {
-    if (!canReadSpent) {
-      setLoading(false);
-      return;
-    }
-    const isLatest = takeLatestSpent();
-    setLoading(true);
-    try {
-      const result = await apiGet<ListData>("/api/admin/spent-adjustments", {
-        page,
-        pageSize: 20,
-        status: tab === "ALL" ? undefined : tab,
-        search: searchParam || undefined,
-        dateFrom: dateFrom || undefined,
-        dateTo: dateTo || undefined,
-      });
-      if (!isLatest()) return;
-      setData(result);
-      setLoadError(false);
-    } catch {
-      if (!isLatest()) return;
-      setLoadError(true);
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [page, tab, searchParam, dateFrom, dateTo, canReadSpent, takeLatestSpent]);
-
-  useEffect(() => {
-    deferInEffect(fetchData);
-  }, [fetchData]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: fetchData,
+  } = useAdminListQuery<ListData>({
+    path: "/api/admin/spent-adjustments",
+    params: {
+      page,
+      pageSize: 20,
+      status: tab === "ALL" ? undefined : tab,
+      search: searchParam || undefined,
+      dateFrom: dateFrom || undefined,
+      dateTo: dateTo || undefined,
+    },
+    enabled: canReadSpent,
+  });
 
   useEffect(() => {
     const totalPages = data?.pagination.totalPages ?? 0;
@@ -311,10 +295,10 @@ function AdminSpentAdjustmentsContent() {
       success(decision === "approve" ? "已通过并完成入账" : "已驳回");
       setDetail(null);
       window.dispatchEvent(new Event("admin:nav-counts-refresh"));
-      if (tab !== "ALL" && data?.applications.length === 1 && page > 1) {
+      if (tab !== "ALL" && data?.applications?.length === 1 && page > 1) {
         update({ page: String(page - 1) }, { resetPage: false });
       } else {
-        fetchData();
+        void fetchData();
       }
     } catch (e) {
       if (e instanceof ApiError) {
@@ -348,7 +332,7 @@ function AdminSpentAdjustmentsContent() {
       // 清空搜索，避免新建记录被当前筛选条件隐藏
       update({ status: "PENDING", page: "1", search: null });
     } else {
-      fetchData();
+      void fetchData();
     }
   };
 
@@ -376,10 +360,10 @@ function AdminSpentAdjustmentsContent() {
       setUndoReason("");
       setDetail(null);
       window.dispatchEvent(new Event("admin:nav-counts-refresh"));
-      if (tab !== "ALL" && data?.applications.length === 1 && page > 1) {
+      if (tab !== "ALL" && data?.applications?.length === 1 && page > 1) {
         update({ page: String(page - 1) }, { resetPage: false });
       } else {
-        fetchData();
+        void fetchData();
       }
     } catch (e) {
       showError(e instanceof ApiError ? e.message : "撤销失败");
@@ -692,7 +676,7 @@ function AdminSpentAdjustmentsContent() {
             <Button
               variant="outline"
               size="sm"
-              onClick={fetchData}
+              onClick={() => void fetchData()}
               leftIcon={<RefreshCw className="h-4 w-4" />}
             >
               刷新
@@ -742,11 +726,11 @@ function AdminSpentAdjustmentsContent() {
 
       <DataTable
         columns={applicationColumns}
-        data={data?.applications ?? []}
+        data={Array.isArray(data?.applications) ? data.applications : EMPTY_SPENT_APPLICATIONS}
         loading={loading}
         stickyFirstColumn
-        error={loadError ? "加载失败，请重试" : null}
-        onRetry={fetchData}
+        error={error}
+        onRetry={() => void fetchData()}
         rowKey="id"
         tableLayout="fixed"
         emptyText="暂无申请"

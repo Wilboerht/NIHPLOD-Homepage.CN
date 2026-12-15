@@ -27,6 +27,7 @@ export type AuditAction =
   | "create_admin"
   | "update_admin"
   | "delete_admin"
+  | "unlock_admin_login"
   | "admin_anonymized"
   | "create_product"
   | "update_product"
@@ -292,6 +293,7 @@ export type AuditTargetType =
   | "notification"
   | "notification_route"
   | "support_conversation"
+  | "support_quick_reply"
   | "email_account"
   | "email_message"
   | "email_admin_credential"
@@ -573,6 +575,7 @@ export const AUDIT_TARGET_TYPES = [
   "notification",
   "notification_route",
   "support_conversation",
+  "support_quick_reply",
   "legal_document",
   "email_account",
   "email_message",
@@ -792,9 +795,7 @@ export async function finishAuditLog(
             })
           : null;
       const previous =
-        existing?.detail &&
-        typeof existing.detail === "object" &&
-        !Array.isArray(existing.detail)
+        existing?.detail && typeof existing.detail === "object" && !Array.isArray(existing.detail)
           ? (existing.detail as Record<string, unknown>)
           : {};
       mergedDetail = { ...previous, ...detail };

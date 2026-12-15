@@ -102,6 +102,15 @@ describe("admin-sso", () => {
   it("requires TOTP to be enabled with no grace period", () => {
     expect(isTotpSatisfied(true)).toBe(true);
     expect(isTotpSatisfied(false)).toBe(false);
+    expect(
+      isTotpSatisfied({ totpEnabled: true, totpSecret: "encrypted", totpResetRequired: false })
+    ).toBe(true);
+    expect(
+      isTotpSatisfied({ totpEnabled: true, totpSecret: "encrypted", totpResetRequired: true })
+    ).toBe(false);
+    expect(
+      isTotpSatisfied({ totpEnabled: true, totpSecret: null, totpResetRequired: false })
+    ).toBe(false);
   });
 
   it("signs an advisor RS256 assertion with advisorRole compatibility", async () => {

@@ -4,6 +4,7 @@ import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { createAuditLogStrict } from "@/lib/audit";
+import { requireAdminStepUp } from "@/lib/admin-totp";
 import { ADVISOR_CHANNEL, readProfileData } from "@/lib/advisor-support";
 import { apiConsole } from "@/lib/logger";
 
@@ -32,6 +33,8 @@ export async function GET(
     }
     const limited = await checkAdminRateLimit(request, "admin-read", admin.id);
     if (limited) return limited;
+    const stepUp = await requireAdminStepUp(request, admin);
+    if (stepUp) return stepUp;
 
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
@@ -75,7 +78,7 @@ export async function GET(
         actorEmail: admin.email,
         actorName: admin.name,
         actorRole: admin.role,
-        authMethod: "session",
+        authMethod: "step_up",
         sessionJti: admin.jti,
         adminId: admin.id,
         request,

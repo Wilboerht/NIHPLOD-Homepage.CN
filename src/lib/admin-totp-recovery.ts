@@ -9,6 +9,7 @@
  */
 import { createHash, randomBytes } from "crypto";
 import { SignJWT, jwtVerify } from "jose";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { getIssuer } from "@/lib/oauth-constants";
 import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
@@ -52,6 +53,7 @@ export interface CreateAdminTotpRecoveryParams {
   adminId: string;
   createdBy: string;
   reason: string;
+  tx?: Prisma.TransactionClient;
 }
 
 export async function createAdminTotpRecovery(
@@ -60,7 +62,7 @@ export async function createAdminTotpRecovery(
   const code = generateAdminTotpRecoveryCode();
   const expiresAt = new Date(Date.now() + ADMIN_TOTP_RECOVERY_TTL_MS);
 
-  await prisma.$transaction(async (tx) => {
+  const create = async (tx: Prisma.TransactionClient) => {
     // 同一管理员只保留一个未使用恢复码，避免旧码长期悬挂
     await tx.adminTotpRecovery.deleteMany({
       where: { adminId: params.adminId, usedAt: null },
@@ -74,7 +76,13 @@ export async function createAdminTotpRecovery(
         expiresAt,
       },
     });
-  });
+  };
+
+  if (params.tx) {
+    await create(params.tx);
+  } else {
+    await prisma.$transaction(create);
+  }
 
   return { code, expiresAt };
 }

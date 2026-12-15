@@ -11,6 +11,10 @@ const mocks = vi.hoisted(() => {
     adminEmailHistory: {
       create: vi.fn().mockResolvedValue({}),
     },
+    adminTotpRecovery: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    adminTotpRebind: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    adminStepUpGrant: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
+    adminSsoCode: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
     systemAlertDismissal: {
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
     },
@@ -88,9 +92,20 @@ describe("deleteAdminsSafely 邮箱归档", () => {
         status: "DISABLED",
         deletedBy: "owner-1",
         deletionReason: "离职",
+        password: "!",
+        totpSecret: null,
+        totpEnabled: false,
+        totpBackupCodes: null,
+        permissions: [],
         tokenVersion: { increment: 1 },
       }),
     });
+    expect(
+      (mocks.prisma.adminTotpRecovery as { deleteMany: ReturnType<typeof vi.fn> }).deleteMany
+    ).toHaveBeenCalledWith({ where: { adminId: "admin-target" } });
+    expect(
+      (mocks.prisma.adminStepUpGrant as { deleteMany: ReturnType<typeof vi.fn> }).deleteMany
+    ).toHaveBeenCalledWith({ where: { adminId: "admin-target" } });
   });
 });
 
@@ -128,6 +143,7 @@ describe("anonymizeDeletedAdmins 离职账号匿名化", () => {
           email: "deleted+admin-old@deleted.invalid",
           password: "!",
           permissions: [],
+          deletionReason: null,
           status: "DISABLED",
           anonymizedAt: expect.any(Date),
         }),

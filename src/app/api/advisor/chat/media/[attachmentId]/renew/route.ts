@@ -1,7 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withUserOrOAuthAuth } from "@/lib/auth";
+import { rateLimit } from "@/lib/ratelimit";
 import { prisma } from "@/lib/prisma";
 import {
+  ADVISOR_CHANNEL,
   advisorAuthOptions,
   hasAdvisorAccess,
   loadAdvisorMember,
@@ -28,6 +30,17 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       { status: 403 }
     );
   }
+  const limited = await rateLimit(`advisor-chat-media-renew:${user.id}`, "default", {
+    maxRequests: 60,
+    windowMs: 60 * 1000,
+    storage: "database",
+  });
+  if (!limited.success) {
+    return NextResponse.json(
+      { success: false, error: { code: "RATE_LIMITED", message: "操作过于频繁，请稍后再试" } },
+      { status: 429 }
+    );
+  }
 
   const match = /\/media\/([^/]+)\/renew\/?$/.exec(request.nextUrl.pathname);
   const attachmentId = match?.[1] ? decodeURIComponent(match[1]) : "";
@@ -44,6 +57,7 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       userId: user.id,
       status: "ATTACHED",
       messageId: { not: null },
+      message: { is: { conversation: { channel: ADVISOR_CHANNEL } } },
     },
     select: { id: true },
   });

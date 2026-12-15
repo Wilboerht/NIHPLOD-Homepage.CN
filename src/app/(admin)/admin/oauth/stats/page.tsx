@@ -8,7 +8,7 @@
  * Client 维度运行状况与最近失败事件。
  * 仅 sso:read 可访问（API 层强制校验），创建 Client 入口另需 sso:clients:write。
  */
-import { useCallback, useEffect, useState } from "react";
+import { useCallback } from "react";
 import Link from "next/link";
 import {
   Activity,
@@ -27,13 +27,11 @@ import { Empty } from "@/components/ui/Empty";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { DistributionCard } from "@/components/admin/charts/DistributionCard";
 import { EventTrendChart } from "@/components/admin/charts/EventTrendChart";
-import { apiGet } from "@/lib/api-client";
 import type { AdminDistribution } from "@/lib/admin-stats-data";
 import { formatMonthDayTime } from "@/lib/format";
 import { formatSsoEventShort } from "@/lib/sso-events";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import {
   AdminHubTabs,
   Alert,
@@ -114,35 +112,21 @@ function OAuthStatsContent() {
   const { can } = useAdminPermissions();
   const canReadClients = can("sso:clients:read");
   const canWriteClients = can("sso:clients:write");
-  const [stats, setStats] = useState<OAuthStats | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
-  const takeLatest = useLatestRequest();
+  const {
+    data: stats,
+    loading,
+    error,
+    refresh: refreshStats,
+  } = useAdminListQuery<OAuthStats>({
+    path: "/api/admin/oauth/stats",
+    params: {},
+    fallbackErrorMessage: "统计信息加载失败，请重试",
+  });
 
   const fetchStats = useCallback(
-    async (refresh = false) => {
-      const isLatest = takeLatest();
-      setLoading(true);
-      try {
-        const data = await apiGet<OAuthStats>(
-          `/api/admin/oauth/stats${refresh ? "?refresh=1" : ""}`
-        );
-        if (!isLatest()) return;
-        setStats(data);
-        setError("");
-      } catch {
-        if (!isLatest()) return;
-        setError("统计信息加载失败，请重试");
-      } finally {
-        if (isLatest()) setLoading(false);
-      }
-    },
-    [takeLatest]
+    (refresh = false) => refreshStats(refresh ? { query: { refresh: "1" } } : undefined),
+    [refreshStats]
   );
-
-  useEffect(() => {
-    deferInEffect(() => fetchStats(false));
-  }, [fetchStats]);
 
   const initialLoading = loading && !stats;
   const monthStart = stats?.monthStart ?? "";

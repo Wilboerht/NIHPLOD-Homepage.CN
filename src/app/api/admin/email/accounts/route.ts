@@ -3,7 +3,8 @@ import { z } from "zod";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
-import { createAuditLogStrict } from "@/lib/audit";
+import { createAuditLogTx } from "@/lib/audit";
+import { parseAdminJsonBody } from "@/lib/request-body";
 import { apiConsole } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { isEmailCredentialKeyConfigured } from "@/lib/email/credentials";
@@ -104,7 +105,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const parsed = AccountSchema.safeParse(await request.json());
+    const body = await parseAdminJsonBody<unknown>(request);
+    if (!body.ok) return body.response;
+    const parsed = AccountSchema.safeParse(body.data);
     if (!parsed.success) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_PARAMS", message: "参数格式错误" } },
@@ -120,21 +123,24 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const account = await createEmailAccount(parsed.data, admin.id);
-    await createAuditLogStrict({
-      action: "email_account_create",
-      targetType: "email_account",
-      targetId: account.id,
-      targetLabel: account.address,
-      detail: { address: account.address, isDefaultSender: account.isDefaultSender },
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      authMethod: "session",
-      sessionJti: admin.jti ?? null,
-      adminId: admin.id,
-      request,
+    const account = await prisma.$transaction(async (tx) => {
+      const created = await createEmailAccount(parsed.data, admin.id, tx);
+      await createAuditLogTx(tx, {
+        action: "email_account_create",
+        targetType: "email_account",
+        targetId: created.id,
+        targetLabel: created.address,
+        detail: { address: created.address, isDefaultSender: created.isDefaultSender },
+        actorType: "ADMIN",
+        actorEmail: admin.email,
+        actorName: admin.name,
+        actorRole: admin.role,
+        authMethod: "session",
+        sessionJti: admin.jti ?? null,
+        adminId: admin.id,
+        request,
+      });
+      return created;
     });
 
     return NextResponse.json(
@@ -164,8 +170,10 @@ export async function DELETE(request: NextRequest) {
       return forbidden("权限不足：邮箱账号管理");
     }
     if (!validateCSRFToken(request)) return csrfForbiddenResponse();
-    const body = await request.json().catch(() => null);
-    const id = typeof body?.id === "string" ? body.id : "";
+    const body = await parseAdminJsonBody<unknown>(request);
+    if (!body.ok) return body.response;
+    const payload = body.data as { id?: unknown } | null;
+    const id = typeof payload?.id === "string" ? payload.id : "";
     if (!id) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_PARAMS", message: "缺少账号 ID" } },
@@ -185,24 +193,27 @@ export async function DELETE(request: NextRequest) {
         { status: 403, headers: NO_STORE_HEADERS }
       );
     }
-    const updated = await prisma.emailAccount.update({
-      where: { id },
-      data: { isEnabled: false, isDefaultSender: false },
-    });
-    await createAuditLogStrict({
-      action: "email_account_disable",
-      targetType: "email_account",
-      targetId: id,
-      targetLabel: updated.address,
-      detail: { address: updated.address },
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      authMethod: "session",
-      sessionJti: admin.jti ?? null,
-      adminId: admin.id,
-      request,
+    const updated = await prisma.$transaction(async (tx) => {
+      const disabled = await tx.emailAccount.update({
+        where: { id },
+        data: { isEnabled: false, isDefaultSender: false },
+      });
+      await createAuditLogTx(tx, {
+        action: "email_account_disable",
+        targetType: "email_account",
+        targetId: id,
+        targetLabel: disabled.address,
+        detail: { address: disabled.address },
+        actorType: "ADMIN",
+        actorEmail: admin.email,
+        actorName: admin.name,
+        actorRole: admin.role,
+        authMethod: "session",
+        sessionJti: admin.jti ?? null,
+        adminId: admin.id,
+        request,
+      });
+      return disabled;
     });
     return NextResponse.json(
       { success: true, data: { account: serializeEmailAccount(updated) } },

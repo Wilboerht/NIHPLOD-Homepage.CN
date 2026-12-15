@@ -5,7 +5,7 @@
  * - 展示任务清单与最近运行状态（成功/失败/耗时）
  * - 支持手动触发（写审计 run_cron_task）
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { RefreshCw, Play } from "lucide-react";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -24,13 +24,15 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
-import { apiGet, apiPost, ApiError } from "@/lib/api-client";
+import { apiPost, ApiError } from "@/lib/api-client";
 import { getStatusLabel } from "@/lib/admin-status";
 import { formatDateTimeSeconds } from "@/lib/format";
-import { deferInEffect } from "@/hooks/deferInEffect";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
+
+const EMPTY_CRON_TASKS: CronTask[] = [];
+const EMPTY_CRON_RUNS: CronRun[] = [];
 
 const CRON_RUN_STATUSES = ["RUNNING", "SUCCESS", "FAILED", "TIMEOUT", "SKIPPED"] as const;
 type CronRunStatus = (typeof CRON_RUN_STATUSES)[number];
@@ -110,60 +112,31 @@ function AdminCronTasksContent() {
   const { requireTotp, totpModal } = useTotpConfirm();
   const { can: canAdmin } = useAdminPermissions();
   const canRun = canAdmin("cron:run");
-  const [tasks, setTasks] = useState<CronTask[]>([]);
-  const [recentRuns, setRecentRuns] = useState<CronRun[]>([]);
-  const [cronMode, setCronMode] = useState<"local" | "external" | "disabled">("disabled");
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
   const [triggerTarget, setTriggerTarget] = useState<RunTarget | null>(null);
   const [triggering, setTriggering] = useState(false);
   const [runFilter, setRunFilter] = useState<"" | CronRunStatus>("");
+  const pollingRef = useRef(false);
 
-  // 轮询保护：丢弃过期响应、避免轮询请求重叠、卸载后不再写状态
-  const takeLatest = useLatestRequest();
-  const inFlightRef = useRef(0);
-  const mountedRef = useRef(true);
-
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
-
-  const fetchTasks = useCallback(
-    async (silent = false) => {
-      const isLatest = takeLatest();
-      inFlightRef.current += 1;
-      if (!silent) setLoading(true);
-      try {
-        const data = await apiGet<{
-          cronEnabled: boolean;
-          cronMode: "local" | "external" | "disabled";
-          tasks: CronTask[];
-          recentRuns: CronRun[];
-        }>("/api/admin/cron-tasks", {
-          runStatus: runFilter || undefined,
-          runLimit: 50,
-        });
-        if (!mountedRef.current || !isLatest()) return;
-        setTasks(data.tasks);
-        setRecentRuns(data.recentRuns);
-        setCronMode(data.cronMode);
-        setLoadError(false);
-      } catch (err) {
-        if (!mountedRef.current || !isLatest()) return;
-        if (!silent) {
-          setLoadError(true);
-          showError(err instanceof Error ? err.message : "加载定时任务失败");
-        }
-      } finally {
-        inFlightRef.current = Math.max(0, inFlightRef.current - 1);
-        if (mountedRef.current && isLatest() && !silent) setLoading(false);
-      }
-    },
-    [showError, runFilter, takeLatest]
+  const {
+    data,
+    loading,
+    error,
+    refresh: fetchTasks,
+  } = useAdminListQuery<{
+    cronEnabled: boolean;
+    cronMode: "local" | "external" | "disabled";
+    tasks: CronTask[];
+    recentRuns: CronRun[];
+  }>({
+    path: "/api/admin/cron-tasks",
+    params: { runStatus: runFilter || undefined, runLimit: 50 },
+  });
+  const tasks = useMemo(() => (Array.isArray(data?.tasks) ? data.tasks : EMPTY_CRON_TASKS), [data]);
+  const recentRuns = useMemo(
+    () => (Array.isArray(data?.recentRuns) ? data.recentRuns : EMPTY_CRON_RUNS),
+    [data]
   );
+  const cronMode = data?.cronMode ?? "disabled";
 
   const hasRunning = recentRuns.some((run) => runStatus(run) === "RUNNING");
 
@@ -171,16 +144,15 @@ function AdminCronTasksContent() {
     if (!hasRunning) return;
     const timer = window.setInterval(() => {
       // 上一轮请求未返回时跳过本轮；标签页隐藏时也暂停轮询
-      if (inFlightRef.current > 0) return;
+      if (pollingRef.current) return;
       if (document.visibilityState !== "visible") return;
-      void fetchTasks(true);
+      pollingRef.current = true;
+      void fetchTasks({ silent: true }).finally(() => {
+        pollingRef.current = false;
+      });
     }, 8000);
     return () => window.clearInterval(timer);
   }, [hasRunning, fetchTasks]);
-
-  useEffect(() => {
-    deferInEffect(fetchTasks);
-  }, [fetchTasks]);
 
   const handleTrigger = async () => {
     if (!triggerTarget) return;
@@ -304,7 +276,7 @@ function AdminCronTasksContent() {
         title="定时任务"
         description="查看任务运行状态，支持手动触发；失败原因会保留在最近运行记录中。"
         accessory={
-          !loading && !loadError ? (
+          !loading && !error ? (
             <Badge variant={cronMode === "disabled" ? "warning" : "success"}>
               {cronMode === "local"
                 ? "本机调度已启用"
@@ -327,7 +299,7 @@ function AdminCronTasksContent() {
       />
 
       {/* 未启用提示 */}
-      {!loading && !loadError && cronMode === "disabled" && (
+      {!loading && !error && cronMode === "disabled" && (
         <Alert tone="warning" density="sm">
           当前未启用本机定时任务，也未配置 CRON_SECRET，任务不会自动运行；仍可手动触发。
           生产环境请启用 ENABLE_LOCAL_CRON 或配置外部调度。
@@ -339,7 +311,7 @@ function AdminCronTasksContent() {
         <SectionHeading
           title="任务列表"
           action={
-            !loading && !loadError ? (
+            !loading && !error ? (
               <span className="text-xs text-ink-muted">共 {tasks.length} 个任务</span>
             ) : undefined
           }
@@ -348,7 +320,7 @@ function AdminCronTasksContent() {
           columns={taskColumns}
           data={tasks}
           loading={loading}
-          error={loadError ? "加载定时任务失败" : null}
+          error={error}
           onRetry={() => void fetchTasks()}
           rowKey="key"
           minWidth="720px"

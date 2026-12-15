@@ -252,7 +252,11 @@ export async function deleteEmailAttachmentObject(storageKey: string): Promise<b
 
   if (backend === "oss") {
     if (!isPrivateBucketConfigured()) return false;
-    return deletePrivateOSSObject(objectName);
+    try {
+      return await deletePrivateOSSObject(objectName);
+    } catch {
+      return false;
+    }
   }
 
   const target = localObjectPath(objectName);
@@ -273,7 +277,11 @@ export async function deleteEmailAttachmentObjectWithRetry(
   attempts = 3
 ): Promise<boolean> {
   for (let attempt = 0; attempt < attempts; attempt += 1) {
-    if (await deleteEmailAttachmentObject(storageKey)) return true;
+    try {
+      if (await deleteEmailAttachmentObject(storageKey)) return true;
+    } catch {
+      // 单个对象删除异常不应中止任务清理，继续重试或交给下一轮
+    }
     if (attempt < attempts - 1) {
       await new Promise((resolve) => setTimeout(resolve, 200 * (attempt + 1)));
     }

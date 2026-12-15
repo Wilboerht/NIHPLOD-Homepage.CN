@@ -11,7 +11,7 @@ import {
   type Column,
 } from "@/components/admin";
 
-import { useEffect, useState, useCallback } from "react";
+import { useMemo, useState, useCallback } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Edit, Eye, EyeOff, MapPin, Plus, Trash2 } from "lucide-react";
@@ -22,11 +22,10 @@ import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
 import { SegmentedControl } from "@/components/admin/SegmentedControl";
 import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { useToast } from "@/components/ui/Toast";
-import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from "@/lib/api-client";
+import { apiDelete, apiPatch, apiPost, ApiError } from "@/lib/api-client";
 import { formatDate } from "@/lib/format";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useRowSelection } from "@/hooks/useRowSelection";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 
@@ -42,6 +41,8 @@ interface Job {
   updatedAt: string;
   _count: { applications: number };
 }
+
+const EMPTY_JOBS: Job[] = [];
 
 const JOB_TYPE_LABELS: Record<string, string> = {
   fulltime: "全职",
@@ -68,11 +69,6 @@ function AdminJobsContent() {
   const searchParams = useSearchParams();
   const { success, error: showError } = useToast();
   const { requireTotp, totpModal } = useTotpConfirm();
-
-  // 状态
-  const [jobs, setJobs] = useState<Job[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [total, setTotal] = useState(0);
 
   // page/pageSize/status/search 同步到 URL（与产品列表一致，刷新/分享后保留筛选；非法值回退默认）
   const pageParam = Number(searchParams.get("page"));
@@ -115,7 +111,6 @@ function AdminJobsContent() {
     `${page}|${pageSize}|${searchParam}|${statusFilter}`
   );
   // 删除确认
-  const [loadError, setLoadError] = useState(false);
   const [deleteTarget, setDeleteTarget] = useState<Job | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
@@ -133,40 +128,22 @@ function AdminJobsContent() {
   const canSelect = canWriteJobs || canDeleteJobs || canBatchDelete;
 
   // 获取职位列表
-  const takeLatestJobs = useLatestRequest();
-  const fetchJobs = useCallback(async () => {
-    const isLatest = takeLatestJobs();
-    setLoading(true);
-    try {
-      const data = await apiGet<{ items: Job[]; pagination: { total: number } }>(
-        "/api/admin/jobs",
-        {
-          page,
-          pageSize,
-          search: searchParam,
-          status: statusFilter === "all" ? undefined : statusFilter,
-        }
-      );
-      if (!isLatest()) return;
-      setJobs(data.items);
-      setTotal(data.pagination.total);
-      setLoadError(false);
-    } catch (error) {
-      if (!isLatest()) return;
-      if (error instanceof ApiError && error.status === 401) {
-        router.push("/admin-login?reauth=1");
-        return;
-      }
-      setLoadError(true);
-      showError(error instanceof Error ? error.message : "加载失败，请刷新重试");
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [page, pageSize, searchParam, statusFilter, router, showError, takeLatestJobs]);
-
-  useEffect(() => {
-    deferInEffect(fetchJobs);
-  }, [fetchJobs]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: fetchJobs,
+  } = useAdminListQuery<{ items: Job[]; pagination: { total: number } }>({
+    path: "/api/admin/jobs",
+    params: {
+      page,
+      pageSize,
+      search: searchParam,
+      status: statusFilter === "all" ? undefined : statusFilter,
+    },
+  });
+  const jobs = useMemo(() => (Array.isArray(data?.items) ? data.items : EMPTY_JOBS), [data]);
+  const total = typeof data?.pagination?.total === "number" ? data.pagination.total : 0;
 
   // 切换发布状态（publishLoadingId 防连点）
   const togglePublish = async (job: Job) => {
@@ -175,7 +152,7 @@ function AdminJobsContent() {
     try {
       await apiPatch(`/api/admin/jobs/${job.id}`, { published: !job.published });
       success(job.published ? "已取消发布" : "已发布");
-      fetchJobs();
+      void fetchJobs();
     } catch {
       showError("操作失败");
     } finally {
@@ -204,7 +181,7 @@ function AdminJobsContent() {
       if (jobs.length === 1 && page > 1) {
         updateParams({ page: String(page - 1) });
       } else {
-        fetchJobs();
+        void fetchJobs();
       }
     } catch (error) {
       showError(error instanceof ApiError ? error.message : "删除失败");
@@ -299,10 +276,7 @@ function AdminJobsContent() {
               {job.title}
             </Link>
           ) : (
-            <span
-              className="block truncate font-medium text-ink"
-              title={job.title}
-            >
+            <span className="block truncate font-medium text-ink" title={job.title}>
               {job.title}
             </span>
           )}
@@ -503,10 +477,11 @@ function AdminJobsContent() {
         )}
 
         {/* 职位列表 */}
-        {loadError ? (
+        {error ? (
           <ErrorState
+            description={error}
             action={
-              <Button variant="outline" size="sm" onClick={fetchJobs}>
+              <Button variant="outline" size="sm" onClick={() => void fetchJobs()}>
                 重试
               </Button>
             }

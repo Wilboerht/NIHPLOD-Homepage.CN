@@ -4,14 +4,11 @@ import { useEffect } from "react";
 import Link from "next/link";
 import { Button } from "@/components/ui/Button";
 import { apiConsole } from "@/lib/logger";
+import { getErrorDetails } from "@/lib/error-details";
 
-export default function JournalError({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
+export default function JournalError({ error, retry }: { error: unknown; retry: () => void }) {
+  const details = getErrorDetails(error);
+
   useEffect(() => {
     apiConsole.error("品牌动态页面渲染失败:", error);
   }, [error]);
@@ -29,7 +26,7 @@ export default function JournalError({
         内容服务可能正在维护，请稍后重试。若问题持续出现，请联系我们。
       </p>
       <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-        <Button variant="outline" onClick={reset}>
+        <Button variant="outline" onClick={retry}>
           重新加载
         </Button>
         <Link
@@ -39,9 +36,9 @@ export default function JournalError({
           返回品牌动态
         </Link>
       </div>
-      {error.digest && (
+      {details.digest && (
         <p className="mt-4 font-mono text-[11px] text-brand-charcoal/40">
-          错误代码：{error.digest}
+          错误代码：{details.digest}
         </p>
       )}
     </div>

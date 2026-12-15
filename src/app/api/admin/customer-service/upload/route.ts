@@ -12,7 +12,8 @@ import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { validateCUID } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
-import { ADVISOR_CHANNEL } from "@/lib/advisor-support";
+import { ADVISOR_CHANNEL, hasAdvisorHumanAccess } from "@/lib/advisor-support";
+import { isSupportClaimStale } from "@/lib/support-conversation-state";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import { isBodyTooLargeError, payloadTooLargeResponse, readFormDataBody } from "@/lib/request-body";
 import { deleteSupportChatImageObject, uploadSupportChatImage } from "@/lib/support-chat-media";
@@ -83,12 +84,44 @@ export async function POST(request: NextRequest) {
 
     const conversation = await prisma.supportConversation.findFirst({
       where: { id: conversationId, channel: ADVISOR_CHANNEL },
-      select: { id: true, userId: true },
+      select: {
+        id: true,
+        userId: true,
+        assignedAdminId: true,
+        assignedAdminAt: true,
+        user: { select: { membershipLevel: true } },
+      },
     });
     if (!conversation) {
       return NextResponse.json(
         { success: false, error: { code: "NOT_FOUND", message: "会话不存在" } },
         { status: 404 }
+      );
+    }
+    if (!hasAdvisorHumanAccess(conversation.user.membershipLevel)) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "ADVISOR_HUMAN_MEMBER_REQUIRED",
+            message: "人工专属护肤顾问为钻石卡权益；请让用户继续使用 AI 顾问",
+          },
+        },
+        { status: 403 }
+      );
+    }
+    if (
+      conversation.assignedAdminId &&
+      conversation.assignedAdminId !== admin.id &&
+      admin.role !== "owner" &&
+      !isSupportClaimStale(conversation.assignedAdminAt)
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "SUPPORT_STATE_CONFLICT", message: "会话正由其他客服接待，请刷新后重试" },
+        },
+        { status: 409 }
       );
     }
 
@@ -103,7 +136,10 @@ export async function POST(request: NextRequest) {
     let attachment;
     try {
       attachment = await withSupportChatUserLock(conversation.userId, async (tx) => {
-        await assertSupportChatImageUploadAllowedTx(tx, { userId: conversation.userId });
+        await assertSupportChatImageUploadAllowedTx(tx, {
+          userId: conversation.userId,
+          uploaderAdminId: admin.id,
+        });
         return tx.supportChatAttachment.create({
           data: {
             userId: conversation.userId,

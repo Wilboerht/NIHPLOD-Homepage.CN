@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, Suspense } from "react";
+import { useEffect, useMemo, useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -30,12 +30,11 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { IconButton } from "@/components/admin/IconButton";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
-import { apiGet, apiPost, apiPatch, apiDelete, ApiError } from "@/lib/api-client";
+import { apiPost, apiPatch, apiDelete, ApiError } from "@/lib/api-client";
 import { formatDate, formatDateTimeSeconds as formatDateTime } from "@/lib/format";
 import {
   AdminSearchInput,
@@ -374,6 +373,8 @@ function isInRotationGrace(secretRotatedAt: string | null | undefined): boolean 
   return Date.now() - new Date(secretRotatedAt).getTime() <= 5 * 60 * 1000;
 }
 
+const EMPTY_CLIENTS: OAuthClient[] = [];
+
 function OAuthClientsPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -393,14 +394,10 @@ function OAuthClientsPage() {
       return await action();
     }
   };
-  const [clients, setClients] = useState<OAuthClient[]>([]);
-  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(() => {
     const p = Number(searchParams.get("page"));
     return Number.isFinite(p) && p >= 1 ? Math.floor(p) : 1;
   });
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
   const [debouncedSearch, setDebouncedSearch] = useState(() => searchParams.get("search") || "");
   const urlSearch = searchParams.get("search") || "";
   const [prevUrlSearch, setPrevUrlSearch] = useState(urlSearch);
@@ -507,32 +504,24 @@ function OAuthClientsPage() {
   const { guardClose: guardCloseCreate } = useUnsavedChanges(isCreateDirty);
   const { guardClose: guardCloseEdit } = useUnsavedChanges(isEditDirty);
 
-  const takeLatestClients = useLatestRequest();
-  const fetchClients = useCallback(async () => {
-    const isLatest = takeLatestClients();
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      params.set("page", String(page));
-      params.set("pageSize", String(pageSize));
-      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-      const data = await apiGet<ClientsResponse>(`/api/admin/oauth-clients?${params.toString()}`);
-      if (!isLatest()) return;
-      setClients(data.clients);
-      setTotal(data.pagination.total);
-      setLoadError(false);
-    } catch (err) {
-      if (!isLatest()) return;
-      setLoadError(true);
-      toast.error(err instanceof Error ? err.message : "获取 Client 列表失败");
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [page, debouncedSearch, toast, takeLatestClients]);
-
-  useEffect(() => {
-    deferInEffect(fetchClients);
-  }, [fetchClients]);
+  const {
+    data,
+    loading,
+    error: loadError,
+    refresh: fetchClients,
+  } = useAdminListQuery<ClientsResponse>({
+    path: "/api/admin/oauth-clients",
+    params: {
+      page,
+      pageSize,
+      search: debouncedSearch.trim() || undefined,
+    },
+  });
+  const clients = useMemo(
+    () => (Array.isArray(data?.clients) ? data.clients : EMPTY_CLIENTS),
+    [data]
+  );
+  const total = typeof data?.pagination?.total === "number" ? data.pagination.total : 0;
 
   // URL 仅在生效查询值变化后同步，避免每次击键都写 URL
   useEffect(() => {
@@ -611,7 +600,7 @@ function OAuthClientsPage() {
       setShowNewSecret(false);
       setNewSecretSaved(false);
       toast.success("Client 创建成功");
-      fetchClients();
+      void fetchClients();
     } catch (err) {
       const message = err instanceof Error ? err.message : "创建 Client 失败";
       setFormError(message);
@@ -673,7 +662,7 @@ function OAuthClientsPage() {
       toast.success("Client 更新成功");
       setShowEdit(false);
       setShowScopeShrinkConfirm(false);
-      fetchClients();
+      void fetchClients();
     } catch (err) {
       const message = err instanceof Error ? err.message : "更新 Client 失败";
       setFormError(message);
@@ -701,7 +690,7 @@ function OAuthClientsPage() {
       if (clients.length === 1 && page > 1) {
         setPage(page - 1);
       } else {
-        fetchClients();
+        void fetchClients();
       }
     } catch (err) {
       // 失败时保留弹窗与已输入的确认名称，便于重试
@@ -748,7 +737,7 @@ function OAuthClientsPage() {
       if (saved === null) return;
       toast.success(client.isActive ? "Client 已禁用" : "Client 已启用");
       setDisableClient(null);
-      fetchClients();
+      void fetchClients();
     } catch (err) {
       // 失败时保留弹窗便于重试
       toast.error(err instanceof Error ? err.message : "操作失败");
@@ -1083,7 +1072,7 @@ if (!payload) {
             <Button
               variant="outline"
               size="sm"
-              onClick={fetchClients}
+              onClick={() => void fetchClients()}
               leftIcon={<RefreshCw className="h-4 w-4" />}
             >
               刷新
@@ -1117,8 +1106,8 @@ if (!payload) {
         columns={columns}
         data={clients}
         loading={loading}
-        error={loadError ? "加载失败，请稍后重试" : null}
-        onRetry={fetchClients}
+        error={loadError}
+        onRetry={() => void fetchClients()}
         rowKey="id"
         minWidth="1392px"
         tableLayout="fixed"
@@ -1231,7 +1220,7 @@ if (!payload) {
                 onClick={() => {
                   setShowCreate(false);
                   setNewSecret(null);
-                  fetchClients();
+                  void fetchClients();
                 }}
               >
                 关闭
@@ -1472,7 +1461,7 @@ if (!payload) {
               onClick={() => {
                 setShowRotatedSecret(false);
                 setRotatedSecret(null);
-                fetchClients();
+                void fetchClients();
               }}
             >
               关闭

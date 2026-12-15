@@ -57,6 +57,9 @@ export function createEmailMessageId(address: string): string {
 export interface SendEmailResult {
   messageId: string;
   internetMessageId: string | null;
+  /** 是否已成功写入本地已发送记录；false 表示 SMTP 已接收但本地留档失败，调用方不得重试发送。 */
+  persisted?: boolean;
+  rejectedRecipients?: string[];
 }
 
 function asJson(value: unknown): Prisma.InputJsonValue {
@@ -156,6 +159,21 @@ export async function sendEmailMessage(input: SendEmailInput): Promise<SendEmail
     transporter.close();
   }
 
+  const rejectedRecipients = Array.isArray(info.rejected)
+    ? info.rejected.map((entry) => String(entry))
+    : [];
+  const acceptedRecipients = Array.isArray(info.accepted) ? info.accepted : null;
+  if (acceptedRecipients && acceptedRecipients.length === 0 && rejectedRecipients.length > 0) {
+    throw new Error(`SMTP 拒绝了全部收件人：${rejectedRecipients.join(", ").slice(0, 200)}`);
+  }
+  if (rejectedRecipients.length > 0) {
+    apiConsole.warn(
+      `[EmailSend] SMTP 部分收件人被拒绝（已发送成功的不再重试）: ${rejectedRecipients
+        .join(", ")
+        .slice(0, 300)}`
+    );
+  }
+
   let raw: Buffer | null = null;
   try {
     const composer = new MailComposer(mailOptions);
@@ -165,36 +183,51 @@ export async function sendEmailMessage(input: SendEmailInput): Promise<SendEmail
   }
 
   const internetMessageId = typeof info.messageId === "string" ? info.messageId : messageId;
-  const message = await prisma.emailMessage.create({
-    data: {
-      accountId: input.account.id,
-      folder: "SENT",
-      uid: null,
-      messageId: internetMessageId,
-      inReplyTo: threading.inReplyTo,
-      references: threading.references,
-      subject: input.subject.slice(0, 2000),
-      fromName: input.account.displayName,
-      fromAddress: input.account.address,
-      toAddresses: asJson(input.to.map((address) => ({ name: null, address }))),
-      ccAddresses:
-        input.cc.length > 0
-          ? asJson(input.cc.map((address) => ({ name: null, address })))
-          : undefined,
-      bccAddresses:
-        input.bcc.length > 0
-          ? asJson(input.bcc.map((address) => ({ name: null, address })))
-          : undefined,
-      textBody: body.text,
-      htmlBody: body.html,
-      snippet: buildEmailSnippet(body.text, body.html),
-      receivedAt: new Date(),
-      isRead: true,
-      isOutbound: true,
-      sizeBytes: raw?.length ?? null,
-    },
-    select: { id: true },
-  });
+  // 邮件已经离开本机进入 SMTP，后续本地留档失败绝不能抛错触发队列重试，否则会重复发信。
+  let message: { id: string } | null = null;
+  try {
+    message = await prisma.emailMessage.create({
+      data: {
+        accountId: input.account.id,
+        folder: "SENT",
+        uid: null,
+        messageId: internetMessageId,
+        inReplyTo: threading.inReplyTo,
+        references: threading.references,
+        subject: input.subject.slice(0, 2000),
+        fromName: input.account.displayName,
+        fromAddress: input.account.address,
+        toAddresses: asJson(input.to.map((address) => ({ name: null, address }))),
+        ccAddresses:
+          input.cc.length > 0
+            ? asJson(input.cc.map((address) => ({ name: null, address })))
+            : undefined,
+        bccAddresses:
+          input.bcc.length > 0
+            ? asJson(input.bcc.map((address) => ({ name: null, address })))
+            : undefined,
+        textBody: body.text,
+        htmlBody: body.html,
+        snippet: buildEmailSnippet(body.text, body.html),
+        receivedAt: new Date(),
+        isRead: true,
+        isOutbound: true,
+        sizeBytes: raw?.length ?? null,
+      },
+      select: { id: true },
+    });
+  } catch (error) {
+    apiConsole.error(
+      "[EmailSend] 邮件已发送但本地已发送记录写入失败（不会重试发送）:",
+      formatMailError(error)
+    );
+    return {
+      messageId: "",
+      internetMessageId,
+      persisted: false,
+      ...(rejectedRecipients.length > 0 ? { rejectedRecipients } : {}),
+    };
+  }
 
   for (const attachment of input.attachments) {
     try {
@@ -221,8 +254,15 @@ export async function sendEmailMessage(input: SendEmailInput): Promise<SendEmail
   }
 
   if (raw) {
-    void appendToSentFolder(input.account, raw);
+    void appendToSentFolder(input.account, raw).catch((error) => {
+      apiConsole.warn("[EmailSend] 已发送文件夹回写异常:", formatMailError(error));
+    });
   }
 
-  return { messageId: message.id, internetMessageId };
+  return {
+    messageId: message.id,
+    internetMessageId,
+    persisted: true,
+    ...(rejectedRecipients.length > 0 ? { rejectedRecipients } : {}),
+  };
 }

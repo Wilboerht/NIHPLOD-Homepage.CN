@@ -259,7 +259,7 @@ model Image {
 
 model MediaDeletionTask {
   id          String   @id @default(cuid())
-  objectKey   String
+  objectKey   String   @unique
   attempts    Int      @default(0)
   nextRetryAt DateTime @default(now())
   lastError   String?  @db.Text
@@ -2500,6 +2500,7 @@ model EmailAttachment {
   message EmailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
 
   @@index([messageId])
+  @@index([scanStatus, createdAt])
 }
 
 /// 异步发信队列：附件邮件先落库，由 cron 后台发送，避免请求超时

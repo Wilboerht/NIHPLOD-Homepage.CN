@@ -1,43 +1,36 @@
 "use client";
 
-import { useEffect } from "react";
-import { AlertTriangle, RefreshCw } from "lucide-react";
-import { ErrorState } from "@/components/admin/ErrorState";
-import { Button } from "@/components/ui/Button";
+import { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
+import { AdminErrorView } from "@/components/admin/AdminErrorView";
 import { apiConsole } from "@/lib/logger";
+import { reloadOnceForChunkError } from "@/lib/chunk-error";
+import { reportClientError } from "@/lib/client-error-report";
 
-export default function AdminError({
-  error,
-  reset,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-}) {
+interface AdminErrorProps {
+  error: unknown;
+  retry: () => void;
+}
+
+export default function AdminError({ error, retry }: AdminErrorProps) {
+  const pathname = usePathname();
+  const reportedRef = useRef<unknown>(null);
+  const initialPathRef = useRef(pathname);
+
   useEffect(() => {
+    if (reloadOnceForChunkError(error)) return;
     apiConsole.error("管理端页面渲染异常:", error);
-  }, [error]);
+    if (reportedRef.current !== error) {
+      reportedRef.current = error;
+      reportClientError({ error, route: pathname, source: "error-boundary" });
+    }
+  }, [error, pathname]);
 
-  return (
-    <div className="py-10">
-      <ErrorState
-        title="页面加载失败"
-        description={
-          <span>
-            请稍后重试。如果问题持续存在，请将错误编号反馈给技术团队。
-            {error.digest && (
-              <span className="mt-1 block font-mono text-xs text-ink-muted">
-                错误编号：{error.digest}
-              </span>
-            )}
-          </span>
-        }
-        icon={<AlertTriangle className="h-6 w-6" aria-hidden="true" />}
-        action={
-          <Button onClick={reset} leftIcon={<RefreshCw className="h-4 w-4" />}>
-            重新加载
-          </Button>
-        }
-      />
-    </div>
-  );
+  useEffect(() => {
+    if (initialPathRef.current === pathname) return;
+    initialPathRef.current = pathname;
+    retry();
+  }, [pathname, retry]);
+
+  return <AdminErrorView error={error} retry={retry} />;
 }

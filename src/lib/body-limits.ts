@@ -42,6 +42,10 @@ const EXACT_LIMITS: ReadonlyArray<[string, number]> = [
   ["/api/admin/login", BODY_LIMITS.authJson],
 ];
 
+const REGEXP_LIMITS: ReadonlyArray<[RegExp, number]> = [
+  [/^\/api\/admin\/email\/drafts\/[^/]+\/attachments\/?$/, BODY_LIMITS.emailSend],
+];
+
 const PREFIX_LIMITS: ReadonlyArray<[string, number]> = [
   ["/api/auth/", BODY_LIMITS.authJson],
   ["/api/contact", BODY_LIMITS.authJson],
@@ -56,6 +60,9 @@ const PREFIX_LIMITS: ReadonlyArray<[string, number]> = [
 export function getBodyLimitForPath(pathname: string): number {
   for (const [path, limit] of EXACT_LIMITS) {
     if (pathname === path) return limit;
+  }
+  for (const [pattern, limit] of REGEXP_LIMITS) {
+    if (pattern.test(pathname)) return limit;
   }
   for (const [prefix, limit] of PREFIX_LIMITS) {
     if (pathname.startsWith(prefix)) return limit;

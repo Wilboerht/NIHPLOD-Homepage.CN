@@ -52,9 +52,14 @@ async function cleanupJobAttachments(
 ): Promise<boolean> {
   let cleaned = true;
   for (const attachment of attachments) {
-    if (!(await deleteEmailAttachmentObjectWithRetry(attachment.storageKey))) {
+    try {
+      if (!(await deleteEmailAttachmentObjectWithRetry(attachment.storageKey))) {
+        cleaned = false;
+        apiConsole.warn("[EmailQueue] 队列附件删除失败:", attachment.storageKey);
+      }
+    } catch (error) {
       cleaned = false;
-      apiConsole.warn("[EmailQueue] 队列附件删除失败:", attachment.storageKey);
+      apiConsole.warn("[EmailQueue] 队列附件删除异常:", error);
     }
   }
   if (!cleaned) return false;
@@ -150,7 +155,7 @@ async function recoverStaleJobs(): Promise<number> {
   const staleBefore = new Date(Date.now() - PROCESSING_STALE_MS);
   const recovered = await prisma.emailSendJob.updateMany({
     where: { status: "PROCESSING", startedAt: { lt: staleBefore } },
-    data: { status: "PENDING", nextAttemptAt: new Date() },
+    data: { status: "PENDING", nextAttemptAt: new Date(), startedAt: null },
   });
   return recovered.count;
 }
@@ -228,23 +233,32 @@ export async function processEmailSendJobs(limit = 3): Promise<EmailSendJobResul
         where: { id: job.id },
         data: {
           status: "SENT",
-          messageId: result.messageId,
+          messageId: result.messageId || null,
           internetMessageId: result.internetMessageId ?? job.internetMessageId,
           finishedAt: new Date(),
-          lastError: null,
+          lastError:
+            result.rejectedRecipients && result.rejectedRecipients.length > 0
+              ? `部分收件人被 SMTP 拒绝：${result.rejectedRecipients.join(", ")}`.slice(0, 2000)
+              : null,
         },
       });
-      await cleanupJobAttachments(job.id, job.attachments);
+      await cleanupJobAttachments(job.id, job.attachments).catch((error) => {
+        apiConsole.warn("[EmailQueue] 发送成功但附件清理失败，将由清理任务继续:", error);
+      });
       await createAuditLog({
         action: "email_send",
         targetType: "email_message",
-        targetId: result.messageId,
+        targetId: result.messageId || job.id,
         targetLabel: job.subject.slice(0, 200),
         detail: {
           queued: true,
           jobId: job.id,
           account: job.account.address,
           attachments: attachments.length,
+          persisted: result.persisted !== false,
+          ...(result.rejectedRecipients && result.rejectedRecipients.length > 0
+            ? { rejectedRecipients: result.rejectedRecipients }
+            : {}),
         },
         actorType: "ADMIN",
         actorEmail: job.adminEmail ?? undefined,
@@ -310,6 +324,21 @@ export async function processEmailSendJobs(limit = 3): Promise<EmailSendJobResul
   }
 
   return results;
+}
+
+/** 审计写入失败时撤销尚未执行的队列任务，避免出现“无审计但会发送”的任务。 */
+export async function cancelQueuedEmailSendJob(jobId: string): Promise<boolean> {
+  const job = await prisma.emailSendJob.findUnique({
+    where: { id: jobId },
+    select: { status: true, attachments: { select: { storageKey: true } } },
+  });
+  if (!job || job.status !== "PENDING") return false;
+  const deleted = await prisma.emailSendJob.deleteMany({
+    where: { id: jobId, status: "PENDING" },
+  });
+  if (deleted.count === 0) return false;
+  await cleanupJobAttachments(jobId, job.attachments).catch(() => undefined);
+  return true;
 }
 
 export async function retryEmailSendJob(jobId: string): Promise<boolean> {

@@ -10,6 +10,7 @@ import {
   ADMIN_TOTP_RECOVERY_TTL_MINUTES,
   createAdminTotpRecovery,
 } from "@/lib/admin-totp-recovery";
+import { parseAdminJsonBody } from "@/lib/request-body";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -56,7 +57,9 @@ export const POST = withAuth<NextRequest, { params: Promise<{ id: string }> }, N
         );
       }
 
-      const parsed = bodySchema.safeParse(await request.json());
+      const bodyResult = await parseAdminJsonBody<unknown>(request);
+      if (!bodyResult.ok) return bodyResult.response;
+      const parsed = bodySchema.safeParse(bodyResult.data);
       if (!parsed.success) {
         return NextResponse.json(
           {

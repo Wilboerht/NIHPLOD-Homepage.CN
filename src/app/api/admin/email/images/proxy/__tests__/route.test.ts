@@ -57,7 +57,7 @@ describe("email image proxy route", () => {
     const response = await GET(
       new NextRequest(
         `https://nihplod.cn/api/admin/email/images/proxy?url=${encodeURIComponent(
-          "https://cdn.example.com/a.png"
+          "https://cdn.example.com/upstream-down.png"
         )}`
       )
     );

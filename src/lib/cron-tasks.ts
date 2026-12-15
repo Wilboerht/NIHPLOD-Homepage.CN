@@ -1325,7 +1325,7 @@ const tasks: ScheduledTask[] = [
     timeoutMs: 5 * 60 * 1000,
     suppressFailureAlert: true,
     handler: async () => {
-      const results = await processEmailSendJobs(3);
+      const results = await processEmailSendJobs(10);
       const sent = results.filter((result) => result.status === "SENT").length;
       const failed = results.filter((result) => result.status === "FAILED").length;
       if (results.length > 0) {

@@ -5,7 +5,12 @@ import { z } from "zod";
 
 // 管理员登录请求 Schema
 export const AdminLoginSchema = z.object({
-  email: z.string().email("请输入有效的邮箱地址"),
+  email: z
+    .string()
+    .trim()
+    .email("请输入有效的邮箱地址")
+    .max(254, "邮箱地址过长")
+    .transform((value) => value.toLowerCase()),
   // 登录只校验非空：密码强度规则（passwordSchema）仅用于创建/修改密码，
   // 否则弱密码会在登录口被 400 拦截，既不记录失败也不计入锁定。
   password: z.string().min(1, "请输入密码"),

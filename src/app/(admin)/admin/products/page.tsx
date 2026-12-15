@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Plus, RefreshCw, RotateCw } from "lucide-react";
@@ -16,11 +16,10 @@ import {
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Select, SelectOption } from "@/components/ui/Select";
-import { apiGet, apiPost, ApiError } from "@/lib/api-client";
+import { apiPost, ApiError } from "@/lib/api-client";
 import { useToast } from "@/components/ui/Toast";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { isTotpRequired, useTotpConfirm } from "@/hooks/useTotpConfirm";
 
 // 产品类型
@@ -48,6 +47,15 @@ interface Category {
   slug: string;
 }
 
+interface ProductsListResponse {
+  products: ProductItem[];
+  pagination: { page: number; pageSize: number; total: number; totalPages: number };
+}
+
+const EMPTY_PRODUCTS: ProductItem[] = [];
+const EMPTY_CATEGORIES: Category[] = [];
+const EMPTY_PRODUCT_PAGINATION = { page: 1, pageSize: 10, total: 0, totalPages: 0 };
+
 export default function AdminProductsPage() {
   return (
     <RequirePermission permission="products:read">
@@ -63,18 +71,8 @@ function AdminProductsContent() {
   const { requireTotp, totpModal } = useTotpConfirm();
 
   // 状态
-  const [products, setProducts] = useState<ProductItem[]>([]);
   const [syncOpen, setSyncOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
-  const [pagination, setPagination] = useState({
-    page: 1,
-    pageSize: 10,
-    total: 0,
-    totalPages: 0,
-  });
 
   // 从 URL 获取筛选参数（非法值回退默认，避免 NaN 传给 API）
   const pageParam = Number(searchParams.get("page"));
@@ -111,62 +109,41 @@ function AdminProductsContent() {
   const canEditProducts = canWriteProducts && canReadCategories;
 
   // 获取分类列表（管理端接口：包含隐藏分类，公开接口仅返回 visible 分类）
-  useEffect(() => {
-    if (!canReadCategories) return;
-    apiGet<Category[]>("/api/admin/categories")
-      .then((data) => setCategories(data))
-      .catch(() => showError("加载分类列表失败"));
-  }, [canReadCategories, showError]);
+  const { data: categoriesData } = useAdminListQuery<Category[]>({
+    path: "/api/admin/categories",
+    params: {},
+    enabled: canReadCategories,
+    onError: () => showError("加载分类列表失败"),
+  });
+  const categories = useMemo(
+    () => (Array.isArray(categoriesData) ? categoriesData : EMPTY_CATEGORIES),
+    [categoriesData]
+  );
 
   // 获取产品列表
-  const takeLatestProducts = useLatestRequest();
-  const fetchProducts = useCallback(async () => {
-    const isLatest = takeLatestProducts();
-    setLoading(true);
-    try {
-      const data = await apiGet<{ products: ProductItem[]; pagination: typeof pagination }>(
-        "/api/admin/products",
-        {
-          page,
-          pageSize,
-          categoryId,
-          status: status === "all" ? undefined : status,
-          ai: ai === "all" ? undefined : ai,
-          search,
-          sortBy: sortBy || undefined,
-          sortOrder: effectiveSortOrder,
-        }
-      );
-      if (!isLatest()) return;
-      setLoadError("");
-      setProducts(data.products);
-      setPagination(data.pagination);
-    } catch (error) {
-      if (!isLatest()) return;
-      if (error instanceof ApiError && error.status === 401) {
-        router.push("/admin-login?reauth=1");
-        return;
-      }
-      setLoadError(error instanceof Error ? error.message : "列表加载失败，请重试");
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [
-    page,
-    pageSize,
-    categoryId,
-    status,
-    ai,
-    search,
-    sortBy,
-    effectiveSortOrder,
-    router,
-    takeLatestProducts,
-  ]);
-
-  useEffect(() => {
-    deferInEffect(fetchProducts);
-  }, [fetchProducts]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: fetchProducts,
+  } = useAdminListQuery<ProductsListResponse>({
+    path: "/api/admin/products",
+    params: {
+      page,
+      pageSize,
+      categoryId,
+      status: status === "all" ? undefined : status,
+      ai: ai === "all" ? undefined : ai,
+      search,
+      sortBy: sortBy || undefined,
+      sortOrder: effectiveSortOrder,
+    },
+  });
+  const products = useMemo(
+    () => (Array.isArray(data?.products) ? data.products : EMPTY_PRODUCTS),
+    [data]
+  );
+  const pagination = data?.pagination ?? EMPTY_PRODUCT_PAGINATION;
 
   // 更新 URL 参数；搜索输入防抖后使用 replace，避免每次击键产生历史记录
   const updateParams = (
@@ -279,7 +256,7 @@ function AdminProductsContent() {
                 variant="outline"
                 size="sm"
                 leftIcon={<RotateCw className="h-4 w-4" />}
-                onClick={fetchProducts}
+                onClick={() => void fetchProducts()}
                 loading={loading}
               >
                 刷新
@@ -295,7 +272,12 @@ function AdminProductsContent() {
                   >
                     同步到测肤子站
                   </Button>
-                  <Button asChild variant="outline" size="sm" leftIcon={<Plus className="h-4 w-4" />}>
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    leftIcon={<Plus className="h-4 w-4" />}
+                  >
                     <Link href={`/admin/products/new?returnTo=${encodeURIComponent(returnTo)}`}>
                       新增产品
                     </Link>
@@ -349,17 +331,15 @@ function AdminProductsContent() {
                 onChange={(e) => updateParams({ ai: e.target.value })}
               />
             </div>
-
-
           </div>
         </PanelCard>
 
         {/* 加载失败错误态（替代表格，避免错误与旧数据同时展示） */}
-        {loadError ? (
+        {error ? (
           <ErrorState
-            description={loadError}
+            description={error}
             action={
-              <Button variant="outline" size="sm" onClick={fetchProducts}>
+              <Button variant="outline" size="sm" onClick={() => void fetchProducts()}>
                 重试
               </Button>
             }
@@ -371,7 +351,7 @@ function AdminProductsContent() {
             pagination={pagination}
             onPageChange={(p) => updateParams({ page: String(p) })}
             onPageSizeChange={(size) => updateParams({ pageSize: String(size), page: "1" })}
-            onRefresh={fetchProducts}
+            onRefresh={() => void fetchProducts()}
             onSort={(key, order) => updateParams({ sortBy: key, sortOrder: order })}
             sortBy={sortBy || undefined}
             sortOrder={effectiveSortOrder}

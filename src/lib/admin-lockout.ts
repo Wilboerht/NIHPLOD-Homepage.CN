@@ -4,40 +4,95 @@
  */
 import prisma from "@/lib/prisma";
 import { hashIdentifier } from "@/lib/auth-security";
+import { normalizeAdminEmail } from "@/lib/admin-email";
 
 // 管理员账户级防爆破配置
 const ADMIN_MAX_ATTEMPTS = 5;
 const ADMIN_WINDOW_MS = 15 * 60 * 1000; // 15 分钟
 const ADMIN_LOCKOUT_MS = 30 * 60 * 1000; // 30 分钟
+const EFFECTIVE_WINDOW_MS = Math.max(ADMIN_WINDOW_MS, ADMIN_LOCKOUT_MS);
+const MAX_EVALUATION_WINDOW_MS = ADMIN_LOCKOUT_MS + EFFECTIVE_WINDOW_MS;
 
-export async function checkAdminLockout(
-  email: string
-): Promise<{ locked: boolean; remainingMinutes: number }> {
-  // HMAC（LOGIN_ATTEMPT_HMAC_KEY）：与用户侧一致，避免拖库后邮箱被枚举还原
-  const identifier = hashIdentifier(email);
-  // 计数窗口至少覆盖锁定周期：若窗口（15m）短于锁定时长（30m），
-  // 失败记录滑出窗口后计数归零，锁定会被提前解除（30 分钟锁定最多只生效 15 分钟）。
-  // 与用户侧 checkAccountLockout 同口径（lib/auth-security.ts）
-  const effectiveWindowMs = Math.max(ADMIN_WINDOW_MS, ADMIN_LOCKOUT_MS);
+export interface AdminLockoutStatus {
+  locked: boolean;
+  remainingMinutes: number;
+}
+
+function evaluateAdminLockout(failures: Date[], now = Date.now()): AdminLockoutStatus {
+  if (failures.length < ADMIN_MAX_ATTEMPTS) {
+    return { locked: false, remainingMinutes: 0 };
+  }
+  const latest = failures[0].getTime();
+  const thresholdFailure = failures[ADMIN_MAX_ATTEMPTS - 1].getTime();
+  // 达到阈值的这一批失败必须发生在有效计数窗口内（相对触发时刻），
+  // 之后按最近一次失败计算锁定期限，且不再受旧失败滑出窗口影响。
+  if (latest - thresholdFailure > EFFECTIVE_WINDOW_MS) {
+    return { locked: false, remainingMinutes: 0 };
+  }
+  const remainingMs = latest + ADMIN_LOCKOUT_MS - now;
+  if (remainingMs > 0) {
+    return { locked: true, remainingMinutes: Math.ceil(remainingMs / 60 / 1000) };
+  }
+  return { locked: false, remainingMinutes: 0 };
+}
+
+export async function checkAdminLockout(email: string): Promise<AdminLockoutStatus> {
+  const identifier = hashIdentifier(normalizeAdminEmail(email));
   const recentFailures = await prisma.loginAttempt.findMany({
     where: { identifier, type: "admin", success: false },
     orderBy: { createdAt: "desc" },
     take: ADMIN_MAX_ATTEMPTS,
     select: { createdAt: true },
   });
-  if (recentFailures.length < ADMIN_MAX_ATTEMPTS) {
-    return { locked: false, remainingMinutes: 0 };
+  return evaluateAdminLockout(recentFailures.map((failure) => failure.createdAt));
+}
+
+export async function getAdminLockoutStatuses(
+  emails: string[]
+): Promise<Map<string, AdminLockoutStatus>> {
+  const normalizedEmails = Array.from(
+    new Set(emails.map((email) => normalizeAdminEmail(email)).filter(Boolean))
+  );
+  const statuses = new Map<string, AdminLockoutStatus>();
+  if (normalizedEmails.length === 0) return statuses;
+
+  const hashToEmail = new Map(
+    normalizedEmails.map((email) => [hashIdentifier(email), email] as const)
+  );
+  const now = Date.now();
+  const failures = await prisma.loginAttempt.findMany({
+    where: {
+      identifier: { in: Array.from(hashToEmail.keys()) },
+      type: "admin",
+      success: false,
+      createdAt: { gte: new Date(now - MAX_EVALUATION_WINDOW_MS) },
+    },
+    orderBy: { createdAt: "desc" },
+    select: { identifier: true, createdAt: true },
+  });
+
+  const failuresByHash = new Map<string, Date[]>();
+  for (const failure of failures) {
+    if (!hashToEmail.has(failure.identifier)) continue;
+    const list = failuresByHash.get(failure.identifier) ?? [];
+    if (list.length >= ADMIN_MAX_ATTEMPTS) continue;
+    list.push(failure.createdAt);
+    failuresByHash.set(failure.identifier, list);
   }
-  const latest = recentFailures[0].createdAt.getTime();
-  const thresholdFailure = recentFailures[ADMIN_MAX_ATTEMPTS - 1].createdAt.getTime();
-  // 达到阈值的这一批失败必须发生在有效计数窗口内（相对触发时刻），
-  // 之后按最近一次失败计算锁定期限，且不再受旧失败滑出窗口影响。
-  if (latest - thresholdFailure > effectiveWindowMs) {
-    return { locked: false, remainingMinutes: 0 };
+
+  for (const [hash, email] of hashToEmail) {
+    statuses.set(email, evaluateAdminLockout(failuresByHash.get(hash) ?? [], now));
   }
-  const remainingMs = latest + ADMIN_LOCKOUT_MS - Date.now();
-  if (remainingMs > 0) {
-    return { locked: true, remainingMinutes: Math.ceil(remainingMs / 60 / 1000) };
-  }
-  return { locked: false, remainingMinutes: 0 };
+  return statuses;
+}
+
+export async function clearAdminLoginLockout(email: string): Promise<number> {
+  const result = await prisma.loginAttempt.deleteMany({
+    where: {
+      identifier: hashIdentifier(normalizeAdminEmail(email)),
+      type: "admin",
+      success: false,
+    },
+  });
+  return result.count;
 }

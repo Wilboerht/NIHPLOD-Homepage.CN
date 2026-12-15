@@ -187,15 +187,16 @@ export function DataTable<T extends object>({
     center: "text-center",
     right: "text-right",
   };
+  const rows = Array.isArray(data) ? data : [];
   // 刷新失败但已有数据时保留表格，只在顶部展示错误条。
-  const showErrorState = Boolean(error) && data.length === 0;
+  const showErrorState = Boolean(error) && rows.length === 0;
 
   return (
     <div
       aria-busy={loading}
       className={cn("relative overflow-hidden rounded-card bg-surface ring-1 ring-line", className)}
     >
-      {error && data.length > 0 && (
+      {error && rows.length > 0 && (
         <Alert
           tone="danger"
           density="sm"
@@ -234,7 +235,7 @@ export function DataTable<T extends object>({
             >
               {error}
             </Alert>
-          ) : data.length === 0 ? (
+          ) : rows.length === 0 ? (
             <Empty
               variant="plain"
               className="py-10"
@@ -254,7 +255,7 @@ export function DataTable<T extends object>({
             />
           ) : (
             <div className="divide-y divide-line">
-              {data.map((record, index) => (
+              {rows.map((record, index) => (
                 <div key={getRowKey(record, index)} className="p-4">
                   {mobileCard(record, index)}
                 </div>
@@ -354,7 +355,7 @@ export function DataTable<T extends object>({
                   </Alert>
                 </td>
               </tr>
-            ) : data.length === 0 ? (
+            ) : rows.length === 0 ? (
               // 空状态
               <tr>
                 <td colSpan={columns.length} className="px-4 py-8">
@@ -379,7 +380,7 @@ export function DataTable<T extends object>({
               </tr>
             ) : (
               // 数据行
-              data.map((record, rowIndex) => {
+              rows.map((record, rowIndex) => {
                 const {
                   className: rowClassName,
                   onClick: rowOnClick,
@@ -480,7 +481,7 @@ export function DataTable<T extends object>({
       )}
 
       {/* 加载遮罩 — 仅覆盖表格内容区，不影响分页 */}
-      {loading && data.length > 0 && (
+      {loading && rows.length > 0 && (
         <div
           className={cn(
             "absolute inset-0 flex items-center justify-center bg-surface/60",

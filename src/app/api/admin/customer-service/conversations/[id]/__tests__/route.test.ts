@@ -7,14 +7,19 @@ const mocks = vi.hoisted(() => ({
   verifyAuth: vi.fn(),
   hasPermission: vi.fn(),
   audit: vi.fn(),
+  auditLogFindFirst: vi.fn(),
   listMessagesPage: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    supportConversation: { findFirst: mocks.findFirst },
+    supportConversation: {
+      findFirst: mocks.findFirst,
+      updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+    },
     supportCsat: { findFirst: vi.fn().mockResolvedValue(null) },
     admin: { findMany: mocks.findAdmins },
+    auditLog: { findFirst: mocks.auditLogFindFirst },
   },
 }));
 vi.mock("@/lib/auth", () => ({
@@ -129,6 +134,7 @@ describe("GET /api/admin/customer-service/conversations/[id]", () => {
     mocks.hasPermission.mockReturnValue(true);
     mocks.findFirst.mockResolvedValue(conversation());
     mocks.findAdmins.mockResolvedValue([]);
+    mocks.auditLogFindFirst.mockResolvedValue(null);
     mocks.listMessagesPage.mockResolvedValue({
       messages: [messageRow()],
       hasMore: false,
@@ -174,7 +180,9 @@ describe("GET /api/admin/customer-service/conversations/[id]", () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(mocks.audit).not.toHaveBeenCalled();
+    expect(mocks.audit).toHaveBeenCalledWith(
+      expect.objectContaining({ action: "advisor_conversation_view" })
+    );
     expect(body.data.conversation.adminUnreadCount).toBe(2);
   });
 

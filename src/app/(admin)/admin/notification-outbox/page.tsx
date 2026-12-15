@@ -235,7 +235,7 @@ function NotificationOutboxContent() {
             size="sm"
             leftIcon={<RefreshCw className="h-4 w-4" />}
             loading={loading}
-            onClick={refresh}
+            onClick={() => void refresh()}
           >
             刷新
           </Button>
@@ -295,8 +295,8 @@ function NotificationOutboxContent() {
       </PanelCard>
 
       <DataTable
-        error={error ? "加载失败，请稍后重试" : null}
-        onRetry={refresh}
+        error={error}
+        onRetry={() => void refresh()}
         columns={[
           ...columns,
           ...(canWrite

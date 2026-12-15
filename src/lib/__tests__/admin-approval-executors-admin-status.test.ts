@@ -14,7 +14,7 @@ vi.mock("@/lib/prisma", () => ({ prisma: prismaMock, default: prismaMock }));
 vi.mock("@/lib/audit", () => ({
   createAuditLog: auditMock,
   createAuditLogStrict: auditMock,
-  createAuditLogTx: vi.fn(),
+  createAuditLogTx: (_tx: unknown, entry: unknown) => auditMock(entry),
 }));
 vi.mock("@/lib/subsites-admin-session", () => ({
   revokeSubsiteAdminSessionsSafe: revokeMock,
@@ -95,6 +95,30 @@ describe("executeApprovalPolicy admin.status", () => {
       })
       .mockResolvedValueOnce({ role: "owner", status: "ACTIVE" });
     prismaMock.admin.count.mockResolvedValue(1);
+
+    await expect(
+      executeApprovalPolicy(
+        context({
+          targetSnapshot: { role: "owner", status: "ACTIVE" },
+          payload: { adminId: TARGET_ID, status: "DISABLED" },
+        })
+      )
+    ).rejects.toMatchObject({ code: "LAST_OWNER" });
+    expect(prismaMock.admin.update).not.toHaveBeenCalled();
+  });
+
+  it("只有 2 名在职 owner 时禁用另一个 owner 被拒", async () => {
+    prismaMock.admin.findUnique
+      .mockResolvedValueOnce({
+        id: TARGET_ID,
+        email: "target@test.com",
+        name: "Target",
+        role: "owner",
+        status: "ACTIVE",
+        permissions: [],
+      })
+      .mockResolvedValueOnce({ role: "owner", status: "ACTIVE" });
+    prismaMock.admin.count.mockResolvedValue(2);
 
     await expect(
       executeApprovalPolicy(

@@ -724,9 +724,10 @@ describe("管理端 API 集成测试", () => {
 
       expect(res.status).toBe(200);
       expect(data.success).toBe(true);
-      // 验证 cookie 被清除 (maxAge=0)
+      // 验证 cookie 被清除 (maxAge=0)，包括 TOTP setup cookie
       const setCookieHeader = res.headers.get("set-cookie");
       expect(setCookieHeader).toBeTruthy();
+      expect(setCookieHeader).toContain("__Host-admin_totp_setup=;");
     });
   });
 

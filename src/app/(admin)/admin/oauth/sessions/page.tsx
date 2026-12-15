@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, Suspense } from "react";
+import { useEffect, useMemo, useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { LogOut, Trash2, Key, ShieldCheck, Eye, ExternalLink, RefreshCw } from "lucide-react";
 import Link from "next/link";
@@ -30,9 +30,8 @@ import { PageHeader } from "@/components/admin/PageHeader";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import { StatsCard } from "@/components/admin/StatsCard";
 import { IconButton } from "@/components/admin/IconButton";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 
 function maskForList(phone: string | null): string {
@@ -69,6 +68,13 @@ interface ClientOption {
   name: string;
 }
 
+const EMPTY_SESSIONS: Session[] = [];
+const EMPTY_SESSION_STATS = {
+  activeSessions: 0,
+  activeRefreshTokens: 0,
+  globalActiveSessions: 0,
+};
+
 function OAuthSessionsPage() {
   const searchParams = useSearchParams();
   const router = useRouter();
@@ -77,20 +83,10 @@ function OAuthSessionsPage() {
   const { can: canAdmin } = useAdminPermissions();
   const canWrite = canAdmin("sso:write");
   const canReadClients = canAdmin("sso:clients:read");
-  const [sessions, setSessions] = useState<Session[]>([]);
-  const [stats, setStats] = useState({
-    activeSessions: 0,
-    activeRefreshTokens: 0,
-    globalActiveSessions: 0,
-  });
-  const [searchTruncated, setSearchTruncated] = useState(false);
-  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(() => {
     const p = Number(searchParams.get("page"));
     return Number.isFinite(p) && p >= 1 ? Math.floor(p) : 1;
   });
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
   const pageSize = 20;
 
   // Filters
@@ -124,42 +120,47 @@ function OAuthSessionsPage() {
   const [showUserTerminateConfirm, setShowUserTerminateConfirm] = useState(false);
   const [userTerminating, setUserTerminating] = useState(false);
 
-  const takeLatestSessions = useLatestRequest();
-  const fetchSessions = useCallback(async () => {
-    const isLatest = takeLatestSessions();
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      params.set("page", String(page));
-      params.set("pageSize", String(pageSize));
-      if (debouncedSearch.trim()) params.set("search", debouncedSearch.trim());
-      if (searchClientId.trim()) params.set("clientId", searchClientId.trim());
-      // Sync URL params（仅在生效查询值变化后同步，避免每次击键都写 URL）
-      const qs = params.toString();
-      router.replace(`/admin/oauth/sessions${qs ? `?${qs}` : ""}`, { scroll: false });
-      const data = await apiGet<SessionsResponse>(`/api/admin/oauth/sessions?${params.toString()}`);
-      if (!isLatest()) return;
-      setSessions(data.items);
-      setStats({
-        activeSessions: data.stats.activeSessions,
-        activeRefreshTokens: data.stats.activeRefreshTokens,
-        globalActiveSessions: data.stats.globalActiveSessions ?? data.stats.activeSessions,
-      });
-      setSearchTruncated(data.searchTruncated ?? false);
-      setTotal(data.pagination.total);
-      setLoadError(false);
-    } catch (err) {
-      if (!isLatest()) return;
-      setLoadError(true);
-      toast.error(err instanceof Error ? err.message : "获取会话列表失败");
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [page, debouncedSearch, searchClientId, toast, router, takeLatestSessions]);
+  const trimmedSearch = debouncedSearch.trim();
+  const trimmedClientId = searchClientId.trim();
 
   useEffect(() => {
-    deferInEffect(fetchSessions);
-  }, [fetchSessions]);
+    const params = new URLSearchParams();
+    params.set("page", String(page));
+    params.set("pageSize", String(pageSize));
+    if (trimmedSearch) params.set("search", trimmedSearch);
+    if (trimmedClientId) params.set("clientId", trimmedClientId);
+    const qs = params.toString();
+    router.replace(`/admin/oauth/sessions${qs ? `?${qs}` : ""}`, { scroll: false });
+  }, [page, pageSize, trimmedSearch, trimmedClientId, router]);
+
+  const {
+    data,
+    loading,
+    error: loadError,
+    refresh: fetchSessions,
+  } = useAdminListQuery<SessionsResponse>({
+    path: "/api/admin/oauth/sessions",
+    params: {
+      page,
+      pageSize,
+      search: trimmedSearch || undefined,
+      clientId: trimmedClientId || undefined,
+    },
+  });
+  const sessions = useMemo(
+    () => (Array.isArray(data?.items) ? data.items : EMPTY_SESSIONS),
+    [data]
+  );
+  const stats = useMemo(() => {
+    if (!data?.stats) return EMPTY_SESSION_STATS;
+    return {
+      activeSessions: data.stats.activeSessions,
+      activeRefreshTokens: data.stats.activeRefreshTokens,
+      globalActiveSessions: data.stats.globalActiveSessions ?? data.stats.activeSessions,
+    };
+  }, [data]);
+  const searchTruncated = data?.searchTruncated ?? false;
+  const total = typeof data?.pagination?.total === "number" ? data.pagination.total : 0;
 
   // 加载 Client 下拉选项（需要 sso:clients:read；无权限时隐藏筛选器而不是静默空列表）
   useEffect(() => {
@@ -189,7 +190,7 @@ function OAuthSessionsPage() {
       }
       toast.success("会话已终止");
       setShowTerminate(false);
-      fetchSessions();
+      void fetchSessions();
     } catch {
       toast.error("终止会话失败");
     } finally {
@@ -216,7 +217,7 @@ function OAuthSessionsPage() {
       toast.success("全部会话已终止");
       setShowBatchTerminate(false);
       setBatchConfirmText("");
-      fetchSessions();
+      void fetchSessions();
     } catch {
       toast.error("批量终止失败");
     } finally {
@@ -258,7 +259,7 @@ function OAuthSessionsPage() {
       setShowUserTerminate(false);
       setUserTerminateId("");
       setUserTerminateClientId("");
-      fetchSessions();
+      void fetchSessions();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "按用户终止会话失败");
     } finally {
@@ -380,7 +381,7 @@ function OAuthSessionsPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={fetchSessions}
+              onClick={() => void fetchSessions()}
               leftIcon={<RefreshCw className="h-4 w-4" />}
             >
               刷新
@@ -467,8 +468,8 @@ function OAuthSessionsPage() {
         columns={columns}
         data={sessions}
         loading={loading}
-        error={loadError ? "加载失败，请稍后重试" : null}
-        onRetry={fetchSessions}
+        error={loadError}
+        onRetry={() => void fetchSessions()}
         rowKey="id"
         minWidth="900px"
         emptyText="暂无会话数据"

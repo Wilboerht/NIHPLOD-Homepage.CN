@@ -15,6 +15,7 @@ import { apiConsole } from "@/lib/logger";
 import { verifyAdminStepUpGrant } from "@/lib/admin-step-up";
 import { rateLimit } from "@/lib/ratelimit";
 import type { AdminJWTPayload } from "@/types/auth";
+import { isAdminTotpReady } from "@/lib/admin-totp-state";
 
 export type AdminTotpErrorCode = "TOTP_NOT_ENABLED" | "TOTP_REQUIRED" | "TOTP_INVALID";
 
@@ -62,13 +63,18 @@ async function enforceTotpAttemptLimit(adminId: string): Promise<NextResponse | 
 async function verifyTotpCode(adminId: string, code?: string | null): Promise<NextResponse | null> {
   const admin = await prisma.admin.findUnique({
     where: { id: adminId },
-    select: { totpEnabled: true, totpSecret: true, totpBackupCodes: true },
+    select: {
+      totpEnabled: true,
+      totpSecret: true,
+      totpBackupCodes: true,
+      totpResetRequired: true,
+    },
   });
 
   if (!admin) {
     return totpError("TOTP_INVALID", "管理员不存在");
   }
-  if (!admin.totpEnabled || !admin.totpSecret) {
+  if (!isAdminTotpReady(admin)) {
     return totpError("TOTP_NOT_ENABLED", "请先在「管理员安全中心」启用二次验证后再执行该操作");
   }
 
@@ -79,7 +85,7 @@ async function verifyTotpCode(adminId: string, code?: string | null): Promise<Ne
 
   // 1) 动态验证码（一次性：同一验证码在有效窗口内跨实例防重放）
   try {
-    const secret = decryptTOTPSecret(admin.totpSecret);
+    const secret = decryptTOTPSecret(admin.totpSecret!);
     if (verifyTOTP(trimmed, secret)) {
       // 一次性：原子消费（唯一约束插入，冲突即重放），消除 check-then-set 的 TOCTOU
       // 窗口——两个并发请求不再能用同一验证码双双通过；存储故障时 fail-closed 拒绝
@@ -200,10 +206,10 @@ export async function requireAdminStepUp(
 
   const adminRow = await prisma.admin.findUnique({
     where: { id: admin.id },
-    select: { totpEnabled: true, totpSecret: true },
+    select: { totpEnabled: true, totpSecret: true, totpResetRequired: true },
   });
   if (!adminRow) return totpError("TOTP_INVALID", "管理员不存在");
-  if (!adminRow.totpEnabled || !adminRow.totpSecret) {
+  if (!isAdminTotpReady(adminRow)) {
     return totpError("TOTP_NOT_ENABLED", "请先在「管理员安全中心」启用二次验证后再执行该操作");
   }
   return totpError("TOTP_REQUIRED", "请输入二次验证码以确认该操作");

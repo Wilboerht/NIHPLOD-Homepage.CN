@@ -92,4 +92,60 @@ describe("notifyNewEmailMessages", () => {
 
     expect(deliverMock).not.toHaveBeenCalled();
   });
+
+  it("restricts notify targets for accounts limited to restricted roles", async () => {
+    await notifyNewEmailMessages({
+      account: {
+        id: "account-1",
+        address: "finance@example.com",
+        notifyEnabled: true,
+        notifyTargets: ["main", "ops"],
+        allowedRoles: ["finance"],
+      },
+      messages: [message],
+    });
+
+    expect(deliverMock).not.toHaveBeenCalled();
+  });
+
+  it("drops ops target when the account is not accessible to ops", async () => {
+    await notifyNewEmailMessages({
+      account: {
+        id: "account-1",
+        address: "support@example.com",
+        notifyEnabled: true,
+        notifyTargets: ["main", "ops"],
+        allowedRoles: ["support"],
+      },
+      messages: [message],
+    });
+
+    expect(deliverMock).toHaveBeenCalledWith(
+      expect.objectContaining({ targetAllowlist: ["main"] })
+    );
+  });
+
+  it("escapes WeCom markdown in subject, sender and snippet", async () => {
+    await notifyNewEmailMessages({
+      account: {
+        id: "account-1",
+        address: "inbox@example.com",
+        notifyEnabled: true,
+        notifyTargets: ["main"],
+      },
+      messages: [
+        {
+          ...message,
+          subject: "**urgent** [click](https://evil.example)",
+          fromName: "Sender\nName",
+          snippet: "hello\n> quoted",
+        },
+      ],
+    });
+
+    const content = (deliverMock.mock.calls[0][0] as { content: string }).content;
+    expect(content).not.toContain("**urgent**");
+    expect(content).toContain("\\*\\*urgent\\*\\*");
+    expect(content).not.toContain("\n> quoted");
+  });
 });

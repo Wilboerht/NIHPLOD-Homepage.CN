@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useMemo } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
@@ -10,9 +10,7 @@ import { Select } from "@/components/ui/Select";
 import { AdminSearchInput, DataTable, ListToolbar, PageStack } from "@/components/admin";
 import type { Column } from "@/components/admin/DataTable";
 import { PageHeader } from "@/components/admin/PageHeader";
-import { deferInEffect } from "@/hooks/deferInEffect";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
-import { apiGet } from "@/lib/api-client";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { formatDateTime } from "@/lib/format";
 import type {
   AdvisorGlobalReportListItem,
@@ -48,11 +46,12 @@ function userLabel(item: AdvisorGlobalReportListItem): string {
   return item.user.nickname || item.user.phoneMasked || "未命名用户";
 }
 
+const EMPTY_REPORTS: AdvisorGlobalReportListItem[] = [];
+
 export default function AdvisorReportListPage() {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
-  const takeLatest = useLatestRequest();
 
   const q = searchParams.get("q")?.trim() ?? "";
   const daysParam = searchParams.get("days") || "30";
@@ -62,10 +61,6 @@ export default function AdvisorReportListPage() {
     ? sourceParam
     : "all";
   const page = Math.max(1, Math.floor(Number(searchParams.get("page") || "1") || 1));
-
-  const [data, setData] = useState<AdvisorGlobalReportListPayload | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
   const updateParams = (updates: Record<string, string | null>) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -78,32 +73,19 @@ export default function AdvisorReportListPage() {
     router.replace(`${pathname}${query ? `?${query}` : ""}`, { scroll: false });
   };
 
-  const load = useCallback(async () => {
-    const isLatest = takeLatest();
-    setLoading(true);
-    setError("");
-    try {
-      const response = await apiGet<AdvisorGlobalReportListPayload>(
-        "/api/admin/subsites/advisor/reports",
-        { q: q || undefined, days, source, page, limit: PAGE_SIZE }
-      );
-      if (!isLatest()) return;
-      setData(response);
-    } catch (err) {
-      if (!isLatest()) return;
-      setError(err instanceof Error ? err.message : "加载测肤报告失败，请稍后重试");
-      setData(null);
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [days, page, q, source, takeLatest]);
-
-  useEffect(() => {
-    deferInEffect(load);
-  }, [load]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: load,
+  } = useAdminListQuery<AdvisorGlobalReportListPayload>({
+    path: "/api/admin/subsites/advisor/reports",
+    params: { q: q || undefined, days, source, page, limit: PAGE_SIZE },
+    fallbackErrorMessage: "加载测肤报告失败，请稍后重试",
+  });
 
   const filterCount = Number(Boolean(q)) + Number(days !== "30") + Number(source !== "all");
-  const rows = data?.reports ?? [];
+  const rows = useMemo(() => (Array.isArray(data?.reports) ? data.reports : EMPTY_REPORTS), [data]);
 
   const columns: Column<AdvisorGlobalReportListItem>[] = [
     {

@@ -8,7 +8,7 @@ import {
   PageStack,
 } from "@/components/admin";
 
-import { useEffect, useState, useCallback, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "next/navigation";
 import { Mail, MailOpen, Trash2, Clock, Copy, Eye, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -19,11 +19,10 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { cn } from "@/lib/utils";
-import { apiGet, apiPost, apiPatch, apiDelete, ApiError } from "@/lib/api-client";
-import { deferInEffect } from "@/hooks/deferInEffect";
+import { apiPost, apiPatch, apiDelete, ApiError } from "@/lib/api-client";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useRowSelection } from "@/hooks/useRowSelection";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useSensitiveReveal } from "@/hooks/useSensitiveReveal";
 import { useListQuery } from "@/hooks/useListQuery";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
@@ -51,6 +50,15 @@ interface Message {
   createdAt: string;
   updatedAt: string;
 }
+
+interface MessagesListResponse {
+  items: Message[];
+  pagination: { total: number };
+  unreadCount: number;
+  counts?: { all: number; unread: number; read: number };
+}
+
+const EMPTY_MESSAGES: Message[] = [];
 
 const MESSAGE_TYPE_LABELS: Record<string, string> = {
   consultation: "产品咨询",
@@ -104,12 +112,33 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
         : "all");
   const typeFilter = get("type");
 
-  // 状态
-  const [messages, setMessages] = useState<Message[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
-  const [total, setTotal] = useState(0);
-  const [tabCounts, setTabCounts] = useState({ all: 0, unread: 0, read: 0 });
+  const {
+    data,
+    loading,
+    error,
+    refresh: fetchMessages,
+  } = useAdminListQuery<MessagesListResponse>({
+    path: "/api/admin/messages",
+    params: {
+      page,
+      pageSize,
+      search: searchParam,
+      status: statusFilter === "all" ? undefined : statusFilter,
+      noted: notedFilter === "all" ? undefined : notedFilter,
+      type: typeFilter || undefined,
+    },
+  });
+  const messages = useMemo(
+    () => (Array.isArray(data?.items) ? data.items : EMPTY_MESSAGES),
+    [data]
+  );
+  const total = typeof data?.pagination?.total === "number" ? data.pagination.total : 0;
+  const tabCounts = useMemo(() => {
+    if (data?.counts && typeof data.counts.all === "number") return data.counts;
+    const unread = typeof data?.unreadCount === "number" ? data.unreadCount : 0;
+    return { all: total, unread, read: Math.max(0, total - unread) };
+  }, [data, total]);
+  const unreadCount = typeof data?.unreadCount === "number" ? data.unreadCount : null;
   // 勾选状态：翻页/搜索/筛选变化时自动清空
   const selection = useRowSelection<Message>(
     (m) => m.id,
@@ -131,48 +160,10 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
   const [deleting, setDeleting] = useState(false);
   const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
 
-  // 获取留言列表
-  const takeLatestMessages = useLatestRequest();
-  const fetchMessages = useCallback(async () => {
-    const isLatest = takeLatestMessages();
-    setLoading(true);
-    try {
-      const data = await apiGet<{
-        items: Message[];
-        pagination: { total: number };
-        unreadCount: number;
-        counts: { all: number; unread: number; read: number };
-      }>("/api/admin/messages", {
-        page,
-        pageSize,
-        search: searchParam,
-        status: statusFilter === "all" ? undefined : statusFilter,
-        noted: notedFilter === "all" ? undefined : notedFilter,
-        type: typeFilter || undefined,
-      });
-      if (!isLatest()) return;
-      setMessages(data.items);
-      setTotal(data.pagination.total);
-      setTabCounts(
-        data.counts ?? {
-          all: data.pagination.total,
-          unread: data.unreadCount,
-          read: Math.max(0, data.pagination.total - data.unreadCount),
-        }
-      );
-      window.dispatchEvent(new CustomEvent("admin:messages-updated", { detail: data.unreadCount }));
-      setLoadError(false);
-    } catch {
-      if (!isLatest()) return;
-      setLoadError(true);
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [page, pageSize, searchParam, statusFilter, notedFilter, typeFilter, takeLatestMessages]);
-
   useEffect(() => {
-    deferInEffect(fetchMessages);
-  }, [fetchMessages]);
+    if (unreadCount === null) return;
+    window.dispatchEvent(new CustomEvent("admin:messages-updated", { detail: unreadCount }));
+  }, [unreadCount]);
 
   // URL 中 page 越界时收敛到最后一页
   useEffect(() => {
@@ -199,7 +190,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
             }
           : prev
       );
-      fetchMessages();
+      void fetchMessages();
     } catch {
       showError("标记失败");
     }
@@ -275,7 +266,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
         updatedAt: saved?.updatedAt ?? new Date().toISOString(),
       };
       setDetailMessage(updated);
-      fetchMessages();
+      void fetchMessages();
     } catch (error) {
       showError(error instanceof Error ? error.message : "备注保存失败");
     } finally {
@@ -300,7 +291,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
             }
           : prev
       );
-      fetchMessages();
+      void fetchMessages();
     } catch {
       showError("操作失败");
     }
@@ -327,7 +318,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
       if (messages.length === 1 && page > 1) {
         update({ page: String(page - 1) }, { resetPage: false });
       } else {
-        fetchMessages();
+        await fetchMessages();
       }
     } catch (error) {
       showError(error instanceof Error ? error.message : "删除失败");
@@ -634,7 +625,7 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
             <Button
               variant="outline"
               size="sm"
-              onClick={fetchMessages}
+              onClick={() => void fetchMessages()}
               leftIcon={<RefreshCw className="h-4 w-4" />}
             >
               刷新
@@ -745,11 +736,8 @@ function AdminMessagesContent({ sourceTabs }: { sourceTabs?: ReactNode }) {
         data={messages}
         loading={loading}
         stickyFirstColumn
-        error={loadError ? "加载失败，请重试" : null}
-        onRetry={() => {
-          setLoadError(false);
-          fetchMessages();
-        }}
+        error={error}
+        onRetry={() => void fetchMessages()}
         rowKey="id"
         tableLayout="fixed"
         minWidth="960px"

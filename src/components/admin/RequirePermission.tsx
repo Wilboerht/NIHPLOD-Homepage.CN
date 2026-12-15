@@ -25,6 +25,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { useAdminSession } from "@/contexts/AdminSessionContext";
 import type { AdminPermission } from "@/lib/admin-permissions";
 import { AdminAccessDenied } from "./AdminAccessDenied";
+import { AdminFullPageError } from "./AdminFullPageError";
 
 interface RequirePermissionProps {
   /** 单一权限点 */
@@ -50,14 +51,16 @@ export function RequirePermission({ permission, permissions, children }: Require
 
   if (error) {
     return (
-      <div className="flex min-h-[60vh] flex-col items-center justify-center gap-3">
-        <WifiOff className="h-12 w-12 text-ink-muted" />
-        <p className="text-base font-medium text-ink-secondary">网络错误</p>
-        <p className="text-sm text-ink-muted">无法验证管理员权限，请检查网络连接</p>
-        <Button variant="outline" onClick={refresh} leftIcon={<RefreshCw className="h-4 w-4" />}>
-          重试
-        </Button>
-      </div>
+      <AdminFullPageError
+        icon={<WifiOff />}
+        title="网络错误"
+        description="无法验证管理员权限，请检查网络连接"
+        actions={
+          <Button variant="outline" onClick={refresh} leftIcon={<RefreshCw className="h-4 w-4" />}>
+            重试
+          </Button>
+        }
+      />
     );
   }
 

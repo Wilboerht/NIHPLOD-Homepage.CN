@@ -114,6 +114,10 @@ const ALLOWLIST = new Map<string, string>([
     "src/app/api/admin/totp/rebind/cancel/route.ts",
     "管理员自助取消自己未完成的 TOTP 更换流程，无业务数据变更",
   ],
+  [
+    "src/app/api/admin/client-errors/route.ts",
+    "管理端客户端异常上报仅写入应用日志用于排查，不是业务数据变更；失败时也不能递归写审计",
+  ],
 ]);
 
 function walk(dir: string): string[] {

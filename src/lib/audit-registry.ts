@@ -95,6 +95,7 @@ const SECURITY_ACTIONS = new Set([
   "create_admin",
   "update_admin",
   "delete_admin",
+  "unlock_admin_login",
   "admin_anonymized",
   "break_glass_view",
   "ba_emergency_password_reset",
@@ -256,6 +257,7 @@ const CRITICAL_ACTIONS = new Set([
 ]);
 
 const HIGH_ACTIONS = new Set([
+  "unlock_admin_login",
   "wecom_route_update",
   "wecom_route_test",
   "ba_certificate_issue",

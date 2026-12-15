@@ -5,7 +5,7 @@
  * - 可兑换产品：产品库中的产品标记"积分可兑"后出现在用户面板兑换板块（仅超级管理员可设置）
  * - 兑换记录：查看与履约标记
  */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ArrowLeft,
   ClipboardCheck,
@@ -27,8 +27,8 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { apiGet, apiPatch, apiPost, ApiError } from "@/lib/api-client";
 import { downloadFromUrl } from "@/lib/client-download";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useListQuery } from "@/hooks/useListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { useUnsavedChanges } from "@/hooks/useUnsavedChanges";
@@ -53,7 +53,6 @@ import { getStatusLabel } from "@/lib/admin-status";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { DateRangeFilter } from "@/components/admin/DateRangeFilter";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
 
 interface RedeemableProductItem {
   id: string;
@@ -102,6 +101,18 @@ interface RedemptionItem {
 }
 
 type StatusTab = "PENDING" | "FULFILLED" | "COMPLETED" | "CANCELLED" | "ALL";
+
+interface PointRedemptionsResponse {
+  piiRevealed?: boolean;
+  redemptions: RedemptionItem[];
+  counts: Record<string, number>;
+  pointsTotal: number;
+  pagination: { page: number; total: number };
+}
+
+const EMPTY_GIFT_PRODUCTS: RedeemableProductItem[] = [];
+const EMPTY_REDEMPTIONS: RedemptionItem[] = [];
+const EMPTY_REDEMPTION_COUNTS: Record<string, number> = {};
 
 function redeemLimitLabel(
   item: Pick<RedeemableProductItem, "redeemLimitPerUser" | "redeemLimitWindowDays">
@@ -166,10 +177,6 @@ function AdminPointGiftsContent() {
         : "redemptions";
   const showViewTabs = canGiftRead && canRedeemRead;
 
-  const [products, setProducts] = useState<RedeemableProductItem[]>([]);
-  const [productTotal, setProductTotal] = useState(0);
-  const [productsLoading, setProductsLoading] = useState(true);
-  const [productsError, setProductsError] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [stockEdit, setStockEdit] = useState<{ id: string; value: string } | null>(null);
   const [stockError, setStockError] = useState("");
@@ -182,19 +189,11 @@ function AdminPointGiftsContent() {
   const [limitError, setLimitError] = useState("");
   const [savingLimit, setSavingLimit] = useState(false);
 
-  const [redemptions, setRedemptions] = useState<RedemptionItem[]>([]);
-  const [counts, setCounts] = useState<Record<string, number>>({});
-  const [pointsTotal, setPointsTotal] = useState(0);
-  const [redemptionLoading, setRedemptionLoading] = useState(false);
-  const [redemptionsError, setRedemptionsError] = useState(false);
   const [piiRevealed, setPiiRevealed] = useState(false);
-  const piiRevealedRef = useRef(false);
   const updatePiiRevealed = useCallback((value: boolean) => {
-    piiRevealedRef.current = value;
     setPiiRevealed(value);
   }, []);
   const [revealingPii, setRevealingPii] = useState(false);
-  const [redemptionsTotal, setRedemptionsTotal] = useState(0);
   const [exporting, setExporting] = useState(false);
   const [fulfillTarget, setFulfillTarget] = useState<{
     redemption: RedemptionItem;
@@ -211,119 +210,64 @@ function AdminPointGiftsContent() {
   const [cancelling, setCancelling] = useState(false);
   const [timelineId, setTimelineId] = useState<string | null>(null);
 
-  const takeLatestProducts = useLatestRequest();
-  const fetchProducts = useCallback(async () => {
-    // 无 gifts:read 或当前不在礼品设置工作区时，不请求产品数据
-    if (!canGiftRead || view !== "gifts") {
-      setProductsLoading(false);
-      return;
-    }
-    const isLatest = takeLatestProducts();
-    setProductsLoading(true);
-    try {
-      const data = await apiGet<{
-        products: RedeemableProductItem[];
-        pagination: { page: number; total: number };
-      }>("/api/admin/point-gifts", {
-        page: productPage,
-        pageSize: 20,
-        search: searchParam || undefined,
-        redeemable: redeemableFilter === "all" ? undefined : redeemableFilter,
-      });
-      if (!isLatest()) return;
-      setProducts(data.products);
-      setProductTotal(data.pagination.total);
-      setProductsError(false);
-    } catch {
-      if (!isLatest()) return;
-      setProductsError(true);
-      showError("加载产品失败");
-    } finally {
-      if (isLatest()) setProductsLoading(false);
-    }
-  }, [
-    productPage,
-    searchParam,
-    redeemableFilter,
-    showError,
-    canGiftRead,
-    view,
-    takeLatestProducts,
-  ]);
+  const {
+    data: productsData,
+    loading: productsLoading,
+    error: productsError,
+    refresh: fetchProducts,
+  } = useAdminListQuery<{
+    products: RedeemableProductItem[];
+    pagination: { page: number; total: number };
+  }>({
+    path: "/api/admin/point-gifts",
+    params: {
+      page: productPage,
+      pageSize: 20,
+      search: searchParam || undefined,
+      redeemable: redeemableFilter === "all" ? undefined : redeemableFilter,
+    },
+    enabled: canGiftRead && view === "gifts",
+  });
+  const products = useMemo(
+    () => (Array.isArray(productsData?.products) ? productsData.products : EMPTY_GIFT_PRODUCTS),
+    [productsData]
+  );
+  const productTotal =
+    typeof productsData?.pagination?.total === "number" ? productsData.pagination.total : 0;
 
-  const takeLatestRedemptions = useLatestRequest();
-  const fetchRedemptions = useCallback(async () => {
-    // 仅 gifts:read 的角色或当前不在兑换履约工作区时，不请求兑换记录
-    if (!canRedeemRead || view !== "redemptions") {
-      setRedemptionLoading(false);
-      return;
-    }
-    const isLatest = takeLatestRedemptions();
-    setRedemptionLoading(true);
-    try {
-      const query = () =>
-        apiGet<{
-          piiRevealed?: boolean;
-          redemptions: RedemptionItem[];
-          counts: Record<string, number>;
-          pointsTotal: number;
-          pagination: { page: number; total: number };
-        }>("/api/admin/point-redemptions", {
-          page,
-          pageSize: 10,
-          status: tab === "ALL" ? undefined : tab,
-          search: redemptionSearchParam || undefined,
-          dateFrom: redemptionDateFrom || undefined,
-          dateTo: redemptionDateTo || undefined,
-          reveal: piiRevealedRef.current ? "1" : undefined,
-        });
-
-      let data: Awaited<ReturnType<typeof query>>;
-      try {
-        data = await query();
-      } catch (error) {
-        // step-up 过期时自动回退到脱敏列表，避免整页报错
-        if (!(piiRevealedRef.current && isTotpRequired(error))) throw error;
-        updatePiiRevealed(false);
-        data = await apiGet<{
-          piiRevealed?: boolean;
-          redemptions: RedemptionItem[];
-          counts: Record<string, number>;
-          pointsTotal: number;
-          pagination: { page: number; total: number };
-        }>("/api/admin/point-redemptions", {
-          page,
-          pageSize: 10,
-          status: tab === "ALL" ? undefined : tab,
-          search: redemptionSearchParam || undefined,
-        });
-      }
-      if (!isLatest()) return;
-      setRedemptions(data.redemptions);
-      setCounts(data.counts);
-      setPointsTotal(data.pointsTotal);
-      setRedemptionsTotal(data.pagination.total);
-      updatePiiRevealed(Boolean(data.piiRevealed));
-      setRedemptionsError(false);
-    } catch {
-      if (!isLatest()) return;
-      setRedemptionsError(true);
-      showError("加载兑换记录失败");
-    } finally {
-      if (isLatest()) setRedemptionLoading(false);
-    }
-  }, [
-    page,
-    tab,
-    redemptionSearchParam,
-    redemptionDateFrom,
-    redemptionDateTo,
-    showError,
-    canRedeemRead,
-    view,
-    takeLatestRedemptions,
-    updatePiiRevealed,
-  ]);
+  const {
+    data: redemptionsData,
+    loading: redemptionLoading,
+    error: redemptionsError,
+    refresh: fetchRedemptions,
+    setData: setRedemptionsData,
+  } = useAdminListQuery<PointRedemptionsResponse>({
+    path: "/api/admin/point-redemptions",
+    params: {
+      page,
+      pageSize: 10,
+      status: tab === "ALL" ? undefined : tab,
+      search: redemptionSearchParam || undefined,
+      dateFrom: redemptionDateFrom || undefined,
+      dateTo: redemptionDateTo || undefined,
+      reveal: piiRevealed ? "1" : undefined,
+    },
+    enabled: canRedeemRead && view === "redemptions",
+    onError: (_message, error) => {
+      // step-up 过期时自动回退到脱敏列表
+      if (piiRevealed && isTotpRequired(error)) updatePiiRevealed(false);
+    },
+  });
+  const redemptions = useMemo(
+    () =>
+      Array.isArray(redemptionsData?.redemptions) ? redemptionsData.redemptions : EMPTY_REDEMPTIONS,
+    [redemptionsData]
+  );
+  const counts = redemptionsData?.counts ?? EMPTY_REDEMPTION_COUNTS;
+  const pointsTotal =
+    typeof redemptionsData?.pointsTotal === "number" ? redemptionsData.pointsTotal : 0;
+  const redemptionsTotal =
+    typeof redemptionsData?.pagination?.total === "number" ? redemptionsData.pagination.total : 0;
 
   const handleRevealPii = async () => {
     if (!canFulfill || revealingPii) return;
@@ -353,12 +297,14 @@ function AdminPointGiftsContent() {
         if (!verified) return;
         data = await submit();
       }
-      setRedemptions(data.redemptions);
-      setCounts(data.counts);
-      setPointsTotal(data.pointsTotal);
-      setRedemptionsTotal(data.pagination.total);
+      setRedemptionsData({
+        piiRevealed: data.piiRevealed,
+        redemptions: data.redemptions,
+        counts: data.counts,
+        pointsTotal: data.pointsTotal,
+        pagination: data.pagination,
+      });
       updatePiiRevealed(Boolean(data.piiRevealed));
-      setRedemptionsError(false);
     } catch (error) {
       showError(error instanceof ApiError ? error.message : "查看完整收件信息失败");
     } finally {
@@ -394,27 +340,12 @@ function AdminPointGiftsContent() {
     }
   };
 
-  // 两个数据集独立请求，避免任一筛选变化重复拉取全部数据
-  useEffect(() => {
-    deferInEffect(fetchProducts);
-  }, [fetchProducts]);
-
-  useEffect(() => {
-    deferInEffect(fetchRedemptions);
-  }, [fetchRedemptions]);
-
   // 完整收件信息限时展示：5 分钟后自动回到脱敏列表
   useEffect(() => {
     if (!piiRevealed) return;
-    const timer = window.setTimeout(
-      () => {
-        updatePiiRevealed(false);
-        void fetchRedemptions();
-      },
-      5 * 60 * 1000
-    );
+    const timer = window.setTimeout(() => updatePiiRevealed(false), 5 * 60 * 1000);
     return () => window.clearTimeout(timer);
-  }, [fetchRedemptions, piiRevealed, updatePiiRevealed]);
+  }, [piiRevealed, updatePiiRevealed]);
 
   useEffect(() => {
     const totalPages = Math.ceil(redemptionsTotal / 10);
@@ -447,7 +378,7 @@ function AdminPointGiftsContent() {
         await submit();
       }
       success(p.pointRedeemable ? "已取消该产品积分可兑" : "已设为积分可兑");
-      fetchProducts();
+      void fetchProducts();
     } catch (e) {
       showError(e instanceof ApiError ? e.message : "操作失败");
     } finally {
@@ -483,7 +414,7 @@ function AdminPointGiftsContent() {
       }
       success("兑换库存已更新");
       setStockEdit(null);
-      fetchProducts();
+      void fetchProducts();
     } catch (e) {
       showError(e instanceof ApiError ? e.message : "保存失败");
     } finally {
@@ -540,7 +471,7 @@ function AdminPointGiftsContent() {
       }
       success("限购设置已更新");
       setLimitTarget(null);
-      fetchProducts();
+      void fetchProducts();
     } catch (e) {
       showError(e instanceof ApiError ? e.message : "保存失败");
     } finally {
@@ -576,7 +507,7 @@ function AdminPointGiftsContent() {
     if (removedFromCurrentTab && tab !== "ALL" && redemptions.length === 1 && page > 1) {
       update({ page: String(page - 1) }, { resetPage: false });
     } else {
-      fetchRedemptions();
+      void fetchRedemptions();
     }
   };
 
@@ -1114,14 +1045,7 @@ function AdminPointGiftsContent() {
               </Button>
             )}
             {view === "redemptions" && canFulfill && piiRevealed && (
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  updatePiiRevealed(false);
-                  void fetchRedemptions();
-                }}
-              >
+              <Button variant="outline" size="sm" onClick={() => updatePiiRevealed(false)}>
                 隐藏完整收件信息
               </Button>
             )}
@@ -1140,7 +1064,10 @@ function AdminPointGiftsContent() {
               variant="outline"
               size="sm"
               leftIcon={<RefreshCw className="h-4 w-4" />}
-              onClick={view === "redemptions" ? fetchRedemptions : fetchProducts}
+              onClick={() => {
+                if (view === "redemptions") void fetchRedemptions();
+                else void fetchProducts();
+              }}
             >
               刷新
             </Button>
@@ -1222,8 +1149,8 @@ function AdminPointGiftsContent() {
           columns={productColumns}
           data={products}
           loading={productsLoading}
-          error={productsError ? "加载产品失败" : null}
-          onRetry={fetchProducts}
+          error={productsError}
+          onRetry={() => void fetchProducts()}
           rowKey="id"
           minWidth="1000px"
           emptyText="暂无匹配产品"
@@ -1273,8 +1200,8 @@ function AdminPointGiftsContent() {
           stickyFirstColumn
           tableLayout="fixed"
           rowProps={() => ({ className: "[&>td]:align-top" })}
-          error={redemptionsError ? "加载兑换记录失败" : null}
-          onRetry={fetchRedemptions}
+          error={redemptionsError}
+          onRetry={() => void fetchRedemptions()}
           rowKey="id"
           minWidth="1100px"
           emptyText="暂无兑换记录"

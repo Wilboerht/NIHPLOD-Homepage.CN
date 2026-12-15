@@ -1,7 +1,8 @@
 import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { ADVISOR_CHANNEL } from "@/lib/advisor-support";
+import { ADVISOR_CHANNEL, SUPPORT_STATUS } from "@/lib/advisor-support";
 import { readSupportChatAttachmentRefs } from "@/lib/support-chat-attachments";
+import { apiConsole } from "@/lib/logger";
 
 /**
  * 客服会话媒体清理：DB 行先删除，文件通过 MediaDeletionTask 异步删除。
@@ -27,6 +28,7 @@ export async function enqueueSupportMediaTasks(
   if (unique.length === 0) return 0;
   await tx.mediaDeletionTask.createMany({
     data: unique.map((objectKey) => ({ objectKey, nextRetryAt: new Date() })),
+    skipDuplicates: true,
   });
   return unique.length;
 }
@@ -38,8 +40,14 @@ export async function enqueueSupportMediaDeletionStandalone(objectKeys: string[]
   await prisma.mediaDeletionTask
     .createMany({
       data: unique.map((objectKey) => ({ objectKey, nextRetryAt: new Date() })),
+      skipDuplicates: true,
     })
-    .catch(() => {});
+    .catch((error) => {
+      apiConsole.error("[SupportChatCleanup] 媒体删除任务兜底入队失败:", {
+        count: unique.length,
+        error: String(error),
+      });
+    });
 }
 
 /**
@@ -64,27 +72,30 @@ export async function purgePendingSupportChatAttachments(
   let queued = 0;
 
   for (let batch = 0; batch < maxBatches; batch += 1) {
-    const result = await prisma.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<Array<{ id: string; objectKey: string }>>`
-        SELECT id, "objectKey"
-        FROM "SupportChatAttachment"
-        WHERE status = 'PENDING' AND "createdAt" < ${olderThan}
-        ORDER BY "createdAt" ASC
-        LIMIT ${limit}
-        FOR UPDATE SKIP LOCKED
-      `;
-      if (rows.length === 0) {
-        return { rows: 0, queued: 0 };
-      }
+    const result = await prisma.$transaction(
+      async (tx) => {
+        const rows = await tx.$queryRaw<Array<{ id: string; objectKey: string }>>`
+          SELECT id, "objectKey"
+          FROM "SupportChatAttachment"
+          WHERE status = 'PENDING' AND "createdAt" < ${olderThan}
+          ORDER BY "createdAt" ASC
+          LIMIT ${limit}
+          FOR UPDATE SKIP LOCKED
+        `;
+        if (rows.length === 0) {
+          return { rows: 0, queued: 0 };
+        }
 
-      const ids = rows.map((row) => row.id);
-      await tx.supportChatAttachment.deleteMany({ where: { id: { in: ids } } });
-      const queuedCount = await enqueueSupportMediaTasks(
-        tx,
-        rows.map((row) => row.objectKey)
-      );
-      return { rows: rows.length, queued: queuedCount };
-    });
+        const ids = rows.map((row) => row.id);
+        await tx.supportChatAttachment.deleteMany({ where: { id: { in: ids } } });
+        const queuedCount = await enqueueSupportMediaTasks(
+          tx,
+          rows.map((row) => row.objectKey)
+        );
+        return { rows: rows.length, queued: queuedCount };
+      },
+      { timeout: 30000, maxWait: 5000 }
+    );
 
     scanned += result.rows;
     deleted += result.rows;
@@ -104,47 +115,52 @@ export async function purgeExpiredAdvisorConversations(
 ): Promise<{ conversations: number; scanned: number; queued: number; failed: number }> {
   const limit = Math.max(1, Math.min(2000, options.limit ?? 200));
 
-  return prisma.$transaction(async (tx) => {
-    const rows = await tx.$queryRaw<Array<{ id: string }>>`
-      SELECT id
-      FROM "SupportConversation"
-      WHERE channel = ${ADVISOR_CHANNEL}
-        AND "lastMessageAt" < ${options.cutoff}
-      ORDER BY "lastMessageAt" ASC
-      LIMIT ${limit}
-      FOR UPDATE SKIP LOCKED
-    `;
-    if (rows.length === 0) {
-      return { conversations: 0, scanned: 0, queued: 0, failed: 0 };
-    }
+  return prisma.$transaction(
+    async (tx) => {
+      const rows = await tx.$queryRaw<Array<{ id: string }>>`
+        SELECT id
+        FROM "SupportConversation"
+        WHERE channel = ${ADVISOR_CHANNEL}
+          AND status NOT IN ('HUMAN_REQUESTED', 'HUMAN_ACTIVE')
+          AND "lastMessageAt" < ${options.cutoff}
+        ORDER BY "lastMessageAt" ASC
+        LIMIT ${limit}
+        FOR UPDATE SKIP LOCKED
+      `;
+      if (rows.length === 0) {
+        return { conversations: 0, scanned: 0, queued: 0, failed: 0 };
+      }
 
-    const ids = rows.map((row) => row.id);
-    const attachments = await tx.supportChatAttachment.findMany({
-      where: { message: { is: { conversationId: { in: ids } } } },
-      select: { objectKey: true },
-    });
+      const ids = rows.map((row) => row.id);
+      const attachments = await tx.supportChatAttachment.findMany({
+        where: { message: { is: { conversationId: { in: ids } } } },
+        select: { objectKey: true },
+      });
 
-    // 再次带条件删除；会话行已被锁住，用户并发发送只能等待后失败/重开。
-    const deleted = await tx.supportConversation.deleteMany({
-      where: {
-        id: { in: ids },
-        channel: ADVISOR_CHANNEL,
-        lastMessageAt: { lt: options.cutoff },
-      },
-    });
+      // 再次带条件删除；会话行已被锁住，用户并发发送只能等待后失败/重开。
+      const deleted = await tx.supportConversation.deleteMany({
+        where: {
+          id: { in: ids },
+          channel: ADVISOR_CHANNEL,
+          status: { notIn: [SUPPORT_STATUS.HUMAN_REQUESTED, SUPPORT_STATUS.HUMAN_ACTIVE] },
+          lastMessageAt: { lt: options.cutoff },
+        },
+      });
 
-    const queued = await enqueueSupportMediaTasks(
-      tx,
-      attachments.map((row) => row.objectKey)
-    );
+      const queued = await enqueueSupportMediaTasks(
+        tx,
+        attachments.map((row) => row.objectKey)
+      );
 
-    return {
-      conversations: deleted.count,
-      scanned: attachments.length,
-      queued,
-      failed: 0,
-    };
-  });
+      return {
+        conversations: deleted.count,
+        scanned: attachments.length,
+        queued,
+        failed: 0,
+      };
+    },
+    { timeout: 30000, maxWait: 5000 }
+  );
 }
 
 /**
@@ -176,57 +192,65 @@ export async function purgeExpiredSupportChatAttachments(options: {
   let queued = 0;
 
   for (let batch = 0; batch < 100; batch += 1) {
-    const result = await prisma.$transaction(async (tx) => {
-      const rows = await tx.$queryRaw<
-        Array<{ id: string; messageId: string | null; objectKey: string }>
-      >`
-        SELECT id, "messageId", "objectKey"
-        FROM "SupportChatAttachment"
-        WHERE status = 'ATTACHED' AND "messageId" IS NOT NULL AND "createdAt" < ${cutoff}
-        ORDER BY "createdAt" ASC
-        LIMIT ${limit}
-        FOR UPDATE SKIP LOCKED
-      `;
-      if (rows.length === 0) return { rows: 0, queued: 0 };
+    const result = await prisma.$transaction(
+      async (tx) => {
+        const rows = await tx.$queryRaw<
+          Array<{ id: string; messageId: string | null; objectKey: string }>
+        >`
+          SELECT id, "messageId", "objectKey"
+          FROM "SupportChatAttachment"
+          WHERE status = 'ATTACHED' AND "createdAt" < ${cutoff}
+          ORDER BY "createdAt" ASC
+          LIMIT ${limit}
+          FOR UPDATE SKIP LOCKED
+        `;
+        if (rows.length === 0) return { rows: 0, queued: 0 };
 
-      const ids = rows.map((row) => row.id);
-      const expiredByMessage = new Map<string, Set<string>>();
-      for (const row of rows) {
-        if (!row.messageId) continue;
-        const set = expiredByMessage.get(row.messageId) ?? new Set<string>();
-        set.add(row.id);
-        expiredByMessage.set(row.messageId, set);
-      }
+        const ids = rows.map((row) => row.id);
+        const expiredByMessage = new Map<string, Set<string>>();
+        for (const row of rows) {
+          if (!row.messageId) continue;
+          const set = expiredByMessage.get(row.messageId) ?? new Set<string>();
+          set.add(row.id);
+          expiredByMessage.set(row.messageId, set);
+        }
 
-      for (const [messageId, expiredIds] of expiredByMessage) {
-        const message = await tx.supportMessage.findUnique({
-          where: { id: messageId },
-          select: { metadata: true },
-        });
-        if (!message?.metadata || typeof message.metadata !== "object") continue;
-        const metadata = message.metadata as Record<string, unknown>;
-        const refs = readSupportChatAttachmentRefs(message.metadata);
-        if (refs.length === 0) continue;
-        const remaining = refs.filter((ref) => !expiredIds.has(ref.attachmentId));
-        if (remaining.length === refs.length) continue;
-        const nextMetadata = {
-          ...metadata,
-          attachments: remaining,
-          ...(remaining.length < refs.length ? { attachmentsExpired: true } : {}),
-        };
-        await tx.supportMessage.update({
-          where: { id: messageId },
-          data: { metadata: nextMetadata as unknown as Prisma.InputJsonObject },
-        });
-      }
+        const messages =
+          expiredByMessage.size > 0
+            ? await tx.supportMessage.findMany({
+                where: { id: { in: [...expiredByMessage.keys()] } },
+                select: { id: true, metadata: true },
+              })
+            : [];
+        const metadataByMessage = new Map(messages.map((message) => [message.id, message.metadata]));
+        for (const [messageId, expiredIds] of expiredByMessage) {
+          const messageMetadata = metadataByMessage.get(messageId);
+          if (!messageMetadata || typeof messageMetadata !== "object") continue;
+          const metadata = messageMetadata as Record<string, unknown>;
+          const refs = readSupportChatAttachmentRefs(messageMetadata);
+          if (refs.length === 0) continue;
+          const remaining = refs.filter((ref) => !expiredIds.has(ref.attachmentId));
+          if (remaining.length === refs.length) continue;
+          const nextMetadata = {
+            ...metadata,
+            attachments: remaining,
+            ...(remaining.length < refs.length ? { attachmentsExpired: true } : {}),
+          };
+          await tx.supportMessage.update({
+            where: { id: messageId },
+            data: { metadata: nextMetadata as unknown as Prisma.InputJsonObject },
+          });
+        }
 
-      await tx.supportChatAttachment.deleteMany({ where: { id: { in: ids } } });
-      const queuedCount = await enqueueSupportMediaTasks(
-        tx,
-        rows.map((row) => row.objectKey)
-      );
-      return { rows: rows.length, queued: queuedCount };
-    });
+        await tx.supportChatAttachment.deleteMany({ where: { id: { in: ids } } });
+        const queuedCount = await enqueueSupportMediaTasks(
+          tx,
+          rows.map((row) => row.objectKey)
+        );
+        return { rows: rows.length, queued: queuedCount };
+      },
+      { timeout: 30000, maxWait: 5000 }
+    );
 
     scanned += result.rows;
     deleted += result.rows;

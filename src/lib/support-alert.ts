@@ -9,7 +9,12 @@
  * 避免在无人值守时替用户改变会话状态；开启后只处理“排队很久且仍未接管”的会话。
  */
 import { prisma } from "@/lib/prisma";
-import { ADVISOR_CHANNEL, SUPPORT_SENDER, SUPPORT_STATUS } from "@/lib/advisor-support";
+import {
+  ADVISOR_CHANNEL,
+  SUPPORT_SENDER,
+  SUPPORT_STATUS,
+  markConversationReadForAdminTx,
+} from "@/lib/advisor-support";
 import { getAdvisorHumanServiceInfo } from "@/lib/advisor-service-hours";
 import { notifyWithCooldown } from "@/lib/alert-notify";
 import {
@@ -99,20 +104,31 @@ export async function scanSupportSlaAlerts(now = new Date()): Promise<SupportSla
         handoffRequestedAt: { lt: handoffBefore },
       },
     }),
-    prisma.supportConversation.aggregate({
-      _count: true,
-      _min: { lastUserMessageAt: true },
+    prisma.supportMessage.groupBy({
+      by: ["conversationId"],
       where: {
-        channel: ADVISOR_CHANNEL,
-        status: SUPPORT_STATUS.HUMAN_ACTIVE,
-        adminUnreadCount: { gt: 0 },
-        lastUserMessageAt: { lt: activeBefore },
+        senderType: "USER",
+        readByAdminAt: null,
+        conversation: {
+          channel: ADVISOR_CHANNEL,
+          status: SUPPORT_STATUS.HUMAN_ACTIVE,
+        },
       },
+      _min: { createdAt: true },
     }),
   ]);
 
   const handoffCount = handoffAgg._count;
-  const activeUnreadCount = activeAgg._count;
+  const overdueActive = activeAgg.filter(
+    (row) => (row._min.createdAt?.getTime() ?? Number.POSITIVE_INFINITY) < activeBefore.getTime()
+  );
+  const activeUnreadCount = overdueActive.length;
+  const oldestActiveUnreadAt =
+    overdueActive.reduce<Date | null>((oldest, row) => {
+      const createdAt = row._min.createdAt;
+      if (!createdAt) return oldest;
+      return !oldest || createdAt < oldest ? createdAt : oldest;
+    }, null) ?? null;
   if (handoffCount === 0 && activeUnreadCount === 0) {
     return {
       enabled: true,
@@ -128,7 +144,7 @@ export async function scanSupportSlaAlerts(now = new Date()): Promise<SupportSla
       handoffCount > 0 ? `（最老 ${ageText(handoffAgg._min.handoffRequestedAt, now)}）` : ""
     }`,
     `- 已接待未读（>${activeUnreadAlertMinutes()} 分钟）：${activeUnreadCount} 个${
-      activeUnreadCount > 0 ? `（最老 ${ageText(activeAgg._min.lastUserMessageAt, now)}）` : ""
+      activeUnreadCount > 0 ? `（最老 ${ageText(oldestActiveUnreadAt, now)}）` : ""
     }`,
   ];
   if (autoResumed > 0) {
@@ -153,52 +169,59 @@ export async function scanSupportSlaAlerts(now = new Date()): Promise<SupportSla
 /** 只处理未接管、排队超时的会话；接管/关闭与 AI 恢复通过 CAS 防并发。 */
 async function autoResumeStaleHandoffs(now: Date, hours: number): Promise<number> {
   const before = new Date(now.getTime() - hours * HOUR);
-  const rows = await prisma.supportConversation.findMany({
-    where: {
-      channel: ADVISOR_CHANNEL,
-      status: SUPPORT_STATUS.HUMAN_REQUESTED,
-      assignedAdminId: null,
-      handoffRequestedAt: { lt: before },
-    },
-    orderBy: { handoffRequestedAt: "asc" },
-    take: 200,
-    select: { id: true, stateVersion: true, userId: true },
-  });
-  if (rows.length === 0) return 0;
-
   const humanService = getAdvisorHumanServiceInfo(now);
   const content = humanService.open
     ? "人工顾问暂未接入，已恢复 AI 顾问，您可以继续提问。"
     : `人工顾问暂未接入，已恢复 AI 顾问；人工服务时间为${humanService.label}，您可以继续留言。`;
   let resumed = 0;
-  for (const row of rows) {
-    try {
-      await prisma.$transaction(async (tx) => {
-        await transitionSupportConversation(tx, {
-          conversationId: row.id,
-          toStatus: SUPPORT_STATUS.AI_ACTIVE,
-          fromStatuses: [SUPPORT_STATUS.HUMAN_REQUESTED],
-          expectedStateVersion: row.stateVersion,
-          data: { handoffRequestedAt: null, closedAt: null },
-        });
-        const systemMessage = await tx.supportMessage.create({
-          data: {
+  for (let round = 0; round < 10; round += 1) {
+    const rows = await prisma.supportConversation.findMany({
+      where: {
+        channel: ADVISOR_CHANNEL,
+        status: SUPPORT_STATUS.HUMAN_REQUESTED,
+        assignedAdminId: null,
+        handoffRequestedAt: { lt: before },
+      },
+      orderBy: { handoffRequestedAt: "asc" },
+      take: 200,
+      select: { id: true, stateVersion: true, userId: true },
+    });
+    if (rows.length === 0) break;
+    for (const row of rows) {
+      try {
+        await prisma.$transaction(async (tx) => {
+          await transitionSupportConversation(tx, {
             conversationId: row.id,
-            senderType: SUPPORT_SENDER.SYSTEM,
-            content,
-          },
+            toStatus: SUPPORT_STATUS.AI_ACTIVE,
+            fromStatuses: [SUPPORT_STATUS.HUMAN_REQUESTED],
+            expectedStateVersion: row.stateVersion,
+            data: { handoffRequestedAt: null, closedAt: null },
+          });
+          const systemMessage = await tx.supportMessage.create({
+            data: {
+              conversationId: row.id,
+              senderType: SUPPORT_SENDER.SYSTEM,
+              content,
+            },
+          });
+          await tx.supportConversation.update({
+            where: { id: row.id },
+            data: {
+              lastMessageAt: systemMessage.createdAt,
+              userUnreadCount: { increment: 1 },
+            },
+          });
+          // 恢复 AI 后旧的待人工未读消息不再计入人工待办，避免旧的 adminUnreadCount 残留
+          await markConversationReadForAdminTx(tx, row.id, now);
         });
-        await tx.supportConversation.update({
-          where: { id: row.id },
-          data: { lastMessageAt: systemMessage.createdAt },
-        });
-      });
-      resumed += 1;
-    } catch (error) {
-      if (!isSupportStateConflict(error)) {
-        apiConsole.warn("[SupportSla] 自动恢复 AI 失败:", error);
+        resumed += 1;
+      } catch (error) {
+        if (!isSupportStateConflict(error)) {
+          apiConsole.warn("[SupportSla] 自动恢复 AI 失败:", error);
+        }
       }
     }
+    if (rows.length < 200) break;
   }
   return resumed;
 }

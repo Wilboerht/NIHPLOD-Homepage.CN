@@ -496,6 +496,13 @@ async function syncFolder(input: {
           data: { lastUid: BigInt(message.uid), lastSyncAt: new Date(), lastError: null },
         });
       }
+
+      // 即使区间内没有可拉取的邮件（例如 UID 已被删除/空洞），也必须推进游标，
+      // 否则下一轮会永远重复扫描同一个空窗口而无法到达后续新邮件。
+      await prisma.emailSyncState.update({
+        where: { accountId_folder: { accountId: account.id, folder } },
+        data: { lastUid: end, lastSyncAt: new Date(), lastError: null },
+      });
     }
 
     try {
@@ -834,6 +841,13 @@ export async function syncAllEmailAccounts(adminRole?: string): Promise<EmailSyn
       : await getEnabledEmailAccounts();
   const results: EmailSyncAccountResult[] = [];
   const startedAt = Date.now();
+
+  // 按最近同步时间升序轮转，避免单个慢账号每轮都占满预算导致后面的账号永远得不到同步。
+  accounts.sort(
+    (a, b) =>
+      (a.lastSyncAt?.getTime() ?? 0) - (b.lastSyncAt?.getTime() ?? 0) ||
+      a.address.localeCompare(b.address)
+  );
 
   for (const account of accounts) {
     if (Date.now() - startedAt >= RUN_BUDGET_MS) {

@@ -98,7 +98,8 @@ describe("兑换售后页面", () => {
     await waitFor(() => {
       expect(apiGetMock).toHaveBeenCalledWith(
         "/api/admin/point-redemptions",
-        expect.objectContaining({ status: "ACTIVE" })
+        expect.objectContaining({ status: "ACTIVE" }),
+        expect.objectContaining({ signal: expect.any(Object) })
       );
     });
   });

@@ -8,6 +8,7 @@ import { createAuditLogTx } from "@/lib/audit";
 import { csrfForbiddenResponse, validateCSRFToken } from "@/lib/csrf";
 import { ADVISOR_CHANNEL } from "@/lib/advisor-support";
 import { apiConsole } from "@/lib/logger";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -108,7 +109,9 @@ export async function POST(
 
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
-    const parsed = BodySchema.safeParse(await request.json().catch(() => null));
+    const parsedBody = await parseAdminJsonBody<unknown>(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = BodySchema.safeParse(parsedBody.data);
     if (!parsed.success) {
       return NextResponse.json(
         {

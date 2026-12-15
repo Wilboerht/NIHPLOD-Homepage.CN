@@ -5,7 +5,7 @@
  * - 资料变更 Webhook 与 Backchannel Logout 的失败补偿队列查看
  * - 支持立即重投（忽略退避时间）与丢弃单条记录
  */
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Webhook, RefreshCw, RotateCw, Trash2 } from "lucide-react";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -15,13 +15,12 @@ import { DataTable, PageStack, type Column } from "@/components/admin";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
-import { apiGet, apiPost, ApiError } from "@/lib/api-client";
+import { apiPost, ApiError } from "@/lib/api-client";
 import { formatDateTimeSeconds } from "@/lib/format";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useListQuery } from "@/hooks/useListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
 
 type Kind = "webhook" | "backchannel";
 
@@ -38,6 +37,9 @@ interface FailureItem {
   hasPayload: boolean;
   lastError: string | null;
 }
+
+const EMPTY_WEBHOOK_ITEMS: FailureItem[] = [];
+const EMPTY_KIND_COUNTS: Record<Kind, number> = { webhook: 0, backchannel: 0 };
 
 const KIND_TABS: { key: Kind; label: string }[] = [
   { key: "webhook", label: "资料变更 Webhook" },
@@ -81,50 +83,31 @@ function AdminWebhookFailuresContent() {
   const canWrite = canAdmin("webhooks:write");
   const kind: Kind = get("kind", "webhook") === "backchannel" ? "backchannel" : "webhook";
   const page = getNumber("page", 1);
-  const [items, setItems] = useState<FailureItem[]>([]);
-  const [counts, setCounts] = useState<Record<Kind, number>>({ webhook: 0, backchannel: 0 });
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
   const [actioningId, setActioningId] = useState<string | null>(null);
   const [retryTarget, setRetryTarget] = useState<FailureItem | null>(null);
   const [dropTarget, setDropTarget] = useState<FailureItem | null>(null);
 
-  const takeLatest = useLatestRequest();
-  const fetchItems = useCallback(
-    async (targetKind: Kind, targetPage: number) => {
-      const isLatest = takeLatest();
-      setLoading(true);
-      try {
-        const data = await apiGet<{
-          items: FailureItem[];
-          pagination: { total: number; totalPages: number };
-          counts: Record<Kind, number>;
-        }>("/api/admin/webhook-failures", {
-          kind: targetKind,
-          page: targetPage,
-          pageSize: 20,
-        });
-        if (!isLatest()) return;
-        setItems(data.items);
-        setTotal(data.pagination.total);
-        setTotalPages(data.pagination.totalPages);
-        setCounts(data.counts);
-        setLoadError(false);
-      } catch {
-        if (!isLatest()) return;
-        setLoadError(true);
-      } finally {
-        if (isLatest()) setLoading(false);
-      }
-    },
-    [takeLatest]
+  const {
+    data,
+    loading,
+    error,
+    refresh: fetchItems,
+  } = useAdminListQuery<{
+    items: FailureItem[];
+    pagination: { total: number; totalPages: number };
+    counts: Record<Kind, number>;
+  }>({
+    path: "/api/admin/webhook-failures",
+    params: { kind, page, pageSize: 20 },
+  });
+  const items = useMemo(
+    () => (Array.isArray(data?.items) ? data.items : EMPTY_WEBHOOK_ITEMS),
+    [data]
   );
-
-  useEffect(() => {
-    deferInEffect(() => fetchItems(kind, page));
-  }, [kind, page, fetchItems]);
+  const total = typeof data?.pagination?.total === "number" ? data.pagination.total : 0;
+  const totalPages =
+    typeof data?.pagination?.totalPages === "number" ? data.pagination.totalPages : 0;
+  const counts = data?.counts ?? EMPTY_KIND_COUNTS;
 
   useEffect(() => {
     if (totalPages > 0 && page > totalPages) {
@@ -152,13 +135,13 @@ function AdminWebhookFailuresContent() {
       if (data.status === "failed") {
         // 附带目标端返回的具体错误（HTTP 状态/错误内容），便于定位失败原因
         showError(data.error ? `${data.message}：${data.error}` : data.message);
-        fetchItems(kind, page);
+        void fetchItems();
       } else {
         success(data.message);
         if (items.length === 1 && page > 1) {
           update({ page: String(page - 1) }, { resetPage: false });
         } else {
-          fetchItems(kind, page);
+          void fetchItems();
         }
       }
     } catch (e) {
@@ -192,7 +175,7 @@ function AdminWebhookFailuresContent() {
       if (items.length === 1 && page > 1) {
         update({ page: String(page - 1) }, { resetPage: false });
       } else {
-        fetchItems(kind, page);
+        void fetchItems();
       }
     } catch (e) {
       showError(e instanceof ApiError ? e.message : "丢弃失败");
@@ -312,7 +295,7 @@ function AdminWebhookFailuresContent() {
             variant="outline"
             size="sm"
             leftIcon={<RefreshCw className="h-4 w-4" />}
-            onClick={() => fetchItems(kind, page)}
+            onClick={() => void fetchItems()}
           >
             刷新
           </Button>
@@ -337,11 +320,8 @@ function AdminWebhookFailuresContent() {
         columns={columns}
         data={items}
         loading={loading}
-        error={loadError ? "无法获取失败队列，请检查网络连接" : null}
-        onRetry={() => {
-          setLoadError(false);
-          fetchItems(kind, page);
-        }}
+        error={error}
+        onRetry={() => void fetchItems()}
         rowKey="id"
         density="compact"
         tableLayout="fixed"

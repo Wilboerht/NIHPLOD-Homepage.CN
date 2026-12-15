@@ -105,6 +105,15 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+    if (setupPurpose === "enroll" && admin.totpResetRequired) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "TOTP_RESET_REQUIRED", message: "请先使用恢复码完成二次验证重新绑定" },
+        },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      );
+    }
     if (!admin.totpSecret) {
       return NextResponse.json(
         { success: false, error: { code: "TOTP_NOT_SETUP", message: "请先开始二次验证设置" } },
@@ -157,21 +166,46 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await prisma.$transaction(async (tx) => {
-      await tx.admin.update({
-        where: { id: admin.id },
-        data: {
-          totpEnabled: true,
-          totpEnabledAt: new Date(),
-          totpResetRequired: false,
-          tokenVersion: { increment: 1 },
-        },
+    try {
+      await prisma.$transaction(async (tx) => {
+        const updated = await tx.admin.updateMany({
+          where: {
+            id: admin.id,
+            status: "ACTIVE",
+            deletedAt: null,
+            tokenVersion: subject.tokenVersion,
+            totpEnabled: false,
+            totpSecret: admin.totpSecret,
+            totpResetRequired: setupPurpose === "recovery",
+          },
+          data: {
+            totpEnabled: true,
+            totpEnabledAt: new Date(),
+            totpResetRequired: false,
+            tokenVersion: { increment: 1 },
+          },
+        });
+        if (updated.count !== 1) {
+          throw new Error("ADMIN_STATE_CHANGED");
+        }
+        await tx.adminTotpRecovery.deleteMany({
+          where: { adminId: admin.id, usedAt: null },
+        });
+        await tx.adminTotpRebind.deleteMany({ where: { adminId: admin.id } });
       });
-      await tx.adminTotpRecovery.deleteMany({
-        where: { adminId: admin.id, usedAt: null },
-      });
-      await tx.adminTotpRebind.deleteMany({ where: { adminId: admin.id } });
-    });
+    } catch (error) {
+      await finishAuditLog(auditId, "FAILURE", auditDetail);
+      if (error instanceof Error && error.message === "ADMIN_STATE_CHANGED") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: "ADMIN_STATE_CHANGED", message: "账号安全状态已变更，请重新登录后重试" },
+          },
+          { status: 409, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+      throw error;
+    }
     await revokeAllAdminStepUpGrants(admin.id).catch((err) =>
       apiConsole.warn("[AdminTOTPRecovery] 启用后清理 step-up 失败:", err)
     );

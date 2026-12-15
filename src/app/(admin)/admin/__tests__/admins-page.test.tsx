@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { renderAdminPage } from "./test-helpers";
 
 const apiGetMock = vi.fn();
+const apiPostMock = vi.fn();
 const canMock = vi.fn();
 
 vi.mock("next/navigation", () => ({
@@ -16,7 +17,7 @@ vi.mock("next/navigation", () => ({
 vi.mock("@/lib/api-client", () => ({
   apiGet: (...args: unknown[]) => apiGetMock(...args),
   apiPatch: vi.fn(),
-  apiPost: vi.fn(),
+  apiPost: (...args: unknown[]) => apiPostMock(...args),
   apiDelete: vi.fn(),
   ApiError: class ApiError extends Error {},
   getApiErrorMessage: (_error: unknown, fallback: string) => fallback,
@@ -63,13 +64,15 @@ const admin = {
   lastLoginAt: null,
   createdAt: "2026-11-01T10:00:00.000Z",
   updatedAt: "2026-11-01T10:00:00.000Z",
+  loginLocked: false,
+  loginLockoutRemainingMinutes: 0,
 };
 
-function mockAdmins() {
+function mockAdmins(overrides: Partial<typeof admin> = {}) {
   apiGetMock.mockImplementation((url: string) => {
     if (url === "/api/admin/admins") {
       return Promise.resolve({
-        admins: [admin],
+        admins: [{ ...admin, ...overrides }],
         pagination: { page: 1, pageSize: 20, total: 1, totalPages: 1 },
       });
     }
@@ -97,5 +100,32 @@ describe("管理员管理页面", () => {
 
     expect((await screen.findAllByText("ops@example.com")).length).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: /新增管理员/ })).toBeNull();
+  });
+
+  it("展示管理员登录锁定状态", async () => {
+    mockAdmins({ loginLocked: true, loginLockoutRemainingMinutes: 18 });
+    renderAdminPage(<AdminsPage />);
+
+    expect((await screen.findAllByText("ops@example.com")).length).toBeGreaterThan(0);
+    expect(screen.getAllByText("登录锁定").length).toBeGreaterThan(0);
+    expect(screen.getAllByTitle("登录失败次数过多，剩余 18 分钟").length).toBeGreaterThan(0);
+  });
+
+  it("可通过行操作菜单解除管理员登录锁定", async () => {
+    mockAdmins({ loginLocked: true, loginLockoutRemainingMinutes: 18 });
+    apiPostMock.mockResolvedValue({
+      unlocked: true,
+      clearedAttempts: 5,
+      message: "已解除登录锁定",
+    });
+    renderAdminPage(<AdminsPage />);
+
+    const trigger = (await screen.findAllByRole("button", { name: /更多操作/ }))[0];
+    fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: "mouse" });
+    fireEvent.click(await screen.findByRole("menuitem", { name: "解除登录锁定" }));
+
+    await waitFor(() => {
+      expect(apiPostMock).toHaveBeenCalledWith("/api/admin/admins/admin-2/unlock-login", {});
+    });
   });
 });

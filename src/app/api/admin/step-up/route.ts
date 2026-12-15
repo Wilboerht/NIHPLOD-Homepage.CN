@@ -10,6 +10,7 @@ import {
 } from "@/lib/admin-step-up";
 import { createAuditLog, createAuditLogStrict } from "@/lib/audit";
 import { rateLimit } from "@/lib/ratelimit";
+import { parseAdminJsonBody } from "@/lib/request-body";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -54,7 +55,9 @@ export const POST = withAuth(async (request, admin) => {
       );
     }
 
-    const parsed = stepUpSchema.safeParse(await request.json());
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsed = stepUpSchema.safeParse(bodyResult.data);
     if (!parsed.success) {
       await createAuditLog({
         action: "step_up_failed",

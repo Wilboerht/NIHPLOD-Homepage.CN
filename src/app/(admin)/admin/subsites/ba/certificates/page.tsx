@@ -1,14 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Download, FileCheck2, Maximize2, Plus, RefreshCw } from "lucide-react";
 import { apiGet, apiPost, apiRequest, getApiErrorMessage } from "@/lib/api-client";
 import { getStatusLabel } from "@/lib/admin-status";
 import { downloadFromUrl } from "@/lib/client-download";
 import { formatDateTime } from "@/lib/format";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
@@ -71,6 +71,8 @@ const ACTION_META = {
   },
 } as const;
 
+const EMPTY_CERTIFICATES: BaCertificateListItem[] = [];
+
 const EMPTY_DRAFT: BaCertificateDraft = {
   companyName: "",
   shopName: "",
@@ -120,11 +122,7 @@ function CertificatesContent() {
     open: openCertificateUrl,
     close: closeCertificateUrl,
   } = useUrlDetail("certificate");
-  const [items, setItems] = useState<BaCertificateListItem[]>([]);
   const [meta, setMeta] = useState<BaCertificateMeta | null>(null);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [formMode, setFormMode] = useState<"submit" | "issue">("submit");
@@ -153,7 +151,6 @@ function CertificatesContent() {
   const [issueOpen, setIssueOpen] = useState(false);
   const [issueCertificate, setIssueCertificate] = useState<BaCertificateListItem | null>(null);
   const [issueSessionKey, setIssueSessionKey] = useState(0);
-  const loadRequestRef = useRef(0);
   const previewRequestRef = useRef(0);
   const previewInFlightRef = useRef(false);
   const submitKeyRef = useRef<{ signature: string; key: string } | null>(null);
@@ -173,38 +170,29 @@ function CertificatesContent() {
     updateRef.current = update;
   }, [update]);
 
-  const load = useCallback(async () => {
-    const requestId = ++loadRequestRef.current;
-    setLoading(true);
-    setError(null);
-    try {
-      const data = await apiGet<BaCertificateListData>("/api/admin/subsites/ba/certificates", {
-        page,
-        pageSize,
-        status,
-        q: search || undefined,
-      });
-      if (requestId !== loadRequestRef.current) return;
-      const nextTotalPages = Math.max(1, Math.ceil(data.total / pageSize));
-      if (page > nextTotalPages) {
-        updateRef.current({ page: String(nextTotalPages) }, { replace: true, resetPage: false });
-        return;
-      }
-      setItems(data.items);
-      setTotal(data.total);
-    } catch (err) {
-      if (requestId === loadRequestRef.current) {
-        setError(getApiErrorMessage(err, "加载证书失败"));
-      }
-    } finally {
-      if (requestId === loadRequestRef.current) setLoading(false);
-    }
-  }, [page, search, status]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: load,
+  } = useAdminListQuery<BaCertificateListData>({
+    path: "/api/admin/subsites/ba/certificates",
+    params: { page, pageSize, status, q: search || undefined },
+    fallbackErrorMessage: "加载证书失败",
+  });
+  const items = useMemo(
+    () => (Array.isArray(data?.items) ? data.items : EMPTY_CERTIFICATES),
+    [data]
+  );
+  const total = typeof data?.total === "number" ? data.total : 0;
 
   useEffect(() => {
-    // 搜索框已做 300ms 防抖，这里立即跟随 URL 变化加载，避免二次等待。
-    deferInEffect(load);
-  }, [load]);
+    if (!data) return;
+    const nextTotalPages = Math.max(1, Math.ceil(total / pageSize));
+    if (page > nextTotalPages) {
+      updateRef.current({ page: String(nextTotalPages) }, { replace: true, resetPage: false });
+    }
+  }, [data, page, pageSize, total]);
 
   useEffect(() => {
     apiGet<BaCertificateMeta>("/api/admin/subsites/ba/certificates/meta")
@@ -677,7 +665,7 @@ function CertificatesContent() {
             <Button
               variant="outline"
               size="sm"
-              onClick={load}
+              onClick={() => void load()}
               disabled={loading}
               loading={loading}
               leftIcon={<RefreshCw className="h-4 w-4" />}
@@ -748,7 +736,7 @@ function CertificatesContent() {
         data={items}
         loading={loading}
         error={error}
-        onRetry={load}
+        onRetry={() => void load()}
         rowKey="id"
         minWidth="900px"
         emptyText="暂无证书"

@@ -11,7 +11,10 @@ export interface EmailAttachmentScanResult {
   errors: number;
 }
 
-const LOOKBACK_DAYS = 90;
+const LOOKBACK_DAYS = Math.max(
+  1,
+  Math.min(3650, Number(process.env.EMAIL_ATTACHMENT_SCAN_LOOKBACK_DAYS) || 90)
+);
 const RETRY_ERROR_AFTER_MS = 24 * 60 * 60 * 1000;
 const SCAN_LIMIT = Math.max(
   1,

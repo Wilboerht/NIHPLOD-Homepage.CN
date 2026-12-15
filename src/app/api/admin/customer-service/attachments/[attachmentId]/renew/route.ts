@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
-import { verifyAuth } from "@/lib/auth";
+import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { prisma } from "@/lib/prisma";
+import { ADVISOR_CHANNEL } from "@/lib/advisor-support";
 import {
   buildSupportChatMediaUrl,
   isValidSupportChatAttachmentId,
@@ -10,7 +11,10 @@ import {
 export const dynamic = "force-dynamic";
 
 /** 管理员重新签发已绑定附件的短时 URL。 */
-export async function GET(request: NextRequest) {
+export async function GET(
+  request: NextRequest,
+  { params }: { params: Promise<{ attachmentId: string }> }
+) {
   const admin = await verifyAuth(request);
   if (!admin) {
     return NextResponse.json(
@@ -24,9 +28,13 @@ export async function GET(request: NextRequest) {
       { status: 403 }
     );
   }
+  const rate = await checkAdminRateLimit(request, "support-conversations-read", admin.id, {
+    maxRequests: 120,
+    windowMs: 60 * 1000,
+  });
+  if (rate) return rate;
 
-  const match = /\/attachments\/([^/]+)\/renew\/?$/.exec(request.nextUrl.pathname);
-  const attachmentId = match?.[1] ? decodeURIComponent(match[1]) : "";
+  const { attachmentId } = await params;
   if (!isValidSupportChatAttachmentId(attachmentId)) {
     return NextResponse.json(
       { success: false, error: { code: "INVALID_PARAMS", message: "图片标识无效" } },
@@ -35,7 +43,12 @@ export async function GET(request: NextRequest) {
   }
 
   const attachment = await prisma.supportChatAttachment.findFirst({
-    where: { id: attachmentId, status: "ATTACHED", messageId: { not: null } },
+    where: {
+      id: attachmentId,
+      status: "ATTACHED",
+      messageId: { not: null },
+      message: { is: { conversation: { channel: ADVISOR_CHANNEL } } },
+    },
     select: { id: true },
   });
   if (!attachment) {

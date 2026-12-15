@@ -3,7 +3,9 @@ import { z } from "zod";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
-import { createAuditLogStrict } from "@/lib/audit";
+import { createAuditLogTx } from "@/lib/audit";
+import { parseAdminJsonBody } from "@/lib/request-body";
+import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
 import { getEmailSettings, updateEmailSettings } from "@/lib/email/accounts";
 
@@ -111,7 +113,9 @@ export async function PUT(request: NextRequest) {
     const limited = await checkAdminRateLimit(request, "email:settings", admin.id);
     if (limited) return limited;
 
-    const parsed = SettingsSchema.safeParse(await request.json().catch(() => null));
+    const body = await parseAdminJsonBody<unknown>(request);
+    if (!body.ok) return body.response;
+    const parsed = SettingsSchema.safeParse(body.data);
     if (!parsed.success) {
       const message = parsed.error.issues[0]?.message || "参数格式错误";
       return NextResponse.json(
@@ -120,25 +124,27 @@ export async function PUT(request: NextRequest) {
       );
     }
 
-    const settings = await updateEmailSettings(parsed.data, admin.id);
-
-    await createAuditLogStrict({
-      action: "email_settings_update",
-      targetType: "system",
-      targetId: "email-settings",
-      detail: {
-        signatureEnabled: settings.signatureEnabled,
-        brandName: settings.brandName,
-        accentColor: settings.accentColor,
-      },
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      authMethod: "session",
-      sessionJti: admin.jti ?? null,
-      adminId: admin.id,
-      request,
+    const settings = await prisma.$transaction(async (tx) => {
+      const updated = await updateEmailSettings(parsed.data, admin.id, tx);
+      await createAuditLogTx(tx, {
+        action: "email_settings_update",
+        targetType: "system",
+        targetId: "email-settings",
+        detail: {
+          signatureEnabled: updated.signatureEnabled,
+          brandName: updated.brandName,
+          accentColor: updated.accentColor,
+        },
+        actorType: "ADMIN",
+        actorEmail: admin.email,
+        actorName: admin.name,
+        actorRole: admin.role,
+        authMethod: "session",
+        sessionJti: admin.jti ?? null,
+        adminId: admin.id,
+        request,
+      });
+      return updated;
     });
 
     return NextResponse.json(

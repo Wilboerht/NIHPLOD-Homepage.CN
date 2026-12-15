@@ -119,21 +119,40 @@ describe("support conversation state", () => {
     );
   });
 
-  it("rejects claiming CLOSED or AI_ACTIVE conversations", async () => {
-    tx.supportConversation.findUnique.mockResolvedValue({
-      status: "CLOSED",
-      assignedAdminId: null,
-      handoffRequestedAt: null,
-    });
-    await expect(
-      claimSupportConversation(tx as never, { conversationId: "c1", adminId: "admin-1" })
-    ).rejects.toSatisfy((error: unknown) => isSupportStateConflict(error));
+  it("allows admin takeover of CLOSED and AI_ACTIVE conversations", async () => {
+    for (const status of ["CLOSED", "AI_ACTIVE"] as const) {
+      tx.supportConversation.findUnique.mockResolvedValue({
+        status,
+        assignedAdminId: null,
+        handoffRequestedAt: null,
+      });
+      tx.supportConversation.updateMany.mockResolvedValue({ count: 1 });
 
-    tx.supportConversation.findUnique.mockResolvedValue({
-      status: "AI_ACTIVE",
-      assignedAdminId: null,
-      handoffRequestedAt: null,
-    });
+      const claimed = await claimSupportConversation(tx as never, {
+        conversationId: "c1",
+        adminId: "admin-1",
+        expectedStateVersion: 1,
+      });
+      expect(claimed.previousStatus).toBe(status);
+    }
+
+    expect(tx.supportConversation.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: "c1",
+          status: { in: ["AI_ACTIVE", "CLOSED", "HUMAN_REQUESTED", "HUMAN_ACTIVE"] },
+        }),
+        data: expect.objectContaining({
+          assignedAdminId: "admin-1",
+          status: "HUMAN_ACTIVE",
+          aiGeneratingAt: null,
+        }),
+      })
+    );
+  });
+
+  it("rejects claiming unknown conversations", async () => {
+    tx.supportConversation.findUnique.mockResolvedValue(null);
     await expect(
       claimSupportConversation(tx as never, { conversationId: "c1", adminId: "admin-1" })
     ).rejects.toSatisfy((error: unknown) => isSupportStateConflict(error));

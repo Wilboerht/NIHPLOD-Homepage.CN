@@ -10,6 +10,15 @@ import { requireSecurityOperationTotp } from "@/lib/admin-totp";
 import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
 import { checkAccountLockout, recordLoginAttempt, clearLoginAttempts } from "@/lib/auth-security";
 import { AUTH_COOKIE_NAME, COOKIE_OPTIONS } from "@/types/auth";
+import { parseAdminJsonBody } from "@/lib/request-body";
+import {
+  ADMIN_STEP_UP_COOKIE_NAME,
+  ADMIN_STEP_UP_COOKIE_OPTIONS,
+} from "@/lib/admin-step-up";
+import {
+  ADMIN_TOTP_SETUP_COOKIE_NAME,
+  ADMIN_TOTP_SETUP_COOKIE_OPTIONS,
+} from "@/lib/admin-totp-recovery";
 import { z } from "zod";
 
 // GET /api/admin/me - 获取当前登录的管理员信息
@@ -72,8 +81,9 @@ export const PUT = withAuth(async (request: NextRequest, admin) => {
     const rateLimitResponse = await checkAdminRateLimit(request);
     if (rateLimitResponse) return rateLimitResponse;
 
-    const body = await request.json();
-    const data = updateMeSchema.parse(body);
+    const bodyResult = await parseAdminJsonBody<unknown>(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const data = updateMeSchema.parse(bodyResult.data);
 
     const updateData: Record<string, unknown> = {};
 
@@ -208,6 +218,14 @@ export const PUT = withAuth(async (request: NextRequest, admin) => {
     if (updateData.password) {
       const response = NextResponse.json({ success: true, data: updatedAdmin });
       response.cookies.set(AUTH_COOKIE_NAME, "", { ...COOKIE_OPTIONS, maxAge: 0 });
+      response.cookies.set(ADMIN_STEP_UP_COOKIE_NAME, "", {
+        ...ADMIN_STEP_UP_COOKIE_OPTIONS,
+        maxAge: 0,
+      });
+      response.cookies.set(ADMIN_TOTP_SETUP_COOKIE_NAME, "", {
+        ...ADMIN_TOTP_SETUP_COOKIE_OPTIONS,
+        maxAge: 0,
+      });
       return response;
     }
 

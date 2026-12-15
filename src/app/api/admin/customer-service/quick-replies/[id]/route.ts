@@ -1,10 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCUID } from "@/lib/validation";
-import { createAuditLog } from "@/lib/audit";
+import { createAuditLogTx } from "@/lib/audit";
+import { parseAdminJsonBody } from "@/lib/request-body";
 import { csrfForbiddenResponse, validateCSRFToken } from "@/lib/csrf";
 import { apiConsole } from "@/lib/logger";
 
@@ -59,7 +60,9 @@ export async function PATCH(
         { status: 400 }
       );
     }
-    const parsed = PatchSchema.safeParse(await request.json().catch(() => null));
+    const parsedBody = await parseAdminJsonBody<unknown>(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = PatchSchema.safeParse(parsedBody.data);
     if (!parsed.success) {
       return NextResponse.json(
         {
@@ -79,31 +82,35 @@ export async function PATCH(
         { status: 404 }
       );
     }
-    const row = await prisma.supportQuickReply.update({
-      where: { id },
-      data: {
-        ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
-        ...(parsed.data.content !== undefined ? { content: parsed.data.content } : {}),
-        ...(parsed.data.category !== undefined
-          ? { category: parsed.data.category?.trim() || null }
-          : {}),
-        ...(parsed.data.sortOrder !== undefined ? { sortOrder: parsed.data.sortOrder } : {}),
-        ...(parsed.data.enabled !== undefined ? { enabled: parsed.data.enabled } : {}),
-      },
-    });
-    void createAuditLog({
-      action: "advisor_quick_reply_manage",
-      targetType: "support_conversation",
-      targetId: id,
-      detail: { operation: "update", title: row.title },
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      authMethod: "session",
-      sessionJti: admin.jti,
-      adminId: admin.id,
-      request,
+    const row = await prisma.$transaction(async (tx) => {
+      const updated = await tx.supportQuickReply.update({
+        where: { id },
+        data: {
+          ...(parsed.data.title !== undefined ? { title: parsed.data.title } : {}),
+          ...(parsed.data.content !== undefined ? { content: parsed.data.content } : {}),
+          ...(parsed.data.category !== undefined
+            ? { category: parsed.data.category?.trim() || null }
+            : {}),
+          ...(parsed.data.sortOrder !== undefined ? { sortOrder: parsed.data.sortOrder } : {}),
+          ...(parsed.data.enabled !== undefined ? { enabled: parsed.data.enabled } : {}),
+        },
+      });
+      await createAuditLogTx(tx, {
+        action: "advisor_quick_reply_manage",
+        targetType: "support_quick_reply",
+        targetId: id,
+        targetLabel: updated.title,
+        detail: { operation: "update", title: updated.title },
+        actorType: "ADMIN",
+        actorEmail: admin.email,
+        actorName: admin.name,
+        actorRole: admin.role,
+        authMethod: "session",
+        sessionJti: admin.jti,
+        adminId: admin.id,
+        request,
+      });
+      return updated;
     });
     return NextResponse.json({
       success: true,
@@ -146,20 +153,23 @@ export async function DELETE(
         { status: 404 }
       );
     }
-    await prisma.supportQuickReply.delete({ where: { id } });
-    void createAuditLog({
-      action: "advisor_quick_reply_manage",
-      targetType: "support_conversation",
-      targetId: id,
-      detail: { operation: "delete", title: existing.title },
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      authMethod: "session",
-      sessionJti: admin.jti,
-      adminId: admin.id,
-      request,
+    await prisma.$transaction(async (tx) => {
+      await tx.supportQuickReply.delete({ where: { id } });
+      await createAuditLogTx(tx, {
+        action: "advisor_quick_reply_manage",
+        targetType: "support_quick_reply",
+        targetId: id,
+        targetLabel: existing.title,
+        detail: { operation: "delete", title: existing.title },
+        actorType: "ADMIN",
+        actorEmail: admin.email,
+        actorName: admin.name,
+        actorRole: admin.role,
+        authMethod: "session",
+        sessionJti: admin.jti,
+        adminId: admin.id,
+        request,
+      });
     });
     return NextResponse.json({ success: true, data: { id } });
   } catch (error) {

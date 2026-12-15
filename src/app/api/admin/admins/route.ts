@@ -25,6 +25,8 @@ import { revokeSubsiteAdminSessionsSafe } from "@/lib/subsites-admin-session";
 import { adminEmailReuseCutoff, getAdminEmailReuseCooldownDays } from "@/lib/admin-email";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { isAdminApprovalEnforced } from "@/lib/admin-approval-guard";
+import { normalizeAdminEmail } from "@/lib/admin-email";
+import { getAdminLockoutStatuses } from "@/lib/admin-lockout";
 import { cuidSchema } from "@/lib/validation";
 import { parseAdminJsonBody } from "@/lib/request-body";
 import { z } from "zod";
@@ -45,8 +47,13 @@ class AdminUpdateError extends Error {
 }
 
 const createSchema = z.object({
-  email: z.string().email(),
-  name: z.string().min(1),
+  email: z
+    .string()
+    .trim()
+    .email()
+    .max(254)
+    .transform((value) => normalizeAdminEmail(value)),
+  name: z.string().trim().min(1).max(100),
   password: passwordSchema,
   role: roleSchema,
   // 个人权限覆盖（追加授权 / "!权限点" 撤销），服务端会过滤未知权限点
@@ -61,8 +68,14 @@ const batchSchema = z.object({
 
 const updateSchema = z.object({
   id: cuidSchema,
-  email: z.string().email().optional(),
-  name: z.string().min(1).optional(),
+  email: z
+    .string()
+    .trim()
+    .email()
+    .max(254)
+    .transform((value) => normalizeAdminEmail(value))
+    .optional(),
+  name: z.string().trim().min(1).max(100).optional(),
   role: roleSchema.optional(),
   status: z.enum(["ACTIVE", "DISABLED"]).optional(),
   password: passwordSchema.optional(),
@@ -92,70 +105,82 @@ export const GET = withAuth(async (request, admin) => {
       );
     }
 
-    const rateLimitResponse = await checkAdminRateLimit(request, "admin-read");
+    const rateLimitResponse = await checkAdminRateLimit(request, "admin-read", admin.id);
     if (rateLimitResponse) return rateLimitResponse;
 
-const { searchParams } = new URL(request.url);
-const params = querySchema.parse({
-  page: searchParams.get("page"),
-  pageSize: searchParams.get("pageSize"),
-  search: searchParams.get("search"),
-  status: searchParams.get("status") || undefined,
-  role: searchParams.get("role") || undefined,
-  totp: searchParams.get("totp") || undefined,
-  customized: searchParams.get("customized") || undefined,
-});
+    const { searchParams } = new URL(request.url);
+    const params = querySchema.parse({
+      page: searchParams.get("page"),
+      pageSize: searchParams.get("pageSize"),
+      search: searchParams.get("search"),
+      status: searchParams.get("status") || undefined,
+      role: searchParams.get("role") || undefined,
+      totp: searchParams.get("totp") || undefined,
+      customized: searchParams.get("customized") || undefined,
+    });
 
-const where: Record<string, unknown> = { deletedAt: null };
-if (params.search) {
-  where.OR = [
-    { email: { contains: params.search, mode: "insensitive" } },
-    { name: { contains: params.search, mode: "insensitive" } },
-  ];
-}
-if (params.status) where.status = params.status;
-if (params.totp) where.totpEnabled = params.totp === "enabled";
+    const where: Record<string, unknown> = { deletedAt: null };
+    if (params.search) {
+      where.OR = [
+        { email: { contains: params.search, mode: "insensitive" } },
+        { name: { contains: params.search, mode: "insensitive" } },
+      ];
+    }
+    if (params.status) where.status = params.status;
+    if (params.totp) where.totpEnabled = params.totp === "enabled";
 
-// 角色与“自定义管理”组合：customized 是权限覆盖筛选，不是角色
-const and: Record<string, unknown>[] = [];
-if (params.role) and.push({ role: params.role });
-if (params.customized === "1") {
-  and.push({ role: { not: "owner" } }, { permissions: { isEmpty: false } });
-}
-if (and.length > 0) where.AND = and;
+    // 角色与“自定义管理”组合：customized 是权限覆盖筛选，不是角色
+    const and: Record<string, unknown>[] = [];
+    if (params.role) and.push({ role: params.role });
+    if (params.customized === "1") {
+      and.push({ role: { not: "owner" } }, { permissions: { isEmpty: false } });
+    }
+    if (and.length > 0) where.AND = and;
 
-const [admins, total] = await Promise.all([
-  prisma.admin.findMany({
-    where,
-    skip: (params.page - 1) * params.pageSize,
-    take: params.pageSize,
-    orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-    select: {
-      id: true,
-      email: true,
-      name: true,
-      role: true,
-      permissions: true,
-      status: true,
-      totpEnabled: true,
-      totpResetRequired: true,
-      lastLoginAt: true,
-      createdAt: true,
-      updatedAt: true,
-    },
-  }),
-  prisma.admin.count({ where }),
-]);
+    const [admins, total] = await Promise.all([
+      prisma.admin.findMany({
+        where,
+        skip: (params.page - 1) * params.pageSize,
+        take: params.pageSize,
+        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          role: true,
+          permissions: true,
+          status: true,
+          totpEnabled: true,
+          totpResetRequired: true,
+          lastLoginAt: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+      }),
+      prisma.admin.count({ where }),
+    ]);
 
-return NextResponse.json({
-  success: true,
-  data: {
-    admins: admins.map((a) => ({
-      ...a,
-      lastLoginAt: a.lastLoginAt?.toISOString() ?? null,
-      createdAt: a.createdAt.toISOString(),
-      updatedAt: a.updatedAt.toISOString(),
-    })),
+    const lockoutStatuses = await getAdminLockoutStatuses(admins.map((a) => a.email)).catch(
+      (error) => {
+        apiConsole.warn("[AdminAdmins] 登录锁定状态加载失败，降级为未锁定:", error);
+        return new Map<string, { locked: boolean; remainingMinutes: number }>();
+      }
+    );
+
+    return NextResponse.json({
+      success: true,
+      data: {
+        admins: admins.map((a) => {
+          const lockout = lockoutStatuses.get(normalizeAdminEmail(a.email));
+          return {
+            ...a,
+            lastLoginAt: a.lastLoginAt?.toISOString() ?? null,
+            createdAt: a.createdAt.toISOString(),
+            updatedAt: a.updatedAt.toISOString(),
+            loginLocked: lockout?.locked ?? false,
+            loginLockoutRemainingMinutes: lockout?.remainingMinutes ?? 0,
+          };
+        }),
         pagination: {
           page: params.page,
           pageSize: params.pageSize,
@@ -338,7 +363,7 @@ export const POST = withAuth(async (request, admin) => {
     }
 
     const existing = await prisma.admin.findFirst({
-      where: { email: data.email, deletedAt: null },
+      where: { email: { equals: data.email, mode: "insensitive" }, deletedAt: null },
       select: { id: true },
     });
     if (existing) {
@@ -351,7 +376,10 @@ export const POST = withAuth(async (request, admin) => {
     // 邮箱复用冷却：离职/改邮箱归档后短期内不允许他人复用，降低误绑与审计混淆
     if (getAdminEmailReuseCooldownDays() > 0) {
       const recentUse = await prisma.adminEmailHistory.findFirst({
-        where: { email: data.email, changedAt: { gte: adminEmailReuseCutoff() } },
+        where: {
+          email: { equals: data.email, mode: "insensitive" },
+          changedAt: { gte: adminEmailReuseCutoff() },
+        },
         orderBy: { changedAt: "desc" },
         select: { changedAt: true },
       });
@@ -565,14 +593,43 @@ export const PUT = withAuth(async (request, admin) => {
       );
     }
 
-    // 最后一名 owner 保护：将 owner 降级为任意非 owner 角色前必须确认还有其他 owner
-    if (targetAdmin.role === "owner" && data.role !== undefined && data.role !== "owner") {
-      const ownerCount = await prisma.admin.count({
-        where: { role: "owner", deletedAt: null },
-      });
-      if (ownerCount <= 1) {
+    // 委派边界：非 owner 不能修改任何权限高于自己的管理员（包括仅改姓名/审批状态），
+    // 防止通过改名冒充高权限账号或借状态审批绕过权限边界。
+    if (admin.role !== "owner") {
+      const actorScope = new Set<string>(
+        resolveAdminPermissions(admin.role, admin.permissionOverrides)
+      );
+      const targetScope = resolveAdminPermissions(targetAdmin.role, targetAdmin.permissions);
+      if (targetScope.some((permission) => !actorScope.has(permission))) {
         return NextResponse.json(
-          { success: false, error: { code: "LAST_OWNER", message: "不能降级最后一个 owner 账号" } },
+          {
+            success: false,
+            error: { code: "FORBIDDEN", message: "不能操作超出自身权限范围的管理员账号" },
+          },
+          { status: 403 }
+        );
+      }
+    }
+
+    // owner 账号保护：降级/禁用 ACTIVE owner 前要求至少 3 名在职 owner，
+    // 操作后至少保留 2 名在职 owner；已禁用 owner 的普通整理不受此限制。
+    if (
+      targetAdmin.role === "owner" &&
+      targetAdmin.status !== "DISABLED" &&
+      ((data.role !== undefined && data.role !== "owner") || data.status === "DISABLED")
+    ) {
+      const ownerCount = await prisma.admin.count({
+        where: { role: "owner", status: "ACTIVE", deletedAt: null },
+      });
+      if (ownerCount < 3) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: "LAST_OWNER",
+              message: "修改在职 owner 账号至少需要 3 名在职 owner，且操作后至少保留 2 名",
+            },
+          },
           { status: 409 }
         );
       }
@@ -649,7 +706,11 @@ export const PUT = withAuth(async (request, admin) => {
     // 检查邮箱唯一性（排除自身和已删除）
     if (data.email) {
       const existing = await prisma.admin.findFirst({
-        where: { email: data.email, id: { not: data.id }, deletedAt: null },
+        where: {
+          email: { equals: data.email, mode: "insensitive" },
+          id: { not: data.id },
+          deletedAt: null,
+        },
         select: { id: true },
       });
       if (existing) {
@@ -661,7 +722,7 @@ export const PUT = withAuth(async (request, admin) => {
       if (data.email !== targetAdmin.email && getAdminEmailReuseCooldownDays() > 0) {
         const recentUse = await prisma.adminEmailHistory.findFirst({
           where: {
-            email: data.email,
+            email: { equals: data.email, mode: "insensitive" },
             adminId: { not: data.id },
             changedAt: { gte: adminEmailReuseCutoff() },
           },
@@ -687,7 +748,8 @@ export const PUT = withAuth(async (request, admin) => {
     }
 
     const updateData: Record<string, unknown> = {};
-    const emailChanged = data.email !== undefined && data.email !== targetAdmin.email;
+    const emailChanged =
+      data.email !== undefined && data.email !== normalizeAdminEmail(targetAdmin.email);
     const nameChanged = data.name !== undefined && data.name !== targetAdmin.name;
     const roleChanged = data.role !== undefined && data.role !== targetAdmin.role;
     const passwordChanged = Boolean(data.password);
@@ -749,7 +811,7 @@ export const PUT = withAuth(async (request, admin) => {
         roleAfter: data.role ?? targetAdmin.role,
         statusBefore: targetAdmin.status,
         statusAfter: data.status ?? targetAdmin.status,
-        permissionsChanged: permissionOverrides !== undefined,
+        permissionsChanged,
         permissionOverrides: permissionOverrides ?? null,
         passwordChanged: Boolean(data.password),
         tokensRevoked: invalidatesSessions,
@@ -772,11 +834,9 @@ export const PUT = withAuth(async (request, admin) => {
       );
     }
 
-    // owner 降级在事务内加 advisory lock 二次校验，避免并发降级不同 owner 导致零 owner
-    // （与 admin-safety.ts 的删除路径使用同一锁名）
-    const demotingOwner =
-      targetAdmin.role === "owner" &&
-      ((data.role !== undefined && data.role !== "owner") || data.status === "DISABLED");
+    // owner 角色/状态变更在事务内加 advisory lock 二次校验，避免并发修改导致
+    // 降为不足 2 名在职 owner（与 admin-safety.ts 的删除路径使用同一锁名）。
+    const touchesOwnerGuard = data.role !== undefined || data.status !== undefined;
     const updatedAdmin = await prisma
       .$transaction(async (tx) => {
         if (emailChanged) {
@@ -790,20 +850,30 @@ export const PUT = withAuth(async (request, admin) => {
             },
           });
         }
-        if (demotingOwner) {
+        if (touchesOwnerGuard) {
           await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('nihplod_admin_owner_guard'))`;
-          const [current, ownerCount] = await Promise.all([
-            tx.admin.findUnique({
-              where: { id: data.id, deletedAt: null },
-              select: { role: true },
-            }),
-            tx.admin.count({ where: { role: "owner", status: "ACTIVE", deletedAt: null } }),
-          ]);
+          const current = await tx.admin.findUnique({
+            where: { id: data.id, deletedAt: null },
+            select: { role: true, status: true },
+          });
           if (!current) {
             throw new AdminUpdateError("NOT_FOUND", "管理员不存在", 404);
           }
-          if (current.role === "owner" && ownerCount <= 1) {
-            throw new AdminUpdateError("LAST_OWNER", "不能降级或禁用最后一个 owner 账号", 409);
+          const removesActiveOwner =
+            current.role === "owner" &&
+            current.status !== "DISABLED" &&
+            ((data.role !== undefined && data.role !== "owner") || data.status === "DISABLED");
+          if (removesActiveOwner) {
+            const ownerCount = await tx.admin.count({
+              where: { role: "owner", status: "ACTIVE", deletedAt: null },
+            });
+            if (ownerCount < 3) {
+              throw new AdminUpdateError(
+                "LAST_OWNER",
+                "修改在职 owner 账号至少需要 3 名在职 owner，且操作后至少保留 2 名",
+                409
+              );
+            }
           }
         }
         return tx.admin.update({
@@ -859,7 +929,7 @@ export const PUT = withAuth(async (request, admin) => {
         updatedFields: Object.keys(updateData).filter((k) => k !== "password"),
         roleBefore: targetAdmin.role,
         roleAfter: updatedAdmin.role,
-        permissionsChanged: permissionOverrides !== undefined,
+        permissionsChanged,
         permissionOverrides: permissionOverrides ?? null,
         passwordChanged: Boolean(data.password),
         tokensRevoked: invalidatesSessions,

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, Clock, Copy, Plus, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
@@ -31,10 +31,9 @@ import {
 } from "@/components/admin";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
 import { formatDateTimeSeconds } from "@/lib/format";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useFreshTotpConfirm } from "@/hooks/useFreshTotpConfirm";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useUrlDetail } from "@/hooks/useUrlDetail";
 import { APPROVAL_POLICIES, type ApprovalPolicyKey } from "@/lib/admin-approval-policy";
 import { getStatusLabel } from "@/lib/admin-status";
@@ -76,6 +75,10 @@ interface ListResponse {
   expiringSoonCount?: number;
   pagination: { page: number; pageSize: number; total: number; totalPages: number };
 }
+
+const EMPTY_APPROVALS: ApprovalItem[] = [];
+const EMPTY_APPROVAL_COUNTS: Record<string, number> = {};
+const EMPTY_APPROVAL_PAGINATION = { page: 1, pageSize: 20, total: 0, totalPages: 0 };
 
 const APPROVAL_STATUSES = [
   "PENDING",
@@ -129,17 +132,6 @@ function ApprovalsContent() {
   const dateTo = searchParams.get("dateTo") || "";
   const expiringSoon = searchParams.get("expiring") === "1";
 
-  const [items, setItems] = useState<ApprovalItem[]>([]);
-  const [counts, setCounts] = useState<Record<string, number>>({});
-  const [expiringSoonCount, setExpiringSoonCount] = useState(0);
-  const [pagination, setPagination] = useState({
-    page: 1,
-    pageSize: 20,
-    total: 0,
-    totalPages: 0,
-  });
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
   const [selected, setSelected] = useState<ApprovalItem | null>(null);
   const [actionLoading, setActionLoading] = useState<string | null>(null);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
@@ -182,39 +174,28 @@ function ApprovalsContent() {
     };
   }, [approvalParam, toast]);
 
-  const takeLatest = useLatestRequest();
-  const fetchItems = useCallback(async () => {
-    const isLatest = takeLatest();
-    setLoading(true);
-    try {
-      const data = await apiGet<ListResponse>("/api/admin/approvals", {
-        page,
-        pageSize: 20,
-        status: status || undefined,
-        policyKey: policyKey || undefined,
-        requesterSearch: requesterSearch || undefined,
-        dateFrom: dateFrom || undefined,
-        dateTo: dateTo || undefined,
-        expiringSoon: expiringSoon ? "1" : undefined,
-      });
-      if (!isLatest()) return;
-      setItems(data.items);
-      setCounts(data.counts ?? {});
-      setExpiringSoonCount(data.expiringSoonCount ?? 0);
-      setPagination(data.pagination);
-      setLoadError(false);
-    } catch (error) {
-      if (!isLatest()) return;
-      setLoadError(true);
-      toast.error(error instanceof Error ? error.message : "加载审批申请失败");
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [dateFrom, dateTo, expiringSoon, page, policyKey, requesterSearch, status, takeLatest, toast]);
-
-  useEffect(() => {
-    deferInEffect(fetchItems);
-  }, [fetchItems]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: fetchItems,
+  } = useAdminListQuery<ListResponse>({
+    path: "/api/admin/approvals",
+    params: {
+      page,
+      pageSize: 20,
+      status: status || undefined,
+      policyKey: policyKey || undefined,
+      requesterSearch: requesterSearch || undefined,
+      dateFrom: dateFrom || undefined,
+      dateTo: dateTo || undefined,
+      expiringSoon: expiringSoon ? "1" : undefined,
+    },
+  });
+  const items = useMemo(() => (Array.isArray(data?.items) ? data.items : EMPTY_APPROVALS), [data]);
+  const counts = data?.counts ?? EMPTY_APPROVAL_COUNTS;
+  const expiringSoonCount = data?.expiringSoonCount ?? 0;
+  const pagination = data?.pagination ?? EMPTY_APPROVAL_PAGINATION;
 
   const updateParams = (next: Record<string, string>) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -463,7 +444,7 @@ function ApprovalsContent() {
               variant="outline"
               size="sm"
               leftIcon={<RefreshCw className="h-4 w-4" />}
-              onClick={fetchItems}
+              onClick={() => void fetchItems()}
             >
               刷新
             </Button>
@@ -521,11 +502,12 @@ function ApprovalsContent() {
         </div>
       </PanelCard>
 
-      {loadError ? (
+      {error ? (
         <ErrorState
           title="审批申请加载失败"
+          description={error}
           action={
-            <Button variant="outline" size="sm" onClick={fetchItems}>
+            <Button variant="outline" size="sm" onClick={() => void fetchItems()}>
               重试
             </Button>
           }
@@ -881,7 +863,11 @@ function ApprovalsContent() {
       </Modal>
 
       {requestOpen && (
-        <ApprovalRequestDialog open onClose={() => setRequestOpen(false)} onCreated={fetchItems} />
+        <ApprovalRequestDialog
+          open
+          onClose={() => setRequestOpen(false)}
+          onCreated={() => void fetchItems()}
+        />
       )}
 
       <ConfirmDialog

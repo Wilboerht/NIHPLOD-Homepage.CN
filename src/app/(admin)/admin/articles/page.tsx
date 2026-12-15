@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Edit, Eye, EyeOff, Images, Plus, RotateCcw, ScanEye, Trash2 } from "lucide-react";
@@ -25,9 +25,8 @@ import { MediaLibraryDialog } from "@/components/admin/MediaLibraryDialog";
 import { useToast } from "@/components/ui/Toast";
 import { apiDelete, apiGet, apiPatch, apiPost, ApiError } from "@/lib/api-client";
 import { formatDate, formatDateTime } from "@/lib/format";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 
 interface ArticleRow {
@@ -42,6 +41,13 @@ interface ArticleRow {
   updatedAt: string;
   collections: { slug: string; title: string }[];
 }
+
+interface ArticlesListResponse {
+  items: ArticleRow[];
+  pagination: { total: number };
+}
+
+const EMPTY_ARTICLES: ArticleRow[] = [];
 
 type ArticleStatus = "published" | "scheduled" | "draft" | "deleted";
 
@@ -101,12 +107,8 @@ function AdminArticlesContent() {
   const canWrite = can("articles:write");
   const canDelete = can("articles:delete");
 
-  const [articles, setArticles] = useState<ArticleRow[]>([]);
   const [topics, setTopics] = useState<TopicOption[]>([]);
   const [topicsError, setTopicsError] = useState(false);
-  const [loading, setLoading] = useState(true);
-  const [total, setTotal] = useState(0);
-  const [loadError, setLoadError] = useState(false);
   const [mediaOpen, setMediaOpen] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [purgeTarget, setPurgeTarget] = useState<ArticleRow | null>(null);
@@ -160,56 +162,29 @@ function AdminArticlesContent() {
     };
   }, []);
 
-  const takeLatest = useLatestRequest();
-  const fetchArticles = useCallback(async () => {
-    const isLatest = takeLatest();
-    setLoading(true);
-    try {
-      const data = await apiGet<{ items: ArticleRow[]; pagination: { total: number } }>(
-        "/api/admin/articles",
-        {
-          page,
-          pageSize,
-          search: searchParam,
-          deleted: recycleMode ? "1" : undefined,
-          status: recycleMode || statusFilter === "all" ? undefined : statusFilter,
-          topic: recycleMode ? undefined : topicFilter || undefined,
-          sortBy: sortByParam,
-          sortOrder: sortOrderParam,
-        }
-      );
-      if (!isLatest()) return;
-      setArticles(data.items);
-      setTotal(data.pagination.total);
-      setLoadError(false);
-    } catch (error) {
-      if (!isLatest()) return;
-      if (error instanceof ApiError && error.status === 401) {
-        router.push("/admin-login?reauth=1");
-        return;
-      }
-      setLoadError(true);
-      showError(error instanceof Error ? error.message : "加载失败，请刷新重试");
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [
-    page,
-    pageSize,
-    searchParam,
-    statusFilter,
-    recycleMode,
-    topicFilter,
-    sortByParam,
-    sortOrderParam,
-    router,
-    showError,
-    takeLatest,
-  ]);
-
-  useEffect(() => {
-    deferInEffect(fetchArticles);
-  }, [fetchArticles]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: fetchArticles,
+  } = useAdminListQuery<ArticlesListResponse>({
+    path: "/api/admin/articles",
+    params: {
+      page,
+      pageSize,
+      search: searchParam,
+      deleted: recycleMode ? "1" : undefined,
+      status: recycleMode || statusFilter === "all" ? undefined : statusFilter,
+      topic: recycleMode ? undefined : topicFilter || undefined,
+      sortBy: sortByParam,
+      sortOrder: sortOrderParam,
+    },
+  });
+  const articles = useMemo(
+    () => (Array.isArray(data?.items) ? data.items : EMPTY_ARTICLES),
+    [data]
+  );
+  const total = typeof data?.pagination?.total === "number" ? data.pagination.total : 0;
 
   const [publishLoadingId, setPublishLoadingId] = useState<string | null>(null);
   const [pendingUnpublish, setPendingUnpublish] = useState<ArticleRow | null>(null);
@@ -221,7 +196,7 @@ function AdminArticlesContent() {
       await apiPatch(`/api/admin/articles/${article.id}`, { published });
       const wasScheduled = articleStatus(article) === "scheduled";
       success(published ? "文章已发布" : wasScheduled ? "已取消定时发布" : "文章已下架");
-      fetchArticles();
+      void fetchArticles();
       return true;
     } catch (error) {
       showError(error instanceof Error ? error.message : "操作失败");
@@ -260,7 +235,7 @@ function AdminArticlesContent() {
       if (articles.length === 1 && page > 1) {
         updateParams({ page: String(page - 1) });
       } else {
-        fetchArticles();
+        void fetchArticles();
       }
     } catch (error) {
       showError(error instanceof ApiError ? error.message : "删除失败");
@@ -278,7 +253,7 @@ function AdminArticlesContent() {
       if (articles.length === 1 && page > 1) {
         updateParams({ page: String(page - 1) });
       } else {
-        fetchArticles();
+        void fetchArticles();
       }
     } catch (error) {
       showError(error instanceof Error ? error.message : "恢复失败");
@@ -305,7 +280,7 @@ function AdminArticlesContent() {
       if (articles.length === 1 && page > 1) {
         updateParams({ page: String(page - 1) });
       } else {
-        fetchArticles();
+        void fetchArticles();
       }
     } catch (error) {
       showError(error instanceof Error ? error.message : "彻底删除失败");
@@ -560,10 +535,11 @@ function AdminArticlesContent() {
         />
       </ListToolbar>
 
-      {loadError ? (
+      {error ? (
         <ErrorState
+          description={error}
           action={
-            <Button variant="outline" size="sm" onClick={fetchArticles}>
+            <Button variant="outline" size="sm" onClick={() => void fetchArticles()}>
               重试
             </Button>
           }

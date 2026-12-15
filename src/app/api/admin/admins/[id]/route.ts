@@ -13,6 +13,12 @@ import { requireAdminStepUp } from "@/lib/admin-totp";
 import { isAdminApprovalEnforced } from "@/lib/admin-approval-guard";
 import { apiConsole } from "@/lib/logger";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
+import { BODY_LIMITS } from "@/lib/body-limits";
+import {
+  isBodyTooLargeError,
+  payloadTooLargeResponse,
+  readJsonBodyOrDefault,
+} from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -56,7 +62,13 @@ export const DELETE = withAuth(
       if (stepUpResponse) return stepUpResponse;
 
       // 删除原因：可选 body（DELETE 允许空 body），用于离职/审计留痕
-      const body = await request.json().catch(() => ({}));
+      let body: unknown = {};
+      try {
+        body = await readJsonBodyOrDefault<unknown>(request, BODY_LIMITS.adminJson, {});
+      } catch (error) {
+        if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);
+        throw error;
+      }
       const reason =
         typeof (body as { reason?: unknown }).reason === "string"
           ? (body as { reason: string }).reason.trim().slice(0, 500)

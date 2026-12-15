@@ -16,6 +16,7 @@ const SENSITIVE_ACTIONS = [
   "create_admin",
   "update_admin",
   "delete_admin",
+  "unlock_admin_login",
   "admin_totp_recovery_issued",
   "admin_totp_recovery_used",
   "admin_totp_backup_regenerate",
@@ -164,6 +165,7 @@ function actionLabel(row: AuditRow): string {
   }
   if (row.action === "create_admin") return "创建管理员";
   if (row.action === "delete_admin") return "删除管理员";
+  if (row.action === "unlock_admin_login") return "解除管理员登录锁定";
   if (row.action === "admin_totp_recovery_issued") return "签发 TOTP 恢复码";
   if (row.action === "admin_totp_recovery_used") return "使用 TOTP 恢复码登录";
   if (row.action === "admin_totp_backup_regenerate") return "重新生成 TOTP 备用码";

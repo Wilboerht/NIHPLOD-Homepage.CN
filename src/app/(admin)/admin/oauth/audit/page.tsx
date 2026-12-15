@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, Suspense } from "react";
+import { useEffect, useMemo, useState, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { Download, ChevronDown, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -8,8 +8,9 @@ import { Badge } from "@/components/ui/Badge";
 import { Select } from "@/components/ui/Select";
 import { DatePicker } from "@/components/ui/DatePicker";
 import { useToast } from "@/components/ui/Toast";
-import { apiGet, ApiError } from "@/lib/api-client";
+import { ApiError } from "@/lib/api-client";
 import { downloadFromUrl } from "@/lib/client-download";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { formatDateTimeSeconds as formatDate } from "@/lib/format";
 import { SSO_EVENT_OPTIONS, formatSsoEvent, getSsoEventBadgeVariant } from "@/lib/sso-events";
@@ -23,8 +24,6 @@ import {
 } from "@/components/admin";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
-import { deferInEffect } from "@/hooks/deferInEffect";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 
 interface AuditEntry {
@@ -45,6 +44,8 @@ interface AuditResponse {
   pagination: { page: number; pageSize: number; total: number };
 }
 
+const EMPTY_AUDIT_ENTRIES: AuditEntry[] = [];
+
 const SUCCESS_OPTIONS = [
   { value: "", label: "全部结果" },
   { value: "true", label: "成功" },
@@ -59,14 +60,10 @@ function OAuthAuditPage() {
   const { requireTotp, totpModal } = useTotpConfirm();
   // 导出接口单独要求 audit:export 权限，无权限时不渲染入口；失败由 fetch 响应统一提示。
   const canExport = canAdmin("audit:export");
-  const [entries, setEntries] = useState<AuditEntry[]>([]);
-  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(() => {
     const p = Number(searchParams.get("page"));
     return Number.isFinite(p) && p >= 1 ? Math.floor(p) : 1;
   });
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
   const [exporting, setExporting] = useState(false);
   const pageSize = 20;
 
@@ -83,49 +80,56 @@ function OAuthAuditPage() {
   // Expand detail
   const [expandedId, setExpandedId] = useState<string | null>(null);
 
-  const takeLatestAudit = useLatestRequest();
-  const fetchAudit = useCallback(async () => {
-    const isLatest = takeLatestAudit();
-    setLoading(true);
-    try {
-      const params = new URLSearchParams();
-      params.set("page", String(page));
-      params.set("pageSize", String(pageSize));
-      if (eventType) params.set("event", eventType);
-      if (debouncedClientId.trim()) params.set("clientId", debouncedClientId.trim());
-      if (debouncedUserId.trim()) params.set("userId", debouncedUserId.trim());
-      if (dateFrom) params.set("startDate", dateFrom);
-      if (dateTo) params.set("endDate", dateTo);
-      if (successFilter) params.set("success", successFilter);
-      // URL 仅在生效查询值变化后同步，避免每次击键都写 URL
-      const qs = params.toString();
-      router.replace(`/admin/oauth/audit${qs ? `?${qs}` : ""}`, { scroll: false });
-      const data = await apiGet<AuditResponse>(`/api/admin/oauth/audit?${params.toString()}`);
-      if (!isLatest()) return;
-      setEntries(data.items);
-      setTotal(data.pagination.total);
-      setLoadError(false);
-    } catch {
-      if (!isLatest()) return;
-      setLoadError(true);
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
+  const trimmedClientId = debouncedClientId.trim();
+  const trimmedUserId = debouncedUserId.trim();
+
+  useEffect(() => {
+    const params = new URLSearchParams();
+    params.set("page", String(page));
+    params.set("pageSize", String(pageSize));
+    if (eventType) params.set("event", eventType);
+    if (trimmedClientId) params.set("clientId", trimmedClientId);
+    if (trimmedUserId) params.set("userId", trimmedUserId);
+    if (dateFrom) params.set("startDate", dateFrom);
+    if (dateTo) params.set("endDate", dateTo);
+    if (successFilter) params.set("success", successFilter);
+    const qs = params.toString();
+    router.replace(`/admin/oauth/audit${qs ? `?${qs}` : ""}`, { scroll: false });
   }, [
     page,
+    pageSize,
     eventType,
-    debouncedClientId,
-    debouncedUserId,
+    trimmedClientId,
+    trimmedUserId,
     dateFrom,
     dateTo,
     successFilter,
     router,
-    takeLatestAudit,
   ]);
 
-  useEffect(() => {
-    deferInEffect(fetchAudit);
-  }, [fetchAudit]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: fetchAudit,
+  } = useAdminListQuery<AuditResponse>({
+    path: "/api/admin/oauth/audit",
+    params: {
+      page,
+      pageSize,
+      event: eventType || undefined,
+      clientId: trimmedClientId || undefined,
+      userId: trimmedUserId || undefined,
+      startDate: dateFrom || undefined,
+      endDate: dateTo || undefined,
+      success: successFilter || undefined,
+    },
+  });
+  const entries = useMemo(
+    () => (Array.isArray(data?.items) ? data.items : EMPTY_AUDIT_ENTRIES),
+    [data]
+  );
+  const total = typeof data?.pagination?.total === "number" ? data.pagination.total : 0;
 
   const hasFilters = Boolean(
     eventType || debouncedClientId || debouncedUserId || dateFrom || dateTo || successFilter
@@ -258,7 +262,7 @@ function OAuthAuditPage() {
             <Button
               variant="outline"
               size="sm"
-              onClick={fetchAudit}
+              onClick={() => void fetchAudit()}
               leftIcon={<RefreshCw className="h-4 w-4" />}
             >
               刷新
@@ -354,8 +358,8 @@ function OAuthAuditPage() {
         columns={columns}
         data={entries}
         loading={loading}
-        error={loadError ? "加载失败，请稍后重试" : null}
-        onRetry={fetchAudit}
+        error={error}
+        onRetry={() => void fetchAudit()}
         rowKey="id"
         minWidth="960px"
         emptyText="暂无审计日志"

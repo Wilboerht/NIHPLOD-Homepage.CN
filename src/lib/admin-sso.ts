@@ -12,6 +12,7 @@ import { prisma } from "./prisma";
 import { getIssuer } from "./oauth-constants";
 import type { AdminRoleValue } from "./admin-permissions";
 import { getAdminSsoKeyId, importAdminSsoPrivateKey } from "./admin-sso-keys";
+import { isAdminTotpReady } from "./admin-totp-state";
 
 export const ADMIN_SSO_AUDIENCE = "advisor-admin";
 export const ADMIN_SSO_CODE_TTL_MS = 60 * 1000;
@@ -54,9 +55,14 @@ export function getAdminSsoSigningConfig(): AdminSsoSigningConfig {
   );
 }
 
-/** 子站访问必须已开启 TOTP，不再接受任何宽限期。 */
-export function isTotpSatisfied(totpEnabled: boolean): boolean {
-  return totpEnabled;
+/** 子站访问必须已开启 TOTP，且不处于待重置状态，不再接受任何宽限期。 */
+export function isTotpSatisfied(
+  totpEnabledOrAdmin:
+    | boolean
+    | { totpEnabled: boolean; totpSecret?: string | null; totpResetRequired?: boolean | null }
+): boolean {
+  if (typeof totpEnabledOrAdmin === "boolean") return totpEnabledOrAdmin;
+  return isAdminTotpReady(totpEnabledOrAdmin);
 }
 
 export function safeSecretEqual(a: string, b: string): boolean {

@@ -3,7 +3,7 @@ import { NextRequest } from "next/server";
 
 const mocks = vi.hoisted(() => {
   const tx = {
-    admin: { update: vi.fn() },
+    admin: { update: vi.fn(), updateMany: vi.fn() },
     adminTotpRecovery: { deleteMany: vi.fn() },
     adminTotpRebind: { deleteMany: vi.fn() },
   };
@@ -115,6 +115,7 @@ describe("TOTP recovery setup routes", () => {
       async (fn: (tx: typeof mocks.tx) => Promise<unknown>) => fn(mocks.tx)
     );
     mocks.tx.admin.update.mockResolvedValue({});
+    mocks.tx.admin.updateMany.mockResolvedValue({ count: 1 });
     mocks.tx.adminTotpRecovery.deleteMany.mockResolvedValue({ count: 0 });
     mocks.tx.adminTotpRebind.deleteMany.mockResolvedValue({ count: 0 });
     mocks.beginAudit.mockResolvedValue("audit-1");
@@ -131,8 +132,14 @@ describe("TOTP recovery setup routes", () => {
     const body = await res.json();
     expect(body.data.qrCode).toContain("data:image/png");
     expect(body.data.backupCodes).toEqual(["BACKUP1", "BACKUP2"]);
-    expect(mocks.tx.admin.update).toHaveBeenCalledWith(
+    expect(mocks.tx.admin.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
+        where: expect.objectContaining({
+          id: "admin-1",
+          tokenVersion: 3,
+          totpEnabled: false,
+          totpResetRequired: true,
+        }),
         data: expect.objectContaining({
           totpSecret: "encrypted-secret",
           totpEnabled: false,
@@ -166,8 +173,14 @@ describe("TOTP recovery setup routes", () => {
     const res = await startPOST(request());
 
     expect(res.status).toBe(200);
-    expect(mocks.tx.admin.update).toHaveBeenCalledWith(
+    expect(mocks.tx.admin.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
+        where: expect.objectContaining({
+          id: "admin-1",
+          tokenVersion: 3,
+          totpEnabled: false,
+          totpResetRequired: false,
+        }),
         data: expect.objectContaining({
           totpSecret: "encrypted-secret",
           totpEnabled: false,
@@ -182,7 +195,21 @@ describe("TOTP recovery setup routes", () => {
     const res = await startPOST(request());
 
     expect(res.status).toBe(401);
-    expect(mocks.tx.admin.update).not.toHaveBeenCalled();
+    expect(mocks.tx.admin.updateMany).not.toHaveBeenCalled();
+  });
+
+  it("账号安全状态并发变化时 CAS 失败返回 409 且审计失败", async () => {
+    mocks.tx.admin.updateMany.mockResolvedValue({ count: 0 });
+
+    const res = await startPOST(request());
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe("ADMIN_STATE_CHANGED");
+    expect(mocks.finishAudit).toHaveBeenCalledWith(
+      "audit-1",
+      "FAILURE",
+      expect.any(Object)
+    );
   });
 
   it("验证新 TOTP 后启用并清除 setup cookie", async () => {
@@ -202,15 +229,22 @@ describe("TOTP recovery setup routes", () => {
     const res = await verifyPOST(request({ code: "123456" }));
 
     expect(res.status).toBe(200);
-    expect(mocks.tx.admin.update).toHaveBeenCalledWith({
-      where: { id: "admin-1" },
-      data: {
-        totpEnabled: true,
-        totpEnabledAt: expect.any(Date),
-        totpResetRequired: false,
-        tokenVersion: { increment: 1 },
-      },
-    });
+    expect(mocks.tx.admin.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: "admin-1",
+          tokenVersion: 3,
+          totpEnabled: false,
+          totpResetRequired: true,
+        }),
+        data: {
+          totpEnabled: true,
+          totpEnabledAt: expect.any(Date),
+          totpResetRequired: false,
+          tokenVersion: { increment: 1 },
+        },
+      })
+    );
     expect(res.headers.get("set-cookie") || "").toContain("__Host-admin_totp_setup=;");
   });
 
@@ -236,15 +270,22 @@ describe("TOTP recovery setup routes", () => {
     const res = await verifyPOST(request({ code: "123456" }));
 
     expect(res.status).toBe(200);
-    expect(mocks.tx.admin.update).toHaveBeenCalledWith({
-      where: { id: "admin-1" },
-      data: {
-        totpEnabled: true,
-        totpEnabledAt: expect.any(Date),
-        totpResetRequired: false,
-        tokenVersion: { increment: 1 },
-      },
-    });
+    expect(mocks.tx.admin.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          id: "admin-1",
+          tokenVersion: 3,
+          totpEnabled: false,
+          totpResetRequired: false,
+        }),
+        data: {
+          totpEnabled: true,
+          totpEnabledAt: expect.any(Date),
+          totpResetRequired: false,
+          tokenVersion: { increment: 1 },
+        },
+      })
+    );
   });
 
   it("未处于恢复状态时拒绝启用", async () => {
@@ -264,6 +305,6 @@ describe("TOTP recovery setup routes", () => {
     const res = await verifyPOST(request({ code: "123456" }));
 
     expect(res.status).toBe(400);
-    expect(mocks.tx.admin.update).not.toHaveBeenCalled();
+    expect(mocks.tx.admin.updateMany).not.toHaveBeenCalled();
   });
 });

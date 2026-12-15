@@ -6,7 +6,7 @@
  * - FAILED 申请支持人工重试：同步执行注销任务并立即返回结果
  *   （重试为不可逆操作，需 users:delete 权限 + 二次确认）
  */
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AlertTriangle, RefreshCw, RotateCw } from "lucide-react";
 import { RequirePermission } from "@/components/admin/RequirePermission";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -23,12 +23,11 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
-import { apiGet, apiPost, ApiError } from "@/lib/api-client";
-import { deferInEffect } from "@/hooks/deferInEffect";
+import { apiPost, ApiError } from "@/lib/api-client";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useListQuery } from "@/hooks/useListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { formatDateTimeSeconds } from "@/lib/format";
 
 type DeletionStatus = "PENDING" | "RUNNING" | "CANCELLED" | "COMPLETED" | "FAILED";
@@ -48,6 +47,8 @@ interface DeletionItem {
   userNickname: string | null;
   userStatus: string | null;
 }
+
+const EMPTY_DELETION_ITEMS: DeletionItem[] = [];
 
 const STATUS_TABS: { key: DeletionStatus; label: string }[] = [
   { key: "FAILED", label: "执行失败" },
@@ -99,49 +100,31 @@ function AdminAccountDeletionsContent() {
     ? (statusParam as DeletionStatus)
     : "FAILED";
   const page = getNumber("page", 1);
-  const [items, setItems] = useState<DeletionItem[]>([]);
-  const [total, setTotal] = useState(0);
-  const [totalPages, setTotalPages] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
   const [actioningId, setActioningId] = useState<string | null>(null);
   const [retryTarget, setRetryTarget] = useState<DeletionItem | null>(null);
   const [forceRetry, setForceRetry] = useState(false);
   const [retryReason, setRetryReason] = useState("");
   const [cancelTarget, setCancelTarget] = useState<DeletionItem | null>(null);
 
-  const takeLatest = useLatestRequest();
-  const fetchItems = useCallback(
-    async (targetStatus: DeletionStatus, targetPage: number) => {
-      const isLatest = takeLatest();
-      setLoading(true);
-      try {
-        const data = await apiGet<{
-          items: DeletionItem[];
-          pagination: { total: number; totalPages: number };
-        }>("/api/admin/account-deletions", {
-          status: targetStatus,
-          page: targetPage,
-          pageSize: 20,
-        });
-        if (!isLatest()) return;
-        setItems(data.items);
-        setTotal(data.pagination.total);
-        setTotalPages(data.pagination.totalPages);
-        setLoadError(false);
-      } catch {
-        if (!isLatest()) return;
-        setLoadError(true);
-      } finally {
-        if (isLatest()) setLoading(false);
-      }
-    },
-    [takeLatest]
+  const {
+    data,
+    loading,
+    error,
+    refresh: fetchItems,
+  } = useAdminListQuery<{
+    items: DeletionItem[];
+    pagination: { total: number; totalPages: number };
+  }>({
+    path: "/api/admin/account-deletions",
+    params: { status, page, pageSize: 20 },
+  });
+  const items = useMemo(
+    () => (Array.isArray(data?.items) ? data.items : EMPTY_DELETION_ITEMS),
+    [data]
   );
-
-  useEffect(() => {
-    deferInEffect(() => fetchItems(status, page));
-  }, [status, page, fetchItems]);
+  const total = typeof data?.pagination?.total === "number" ? data.pagination.total : 0;
+  const totalPages =
+    typeof data?.pagination?.totalPages === "number" ? data.pagination.totalPages : 0;
 
   useEffect(() => {
     if (totalPages > 0 && page > totalPages) {
@@ -163,7 +146,7 @@ function AdminAccountDeletionsContent() {
         success("已提交 owner 审批；审批通过后系统将重新执行注销");
         setRetryTarget(null);
         setForceRetry(false);
-        fetchItems(status, page);
+        void fetchItems();
         return;
       }
 
@@ -197,7 +180,7 @@ function AdminAccountDeletionsContent() {
       if (data.status === "completed" && items.length === 1 && page > 1) {
         update({ page: String(page - 1) }, { resetPage: false });
       } else {
-        fetchItems(status, page);
+        void fetchItems();
       }
     } catch (e) {
       // 失败（如达到重试上限返回 409）时保留弹窗，便于勾选「强制重试」后再次提交
@@ -222,7 +205,7 @@ function AdminAccountDeletionsContent() {
       success("注销申请已撤回");
       setCancelTarget(null);
       window.dispatchEvent(new Event("admin:nav-counts-refresh"));
-      fetchItems(status, page);
+      void fetchItems();
     } catch (e) {
       showError(e instanceof ApiError ? e.message : "撤回失败");
     } finally {
@@ -398,7 +381,7 @@ function AdminAccountDeletionsContent() {
             size="sm"
             className="self-start sm:self-auto"
             leftIcon={<RefreshCw className="h-4 w-4" />}
-            onClick={() => fetchItems(status, page)}
+            onClick={() => void fetchItems()}
           >
             刷新
           </Button>
@@ -410,11 +393,8 @@ function AdminAccountDeletionsContent() {
         columns={columns}
         data={items}
         loading={loading}
-        error={loadError ? "加载失败，请检查网络连接" : null}
-        onRetry={() => {
-          setLoadError(false);
-          fetchItems(status, page);
-        }}
+        error={error}
+        onRetry={() => void fetchItems()}
         rowKey="id"
         minWidth="960px"
         emptyText="暂无记录"

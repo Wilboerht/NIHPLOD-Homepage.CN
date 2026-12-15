@@ -101,7 +101,13 @@ export async function transitionSupportConversation(
   });
 }
 
-const CLAIM_LEASE_MS = 15 * 60 * 1000;
+export const SUPPORT_CLAIM_LEASE_MS = 15 * 60 * 1000;
+
+/** 判断接待归属是否已超过抢占租约（历史缺失 assignedAdminAt 视为已过期）。 */
+export function isSupportClaimStale(assignedAdminAt: Date | null, now = new Date()): boolean {
+  if (!assignedAdminAt) return true;
+  return assignedAdminAt.getTime() < now.getTime() - SUPPORT_CLAIM_LEASE_MS;
+}
 
 export function getSupportAdminActiveLimit(): number {
   const value = Number(process.env.ADVISOR_ADMIN_ACTIVE_LIMIT);
@@ -128,20 +134,14 @@ export async function claimSupportConversation(
   input: ClaimSupportConversationInput
 ): Promise<TransitionedConversation> {
   const now = input.now ?? new Date();
-  const staleBefore = new Date(now.getTime() - CLAIM_LEASE_MS);
+  const staleBefore = new Date(now.getTime() - SUPPORT_CLAIM_LEASE_MS);
   await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`support-admin:${input.adminId}`}))`;
 
   const current = await tx.supportConversation.findUnique({
     where: { id: input.conversationId },
     select: { status: true, assignedAdminId: true, handoffRequestedAt: true },
   });
-  if (!current) throw new SupportStateConflict("会话不存在或已关闭");
-  if (
-    current.status === SUPPORT_STATUS.CLOSED ||
-    current.status === SUPPORT_STATUS.AI_ACTIVE
-  ) {
-    throw new SupportStateConflict("仅人工待接待/接待中的会话可以接管");
-  }
+  if (!current) throw new SupportStateConflict("会话不存在或已删除");
   if (
     current.status === SUPPORT_STATUS.HUMAN_REQUESTED &&
     !current.assignedAdminId &&
@@ -175,7 +175,14 @@ export async function claimSupportConversation(
   const updated = await tx.supportConversation.updateMany({
     where: {
       id: input.conversationId,
-      status: { in: [SUPPORT_STATUS.HUMAN_REQUESTED, SUPPORT_STATUS.HUMAN_ACTIVE] },
+      status: {
+        in: [
+          SUPPORT_STATUS.AI_ACTIVE,
+          SUPPORT_STATUS.CLOSED,
+          SUPPORT_STATUS.HUMAN_REQUESTED,
+          SUPPORT_STATUS.HUMAN_ACTIVE,
+        ],
+      },
       ...(typeof input.expectedStateVersion === "number"
         ? { stateVersion: input.expectedStateVersion }
         : {}),
@@ -192,6 +199,7 @@ export async function claimSupportConversation(
       status: SUPPORT_STATUS.HUMAN_ACTIVE,
       closedAt: null,
       handoffRequestedAt: null,
+      aiGeneratingAt: null,
       stateVersion: { increment: 1 },
     },
   });

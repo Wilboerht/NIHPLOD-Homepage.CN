@@ -10,7 +10,7 @@ import {
   PageStack,
 } from "@/components/admin";
 
-import { useEffect, useState, useCallback, Suspense } from "react";
+import { useEffect, useMemo, useState, useCallback, Suspense } from "react";
 import { useSearchParams, useRouter } from "next/navigation";
 import { RefreshCw, XCircle } from "lucide-react";
 import Link from "next/link";
@@ -19,16 +19,15 @@ import { Badge } from "@/components/ui/Badge";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useToast } from "@/components/ui/Toast";
 import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
-import { apiGet, apiPost, ApiError } from "@/lib/api-client";
+import { apiPost, ApiError } from "@/lib/api-client";
 import { formatDateTime as formatDate } from "@/lib/format";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { SegmentedControl } from "@/components/admin/SegmentedControl";
 import { AdminHubTabs } from "@/components/admin/AdminHubTabs";
 import { IconButton } from "@/components/admin/IconButton";
 import { useRowSelection } from "@/hooks/useRowSelection";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 
 function maskPhone(phone: string): string {
@@ -55,6 +54,8 @@ interface ConsentsResponse {
   searchTruncated?: boolean;
 }
 
+const EMPTY_CONSENTS: Consent[] = [];
+
 const STATUS_TABS = [
   { value: "", label: "全部授权" },
   { value: "active", label: "已授权" },
@@ -68,15 +69,10 @@ function OAuthConsentsPage() {
   const { requireTotp, totpModal } = useTotpConfirm();
   const { can: canAdmin } = useAdminPermissions();
   const canWrite = canAdmin("sso:write");
-  const [consents, setConsents] = useState<Consent[]>([]);
-  const [total, setTotal] = useState(0);
   const [page, setPage] = useState(() => {
     const p = Number(searchParams.get("page"));
     return Number.isFinite(p) && p >= 1 ? Math.floor(p) : 1;
   });
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
-  const [searchTruncated, setSearchTruncated] = useState(false);
   const [showBatchRevoke, setShowBatchRevoke] = useState(false);
   const [batchRevoking, setBatchRevoking] = useState(false);
   const pageSize = 20;
@@ -116,36 +112,31 @@ function OAuthConsentsPage() {
     router.replace(`/admin/oauth/consents${qs ? `?${qs}` : ""}`, { scroll: false });
   }, [page, debouncedPhone, debouncedClientId, statusFilter, router]);
 
-  const takeLatestConsents = useLatestRequest();
-  const fetchConsents = useCallback(async () => {
-    const isLatest = takeLatestConsents();
-    setLoading(true);
-    syncUrl();
-    try {
-      const params = new URLSearchParams();
-      params.set("page", String(page));
-      params.set("pageSize", String(pageSize));
-      if (debouncedPhone) params.set("search", debouncedPhone);
-      if (debouncedClientId) params.set("clientId", debouncedClientId);
-      if (statusFilter) params.set("status", statusFilter);
-      const data = await apiGet<ConsentsResponse>(`/api/admin/oauth/consents?${params.toString()}`);
-      if (!isLatest()) return;
-      setConsents(data.items);
-      setTotal(data.pagination.total);
-      setSearchTruncated(data.searchTruncated ?? false);
-      setLoadError(false);
-    } catch (err) {
-      if (!isLatest()) return;
-      setLoadError(true);
-      toast.error(err instanceof Error ? err.message : "获取授权列表失败");
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [page, debouncedPhone, debouncedClientId, statusFilter, toast, syncUrl, takeLatestConsents]);
-
   useEffect(() => {
-    deferInEffect(fetchConsents);
-  }, [fetchConsents]);
+    syncUrl();
+  }, [syncUrl]);
+
+  const {
+    data,
+    loading,
+    error: loadError,
+    refresh: fetchConsents,
+  } = useAdminListQuery<ConsentsResponse>({
+    path: "/api/admin/oauth/consents",
+    params: {
+      page,
+      pageSize,
+      search: debouncedPhone || undefined,
+      clientId: debouncedClientId || undefined,
+      status: statusFilter || undefined,
+    },
+  });
+  const consents = useMemo(
+    () => (Array.isArray(data?.items) ? data.items : EMPTY_CONSENTS),
+    [data]
+  );
+  const total = typeof data?.pagination?.total === "number" ? data.pagination.total : 0;
+  const searchTruncated = data?.searchTruncated ?? false;
 
   const hasFilters = Boolean(debouncedPhone || debouncedClientId || statusFilter);
 
@@ -172,7 +163,7 @@ function OAuthConsentsPage() {
       if (consents.length === 1 && page > 1) {
         setPage(page - 1);
       } else {
-        fetchConsents();
+        void fetchConsents();
       }
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "撤销授权失败");
@@ -221,7 +212,7 @@ function OAuthConsentsPage() {
       toast.success(`已撤销 ${byUser.size} 位用户在 ${revokedCount} 个客户端的授权`);
       selection.clear();
       setShowBatchRevoke(false);
-      fetchConsents();
+      void fetchConsents();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "批量撤销失败");
     } finally {
@@ -388,7 +379,7 @@ function OAuthConsentsPage() {
           <Button
             variant="outline"
             size="sm"
-            onClick={fetchConsents}
+            onClick={() => void fetchConsents()}
             leftIcon={<RefreshCw className="h-4 w-4" />}
           >
             刷新
@@ -472,8 +463,8 @@ function OAuthConsentsPage() {
         columns={columns}
         data={consents}
         loading={loading}
-        error={loadError ? "加载失败，请稍后重试" : null}
-        onRetry={fetchConsents}
+        error={loadError}
+        onRetry={() => void fetchConsents()}
         rowKey="id"
         minWidth="900px"
         emptyText="暂无授权记录"

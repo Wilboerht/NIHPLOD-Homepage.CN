@@ -10,17 +10,9 @@ import {
   StatusBadge,
   type Column,
 } from "@/components/admin";
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import {
-  RefreshCw,
-  Download,
-  Eye,
-  Ban,
-  CheckCircle,
-  Lock,
-  Trash2,
-} from "lucide-react";
+import { RefreshCw, Download, Eye, Ban, CheckCircle, Lock, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -28,10 +20,9 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
 import { downloadFromUrl } from "@/lib/client-download";
 import { useToast } from "@/components/ui/Toast";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useRowSelection } from "@/hooks/useRowSelection";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useUrlDetail } from "@/hooks/useUrlDetail";
 import { PageHeader } from "@/components/admin/PageHeader";
 import { UserAvatar } from "@/components/admin/UserAvatar";
@@ -59,6 +50,12 @@ interface UserItem {
   membershipLevel: string | null;
   createdAt: string;
 }
+interface UsersListResponse {
+  users: UserItem[];
+  pagination: { page: number; pageSize: number; total: number; totalPages: number };
+}
+const EMPTY_USERS: UserItem[] = [];
+const EMPTY_USER_PAGINATION = { page: 1, pageSize: 20, total: 0, totalPages: 0 };
 function AdminUsersContent() {
   const router = useRouter();
   const pathname = usePathname();
@@ -77,12 +74,8 @@ function AdminUsersContent() {
     }
   };
 
-  const [users, setUsers] = useState<UserItem[]>([]);
-  const [loading, setLoading] = useState(true);
   const [exporting, setExporting] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
-  const [loadError, setLoadError] = useState("");
-  const [pagination, setPagination] = useState({ page: 1, pageSize: 20, total: 0, totalPages: 0 });
 
   const rawPage = Number(searchParams.get("page") || "1");
   const page = Number.isFinite(rawPage) && rawPage >= 1 ? Math.min(1000, Math.trunc(rawPage)) : 1;
@@ -143,42 +136,23 @@ function AdminUsersContent() {
     router.replace(`${pathname}${query ? `?${query}` : ""}`, { scroll: false });
   };
 
-  const takeLatestUsers = useLatestRequest();
-  const fetchUsers = useCallback(async () => {
-    const isLatest = takeLatestUsers();
-    setLoading(true);
-    try {
-      const data = await apiGet<{ users: UserItem[]; pagination: typeof pagination }>(
-        "/api/admin/users",
-        {
-          page,
-          pageSize,
-          search,
-          status: status || undefined,
-          level: level || undefined,
-        }
-      );
-      // 丢弃过期响应：快速切换分页/筛选时只接受最新一次请求
-      if (!isLatest()) return;
-      setLoadError("");
-      setUsers(data.users);
-      setPagination(data.pagination);
-    } catch (err) {
-      if (!isLatest()) return;
-      // 会话过期统一回登录页，而不是停留在“列表加载失败”
-      if (err instanceof ApiError && err.status === 401) {
-        router.push("/admin-login?reauth=1");
-        return;
-      }
-      setLoadError(err instanceof Error ? err.message : "列表加载失败，请重试");
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [page, pageSize, search, status, level, router, takeLatestUsers]);
-
-  useEffect(() => {
-    deferInEffect(fetchUsers);
-  }, [fetchUsers]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: fetchUsers,
+  } = useAdminListQuery<UsersListResponse>({
+    path: "/api/admin/users",
+    params: {
+      page,
+      pageSize,
+      search,
+      status: status || undefined,
+      level: level || undefined,
+    },
+  });
+  const users = useMemo(() => (Array.isArray(data?.users) ? data.users : EMPTY_USERS), [data]);
+  const pagination = data?.pagination ?? EMPTY_USER_PAGINATION;
   const updateParams = (newParams: Record<string, string | null>) => {
     const params = new URLSearchParams(searchParams.toString());
     Object.entries(newParams).forEach(([k, v]) => {
@@ -476,7 +450,7 @@ function AdminUsersContent() {
               variant="outline"
               size="sm"
               leftIcon={<RefreshCw className="h-4 w-4" />}
-              onClick={fetchUsers}
+              onClick={() => void fetchUsers()}
             >
               刷新
             </Button>
@@ -566,8 +540,8 @@ function AdminUsersContent() {
         columns={userColumns}
         data={users}
         loading={loading}
-        error={loadError}
-        onRetry={fetchUsers}
+        error={error}
+        onRetry={() => void fetchUsers()}
         rowKey="id"
         stickyFirstColumn
         tableLayout="fixed"
@@ -584,7 +558,6 @@ function AdminUsersContent() {
         }}
         mobileCard={renderUserMobileCard}
       />
-
 
       <UserDetailDrawer
         open={detailOpen && !!detailUserId}

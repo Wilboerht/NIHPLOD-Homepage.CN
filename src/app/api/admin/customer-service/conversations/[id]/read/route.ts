@@ -5,6 +5,7 @@ import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { csrfForbiddenResponse, validateCSRFToken } from "@/lib/csrf";
+import { parseAdminJsonBody } from "@/lib/request-body";
 import {
   ADVISOR_CHANNEL,
   markConversationReadForAdminUpTo,
@@ -16,6 +17,8 @@ export const dynamic = "force-dynamic";
 const BodySchema = z.object({
   /** 只标记到该消息为止；客户端传入当前界面最后一条消息，避免吞掉未加载的历史未读 */
   upToMessageId: z.string().trim().max(128),
+  /** 当前界面已加载的最早消息；只标记 [from, upTo] 范围内消息 */
+  fromMessageId: z.string().trim().max(128).optional(),
 });
 
 export async function POST(
@@ -45,7 +48,9 @@ export async function POST(
 
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
-    const parsed = BodySchema.safeParse(await request.json().catch(() => null));
+    const parsedBody = await parseAdminJsonBody<unknown>(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = BodySchema.safeParse(parsedBody.data);
     if (!parsed.success || !validateCUID(parsed.data.upToMessageId)) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_PARAMS", message: "已读游标无效" } },
@@ -73,11 +78,26 @@ export async function POST(
         { status: 400 }
       );
     }
+    let fromCursor = cursor;
+    if (parsed.data.fromMessageId && validateCUID(parsed.data.fromMessageId)) {
+      const fromRow = await prisma.supportMessage.findFirst({
+        where: { id: parsed.data.fromMessageId, conversationId: conversation.id },
+        select: { id: true, createdAt: true },
+      });
+      if (!fromRow) {
+        return NextResponse.json(
+          { success: false, error: { code: "INVALID_PARAMS", message: "已读起点不属于该会话" } },
+          { status: 400 }
+        );
+      }
+      fromCursor = fromRow;
+    }
 
-    const adminUnreadCount = await markConversationReadForAdminUpTo(conversation.id, {
-      id: cursor.id,
-      createdAt: cursor.createdAt,
-    });
+    const adminUnreadCount = await markConversationReadForAdminUpTo(
+      conversation.id,
+      { id: cursor.id, createdAt: cursor.createdAt },
+      { adminId: admin.id, from: fromCursor }
+    );
     return NextResponse.json({
       success: true,
       data: { adminUnreadCount },

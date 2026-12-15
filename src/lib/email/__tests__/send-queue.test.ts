@@ -52,6 +52,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import {
+  cancelQueuedEmailSendJob,
   cleanupEmailSendJobs,
   enqueueEmailSendJob,
   processEmailSendJobs,
@@ -240,6 +241,46 @@ describe("email send queue", () => {
     );
     expect(mocks.deleteObject).not.toHaveBeenCalled();
     expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ outcome: "FAILURE" }));
+  });
+
+  it("marks the job sent even when SMTP succeeded but local persistence failed", async () => {
+    mocks.jobUpdateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+    mocks.jobFindMany.mockResolvedValue([{ id: "job-1" }]);
+    mocks.jobFindUnique.mockResolvedValue(baseJob);
+    mocks.readAttachment.mockResolvedValue(Buffer.from("abc"));
+    mocks.sendEmail.mockResolvedValue({
+      messageId: "",
+      internetMessageId: "<sent@nihplod.cn>",
+      persisted: false,
+    });
+
+    const results = await processEmailSendJobs(1);
+
+    expect(results).toEqual([expect.objectContaining({ jobId: "job-1", status: "SENT" })]);
+    expect(mocks.jobUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: "SENT", messageId: null }),
+      })
+    );
+    expect(mocks.audit).toHaveBeenCalledWith(
+      expect.objectContaining({
+        detail: expect.objectContaining({ persisted: false }),
+      })
+    );
+  });
+
+  it("cancels a pending job and cleans its attachments when audit fails", async () => {
+    mocks.jobFindUnique.mockResolvedValue({
+      status: "PENDING",
+      attachments: [{ storageKey: "private-local:test/a.pdf" }],
+    });
+    mocks.jobDeleteMany.mockResolvedValue({ count: 1 });
+
+    await expect(cancelQueuedEmailSendJob("job-1")).resolves.toBe(true);
+    expect(mocks.jobDeleteMany).toHaveBeenCalledWith({
+      where: { id: "job-1", status: "PENDING" },
+    });
+    expect(mocks.deleteObject).toHaveBeenCalledWith("private-local:test/a.pdf");
   });
 
   it("resets failed jobs for retry", async () => {

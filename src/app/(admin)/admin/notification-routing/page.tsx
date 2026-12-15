@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronDown, LockKeyhole, RefreshCw, Send, ShieldAlert } from "lucide-react";
@@ -26,12 +26,11 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { StatusBadge } from "@/components/admin/StatusBadge";
 import { useToast } from "@/components/ui/Toast";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useFreshTotpConfirm } from "@/hooks/useFreshTotpConfirm";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
-import { apiGet, apiPatch, apiPost, ApiError, getApiErrorMessage } from "@/lib/api-client";
+import { apiPatch, apiPost, ApiError, getApiErrorMessage } from "@/lib/api-client";
 import { formatDateTimeSeconds } from "@/lib/format";
 import { getStatusLabel } from "@/lib/admin-status";
 import {
@@ -136,7 +135,6 @@ function RoutingSkeleton() {
 
 function NotificationRoutingContent() {
   const toast = useToast();
-  const takeLatest = useLatestRequest();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -144,9 +142,15 @@ function NotificationRoutingContent() {
   const canReadAudit = can("audit:read");
   const { requireTotp, totpModal } = useTotpConfirm();
   const { requireFreshTotp, freshTotpModal } = useFreshTotpConfirm();
-  const [data, setData] = useState<RoutingData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const {
+    data,
+    loading,
+    error,
+    refresh: load,
+  } = useAdminListQuery<RoutingData>({
+    path: "/api/admin/notification-routing",
+    params: {},
+  });
   const categoryParam = searchParams.get("category") ?? "";
   const category: "" | WecomEventCategory = WECOM_EVENT_CATEGORIES.some(
     (entry) => entry.key === categoryParam
@@ -161,26 +165,6 @@ function NotificationRoutingContent() {
   const [muteHours, setMuteHours] = useState("6");
   const [muteSubmitting, setMuteSubmitting] = useState(false);
   const [testTarget, setTestTarget] = useState("");
-
-  const load = useCallback(async () => {
-    const isLatest = takeLatest();
-    setLoading(true);
-    setError("");
-    try {
-      const next = await apiGet<RoutingData>("/api/admin/notification-routing");
-      if (!isLatest()) return;
-      setData(next);
-    } catch (err) {
-      if (!isLatest()) return;
-      setError(getApiErrorMessage(err, "加载通知路由失败"));
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [takeLatest]);
-
-  useEffect(() => {
-    deferInEffect(() => void load());
-  }, [load]);
 
   const updateParams = (updates: Record<string, string | null>) => {
     const params = new URLSearchParams(searchParams.toString());

@@ -1,9 +1,10 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
-import { createAuditLog } from "@/lib/audit";
+import { createAuditLogTx } from "@/lib/audit";
+import { parseAdminJsonBody } from "@/lib/request-body";
 import { csrfForbiddenResponse, validateCSRFToken } from "@/lib/csrf";
 import { apiConsole } from "@/lib/logger";
 
@@ -90,7 +91,9 @@ export async function POST(request: NextRequest) {
     const limited = await checkAdminRateLimit(request, "support-conversations-write", admin.id);
     if (limited) return limited;
 
-    const parsed = BodySchema.safeParse(await request.json().catch(() => null));
+    const parsedBody = await parseAdminJsonBody<unknown>(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = BodySchema.safeParse(parsedBody.data);
     if (!parsed.success) {
       return NextResponse.json(
         {
@@ -103,29 +106,33 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    const row = await prisma.supportQuickReply.create({
-      data: {
-        title: parsed.data.title,
-        content: parsed.data.content,
-        category: parsed.data.category?.trim() || null,
-        sortOrder: parsed.data.sortOrder ?? 100,
-        enabled: parsed.data.enabled ?? true,
-        createdByAdminId: admin.id,
-      },
-    });
-    void createAuditLog({
-      action: "advisor_quick_reply_manage",
-      targetType: "support_conversation",
-      targetId: row.id,
-      detail: { operation: "create", title: row.title },
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      authMethod: "session",
-      sessionJti: admin.jti,
-      adminId: admin.id,
-      request,
+    const row = await prisma.$transaction(async (tx) => {
+      const created = await tx.supportQuickReply.create({
+        data: {
+          title: parsed.data.title,
+          content: parsed.data.content,
+          category: parsed.data.category?.trim() || null,
+          sortOrder: parsed.data.sortOrder ?? 100,
+          enabled: parsed.data.enabled ?? true,
+          createdByAdminId: admin.id,
+        },
+      });
+      await createAuditLogTx(tx, {
+        action: "advisor_quick_reply_manage",
+        targetType: "support_quick_reply",
+        targetId: created.id,
+        targetLabel: created.title,
+        detail: { operation: "create", title: created.title },
+        actorType: "ADMIN",
+        actorEmail: admin.email,
+        actorName: admin.name,
+        actorRole: admin.role,
+        authMethod: "session",
+        sessionJti: admin.jti,
+        adminId: admin.id,
+        request,
+      });
+      return created;
     });
     return NextResponse.json({ success: true, data: { reply: serialize(row) } });
   } catch (error) {

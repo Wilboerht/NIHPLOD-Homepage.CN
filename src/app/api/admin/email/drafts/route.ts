@@ -7,6 +7,7 @@ import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { apiConsole } from "@/lib/logger";
 import { sanitizeEmailComposeHtml } from "@/lib/html-sanitize";
 import { createEmailDraft, listEmailDrafts } from "@/lib/email/drafts";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -75,7 +76,9 @@ export async function POST(request: NextRequest) {
     const limited = await checkAdminRateLimit(request, "email:write", admin.id);
     if (limited) return limited;
 
-    const parsed = DraftSchema.safeParse(await request.json());
+    const body = await parseAdminJsonBody<unknown>(request);
+    if (!body.ok) return body.response;
+    const parsed = DraftSchema.safeParse(body.data);
     if (!parsed.success) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_PARAMS", message: "草稿参数格式错误" } },

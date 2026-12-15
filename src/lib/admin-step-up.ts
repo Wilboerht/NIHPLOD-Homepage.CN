@@ -11,6 +11,7 @@ import { createHash, randomBytes } from "crypto";
 import type { NextRequest } from "next/server";
 import prisma from "@/lib/prisma";
 import type { AdminJWTPayload } from "@/types/auth";
+import { isAdminTotpReady } from "@/lib/admin-totp-state";
 
 export const ADMIN_STEP_UP_COOKIE_NAME = "__Host-nihplod_admin_step_up";
 export const ADMIN_STEP_UP_SCOPE = "sensitive";
@@ -81,7 +82,9 @@ export async function verifyAdminStepUpGrant(
         tokenVersion: true,
         scope: true,
         expiresAt: true,
-        admin: { select: { totpEnabled: true } },
+        admin: {
+          select: { totpEnabled: true, totpSecret: true, totpResetRequired: true },
+        },
       },
     });
     if (!grant) return false;
@@ -91,7 +94,7 @@ export async function verifyAdminStepUpGrant(
       grant.sessionJti === (admin.jti ?? null) &&
       grant.tokenVersion === (admin.ver ?? 0) &&
       grant.scope === ADMIN_STEP_UP_SCOPE &&
-      grant.admin.totpEnabled &&
+      isAdminTotpReady(grant.admin) &&
       grant.expiresAt > new Date()
     );
   } catch {

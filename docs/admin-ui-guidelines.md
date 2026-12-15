@@ -123,6 +123,17 @@
 - 页面顶部、表单区块、局部的错误提示使用 `InlineError`（`role="alert"` 错误条）。
 - 表格 cell 内状态文字、字段校验错误保持原样，不强制替换。
 
+### 错误处理与数据加载
+
+- 预期错误（接口/网络/校验）必须走页面内联：列表使用 `DataTable error/onRetry` 或 `ErrorState`，局部使用 `InlineError`，异步操作结果才使用 Toast；禁止用 Toast 代替加载失败态，也禁止把错误吞成 boolean。
+- 管理端列表统一使用 `useAdminListQuery` + `useListQuery`：自动处理竞态/abort/loading/error/重试，页面只维护 URL 筛选参数与展示。刷新失败保留上一次数据，由 `DataTable` 顶部错误条提示；非列表请求（详情/下拉/操作）可继续使用 `useLatestRequest`。
+- 轮询或后台静默刷新使用 `refresh({ silent: true })`（不切换 loading、失败不覆盖 error）；强制绕过缓存等一次性参数使用 `refresh({ query: { refresh: "1" } })`。
+- 渲染期未捕获异常由 `src/app/(admin)/admin/error.tsx` + `AdminErrorView` 统一兜底：展示并可复制错误编号，主操作调用 `retry()`，保留“刷新页面”兜底，开发环境展示 message/stack，并通过 `POST /api/admin/client-errors` 上报脱敏后的结构化日志。禁止页面自行实现错误边界。
+- chunk 加载失败统一使用 `@/lib/chunk-error`（`isChunkLoadError` / `reloadOnceForChunkError`）：30 秒冷却内自动整页刷新一次。Next 16 路由错误组件统一使用 `retry()`，不要只依赖 `reset()`。
+- 多区块页面（子站概览、仪表盘、对账中心等）按区块独立取数与重试，单区失败不得隐藏其他正常数据。
+- 列表接口返回异常结构时页面必须降级（如 `Array.isArray` 兜底空数组），不得让渲染异常触发整页错误边界。
+- 列表页、高风险页面必须覆盖正常加载、空态、错误态与重试用例。
+
 ### Spinner
 
 - 加载指示统一使用 `Spinner`，禁止再手写 `animate-spin rounded-full border-*`。

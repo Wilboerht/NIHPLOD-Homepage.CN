@@ -7,15 +7,14 @@
  * 累计消费与同步流水、订单退款占用、重复退款行、跨来源订单冲突。
  * 只读，不提供修复按钮；修复仍需走脚本或人工流程。
  */
-import { useCallback, useEffect, useState } from "react";
+import { useState } from "react";
 import Link from "next/link";
 import { RefreshCw, Scale } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
-import { apiGet } from "@/lib/api-client";
 import { formatDateTimeSeconds } from "@/lib/format";
-import { deferInEffect } from "@/hooks/deferInEffect";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import {
   CollapsiblePanel,
   DataTable,
@@ -644,30 +643,16 @@ function SummaryCard({ data }: { data: ReconciliationData }) {
 }
 
 function ReconciliationContent() {
-  const [data, setData] = useState<ReconciliationData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
   const [sinceDays, setSinceDays] = useState("90");
-
-  const load = useCallback(async () => {
-    setLoading(true);
-    try {
-      const result = await apiGet<ReconciliationData>("/api/admin/reconciliation", {
-        limit: 100,
-        sinceDays: Number(sinceDays),
-      });
-      setData(result);
-      setLoadError(false);
-    } catch {
-      setLoadError(true);
-    } finally {
-      setLoading(false);
-    }
-  }, [sinceDays]);
-
-  useEffect(() => {
-    deferInEffect(load);
-  }, [load]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: load,
+  } = useAdminListQuery<ReconciliationData>({
+    path: "/api/admin/reconciliation",
+    params: { limit: 100, sinceDays: Number(sinceDays) },
+  });
 
   return (
     <PageStack>
@@ -704,7 +689,7 @@ function ReconciliationContent() {
               size="sm"
               leftIcon={<RefreshCw className="h-4 w-4" />}
               loading={loading}
-              onClick={load}
+              onClick={() => void load()}
             >
               刷新
             </Button>
@@ -744,17 +729,17 @@ function ReconciliationContent() {
         </Alert>
       )}
 
-      {loadError && data && (
+      {error && data && (
         <Alert tone="warning" density="sm" icon={null} role="status">
           刷新失败，当前展示的是上一次巡检结果。请稍后重试。
         </Alert>
       )}
 
-      {loadError && !data ? (
+      {error && !data ? (
         <ErrorState
-          description="加载失败，请检查服务状态后重试"
+          description={error}
           action={
-            <Button variant="outline" size="sm" onClick={load}>
+            <Button variant="outline" size="sm" onClick={() => void load()}>
               重新加载
             </Button>
           }

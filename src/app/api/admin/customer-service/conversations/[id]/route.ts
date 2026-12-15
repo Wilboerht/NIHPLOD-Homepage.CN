@@ -21,6 +21,7 @@ import {
   transitionSupportConversation,
 } from "@/lib/support-conversation-state";
 import { apiConsole } from "@/lib/logger";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -148,8 +149,9 @@ export async function GET(
       select: { rating: true, comment: true, createdAt: true, supportAdminId: true },
     });
 
-    if (parsed.data.auditView === "1") {
-      // 同一管理员/会话 5 分钟内合并一条查看审计，避免 8s 轮询刷审计。
+    {
+      // 查看审计由服务端强制记录（不再信任客户端 auditView 参数）；
+      // 同一管理员/会话 5 分钟内合并一条，避免轮询刷审计。
       const recentView = await prisma.auditLog.findFirst({
         where: {
           action: "advisor_conversation_view",
@@ -246,7 +248,12 @@ export async function GET(
           canReply: canHumanReply,
           canClaim: canWrite && conversation.status === SUPPORT_STATUS.HUMAN_REQUESTED,
           canRelease,
-          canTransfer: canWrite && isHumanStatus,
+          canTransfer:
+            canWrite &&
+            isHumanStatus &&
+            (!conversation.assignedAdminId ||
+              conversation.assignedAdminId === admin.id ||
+              admin.role === "owner"),
           canClose: canWrite && conversation.status !== SUPPORT_STATUS.CLOSED,
           canResumeAi: canWrite && conversation.status !== SUPPORT_STATUS.AI_ACTIVE,
         },
@@ -286,7 +293,9 @@ export async function PATCH(
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
 
-    const parsed = BodySchema.safeParse(await request.json().catch(() => null));
+    const parsedBody = await parseAdminJsonBody<unknown>(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = BodySchema.safeParse(parsedBody.data);
     if (!parsed.success) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_PARAMS", message: "操作参数无效" } },
@@ -300,6 +309,8 @@ export async function PATCH(
         id: true,
         status: true,
         closedAt: true,
+        lastClosedAt: true,
+        lastClosedByAdminId: true,
         stateVersion: true,
         assignedAdminId: true,
       },
@@ -325,6 +336,16 @@ export async function PATCH(
     const closing = parsed.data.action === "close";
     // 幂等：重复结束/重复恢复 AI 不再追加系统消息
     if (closing && conversation.status === SUPPORT_STATUS.CLOSED) {
+      // 兼容历史已关闭但未落 lastClosedAt 的数据：首次重复关闭时补齐一次，保证 CSAT/KPI 可统计。
+      if (!conversation.lastClosedAt) {
+        await prisma.supportConversation.updateMany({
+          where: { id: conversation.id, status: SUPPORT_STATUS.CLOSED, lastClosedAt: null },
+          data: {
+            lastClosedAt: conversation.closedAt ?? new Date(),
+            lastClosedByAdminId: admin.id,
+          },
+        });
+      }
       return NextResponse.json({
         success: true,
         data: {
@@ -371,6 +392,10 @@ export async function PATCH(
             handoffRequestedAt: null,
             lastMessageAt: systemMessage.createdAt,
             userUnreadCount: { increment: 1 },
+            aiGeneratingAt: null,
+            // 关闭时记录本轮结束时间与归因客服，供用户端 CSAT 与 KPI 统计；
+            // 恢复 AI 不清空历史 lastClosedAt（上一轮评价周期仍保留）。
+            ...(closing ? { lastClosedAt: now, lastClosedByAdminId: admin.id } : {}),
             // 关闭/恢复 AI 后释放接待归属，避免“接待人”残留和旧 lease 阻塞新客服。
             assignedAdminId: null,
             assignedAdminAt: null,

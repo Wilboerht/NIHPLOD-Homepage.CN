@@ -10,6 +10,22 @@ import { setEmailMessageFlags } from "@/lib/email/imap-sync";
 import { canAccessEmailAccount } from "@/lib/email/access";
 import { isEmailAttachmentBlocked } from "@/lib/email/antivirus";
 import { hasRemoteImages } from "@/lib/email/html-images";
+import { parseAdminJsonBody } from "@/lib/request-body";
+import { runAfterResponse } from "@/lib/alert-notify";
+
+async function syncFlagsWithRetry(input: Parameters<typeof setEmailMessageFlags>[0]) {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      if (await setEmailMessageFlags(input)) return;
+    } catch {
+      // 继续重试
+    }
+    if (attempt < 2) {
+      await new Promise((resolve) => setTimeout(resolve, 500 * (attempt + 1)));
+    }
+  }
+  apiConsole.warn("[AdminEmail] 邮件状态回写 IMAP 多次失败，将由对账任务校准");
+}
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -166,7 +182,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
 
-    const parsed = PatchSchema.safeParse(await request.json());
+    const body = await parseAdminJsonBody<unknown>(request);
+    if (!body.ok) return body.response;
+    const parsed = PatchSchema.safeParse(body.data);
     if (
       !parsed.success ||
       (parsed.data.isRead === undefined && parsed.data.isStarred === undefined)
@@ -203,14 +221,15 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     });
 
     if (existing.uid) {
-      // 已读/星标双向同步：本地立即生效，服务端 best-effort 回写；对账任务会再校准
-      void setEmailMessageFlags({
+      // 已读/星标双向同步：本地立即生效，响应后带重试回写 IMAP；对账任务最终校准
+      const flags = {
         accountId: existing.accountId,
         folder: existing.folder,
         uid: existing.uid,
         ...(parsed.data.isRead !== undefined ? { seen: parsed.data.isRead } : {}),
         ...(parsed.data.isStarred !== undefined ? { flagged: parsed.data.isStarred } : {}),
-      });
+      };
+      runAfterResponse(() => syncFlagsWithRetry(flags), "EmailFlagSync");
     }
 
     return NextResponse.json(

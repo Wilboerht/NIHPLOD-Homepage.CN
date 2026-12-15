@@ -1,3 +1,4 @@
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "./prisma";
 import { createAuditLogStrict, createAuditLogTx, type AuditAction, type AuditTargetType } from "./audit";
 import { adjustPoints } from "./points-ledger";
@@ -77,33 +78,50 @@ function assertSnapshot(ctx: ApprovalExecutorContext, checks: Record<string, unk
   }
 }
 
-async function writeExecutorAudit(params: {
+type ExecutorAuditParams = {
   ctx: ApprovalExecutorContext;
   action: AuditAction;
   targetType: AuditTargetType;
   targetId?: string | null;
   targetLabel?: string | null;
   detail?: Record<string, unknown>;
-}): Promise<void> {
+};
+
+function executorAuditEntry(params: ExecutorAuditParams) {
+  return {
+    action: params.action,
+    targetType: params.targetType,
+    targetId: params.targetId ?? undefined,
+    targetLabel: params.targetLabel ?? undefined,
+    detail: {
+      ...params.detail,
+      approvalId: params.ctx.approvalId,
+      requesterId: params.ctx.requester.id,
+      approverId: params.ctx.approver.id,
+    },
+    actorType: "ADMIN" as const,
+    actorEmail: params.ctx.approver.email ?? undefined,
+    actorName: params.ctx.approver.name ?? undefined,
+    actorRole: params.ctx.approver.role,
+    authMethod: "approval" as const,
+    adminId: params.ctx.approver.id,
+  };
+}
+
+async function writeExecutorAudit(params: ExecutorAuditParams): Promise<void> {
   try {
-    await createAuditLogStrict({
-      action: params.action,
-      targetType: params.targetType,
-      targetId: params.targetId ?? undefined,
-      targetLabel: params.targetLabel ?? undefined,
-      detail: {
-        ...params.detail,
-        approvalId: params.ctx.approvalId,
-        requesterId: params.ctx.requester.id,
-        approverId: params.ctx.approver.id,
-      },
-      actorType: "ADMIN",
-      actorEmail: params.ctx.approver.email ?? undefined,
-      actorName: params.ctx.approver.name ?? undefined,
-      actorRole: params.ctx.approver.role,
-      authMethod: "approval",
-      adminId: params.ctx.approver.id,
-    });
+    await createAuditLogStrict(executorAuditEntry(params));
+  } catch {
+    throw new AdminApprovalError("AUDIT_UNAVAILABLE", "审计写入失败，请人工核查审批执行结果", 500);
+  }
+}
+
+async function writeExecutorAuditTx(
+  tx: Prisma.TransactionClient,
+  params: ExecutorAuditParams
+): Promise<void> {
+  try {
+    await createAuditLogTx(tx, executorAuditEntry(params));
   } catch {
     throw new AdminApprovalError("AUDIT_UNAVAILABLE", "审计写入失败，请人工核查审批执行结果", 500);
   }
@@ -573,6 +591,20 @@ async function executeAdminDelete(ctx: ApprovalExecutorContext): Promise<Approva
     actorOverrides: approver.permissions ?? [],
     targetIds: [payload.adminId],
     reason: ctx.reason,
+    onDeleted: async (tx) => {
+      await writeExecutorAuditTx(tx, {
+        ctx,
+        action: "delete_admin",
+        targetType: "admin",
+        targetId: target.id,
+        targetLabel: target.name || target.email,
+        detail: {
+          email: target.email,
+          name: target.name,
+          role: target.role,
+        },
+      });
+    },
   });
   if (!result.ok) {
     throw new AdminApprovalError(result.code, result.message, result.status);
@@ -601,21 +633,7 @@ async function executeAdminDelete(ctx: ApprovalExecutorContext): Promise<Approva
       )
     : [];
 
-  await writeExecutorAudit({
-    ctx,
-    action: "delete_admin",
-    targetType: "admin",
-    targetId: target.id,
-    targetLabel: target.name || target.email,
-    detail: {
-      email: target.email,
-      name: target.name,
-      role: target.role,
-      subsiteRevocations,
-    },
-  });
-
-  return { resultMeta: { deletedAdminId: target.id } };
+  return { resultMeta: { deletedAdminId: target.id, subsiteRevocations } };
 }
 
 async function executeAdminStatus(ctx: ApprovalExecutorContext): Promise<ApprovalExecutorResult> {
@@ -646,17 +664,37 @@ async function executeAdminStatus(ctx: ApprovalExecutorContext): Promise<Approva
     });
     if (!current) throw new AdminApprovalError("NOT_FOUND", "管理员不存在", 404);
     if (current.status === payload.status) return false;
-    if (current.role === "owner" && payload.status === "DISABLED") {
+    if (
+      current.role === "owner" &&
+      current.status !== "DISABLED" &&
+      payload.status === "DISABLED"
+    ) {
       const ownerCount = await tx.admin.count({
         where: { role: "owner", status: "ACTIVE", deletedAt: null },
       });
-      if (ownerCount <= 1) {
-        throw new AdminApprovalError("LAST_OWNER", "不能禁用最后一个 owner 账号", 409);
+      if (ownerCount < 3) {
+        throw new AdminApprovalError(
+          "LAST_OWNER",
+          "禁用在职 owner 至少需要 3 名在职 owner，且操作后至少保留 2 名",
+          409
+        );
       }
     }
     await tx.admin.update({
       where: { id: target.id },
       data: { status: payload.status, tokenVersion: { increment: 1 } },
+    });
+    await writeExecutorAuditTx(tx, {
+      ctx,
+      action: "update_admin",
+      targetType: "admin",
+      targetId: target.id,
+      targetLabel: target.name || target.email,
+      detail: {
+        previousStatus: target.status,
+        newStatus: payload.status,
+        sessionsRevoked: true,
+      },
     });
     return true;
   });
@@ -686,20 +724,6 @@ async function executeAdminStatus(ctx: ApprovalExecutorContext): Promise<Approva
           }
         )
       : [];
-
-  await writeExecutorAudit({
-    ctx,
-    action: "update_admin",
-    targetType: "admin",
-    targetId: target.id,
-    targetLabel: target.name || target.email,
-    detail: {
-      previousStatus: target.status,
-      newStatus: payload.status,
-      sessionsRevoked: true,
-      subsiteRevocations,
-    },
-  });
 
   return {
     resultMeta: {
@@ -1008,23 +1032,26 @@ async function executeTotpRecovery(ctx: ApprovalExecutorContext): Promise<Approv
     totpResetRequired: target.totpResetRequired,
   });
 
-  const recovery = await createAdminTotpRecovery({
-    adminId: target.id,
-    createdBy: ctx.approver.id,
-    reason: payload.reason,
-  });
-
-  await writeExecutorAudit({
-    ctx,
-    action: "admin_totp_recovery_issued",
-    targetType: "admin",
-    targetId: target.id,
-    targetLabel: target.email,
-    detail: {
-      targetEmail: target.email,
+  const recovery = await prisma.$transaction(async (tx) => {
+    const created = await createAdminTotpRecovery({
+      adminId: target.id,
+      createdBy: ctx.approver.id,
       reason: payload.reason,
-      expiresInMinutes: 10,
-    },
+      tx,
+    });
+    await writeExecutorAuditTx(tx, {
+      ctx,
+      action: "admin_totp_recovery_issued",
+      targetType: "admin",
+      targetId: target.id,
+      targetLabel: target.email,
+      detail: {
+        targetEmail: target.email,
+        reason: payload.reason,
+        expiresInMinutes: 10,
+      },
+    });
+    return created;
   });
 
   return {

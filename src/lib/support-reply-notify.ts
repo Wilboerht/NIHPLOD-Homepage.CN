@@ -10,7 +10,8 @@
  */
 import { prisma } from "@/lib/prisma";
 import { enqueueNotification } from "@/lib/notification-outbox";
-import { claimAlertWithToken } from "@/lib/alert-notify";
+import { claimAlertWithToken, releaseAlert } from "@/lib/alert-notify";
+import { SKIN_MP_CLIENT_ID } from "@/lib/miniprogram-notify";
 import { apiConsole } from "@/lib/logger";
 
 const DEFAULT_COOLDOWN_MINUTES = 10;
@@ -44,30 +45,38 @@ export async function notifyAdvisorHumanReply(
   const enableSms = smsEnabled();
   if (!templateId && !enableSms) return false;
 
-  const cooldown = cooldownMs();
-  try {
-    const claim = await claimAlertWithToken(
-      `support-reply-notify:${input.conversationId}`,
-      1,
-      cooldown
-    );
-    if (!claim.claimed) return false;
-  } catch (error) {
-    // 节流依赖数据库；失败时宁可发一次，也不要静默丢失触达
-    apiConsole.warn("[SupportReplyNotify] 节流检查失败，继续发送:", error);
-  }
-
   const occurredAt = input.occurredAt ?? new Date();
   const [identityCount, user] = await Promise.all([
     templateId
       ? prisma.externalIdentity.count({
-          where: { userId: input.userId, provider: "wechat_miniprogram" },
+          where: {
+            userId: input.userId,
+            provider: "wechat_miniprogram",
+            identityNamespace: SKIN_MP_CLIENT_ID,
+          },
         })
       : 0,
     enableSms
       ? prisma.user.findUnique({ where: { id: input.userId }, select: { phone: true } })
       : null,
   ]);
+  const phone = user?.phone ?? "";
+  const canMiniProgram = Boolean(templateId && identityCount > 0);
+  const canSms = Boolean(enableSms && /^1[3-9]\d{9}$/.test(phone));
+  // 先判断可触达渠道，避免“模板已配置但用户无对应小程序身份”时白耗冷却窗口
+  if (!canMiniProgram && !canSms) return false;
+
+  const cooldown = cooldownMs();
+  const ruleKey = `support-reply-notify:${input.conversationId}`;
+  let claimedAt: Date | null = null;
+  try {
+    const claim = await claimAlertWithToken(ruleKey, 1, cooldown);
+    if (!claim.claimed) return false;
+    claimedAt = claim.claimedAt;
+  } catch (error) {
+    // 节流依赖数据库；失败时宁可发一次，也不要静默丢失触达
+    apiConsole.warn("[SupportReplyNotify] 节流检查失败，继续发送:", error);
+  }
 
   let enqueued = false;
   const idempotencyBase = `support-reply:${input.conversationId}:${occurredAt.getTime()}`;
@@ -77,7 +86,7 @@ export async function notifyAdvisorHumanReply(
     adminName: input.adminName ?? null,
   };
 
-  if (templateId && identityCount > 0) {
+  if (canMiniProgram) {
     try {
       await enqueueNotification({
         idempotencyKey: `${idempotencyBase}:mp`,
@@ -95,8 +104,7 @@ export async function notifyAdvisorHumanReply(
     }
   }
 
-  const phone = user?.phone ?? "";
-  if (enableSms && /^1[3-9]\d{9}$/.test(phone)) {
+  if (canSms) {
     try {
       await enqueueNotification({
         idempotencyKey: `${idempotencyBase}:sms`,
@@ -115,5 +123,8 @@ export async function notifyAdvisorHumanReply(
     }
   }
 
+  if (!enqueued && claimedAt) {
+    await releaseAlert(ruleKey, claimedAt);
+  }
   return enqueued;
 }

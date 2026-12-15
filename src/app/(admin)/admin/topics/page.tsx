@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { Edit, ExternalLink, Plus, Trash2 } from "lucide-react";
@@ -20,11 +20,10 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { useToast } from "@/components/ui/Toast";
-import { apiDelete, apiGet, ApiError } from "@/lib/api-client";
+import { apiDelete, ApiError } from "@/lib/api-client";
 import { formatDate } from "@/lib/format";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import {
   JOURNAL_TOPIC_MIN_INDEXABLE_ARTICLES,
@@ -48,6 +47,8 @@ interface TopicRow {
   indexState: TopicIndexState;
   updatedAt: string;
 }
+
+const EMPTY_TOPICS: TopicRow[] = [];
 
 function indexStateLabel(state: TopicIndexState): string {
   switch (state) {
@@ -81,11 +82,6 @@ function AdminTopicsContent() {
   const canWrite = can("articles:write");
   const canDelete = can("articles:delete");
 
-  const [topics, setTopics] = useState<TopicRow[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [total, setTotal] = useState(0);
-  const [loadError, setLoadError] = useState(false);
-
   const pageParam = Number(searchParams.get("page"));
   const page = Number.isFinite(pageParam) && pageParam >= 1 ? Math.floor(pageParam) : 1;
   const pageSizeParam = Number(searchParams.get("pageSize"));
@@ -116,35 +112,17 @@ function AdminTopicsContent() {
   const editHref = (id: string) =>
     `/admin/topics/${id}/edit?returnTo=${encodeURIComponent(returnTo)}`;
 
-  const takeLatest = useLatestRequest();
-  const fetchTopics = useCallback(async () => {
-    const isLatest = takeLatest();
-    setLoading(true);
-    try {
-      const data = await apiGet<{ items: TopicRow[]; pagination: { total: number } }>(
-        "/api/admin/topics",
-        { page, pageSize, search: searchParam, sortBy: sortByParam, sortOrder: sortOrderParam }
-      );
-      if (!isLatest()) return;
-      setTopics(data.items);
-      setTotal(data.pagination.total);
-      setLoadError(false);
-    } catch (error) {
-      if (!isLatest()) return;
-      if (error instanceof ApiError && error.status === 401) {
-        router.push("/admin-login?reauth=1");
-        return;
-      }
-      setLoadError(true);
-      showError(error instanceof Error ? error.message : "加载失败，请刷新重试");
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [page, pageSize, searchParam, sortByParam, sortOrderParam, router, showError, takeLatest]);
-
-  useEffect(() => {
-    deferInEffect(fetchTopics);
-  }, [fetchTopics]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: fetchTopics,
+  } = useAdminListQuery<{ items: TopicRow[]; pagination: { total: number } }>({
+    path: "/api/admin/topics",
+    params: { page, pageSize, search: searchParam, sortBy: sortByParam, sortOrder: sortOrderParam },
+  });
+  const topics = useMemo(() => (Array.isArray(data?.items) ? data.items : EMPTY_TOPICS), [data]);
+  const total = typeof data?.pagination?.total === "number" ? data.pagination.total : 0;
 
   const [deleteTarget, setDeleteTarget] = useState<TopicRow | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -166,7 +144,7 @@ function AdminTopicsContent() {
       if (topics.length === 1 && page > 1) {
         updateParams({ page: String(page - 1) });
       } else {
-        fetchTopics();
+        void fetchTopics();
       }
     } catch (error) {
       showError(error instanceof ApiError ? error.message : "删除失败");
@@ -326,10 +304,11 @@ function AdminTopicsContent() {
         />
       </ListToolbar>
 
-      {loadError ? (
+      {error ? (
         <ErrorState
+          description={error}
           action={
-            <Button variant="outline" size="sm" onClick={fetchTopics}>
+            <Button variant="outline" size="sm" onClick={() => void fetchTopics()}>
               重试
             </Button>
           }

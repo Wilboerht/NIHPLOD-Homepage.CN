@@ -1,18 +1,16 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, RefreshCw } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { useToast } from "@/components/ui/Toast";
-import { apiGet } from "@/lib/api-client";
 import { downloadFromUrl } from "@/lib/client-download";
 import { formatDateTime } from "@/lib/format";
 import { POINT_LEDGER_TYPE_OPTIONS } from "@/lib/point-meta";
-import { deferInEffect } from "@/hooks/deferInEffect";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useListQuery } from "@/hooks/useListQuery";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
 import {
   AdminHubTabs,
   AdminSearchInput,
@@ -136,6 +134,8 @@ const columns: Column<LedgerItem>[] = [
   },
 ];
 
+const EMPTY_LEDGER_ITEMS: LedgerItem[] = [];
+
 function PointsLedgerContent() {
   const toast = useToast();
   const { get, getNumber, update } = useListQuery();
@@ -145,39 +145,24 @@ function PointsLedgerContent() {
   const reference = get("reference");
   const dateFrom = get("dateFrom");
   const dateTo = get("dateTo");
-  const [data, setData] = useState<ListResponse | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
   const [exporting, setExporting] = useState(false);
-  const takeLatest = useLatestRequest();
-
-  const load = useCallback(async () => {
-    const isLatest = takeLatest();
-    setLoading(true);
-    try {
-      const result = await apiGet<ListResponse>("/api/admin/points-ledger", {
-        page,
-        pageSize: 20,
-        search: search || undefined,
-        type: type || undefined,
-        reference: reference || undefined,
-        dateFrom: dateFrom || undefined,
-        dateTo: dateTo || undefined,
-      });
-      if (!isLatest()) return;
-      setData(result);
-      setLoadError(false);
-    } catch {
-      if (!isLatest()) return;
-      setLoadError(true);
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [dateFrom, dateTo, page, reference, search, takeLatest, type]);
-
-  useEffect(() => {
-    deferInEffect(load);
-  }, [load]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: load,
+  } = useAdminListQuery<ListResponse>({
+    path: "/api/admin/points-ledger",
+    params: {
+      page,
+      pageSize: 20,
+      search: search || undefined,
+      type: type || undefined,
+      reference: reference || undefined,
+      dateFrom: dateFrom || undefined,
+      dateTo: dateTo || undefined,
+    },
+  });
 
   useEffect(() => {
     const totalPages = data?.pagination.totalPages ?? 0;
@@ -230,7 +215,7 @@ function PointsLedgerContent() {
               size="sm"
               leftIcon={<RefreshCw className="h-4 w-4" />}
               loading={loading}
-              onClick={load}
+              onClick={() => void load()}
             >
               刷新
             </Button>
@@ -294,10 +279,10 @@ function PointsLedgerContent() {
 
       <DataTable
         columns={columns}
-        data={data?.items ?? []}
+        data={Array.isArray(data?.items) ? data.items : EMPTY_LEDGER_ITEMS}
         loading={loading}
-        error={loadError ? "积分流水加载失败，请稍后重试" : null}
-        onRetry={load}
+        error={error}
+        onRetry={() => void load()}
         rowKey="id"
         density="compact"
         tableLayout="fixed"

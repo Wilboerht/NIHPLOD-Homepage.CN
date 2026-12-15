@@ -4,7 +4,7 @@
  * 兑换售后处理页
  * 审核售后、确认收到退货、执行退分、关闭售后。
  */
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Download, MoreHorizontal, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -12,13 +12,12 @@ import { Dropdown, type DropdownItem } from "@/components/ui/Dropdown";
 import { Modal } from "@/components/ui/Modal";
 import { Textarea } from "@/components/ui/Textarea";
 import { useToast } from "@/components/ui/Toast";
-import { apiGet, apiPost, ApiError } from "@/lib/api-client";
+import { apiPost, ApiError } from "@/lib/api-client";
 import { downloadFromUrl } from "@/lib/client-download";
 import { formatDateTimeNumeric } from "@/lib/format";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useListQuery } from "@/hooks/useListQuery";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import {
   AdminHubTabs,
@@ -172,6 +171,8 @@ const columns: Column<Item>[] = [
   },
 ];
 
+const EMPTY_AFTER_SALES: ListData["redemptions"] = [];
+
 function AfterSalesContent() {
   const toast = useToast();
   const { get, getNumber, update } = useListQuery();
@@ -189,43 +190,28 @@ function AfterSalesContent() {
   const search = get("search");
   const dateFrom = get("dateFrom");
   const dateTo = get("dateTo");
-  const [data, setData] = useState<ListData | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [actingId, setActingId] = useState<string | null>(null);
   const [action, setAction] = useState<ActionState | null>(null);
   const [submittingAction, setSubmittingAction] = useState(false);
   const [timelineId, setTimelineId] = useState<string | null>(null);
 
-  const takeLatest = useLatestRequest();
-  const load = useCallback(async () => {
-    const isLatest = takeLatest();
-    setLoading(true);
-    try {
-      const result = await apiGet<ListData>("/api/admin/point-redemptions", {
-        page,
-        pageSize: 20,
-        status: tab,
-        search: search || undefined,
-        dateFrom: dateFrom || undefined,
-        dateTo: dateTo || undefined,
-      });
-      if (!isLatest()) return;
-      setData(result);
-      setLoadError(false);
-    } catch {
-      if (!isLatest()) return;
-      setLoadError(true);
-      toast.error("加载售后列表失败");
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [dateFrom, dateTo, page, search, tab, toast, takeLatest]);
-
-  useEffect(() => {
-    deferInEffect(load);
-  }, [load]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: load,
+  } = useAdminListQuery<ListData>({
+    path: "/api/admin/point-redemptions",
+    params: {
+      page,
+      pageSize: 20,
+      status: tab,
+      search: search || undefined,
+      dateFrom: dateFrom || undefined,
+      dateTo: dateTo || undefined,
+    },
+  });
 
   useEffect(() => {
     const totalPages = data?.pagination.totalPages ?? 0;
@@ -417,7 +403,7 @@ function AfterSalesContent() {
               size="sm"
               leftIcon={<RefreshCw className="h-4 w-4" />}
               loading={loading}
-              onClick={load}
+              onClick={() => void load()}
             >
               刷新
             </Button>
@@ -469,10 +455,10 @@ function AfterSalesContent() {
             render: (_, item) => renderActions(item),
           },
         ]}
-        data={data?.redemptions ?? []}
+        data={Array.isArray(data?.redemptions) ? data.redemptions : EMPTY_AFTER_SALES}
         loading={loading}
-        error={loadError ? "售后列表加载失败，请稍后重试" : null}
-        onRetry={load}
+        error={error}
+        onRetry={() => void load()}
         rowKey="id"
         density="compact"
         emptyText="当前状态下暂无售后记录"

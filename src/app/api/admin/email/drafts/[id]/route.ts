@@ -7,6 +7,7 @@ import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { apiConsole } from "@/lib/logger";
 import { sanitizeEmailComposeHtml } from "@/lib/html-sanitize";
 import { deleteEmailDraft, getEmailDraft, updateEmailDraft } from "@/lib/email/drafts";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -40,6 +41,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         { status: 403, headers: NO_STORE_HEADERS }
       );
     }
+    const limited = await checkAdminRateLimit(request, "email:read", admin.id);
+    if (limited) return limited;
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
     const draft = await getEmailDraft(id, admin);
@@ -80,7 +83,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
 
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
-    const parsed = DraftSchema.safeParse(await request.json());
+    const body = await parseAdminJsonBody<unknown>(request);
+    if (!body.ok) return body.response;
+    const parsed = DraftSchema.safeParse(body.data);
     if (!parsed.success) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_PARAMS", message: "草稿参数格式错误" } },

@@ -1,5 +1,6 @@
 import nodemailer from "nodemailer";
 import { ImapFlow } from "imapflow";
+import type { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
 import { decryptEmailSecret, encryptEmailSecret } from "@/lib/email/credentials";
@@ -58,10 +59,11 @@ export interface EmailConnectionTestResult {
 }
 
 function normalizeNotifyTargets(targets: string[] | undefined): string[] {
+  if (targets === undefined) return ["main", "ops"];
   const allowed = new Set<string>(EMAIL_NOTIFY_TARGETS);
-  const normalized = (targets ?? ["main", "ops"]).map((target) => target.trim().toLowerCase());
-  const result = Array.from(new Set(normalized.filter((target) => allowed.has(target))));
-  return result.length > 0 ? result : ["main", "ops"];
+  const normalized = targets.map((target) => target.trim().toLowerCase());
+  // 显式传空数组表示关闭企微推送；不能回退成默认群，否则用户无法关闭通知。
+  return Array.from(new Set(normalized.filter((target) => allowed.has(target))));
 }
 
 function normalizeAllowedRoles(roles: string[] | undefined, fallback: string[]): string[] {
@@ -167,7 +169,19 @@ export async function getDefaultSenderAccount() {
   });
 }
 
-export async function createEmailAccount(input: EmailAccountInput, adminId: string) {
+async function withEmailTransaction<T>(
+  tx: Prisma.TransactionClient | undefined,
+  fn: (db: Prisma.TransactionClient) => Promise<T>
+): Promise<T> {
+  if (tx) return fn(tx);
+  return prisma.$transaction(fn);
+}
+
+export async function createEmailAccount(
+  input: EmailAccountInput,
+  adminId: string,
+  tx?: Prisma.TransactionClient
+) {
   const address = normalizeEmailAddress(input.address);
   const data = {
     address,
@@ -189,54 +203,59 @@ export async function createEmailAccount(input: EmailAccountInput, adminId: stri
     createdByAdminId: adminId,
   };
 
-  return prisma.$transaction(async (tx) => {
+  return withEmailTransaction(tx, async (db) => {
     if (data.isDefaultSender) {
-      await tx.emailAccount.updateMany({ data: { isDefaultSender: false } });
+      await db.emailAccount.updateMany({ data: { isDefaultSender: false } });
     }
-    return tx.emailAccount.create({ data });
+    return db.emailAccount.create({ data });
   });
 }
 
-export async function updateEmailAccount(id: string, input: EmailAccountInput, adminId: string) {
-  const existing = await prisma.emailAccount.findUnique({ where: { id } });
-  if (!existing) return null;
-
+export async function updateEmailAccount(
+  id: string,
+  input: EmailAccountInput,
+  adminId: string,
+  tx?: Prisma.TransactionClient
+) {
   const address = normalizeEmailAddress(input.address);
-  const nextEnabled = input.isEnabled ?? existing.isEnabled;
-  const updateData: Record<string, unknown> = {
-    address,
-    displayName: input.displayName?.trim() || null,
-    imapHost: (input.imapHost || DEFAULT_IMAP_HOST).trim(),
-    imapPort: input.imapPort ?? DEFAULT_IMAP_PORT,
-    imapSecure: input.imapSecure ?? true,
-    smtpHost: (input.smtpHost || DEFAULT_SMTP_HOST).trim(),
-    smtpPort: input.smtpPort ?? DEFAULT_SMTP_PORT,
-    smtpSecure: input.smtpSecure ?? true,
-    username: normalizeEmailAddress(input.username || address),
-    isEnabled: nextEnabled,
-    isDefaultSender: (input.isDefaultSender ?? existing.isDefaultSender) && nextEnabled,
-    // 已弃用的按邮箱签名：请求未提供时保留原值，避免编辑账号时清空历史数据
-    signatureText:
-      input.signatureText === undefined
-        ? existing.signatureText
-        : input.signatureText?.trim() || null,
-    notifyEnabled: input.notifyEnabled ?? existing.notifyEnabled,
-    notifyTargets: normalizeNotifyTargets(input.notifyTargets ?? existing.notifyTargets),
-    allowedRoles: normalizeAllowedRoles(input.allowedRoles, existing.allowedRoles),
-    createdByAdminId: adminId,
-  };
-  if (input.password) {
-    updateData.passwordEnc = encryptEmailSecret(input.password);
-  }
 
-  return prisma.$transaction(async (tx) => {
+  return withEmailTransaction(tx, async (db) => {
+    const existing = await db.emailAccount.findUnique({ where: { id } });
+    if (!existing) return null;
+
+    const nextEnabled = input.isEnabled ?? existing.isEnabled;
+    const updateData: Record<string, unknown> = {
+      address,
+      displayName: input.displayName?.trim() || null,
+      imapHost: (input.imapHost || DEFAULT_IMAP_HOST).trim(),
+      imapPort: input.imapPort ?? DEFAULT_IMAP_PORT,
+      imapSecure: input.imapSecure ?? true,
+      smtpHost: (input.smtpHost || DEFAULT_SMTP_HOST).trim(),
+      smtpPort: input.smtpPort ?? DEFAULT_SMTP_PORT,
+      smtpSecure: input.smtpSecure ?? true,
+      username: normalizeEmailAddress(input.username || address),
+      isEnabled: nextEnabled,
+      isDefaultSender: (input.isDefaultSender ?? existing.isDefaultSender) && nextEnabled,
+      // 已弃用的按邮箱签名：请求未提供时保留原值，避免编辑账号时清空历史数据
+      signatureText:
+        input.signatureText === undefined
+          ? existing.signatureText
+          : input.signatureText?.trim() || null,
+      notifyEnabled: input.notifyEnabled ?? existing.notifyEnabled,
+      notifyTargets: normalizeNotifyTargets(input.notifyTargets ?? existing.notifyTargets),
+      allowedRoles: normalizeAllowedRoles(input.allowedRoles, existing.allowedRoles),
+    };
+    if (input.password) {
+      updateData.passwordEnc = encryptEmailSecret(input.password);
+    }
+
     if (updateData.isDefaultSender === true) {
-      await tx.emailAccount.updateMany({
+      await db.emailAccount.updateMany({
         where: { id: { not: id } },
         data: { isDefaultSender: false },
       });
     }
-    return tx.emailAccount.update({ where: { id }, data: updateData });
+    return db.emailAccount.update({ where: { id }, data: updateData });
   });
 }
 
@@ -357,7 +376,11 @@ export interface EmailSignatureSettingsInput {
   accentColor: string;
 }
 
-export async function updateEmailSettings(input: EmailSignatureSettingsInput, adminId: string) {
+export async function updateEmailSettings(
+  input: EmailSignatureSettingsInput,
+  adminId: string,
+  tx?: Prisma.TransactionClient
+) {
   const data = {
     signatureEnabled: input.signatureEnabled,
     brandName: input.brandName.trim(),
@@ -371,11 +394,13 @@ export async function updateEmailSettings(input: EmailSignatureSettingsInput, ad
     accentColor: normalizeSignatureAccent(input.accentColor),
     updatedByAdminId: adminId,
   };
-  return prisma.emailSettings.upsert({
-    where: { id: "default" },
-    create: { id: "default", ...data },
-    update: data,
-  });
+  return withEmailTransaction(tx, async (db) =>
+    db.emailSettings.upsert({
+      where: { id: "default" },
+      create: { id: "default", ...data },
+      update: data,
+    })
+  );
 }
 
 /** 把邮件设置转换为签名渲染配置（与 Co-data 字段一一对应）。 */

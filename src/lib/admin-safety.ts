@@ -8,6 +8,7 @@
  *    PostgreSQL advisory lock 串行化整个判定 + 删除流程。
  */
 import prisma from "@/lib/prisma";
+import type { Prisma } from "@/generated/prisma/client";
 import { resolveAdminPermissions, type AdminRoleValue } from "@/lib/admin-permissions";
 import { adminTombstoneEmail } from "@/lib/admin-email";
 
@@ -37,6 +38,7 @@ export async function deleteAdminsSafely(params: {
   actorOverrides: string[];
   targetIds: string[];
   reason?: string;
+  onDeleted?: (tx: Prisma.TransactionClient, deleted: DeletedAdminSummary[]) => Promise<void>;
 }): Promise<DeleteAdminsResult> {
   const ids = params.targetIds.filter((id) => id !== params.actorId);
   const selfSkipped = params.targetIds.length - ids.length;
@@ -89,23 +91,35 @@ export async function deleteAdminsSafely(params: {
     }
 
     if (ownerTargets.length > 0) {
-      // 只统计仍可登录的 ACTIVE owner：DISABLED owner 不能被算作“还有后备 owner”
-      const ownerCount = await tx.admin.count({
-        where: { role: "owner", status: "ACTIVE", deletedAt: null },
-      });
-      const activeOwnerTargets = ownerTargets.filter((t) => t.status === "ACTIVE");
-      if (activeOwnerTargets.length >= ownerCount) {
-        return {
-          ok: false,
-          code: "LAST_OWNER",
-          message: "不能删除全部 owner 账号",
-          status: 409,
-        };
+      // 只统计仍可登录的 ACTIVE owner：DISABLED owner 不能被算作“还有后备 owner”。
+      // 删除在职 owner 前要求至少 3 名在职 owner，且删除后至少保留 2 名；
+      // 删除已禁用 owner 不减少在职 owner，不受此阈值限制。
+      const activeOwnerTargets = ownerTargets.filter((t) => t.status !== "DISABLED");
+      if (activeOwnerTargets.length > 0) {
+        const ownerCount = await tx.admin.count({
+          where: { role: "owner", status: "ACTIVE", deletedAt: null },
+        });
+        const remainingActiveOwners = ownerCount - activeOwnerTargets.length;
+        if (ownerCount < 3 || remainingActiveOwners < 2) {
+          return {
+            ok: false,
+            code: "LAST_OWNER",
+            message: "删除在职 owner 账号至少需要 3 名在职 owner，且操作后至少保留 2 名",
+            status: 409,
+          };
+        }
       }
     }
 
     const now = new Date();
     const deletionReason = params.reason?.trim().slice(0, 500) || null;
+    const deletedSummaries: DeletedAdminSummary[] = targets.map((t) => ({
+      id: t.id,
+      email: t.email,
+      name: t.name,
+      role: t.role as AdminRoleValue,
+      permissionOverrides: t.permissions ?? [],
+    }));
 
     for (const target of targets) {
       // 归档原邮箱后释放给后续管理员复用；审计仍按 adminId 归因
@@ -125,21 +139,33 @@ export async function deleteAdminsSafely(params: {
           deletedBy: params.actorId,
           deletionReason,
           status: "DISABLED",
+          // 软删除即清理凭证材料与权限覆盖，避免离职账号残留可用秘密或高权限配置
+          password: "!",
+          totpSecret: null,
+          totpEnabled: false,
+          totpEnabledAt: null,
+          totpResetRequired: false,
+          totpBackupCodes: null,
+          permissions: [],
           // 旧 token 立即永久失效；新登录被 deletedAt/status 拦截
           tokenVersion: { increment: 1 },
         },
       });
+      await Promise.all([
+        tx.adminTotpRecovery.deleteMany({ where: { adminId: target.id } }),
+        tx.adminTotpRebind.deleteMany({ where: { adminId: target.id } }),
+        tx.adminStepUpGrant.deleteMany({ where: { adminId: target.id } }),
+        tx.adminSsoCode.deleteMany({ where: { adminId: target.id } }),
+      ]);
+    }
+
+    if (params.onDeleted) {
+      await params.onDeleted(tx, deletedSummaries);
     }
 
     return {
       ok: true,
-      deleted: targets.map((t) => ({
-        id: t.id,
-        email: t.email,
-        name: t.name,
-        role: t.role as AdminRoleValue,
-        permissionOverrides: t.permissions ?? [],
-      })),
+      deleted: deletedSummaries,
       selfSkipped,
     };
   });

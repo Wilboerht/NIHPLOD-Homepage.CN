@@ -1,7 +1,6 @@
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useMemo, useState, useCallback, useRef } from "react";
 import {
   Download,
   Eye,
@@ -35,6 +34,7 @@ import { formatDateTime as formatDate } from "@/lib/format";
 import { apiConsole } from "@/lib/logger";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { useLatestRequest } from "@/hooks/useLatestRequest";
 import { useListQuery } from "@/hooks/useListQuery";
 import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
@@ -60,6 +60,14 @@ import { Alert } from "@/components/admin/Alert";
 import { RecordAccountLinkControl } from "@/components/admin/RecordAccountLinkControl";
 import { getStatusLabel } from "@/lib/admin-status";
 import { ApplicationBoard } from "./ApplicationBoard";
+
+interface ApplicationsListResponse {
+  items: Application[];
+  pagination: { total: number };
+  pendingCount: number;
+}
+
+const EMPTY_APPLICATIONS: Application[] = [];
 
 interface Job {
   id: string;
@@ -168,7 +176,6 @@ function formatFileSize(bytes?: number | null): string | null {
 }
 
 function AdminApplicationsContent() {
-  const router = useRouter();
   const { get, getNumber, update } = useListQuery();
   const { success, error: showError } = useToast();
   const { can: canAdmin } = useAdminPermissions();
@@ -177,7 +184,6 @@ function AdminApplicationsContent() {
   const canDelete = canAdmin("applications:delete");
   const canExport = canAdmin("applications:export");
   const canReadJobs = canAdmin("jobs:read");
-  const takeLatest = useLatestRequest();
   const takeLatestDetail = useLatestRequest();
 
   // 列表状态全部由 URL 派生，刷新/分享/前进后退可恢复
@@ -193,11 +199,6 @@ function AdminApplicationsContent() {
   const [inlineStatusId, setInlineStatusId] = useState<string | null>(null);
 
   // 状态
-  const [applications, setApplications] = useState<Application[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState(false);
-  const [total, setTotal] = useState(0);
-  const [pendingCount, setPendingCount] = useState(0);
   const [jobs, setJobs] = useState<Job[]>([]);
 
   // 分类夹相关状态
@@ -299,64 +300,31 @@ function AdminApplicationsContent() {
   }, [fetchJobs, fetchFolders]);
 
   // 获取申请列表
-  const fetchApplications = useCallback(async () => {
-    const isLatest = takeLatest();
-    setLoading(true);
-    setLoadError(false);
-    try {
-      const params = new URLSearchParams({
-        page: page.toString(),
-        pageSize: "20",
-      });
-      if (searchParam) params.set("search", searchParam);
-      if (statusFilter !== "all") params.set("status", statusFilter);
-      if (jobFilter !== "all") params.set("jobId", jobFilter);
-      if (folderFilter !== "all") params.set("folderId", folderFilter);
-      if (dateFrom) params.set("dateFrom", dateFrom);
-      if (dateTo) params.set("dateTo", dateTo);
-
-      const data = await apiGet<{
-        items: Application[];
-        pagination: { total: number };
-        pendingCount: number;
-      }>("/api/admin/applications", Object.fromEntries(params.entries()));
-      if (!isLatest()) return;
-
-      setApplications(data.items);
-      setTotal(data.pagination.total);
-      setPendingCount(data.pendingCount);
-    } catch (error) {
-      if (!isLatest()) return;
-      apiConsole.error("获取申请列表失败:", error);
-      if (error instanceof ApiError && error.status === 401) {
-        showError("登录已过期，请重新登录");
-        router.push("/admin-login?reauth=1");
-        return;
-      }
-      showError(error instanceof ApiError ? error.message : "网络异常，请刷新重试");
-      setApplications([]);
-      setTotal(0);
-      setPendingCount(0);
-      setLoadError(true);
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [
-    page,
-    searchParam,
-    statusFilter,
-    jobFilter,
-    folderFilter,
-    dateFrom,
-    dateTo,
-    showError,
-    router,
-    takeLatest,
-  ]);
-
-  useEffect(() => {
-    deferInEffect(fetchApplications);
-  }, [fetchApplications]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: fetchApplications,
+  } = useAdminListQuery<ApplicationsListResponse>({
+    path: "/api/admin/applications",
+    params: {
+      page,
+      pageSize: 20,
+      search: searchParam || undefined,
+      status: statusFilter !== "all" ? statusFilter : undefined,
+      jobId: jobFilter !== "all" ? jobFilter : undefined,
+      folderId: folderFilter !== "all" ? folderFilter : undefined,
+      dateFrom: dateFrom || undefined,
+      dateTo: dateTo || undefined,
+    },
+    onError: (message) => apiConsole.error("获取申请列表失败:", message),
+  });
+  const applications = useMemo(
+    () => (Array.isArray(data?.items) ? data.items : EMPTY_APPLICATIONS),
+    [data]
+  );
+  const total = typeof data?.pagination?.total === "number" ? data.pagination.total : 0;
+  const pendingCount = typeof data?.pendingCount === "number" ? data.pendingCount : 0;
 
   useEffect(() => {
     const totalPages = Math.ceil(total / 20);
@@ -1193,10 +1161,11 @@ function AdminApplicationsContent() {
         />
       )}
       {viewMode !== "board" &&
-        (loadError ? (
+        (error ? (
           <ErrorState
+            description={error}
             action={
-              <Button variant="outline" size="sm" onClick={fetchApplications}>
+              <Button variant="outline" size="sm" onClick={() => void fetchApplications()}>
                 重试
               </Button>
             }

@@ -3,7 +3,8 @@ import { z } from "zod";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
-import { createAuditLogStrict } from "@/lib/audit";
+import { createAuditLogStrict, createAuditLogTx } from "@/lib/audit";
+import { parseAdminJsonBody } from "@/lib/request-body";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
 import { runWithTimeout, TaskTimeoutError } from "@/lib/task-timeout";
@@ -98,7 +99,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       );
     }
 
-    const parsed = AccountSchema.safeParse(await request.json());
+    const body = await parseAdminJsonBody<unknown>(request);
+    if (!body.ok) return body.response;
+    const parsed = AccountSchema.safeParse(body.data);
     if (!parsed.success) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_PARAMS", message: "参数格式错误" } },
@@ -114,34 +117,37 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       );
     }
 
-    const account = await updateEmailAccount(id, parsed.data, admin.id);
+    const account = await prisma.$transaction(async (tx) => {
+      const updated = await updateEmailAccount(id, parsed.data, admin.id, tx);
+      if (!updated) return null;
+      await createAuditLogTx(tx, {
+        action: updated.isEnabled ? "email_account_update" : "email_account_disable",
+        targetType: "email_account",
+        targetId: updated.id,
+        targetLabel: updated.address,
+        detail: {
+          address: updated.address,
+          isEnabled: updated.isEnabled,
+          isDefaultSender: updated.isDefaultSender,
+          passwordChanged: Boolean(parsed.data.password),
+        },
+        actorType: "ADMIN",
+        actorEmail: admin.email,
+        actorName: admin.name,
+        actorRole: admin.role,
+        authMethod: "session",
+        sessionJti: admin.jti ?? null,
+        adminId: admin.id,
+        request,
+      });
+      return updated;
+    });
     if (!account) {
       return NextResponse.json(
         { success: false, error: { code: "NOT_FOUND", message: "邮箱账号不存在" } },
         { status: 404, headers: NO_STORE_HEADERS }
       );
     }
-
-    await createAuditLogStrict({
-      action: account.isEnabled ? "email_account_update" : "email_account_disable",
-      targetType: "email_account",
-      targetId: account.id,
-      targetLabel: account.address,
-      detail: {
-        address: account.address,
-        isEnabled: account.isEnabled,
-        isDefaultSender: account.isDefaultSender,
-        passwordChanged: Boolean(parsed.data.password),
-      },
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      authMethod: "session",
-      sessionJti: admin.jti ?? null,
-      adminId: admin.id,
-      request,
-    });
 
     return NextResponse.json(
       { success: true, data: { account: serializeEmailAccount(account) } },

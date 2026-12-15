@@ -34,6 +34,7 @@ export async function GET(request: NextRequest) {
   const conversationId = validateCUID(rawConversationId) ? rawConversationId : null;
   const encoder = new TextEncoder();
   let closed = false;
+  let ticking = false;
   let timer: ReturnType<typeof setInterval> | null = null;
 
   const snapshot = async () => {
@@ -100,12 +101,15 @@ export async function GET(request: NextRequest) {
       };
       controller.enqueue(encoder.encode("retry: 5000\n\n"));
       const tick = async () => {
-        if (closed) return;
+        if (closed || ticking) return;
+        ticking = true;
         try {
           send("update", await snapshot());
         } catch (error) {
           apiConsole.warn("[AdminCustomerService] SSE snapshot failed:", error);
           send("stream-error", { message: "temporary unavailable" });
+        } finally {
+          ticking = false;
         }
       };
       await tick();

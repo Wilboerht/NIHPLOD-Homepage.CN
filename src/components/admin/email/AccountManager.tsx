@@ -114,7 +114,7 @@ function toDraft(account: EmailAccountSummary): Draft {
     isEnabled: account.isEnabled,
     isDefaultSender: account.isDefaultSender,
     notifyEnabled: account.notifyEnabled,
-    notifyTargets: ["main", "ops"],
+    notifyTargets: account.notifyTargets ?? ["main", "ops"],
     allowedRoles: account.allowedRoles ?? [],
   };
 }

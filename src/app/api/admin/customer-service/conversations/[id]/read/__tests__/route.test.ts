@@ -76,10 +76,20 @@ describe("POST /api/admin/customer-service/conversations/[id]/read", () => {
     const body = await response.json();
     expect(response.status).toBe(200);
     expect(body.data.adminUnreadCount).toBe(0);
-    expect(mocks.markRead).toHaveBeenCalledWith(CONVERSATION_ID, {
-      id: MESSAGE_ID,
-      createdAt: new Date("2026-12-14T10:00:00.000Z"),
-    });
+    expect(mocks.markRead).toHaveBeenCalledWith(
+      CONVERSATION_ID,
+      {
+        id: MESSAGE_ID,
+        createdAt: new Date("2026-12-14T10:00:00.000Z"),
+      },
+      {
+        adminId: "admin-1",
+        from: {
+          id: MESSAGE_ID,
+          createdAt: new Date("2026-12-14T10:00:00.000Z"),
+        },
+      }
+    );
   });
 
   it("拒绝不属于该会话的游标", async () => {

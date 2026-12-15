@@ -9,7 +9,7 @@ import { Switch } from "@/components/ui/Switch";
 import dynamic from "next/dynamic";
 import { useToast } from "@/components/ui/Toast";
 import { deferInEffect } from "@/hooks/deferInEffect";
-import { apiDelete, apiPatch, apiPost } from "@/lib/api-client";
+import { apiPatch, apiPost } from "@/lib/api-client";
 import type { EmailAccountSummary } from "./types";
 
 export interface ComposeInitial {
@@ -97,6 +97,8 @@ export function ComposeDialog({
   const [autoSaveState, setAutoSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [attachmentsDirty, setAttachmentsDirty] = useState(false);
   const lastSavedRef = useRef<string | null>(null);
+  const draftIdRef = useRef<string | null>(null);
+  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   const [showCc, setShowCc] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
   const propsRef = useRef({ accounts, initial, defaultAccountId });
@@ -128,6 +130,8 @@ export function ComposeDialog({
       setBcc(seed?.bcc ?? "");
       setAddSignature(seed?.addSignature ?? true);
       setShowCc(Boolean(seed?.cc || seed?.bcc));
+      draftIdRef.current = seed?.draftId ?? null;
+      saveChainRef.current = Promise.resolve();
       setDraftId(seed?.draftId ?? null);
       const draftAttachments = seed?.draftAttachments ?? [];
       setAttachments([]);
@@ -190,23 +194,29 @@ export function ComposeDialog({
     const serialized = JSON.stringify(payload);
     if (serialized === lastSavedRef.current) return;
 
-    const timer = window.setTimeout(async () => {
-      setAutoSaveState("saving");
-      try {
-        if (draftId) {
-          await apiPatch(`/api/admin/email/drafts/${draftId}`, payload);
-        } else {
-          const result = await apiPost<{ draft: { id: string } }>(
-            "/api/admin/email/drafts",
-            payload
-          );
-          setDraftId(result.draft.id);
+    const timer = window.setTimeout(() => {
+      const run = async () => {
+        setAutoSaveState("saving");
+        try {
+          const currentDraftId = draftIdRef.current;
+          if (currentDraftId) {
+            await apiPatch(`/api/admin/email/drafts/${currentDraftId}`, payload);
+          } else {
+            const result = await apiPost<{ draft: { id: string } }>(
+              "/api/admin/email/drafts",
+              payload
+            );
+            draftIdRef.current = result.draft.id;
+            setDraftId(result.draft.id);
+          }
+          lastSavedRef.current = serialized;
+          setAutoSaveState("saved");
+        } catch {
+          setAutoSaveState("error");
         }
-        lastSavedRef.current = serialized;
-        setAutoSaveState("saved");
-      } catch {
-        setAutoSaveState("error");
-      }
+      };
+      // 串行化自动保存请求，避免网络乱序导致旧内容覆盖新内容。
+      saveChainRef.current = saveChainRef.current.then(run, run);
     }, 2500);
 
     return () => window.clearTimeout(timer);
@@ -280,10 +290,12 @@ export function ComposeDialog({
           payload
         );
         nextDraftId = result.draft.id;
+        draftIdRef.current = result.draft.id;
         setDraftId(result.draft.id);
       } else {
         const result = await apiPost<{ draft: { id: string } }>("/api/admin/email/drafts", payload);
         nextDraftId = result.draft.id;
+        draftIdRef.current = result.draft.id;
         setDraftId(result.draft.id);
       }
 
@@ -336,6 +348,8 @@ export function ComposeDialog({
     form.set("html", bodyHtml);
     form.set("addSignature", addSignature ? "1" : "0");
     if (initial?.inReplyToId) form.set("inReplyToId", initial.inReplyToId);
+    const currentDraftId = draftIdRef.current;
+    if (currentDraftId) form.set("draftId", currentDraftId);
     for (const file of attachments) form.append("attachments", file);
 
     setSending(true);
@@ -349,9 +363,6 @@ export function ComposeDialog({
         toast.success("邮件已加入发送队列，完成后会出现在已发送");
       } else {
         toast.success("邮件已发送");
-      }
-      if (draftId) {
-        void apiDelete(`/api/admin/email/drafts/${draftId}`).catch(() => undefined);
       }
       onSent();
       onClose();

@@ -5,7 +5,15 @@ const prismaMock = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock }));
-vi.mock("@/lib/advisor-support", () => ({ ADVISOR_CHANNEL: "ADVISOR" }));
+vi.mock("@/lib/advisor-support", () => ({
+  ADVISOR_CHANNEL: "ADVISOR",
+  SUPPORT_STATUS: {
+    AI_ACTIVE: "AI_ACTIVE",
+    HUMAN_REQUESTED: "HUMAN_REQUESTED",
+    HUMAN_ACTIVE: "HUMAN_ACTIVE",
+    CLOSED: "CLOSED",
+  },
+}));
 
 import {
   purgeExpiredAdvisorConversations,
@@ -21,6 +29,10 @@ function transactionTx(overrides: Record<string, unknown> = {}) {
     },
     supportConversation: {
       deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+    },
+    supportMessage: {
+      findMany: vi.fn().mockResolvedValue([]),
+      update: vi.fn(),
     },
     mediaDeletionTask: {
       createMany: vi.fn().mockResolvedValue({ count: 0 }),
@@ -66,6 +78,7 @@ describe("support chat cleanup", () => {
         { objectKey: "private-local:chat-images/u/1.webp", nextRetryAt: expect.any(Date) },
         { objectKey: "private-oss:chat-images/u/2.webp", nextRetryAt: expect.any(Date) },
       ],
+      skipDuplicates: true,
     });
     expect(result).toMatchObject({ conversations: 2, scanned: 2, queued: 2, failed: 0 });
   });
@@ -97,6 +110,7 @@ describe("support chat cleanup", () => {
     });
     expect(tx.mediaDeletionTask.createMany).toHaveBeenCalledWith({
       data: [{ objectKey: "private-local:chat-images/u/a.webp", nextRetryAt: expect.any(Date) }],
+      skipDuplicates: true,
     });
     expect(result).toMatchObject({ scanned: 1, deleted: 1, queued: 1, failed: 0 });
   });

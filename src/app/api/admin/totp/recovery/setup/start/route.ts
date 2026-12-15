@@ -88,6 +88,15 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
+    if (setupPurpose === "enroll" && admin.totpResetRequired) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "TOTP_RESET_REQUIRED", message: "请先使用恢复码完成二次验证重新绑定" },
+        },
+        { status: 401, headers: { "Cache-Control": "no-store" } }
+      );
+    }
 
     const secret = generateTOTPSecret();
     const issuer = process.env.NEXT_PUBLIC_APP_NAME || "NIHPLOD";
@@ -124,22 +133,41 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    await prisma
-      .$transaction(async (tx) => {
-        await tx.admin.update({
-          where: { id: admin.id },
+    try {
+      await prisma.$transaction(async (tx) => {
+        const updated = await tx.admin.updateMany({
+          where: {
+            id: admin.id,
+            status: "ACTIVE",
+            deletedAt: null,
+            tokenVersion: subject.tokenVersion,
+            totpEnabled: false,
+            totpResetRequired: setupPurpose === "recovery",
+          },
           data: {
             totpSecret: encryptedSecret,
             totpBackupCodes: JSON.stringify(hashedBackupCodes),
             totpEnabled: false,
           },
         });
+        if (updated.count !== 1) {
+          throw new Error("ADMIN_STATE_CHANGED");
+        }
         await tx.adminTotpRebind.deleteMany({ where: { adminId: admin.id } });
-      })
-      .catch(async (error) => {
-        await finishAuditLog(auditId, "FAILURE", auditDetail);
-        throw error;
       });
+    } catch (error) {
+      await finishAuditLog(auditId, "FAILURE", auditDetail);
+      if (error instanceof Error && error.message === "ADMIN_STATE_CHANGED") {
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: "ADMIN_STATE_CHANGED", message: "账号安全状态已变更，请重新登录后重试" },
+          },
+          { status: 409, headers: { "Cache-Control": "no-store" } }
+        );
+      }
+      throw error;
+    }
 
     await finishAuditLog(auditId, "SUCCESS", auditDetail);
 

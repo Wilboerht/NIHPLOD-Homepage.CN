@@ -17,6 +17,7 @@ import {
   transferSupportConversation,
 } from "@/lib/support-conversation-state";
 import { apiConsole } from "@/lib/logger";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +50,9 @@ export async function POST(
 
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
-    const parsed = BodySchema.safeParse(await request.json().catch(() => null));
+    const parsedBody = await parseAdminJsonBody<unknown>(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = BodySchema.safeParse(parsedBody.data);
     if (!parsed.success || !validateCUID(parsed.data.targetAdminId)) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_PARAMS", message: "目标客服无效" } },
@@ -85,8 +88,12 @@ export async function POST(
         { status: 404 }
       );
     }
-    // 仅当前接待人或 owner 可以转接，避免任意客服移动他人会话
-    if (conversation.assignedAdminId !== admin.id && admin.role !== "owner") {
+    // 未分配的待接待会话可由有写权限客服直接转接；已分配时仅当前接待人或 owner 可转接
+    if (
+      conversation.assignedAdminId &&
+      conversation.assignedAdminId !== admin.id &&
+      admin.role !== "owner"
+    ) {
       return NextResponse.json(
         { success: false, error: { code: "FORBIDDEN", message: "只能转接自己接待的会话" } },
         { status: 403 }

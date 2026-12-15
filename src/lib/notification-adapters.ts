@@ -320,7 +320,11 @@ async function sendMiniprogramJob(job: NotificationOutboxJob): Promise<Notificat
   if (!credentials) return { ok: false, skipped: true, error: "小程序凭证未配置" };
 
   const identities = await prisma.externalIdentity.findMany({
-    where: { userId: job.userId, provider: "wechat_miniprogram" },
+    where: {
+      userId: job.userId,
+      provider: "wechat_miniprogram",
+      identityNamespace: mpClientId,
+    },
     select: { subjectId: true },
   });
   if (identities.length === 0) {

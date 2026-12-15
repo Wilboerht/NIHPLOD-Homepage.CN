@@ -112,7 +112,7 @@ export const GET = withUserOrOAuthAuth(async (request: NextRequest, payload) => 
   const readLimit = await rateLimit(`advisor-chat-messages-read:${user.id}`, "default", {
     maxRequests: 120,
     windowMs: 60 * 1000,
-    storage: "memory",
+    storage: "database",
   });
   if (!readLimit.success) {
     return NextResponse.json(
@@ -129,11 +129,17 @@ export const GET = withUserOrOAuthAuth(async (request: NextRequest, payload) => 
     limit: Number.isFinite(limitRaw) ? limitRaw : 30,
   });
   const newestMessage = page.messages[page.messages.length - 1];
+  const oldestLoadedMessage = page.messages[0];
   if (conversation.userUnreadCount > 0 && newestMessage) {
-    await markConversationReadForUserUpTo(conversation.id, {
-      id: newestMessage.id,
-      createdAt: newestMessage.createdAt,
-    });
+    await markConversationReadForUserUpTo(
+      conversation.id,
+      { id: newestMessage.id, createdAt: newestMessage.createdAt },
+      oldestLoadedMessage
+        ? {
+            from: { id: oldestLoadedMessage.id, createdAt: oldestLoadedMessage.createdAt },
+          }
+        : {}
+    );
   }
 
   return NextResponse.json({
@@ -257,6 +263,15 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       },
     },
   });
+  if (duplicateMessage && duplicateMessage.senderType !== "USER") {
+    return NextResponse.json(
+      {
+        success: false,
+        error: { code: "MESSAGE_ID_CONFLICT", message: "消息标识冲突，请重新发送" },
+      },
+      { status: 409 }
+    );
+  }
   // 重试时以已落库消息的附件为准，忽略客户端可能传入的其他附件 id。
   const duplicateRefs = duplicateMessage
     ? readSupportChatAttachmentRefs(duplicateMessage.metadata)
@@ -471,6 +486,9 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       prisma.supportConversation.findUniqueOrThrow({ where: { id: conversation.id } }),
       getSupportChatImageQuota(user.id),
     ]);
+    const extraData = { ...extra };
+    // 禁止分支传入内部 conversation 覆盖安全 DTO（统一以下方为准，避免泄露内部字段）
+    delete extraData.conversation;
     return {
       access: {
         allowed: true,
@@ -487,7 +505,7 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       },
       messages: messages.map(serializeSupportMessage),
       imageQuota,
-      ...extra,
+      ...extraData,
     };
   };
 

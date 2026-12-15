@@ -21,9 +21,8 @@ import { getStatusLabel } from "@/lib/admin-status";
 import { formatDateTimeSeconds as formatDate } from "@/lib/format";
 import { apiConsole } from "@/lib/logger";
 import { useToast } from "@/components/ui/Toast";
-import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
-import { useLatestRequest } from "@/hooks/useLatestRequest";
+import { useAdminListQuery } from "@/hooks/useAdminListQuery";
 import { isTotpRequired, useTotpConfirm } from "@/hooks/useTotpConfirm";
 import { usePersistentColumns } from "@/hooks/usePersistentColumns";
 import { AuditExportDialog } from "@/components/admin/AuditExportDialog";
@@ -45,6 +44,9 @@ import {
   StatusBadge,
   type Column,
 } from "@/components/admin";
+
+const EMPTY_AUDIT_LOGS: AuditLogItem[] = [];
+const EMPTY_AUDIT_PAGINATION = { page: 1, pageSize: 20, total: 0, totalPages: 0 };
 
 interface AuditLogItem {
   id: string;
@@ -121,6 +123,7 @@ const ACTION_VARIANTS: Record<string, BadgeVariant> = {
   batch_job: "success",
   batch_message: "success",
   update_admin: "info",
+  unlock_admin_login: "info",
   update_product: "info",
   update_category: "info",
   update_job: "info",
@@ -251,11 +254,7 @@ function AuditLogsContent() {
   const toast = useToast();
   const { requireTotp, totpModal } = useTotpConfirm();
 
-  const [logs, setLogs] = useState<AuditLogItem[]>([]);
-  const [loading, setLoading] = useState(true);
   const [exportOpen, setExportOpen] = useState(false);
-  const [loadError, setLoadError] = useState(false);
-  const [pagination, setPagination] = useState({ page: 1, pageSize: 20, total: 0, totalPages: 0 });
   const searchParam = searchParams.get("search") || "";
   const [detail, setDetail] = useState<AuditLogItem | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -311,31 +310,21 @@ function AuditLogsContent() {
     ]
   );
 
-  const takeLatestLogs = useLatestRequest();
-  const fetchLogs = useCallback(async () => {
-    const isLatest = takeLatestLogs();
-    setLoading(true);
-    try {
-      const data = await apiGet<{ items: AuditLogItem[]; pagination: typeof pagination }>(
-        "/api/admin/audit-logs",
-        { page, pageSize: 20, ...filterPayload }
-      );
-      if (!isLatest()) return;
-      setLogs(data.items);
-      setPagination(data.pagination);
-      setLoadError(false);
-    } catch {
-      if (!isLatest()) return;
-      apiConsole.error("获取审计日志失败");
-      setLoadError(true);
-    } finally {
-      if (isLatest()) setLoading(false);
-    }
-  }, [page, filterPayload, takeLatestLogs]);
-
-  useEffect(() => {
-    deferInEffect(fetchLogs);
-  }, [fetchLogs]);
+  const {
+    data,
+    loading,
+    error,
+    refresh: fetchLogs,
+  } = useAdminListQuery<{
+    items: AuditLogItem[];
+    pagination: { page: number; pageSize: number; total: number; totalPages: number };
+  }>({
+    path: "/api/admin/audit-logs",
+    params: { page, pageSize: 20, ...filterPayload },
+    onError: (message) => apiConsole.error("获取审计日志失败:", message),
+  });
+  const logs = useMemo(() => (Array.isArray(data?.items) ? data.items : EMPTY_AUDIT_LOGS), [data]);
+  const pagination = data?.pagination ?? EMPTY_AUDIT_PAGINATION;
 
   const updateParams = (newParams: Record<string, string>, options?: { replace?: boolean }) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -579,7 +568,7 @@ function AuditLogsContent() {
               variant="outline"
               size="sm"
               leftIcon={<RefreshCw className="h-4 w-4" />}
-              onClick={fetchLogs}
+              onClick={() => void fetchLogs()}
             >
               刷新
             </Button>
@@ -739,10 +728,11 @@ function AuditLogsContent() {
         </div>
       </ListToolbar>
 
-      {loadError ? (
+      {error ? (
         <ErrorState
+          description={error}
           action={
-            <Button variant="outline" size="sm" onClick={fetchLogs}>
+            <Button variant="outline" size="sm" onClick={() => void fetchLogs()}>
               重试
             </Button>
           }

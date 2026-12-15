@@ -22,7 +22,9 @@ import { createAuditLogTx } from "@/lib/audit";
 import { csrfForbiddenResponse, validateCSRFToken } from "@/lib/csrf";
 import { buildAdminProductCards } from "@/lib/advisor-admin-product-cards";
 import { notifyAdvisorHumanReply } from "@/lib/support-reply-notify";
+import { runAfterResponse } from "@/lib/alert-notify";
 import { apiConsole } from "@/lib/logger";
+import { parseAdminJsonBody } from "@/lib/request-body";
 import {
   buildSupportChatAttachmentMetadata,
   isValidSupportChatAttachmentId,
@@ -83,7 +85,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
 
-    const parsed = BodySchema.safeParse(await request.json().catch(() => null));
+    const parsedBody = await parseAdminJsonBody<unknown>(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = BodySchema.safeParse(parsedBody.data);
     if (!parsed.success) {
       return NextResponse.json(
         {
@@ -174,6 +178,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           },
         },
       });
+      if (
+        existing &&
+        (existing.senderType !== SUPPORT_SENDER.ADMIN || existing.adminId !== admin.id)
+      ) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: "MESSAGE_ID_CONFLICT", message: "消息标识冲突，请重新发送" },
+          },
+          { status: 409 }
+        );
+      }
       if (existing) {
         return NextResponse.json({
           success: true,
@@ -372,7 +388,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
             },
           },
         });
-        if (existing) {
+        if (existing && existing.senderType === SUPPORT_SENDER.ADMIN && existing.adminId === admin.id) {
           return NextResponse.json({
             success: true,
             data: {
@@ -392,13 +408,17 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       throw error;
     }
 
-    void notifyAdvisorHumanReply({
-      conversationId: conversation.id,
-      userId: conversation.userId,
-      replyPreview: message.content,
-      adminName: admin.name || null,
-      occurredAt: message.createdAt,
-    });
+    runAfterResponse(
+      () =>
+        notifyAdvisorHumanReply({
+          conversationId: conversation.id,
+          userId: conversation.userId,
+          replyPreview: message.content,
+          adminName: admin.name || null,
+          occurredAt: message.createdAt,
+        }).then(() => undefined),
+      "SupportReplyNotify"
+    );
 
     return NextResponse.json({
       success: true,

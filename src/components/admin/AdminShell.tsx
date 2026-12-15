@@ -5,6 +5,7 @@ import Image from "next/image";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode, Suspense } from "react";
 import {
+  AlertTriangle,
   BadgeCheck,
   ChevronDown,
   ChevronRight,
@@ -43,6 +44,7 @@ import { useFocusTrap } from "@/hooks/useFocusTrap";
 import { useScrollLock } from "@/hooks/useScrollLock";
 import { IconButton } from "./IconButton";
 import { AdminTooltip } from "./AdminTooltip";
+import { AdminFullPageError } from "./AdminFullPageError";
 import { SystemAlertIndicator, type SystemAlert } from "./SystemAlertIndicator";
 
 type NavCounts = Record<AdminNavCountKey, number>;
@@ -453,27 +455,31 @@ export function AdminShell({
   // 会话加载失败时保留明确的重试入口，避免侧边栏权限为空导致导航全部消失。
   if (!loading && error) {
     return (
-      <div className="admin-theme flex min-h-dvh flex-col items-center justify-center gap-4 bg-surface px-6 text-center">
-        <p className="text-base font-medium text-ink">后台会话加载失败</p>
-        <p className="max-w-md text-sm text-ink-muted">
-          可能是网络异常或服务暂时不可用。请重试；若持续失败，请重新登录。
-        </p>
-        <div className="flex items-center gap-2">
-          <Button onClick={refresh}>重试</Button>
-          <Button variant="outline" onClick={() => router.push("/admin-login?reauth=1")}>
-            重新登录
-          </Button>
-        </div>
+      <div className="admin-theme flex min-h-dvh flex-col items-center justify-center bg-surface px-6">
+        <AdminFullPageError
+          icon={<AlertTriangle />}
+          title="后台会话加载失败"
+          description="可能是网络异常或服务暂时不可用。请重试；若持续失败，请重新登录。"
+          actions={
+            <>
+              <Button onClick={refresh}>重试</Button>
+              <Button variant="outline" onClick={() => router.push("/admin-login?reauth=1")}>
+                重新登录
+              </Button>
+            </>
+          }
+        />
       </div>
     );
   }
 
-  const handleLogout = async () => {
+  const handleLogout = async (allDevices = false) => {
     if (loggingOut) return;
     setLoggingOut(true);
     try {
       const result = await apiPost<{ message?: string; revocationFailed?: boolean }>(
-        "/api/admin/logout"
+        "/api/admin/logout",
+        allDevices ? { allDevices: true } : undefined
       );
       if (result?.revocationFailed) {
         toast.error(result.message || "本地已登出，但服务端会话撤销未完成");
@@ -540,7 +546,8 @@ export function AdminShell({
           userRole={role}
           userCustomized={customized}
           onSecuritySettings={openSecuritySettings}
-          onLogout={handleLogout}
+          onLogout={() => void handleLogout(false)}
+          onLogoutAll={() => void handleLogout(true)}
           loggingOut={loggingOut}
         />
       </aside>
@@ -604,7 +611,8 @@ export function AdminShell({
             userRole={role}
             userCustomized={customized}
             onSecuritySettings={openSecuritySettings}
-            onLogout={handleLogout}
+            onLogout={() => void handleLogout(false)}
+            onLogoutAll={() => void handleLogout(true)}
             loggingOut={loggingOut}
           />
         </div>
@@ -762,6 +770,7 @@ interface SidebarContentProps {
   userCustomized?: boolean;
   onSecuritySettings: () => void;
   onLogout: () => void;
+  onLogoutAll: () => void;
   loggingOut: boolean;
 }
 
@@ -802,6 +811,7 @@ function SidebarContent({
   userCustomized = false,
   onSecuritySettings,
   onLogout,
+  onLogoutAll,
   loggingOut,
 }: SidebarContentProps) {
   const displayName = userName || "管理员";
@@ -1012,6 +1022,13 @@ function SidebarContent({
                 },
               },
               { divider: true },
+              {
+                label: loggingOut ? "退出中..." : "退出所有设备",
+                icon: <LogOut className="h-4 w-4" aria-hidden="true" />,
+                danger: true,
+                disabled: loggingOut,
+                onClick: onLogoutAll,
+              },
               {
                 label: loggingOut ? "退出中..." : "退出登录",
                 icon: loggingOut ? (

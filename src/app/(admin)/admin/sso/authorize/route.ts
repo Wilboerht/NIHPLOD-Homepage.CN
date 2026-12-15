@@ -109,13 +109,18 @@ export async function GET(request: NextRequest) {
 
   const adminSecurity = await prisma.admin.findUnique({
     where: { id: admin.id },
-    select: { totpEnabled: true, tokenVersion: true },
+    select: {
+      totpEnabled: true,
+      totpSecret: true,
+      totpResetRequired: true,
+      tokenVersion: true,
+    },
   });
   if (!adminSecurity) {
     return redirectToDenied("not_found");
   }
 
-  if (!isTotpSatisfied(adminSecurity.totpEnabled)) {
+  if (!isTotpSatisfied(adminSecurity)) {
     const totpUrl = new URL("/admin/settings/totp", getIssuer());
     totpUrl.searchParams.set("return_to", request.nextUrl.pathname + request.nextUrl.search);
     return NextResponse.redirect(totpUrl);

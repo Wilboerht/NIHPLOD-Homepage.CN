@@ -167,6 +167,13 @@ describe("留言管理列表", () => {
     apiGetMock.mockRejectedValue(new Error("网络异常"));
     render(<MessagesPage />);
 
-    expect((await screen.findAllByText("加载失败，请重试")).length).toBeGreaterThan(0);
+    expect((await screen.findAllByText("网络异常")).length).toBeGreaterThan(0);
+  });
+
+  it("接口返回异常结构时降级为空列表而不崩溃", async () => {
+    apiGetMock.mockResolvedValue({ items: undefined, pagination: null, unreadCount: "bad" });
+    render(<MessagesPage />);
+
+    expect((await screen.findAllByText("暂无留言")).length).toBeGreaterThan(0);
   });
 });

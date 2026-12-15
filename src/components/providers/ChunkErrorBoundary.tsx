@@ -1,6 +1,7 @@
 "use client";
 
 import { Component, ReactNode } from "react";
+import { reloadOnceForChunkError } from "@/lib/chunk-error";
 
 interface Props {
   children: ReactNode;
@@ -27,24 +28,7 @@ export class ChunkErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error) {
-    // 检测是否是 chunk 加载错误
-    const isChunkLoadError =
-      error.name === "ChunkLoadError" ||
-      error.message.includes("Loading chunk") ||
-      error.message.includes("Failed to fetch dynamically imported module");
-
-    if (isChunkLoadError) {
-      // 检查是否已经重试过（防止无限刷新）
-      const lastReload = sessionStorage.getItem("chunk-error-reload");
-      const now = Date.now();
-
-      if (!lastReload || now - parseInt(lastReload) > 10000) {
-        // 10秒内只刷新一次
-        sessionStorage.setItem("chunk-error-reload", now.toString());
-        // 强制刷新页面（跳过缓存）
-        window.location.reload();
-      }
-    }
+    reloadOnceForChunkError(error);
   }
 
   render() {

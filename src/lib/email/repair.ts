@@ -10,6 +10,7 @@ import {
 } from "@/lib/email/attachments";
 import { scanEmailAttachment } from "@/lib/email/antivirus";
 import { formatMailError } from "@/lib/email/errors";
+import { acquireCronLock, releaseCronLock } from "@/lib/cron-lock";
 
 export interface EmailAttachmentRepairResult {
   checked: number;
@@ -28,6 +29,20 @@ function envInt(name: string, fallback: number): number {
 }
 
 export async function repairMissingEmailAttachments(): Promise<EmailAttachmentRepairResult> {
+  const lockName = "email-attachment-repair";
+  const lockOwner = await acquireCronLock(lockName, 10 * 60 * 1000);
+  if (!lockOwner) {
+    apiConsole.info("[EmailRepair] 已有附件修复任务运行中，跳过本轮");
+    return { checked: 0, missing: 0, repaired: 0, failed: 0 };
+  }
+  try {
+    return await runRepair();
+  } finally {
+    await releaseCronLock(lockName, lockOwner);
+  }
+}
+
+async function runRepair(): Promise<EmailAttachmentRepairResult> {
   const cutoff = new Date(Date.now() - LOOKBACK_DAYS * 24 * 60 * 60 * 1000);
   const attachments = await prisma.emailAttachment.findMany({
     where: {
@@ -44,6 +59,7 @@ export async function repairMissingEmailAttachments(): Promise<EmailAttachmentRe
       id: true,
       filename: true,
       contentType: true,
+      sizeBytes: true,
       storageKey: true,
       isDangerous: true,
       message: {
@@ -148,12 +164,26 @@ export async function repairMissingEmailAttachments(): Promise<EmailAttachmentRe
 
       for (const attachment of missing) {
         const targetName = sanitizeEmailAttachmentFilename(attachment.filename);
+        const sameName = candidates.filter(
+          (item) => sanitizeEmailAttachmentFilename(item.filename) === targetName
+        );
+        const exactSize = sameName.filter(
+          (item) => item.content?.length === attachment.sizeBytes
+        );
+        const sameTypeAndSize = candidates.filter(
+          (item) =>
+            item.contentType === attachment.contentType &&
+            item.content?.length === attachment.sizeBytes
+        );
+        // 文件名优先；同名多个时按大小消歧；同名都不同再按类型+大小且必须唯一匹配。
         const candidate =
-          candidates.find(
-            (item) => sanitizeEmailAttachmentFilename(item.filename) === targetName
-          ) ??
-          candidates.find((item) => item.contentType === attachment.contentType) ??
-          null;
+          exactSize.length === 1
+            ? exactSize[0]
+            : sameName.length === 1
+              ? sameName[0]
+              : sameTypeAndSize.length === 1
+                ? sameTypeAndSize[0]
+                : null;
         if (!candidate?.content) {
           result.failed += 1;
           continue;
