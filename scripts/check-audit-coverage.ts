@@ -98,6 +98,22 @@ const ALLOWLIST = new Map<string, string>([
     "src/app/api/admin/email/drafts/[id]/attachments/route.ts",
     "草稿附件为未发送内容，不写审计以避免记录附件元数据",
   ],
+  [
+    "src/app/api/admin/customer-service/attachments/[attachmentId]/route.ts",
+    "丢弃未发送的 PENDING 临时图片属附件清理，不涉及业务数据变更",
+  ],
+  [
+    "src/app/api/admin/customer-service/conversations/[id]/read/route.ts",
+    "仅更新当前管理员会话已读游标，不涉及业务数据变更",
+  ],
+  [
+    "src/app/api/admin/customer-service/upload/route.ts",
+    "上传未发送的临时附件；发送消息时由消息路由写入严格审计",
+  ],
+  [
+    "src/app/api/admin/totp/rebind/cancel/route.ts",
+    "管理员自助取消自己未完成的 TOTP 更换流程，无业务数据变更",
+  ],
 ]);
 
 function walk(dir: string): string[] {

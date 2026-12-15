@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
+﻿import { describe, it, expect, vi, beforeEach } from "vitest";
 
 const mocks = vi.hoisted(() => ({
   findUnique: vi.fn(),
@@ -33,6 +33,7 @@ describe("fetchSkinTestUsage", () => {
     expect(mocks.advisorJson).toHaveBeenCalledWith("/api/internal/skin-test-usage", {
       query: { userId: "user-gold", level: "GOLD", totalSpent: 6000 },
       timeoutMs: 3000,
+      signQuery: true,
     });
   });
 
@@ -44,6 +45,7 @@ describe("fetchSkinTestUsage", () => {
     expect(mocks.advisorJson).toHaveBeenCalledWith("/api/internal/skin-test-usage", {
       query: { userId: "missing" },
       timeoutMs: 3000,
+      signQuery: true,
     });
   });
 
@@ -55,6 +57,7 @@ describe("fetchSkinTestUsage", () => {
     expect(mocks.advisorJson).toHaveBeenCalledWith("/api/internal/skin-test-usage", {
       query: { userId: "user-db-down" },
       timeoutMs: 3000,
+      signQuery: true,
     });
   });
 });

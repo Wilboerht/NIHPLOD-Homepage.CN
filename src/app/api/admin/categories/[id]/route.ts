@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { invalidateAdminStats } from "@/lib/admin-stats-invalidate";
 import prisma from "@/lib/prisma";
@@ -13,6 +13,7 @@ import { requireAdminStepUp } from "@/lib/admin-totp";
 import { pushSearchEngines } from "@/lib/search-push";
 import { JOURNAL_TAG, LLMS_DOCS_TAG, PRODUCTS_TAG } from "@/lib/cache-tags";
 import { scheduleAdvisorProductSync } from "@/lib/advisor-product-sync";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 // 分类更新 Schema
 const CategoryUpdateSchema = z.object({
@@ -126,7 +127,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       return invalidIdResponse();
     }
 
-    const body = await request.json();
+    const parsedBody = await parseAdminJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.data;
     const parsed = CategoryUpdateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

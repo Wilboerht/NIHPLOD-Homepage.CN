@@ -1,10 +1,11 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { createAuditLogStrict } from "@/lib/audit";
+import { requireAdminStepUp } from "@/lib/admin-totp";
 import { maskPhone } from "@/lib/mask-phone";
 import { escapeCSV } from "@/lib/csv";
 import { apiConsole } from "@/lib/logger";
@@ -33,6 +34,8 @@ export async function GET(request: NextRequest) {
     }
     const limited = await checkAdminRateLimit(request, "spent-adjust:export", admin.id);
     if (limited) return limited;
+    const stepUp = await requireAdminStepUp(request, admin);
+    if (stepUp) return stepUp;
     const parsed = querySchema.safeParse({
       status: request.nextUrl.searchParams.get("status") || undefined,
       search: request.nextUrl.searchParams.get("search")?.trim() || undefined,
@@ -73,7 +76,7 @@ export async function GET(request: NextRequest) {
     const rows = await prisma.spentAdjustmentApplication.findMany({
       where,
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-      take: 5000,
+      take: 5001,
       select: {
         id: true,
         channel: true,
@@ -95,10 +98,13 @@ export async function GET(request: NextRequest) {
       },
     });
 
+    const truncated = rows.length > 5000;
+    if (truncated) rows.length = 5000;
+
     await createAuditLogStrict({
       action: "spent_adjustment_export",
       targetType: "spent_adjustment",
-      detail: { filters: parsed.data, count: rows.length, pii: "masked" },
+      detail: { filters: parsed.data, count: rows.length, truncated, pii: "masked" },
       adminId: admin.id,
       actorType: "ADMIN",
       actorEmail: admin.email,

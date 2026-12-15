@@ -1,12 +1,13 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
+import { requireAdminStepUp } from "@/lib/admin-totp";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { readFormDataBody } from "@/lib/request-body";
 import { mapBaError } from "@/lib/ba-complaints";
 import { baCertificateRequest } from "@/lib/ba-certificate-proxy";
-import { createAuditLog } from "@/lib/audit";
-import { apiConsole } from "@/lib/logger";
+import { beginAuditLog, finishAuditLog } from "@/lib/audit";
+import { adminAuditContext } from "@/lib/audit-context";
 
 export const dynamic = "force-dynamic";
 
@@ -29,6 +30,8 @@ export async function POST(request: NextRequest) {
   if (!validateCSRFToken(request)) return csrfForbiddenResponse();
   const rate = await checkAdminRateLimit(request, "admin-write", admin.id);
   if (rate) return rate;
+  const stepUp = await requireAdminStepUp(request, admin);
+  if (stepUp) return stepUp;
 
   let formData: FormData;
   try {
@@ -59,6 +62,22 @@ export async function POST(request: NextRequest) {
     );
   }
   const buffer = Buffer.from(await file.arrayBuffer());
+  const auditId = await beginAuditLog({
+    action: "ba_certificate_seal_upload",
+    targetType: "ba_certificate",
+    targetLabel: "signature-seal",
+    detail: { size: file.size, type: file.type },
+    ...adminAuditContext(admin, request, { authMethod: "step_up" }),
+  });
+  if (!auditId) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝上传签章" },
+      },
+      { status: 503 }
+    );
+  }
   const result = await baCertificateRequest<{ url: string }>(
     admin,
     "/api/internal/admin/certificates/seal",
@@ -70,19 +89,11 @@ export async function POST(request: NextRequest) {
       },
     }
   );
-  if (!result.ok) return mapBaError(result);
-  await createAuditLog({
-    action: "ba_certificate_seal_upload",
-    targetType: "ba_certificate",
-    targetLabel: "signature-seal",
-    actorType: "ADMIN",
-    actorEmail: admin.email,
-    actorName: admin.name,
-    actorRole: admin.role,
-    adminId: admin.id,
-    detail: { size: file.size, type: file.type },
-    request,
-  }).catch((error) => apiConsole.error("[BaCertificateSeal] 审计写入失败", error));
+  if (!result.ok) {
+    await finishAuditLog(auditId, "FAILURE", { errorCode: result.code });
+    return mapBaError(result);
+  }
+  await finishAuditLog(auditId, "SUCCESS", { size: file.size, type: file.type });
   return NextResponse.json(
     { success: true, data: result.data },
     { headers: { "Cache-Control": "no-store" } }

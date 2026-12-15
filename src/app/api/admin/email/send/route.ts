@@ -5,7 +5,8 @@ import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
-import { createAuditLog } from "@/lib/audit";
+import { createAuditLogStrict } from "@/lib/audit";
+import { adminAuditContext } from "@/lib/audit-context";
 import { isValidEmailAddress, normalizeEmailAddress, splitEmailList } from "@/lib/email/address";
 import { sanitizeEmailComposeHtml } from "@/lib/html-sanitize";
 import { sendEmailMessage, type OutgoingAttachment } from "@/lib/email/smtp-send";
@@ -152,6 +153,27 @@ export async function POST(request: NextRequest) {
         inReplyToId,
         attachments,
       });
+      try {
+        await createAuditLogStrict({
+          action: "email_send",
+          targetType: "email_message",
+          targetId: jobId,
+          targetLabel: subject.slice(0, 200),
+          detail: {
+            queued: true,
+            jobId,
+            account: normalizeEmailAddress(account.address),
+            to: to.length,
+            cc: cc.length,
+            bcc: bcc.length,
+            attachments: attachments.length,
+          },
+          ...adminAuditContext(admin, request),
+        });
+      } catch (error) {
+        apiConsole.error("[AdminEmail] 队列发送审计写入失败:", error);
+        return jsonError("AUDIT_UNAVAILABLE", "审计服务不可用，请稍后确认发送状态", 503);
+      }
       success = true;
       void processEmailSendJobs(1).catch((error) => {
         apiConsole.error("[AdminEmail] 队列发送任务立即处理失败:", error);
@@ -195,7 +217,7 @@ export async function POST(request: NextRequest) {
     });
 
     success = true;
-    await createAuditLog({
+    await createAuditLogStrict({
       action: "email_send",
       targetType: "email_message",
       targetId: result.messageId,
@@ -207,14 +229,7 @@ export async function POST(request: NextRequest) {
         bcc: bcc.length,
         attachments: attachments.length,
       },
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      authMethod: "session",
-      sessionJti: admin.jti ?? null,
-      adminId: admin.id,
-      request,
+      ...adminAuditContext(admin, request),
     });
 
     return NextResponse.json(
@@ -231,7 +246,7 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     apiConsole.error("[AdminEmail] 发送邮件失败:", error);
     if (admin) {
-      await createAuditLog({
+      await createAuditLogStrict({
         action: "email_send",
         targetType: "email_message",
         targetLabel: subject.slice(0, 200),
@@ -241,14 +256,7 @@ export async function POST(request: NextRequest) {
           to: 0,
           reason: (error instanceof Error ? error.message : String(error)).slice(0, 200),
         },
-        actorType: "ADMIN",
-        actorEmail: admin.email,
-        actorName: admin.name,
-        actorRole: admin.role,
-        authMethod: "session",
-        sessionJti: admin.jti ?? null,
-        adminId: admin.id,
-        request,
+        ...adminAuditContext(admin, request),
       }).catch(() => undefined);
     }
     if (success) {

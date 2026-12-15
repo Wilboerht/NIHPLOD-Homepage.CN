@@ -31,9 +31,9 @@ export async function POST(
         { status: 401 }
       );
     }
-    if (!hasAdminPermission(admin, "support:conversations:read")) {
+    if (!hasAdminPermission(admin, "support:conversations:write")) {
       return NextResponse.json(
-        { success: false, error: { code: "FORBIDDEN", message: "权限不足：客服会话查看" } },
+        { success: false, error: { code: "FORBIDDEN", message: "权限不足：客服会话操作" } },
         { status: 403 }
       );
     }

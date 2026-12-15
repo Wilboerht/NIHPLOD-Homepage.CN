@@ -6,6 +6,7 @@ import {
   getAdminPageRulePermissions,
 } from "@/lib/admin-page-permissions";
 import { adminNavItems } from "@/config/admin-nav";
+import { ADMIN_SECTIONS } from "@/config/admin-sections";
 
 function admin(role: string, permissionOverrides: string[] = []) {
   return { role, permissionOverrides };
@@ -212,8 +213,17 @@ describe("管理端页面权限映射", () => {
       const rulePermissions = new Set(getAdminPageRulePermissions(rule!));
       const navPermissions = item.permissionsAny ?? (item.permission ? [item.permission] : []);
       expect(navPermissions.length, `${item.href} 未声明权限`).toBeGreaterThan(0);
+      const sectionTabs = item.section ? ADMIN_SECTIONS[item.section].tabs : [];
+      const sectionPermissions = new Set<string>();
+      for (const tab of sectionTabs) {
+        for (const permission of tab.permissionsAny ?? (tab.permission ? [tab.permission] : [])) {
+          sectionPermissions.add(permission);
+        }
+      }
       for (const permission of navPermissions) {
-        expect(rulePermissions.has(permission), `${item.href} 规则未覆盖 ${permission}`).toBe(true);
+        const covered =
+          rulePermissions.has(permission) || sectionPermissions.has(permission);
+        expect(covered, `${item.href} 规则未覆盖 ${permission}`).toBe(true);
       }
     }
   });
@@ -240,7 +250,10 @@ describe("品牌动态页面权限", () => {
     ]);
     expect(getAdminPageRule("/admin/articles/a1/preview")?.allOf).toEqual(["articles:read"]);
     expect(getAdminPageRule("/admin/topics")?.allOf).toEqual(["articles:read"]);
-    expect(getAdminPageRule("/admin/topics/new")?.allOf).toEqual(["articles:write"]);
+    expect(getAdminPageRule("/admin/topics/new")?.allOf).toEqual([
+      "articles:read",
+      "articles:write",
+    ]);
     expect(getAdminPageRule("/admin/topics/t1/edit")?.allOf).toEqual([
       "articles:read",
       "articles:write",

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * OAuth Client 密钥轮换 API
  * POST /api/admin/oauth-clients/[id]/rotate-secret
  *
@@ -21,6 +21,7 @@ import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { apiConsole } from "@/lib/logger";
 import { z } from "zod";
 import { randomBytes } from "crypto";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -62,7 +63,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     const stepUpResponse = await requireAdminStepUp(request, admin);
     if (stepUpResponse) return stepUpResponse;
 
-    const body = await request.json();
+    const parsedBody = await parseAdminJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.data;
     const parsed = rotateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -77,13 +80,22 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     // 查找 client
     const client = await prisma.oAuthClient.findUnique({
       where: { id },
-      select: { id: true, clientId: true, name: true, clientSecret: true },
+      select: { id: true, clientId: true, name: true, clientSecret: true, isSystem: true },
     });
 
     if (!client) {
       return NextResponse.json(
         { success: false, error: { code: "NOT_FOUND", message: "Client 不存在" } },
         { status: 404 }
+      );
+    }
+    if (client.isSystem) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "SYSTEM_CLIENT_PROTECTED", message: "系统内置客户端不允许轮换密钥" },
+        },
+        { status: 403 }
       );
     }
 

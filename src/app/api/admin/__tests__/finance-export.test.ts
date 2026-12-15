@@ -17,6 +17,7 @@ vi.mock("@/lib/auth", () => ({
   checkAdminRateLimit: vi.fn().mockResolvedValue(null),
 }));
 vi.mock("@/lib/audit", () => ({ createAuditLogStrict: mocks.audit }));
+vi.mock("@/lib/admin-totp", () => ({ requireAdminStepUp: vi.fn().mockResolvedValue(null) }));
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     pointRedemption: { findMany: mocks.redemptionFindMany },

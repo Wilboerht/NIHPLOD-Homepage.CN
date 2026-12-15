@@ -128,6 +128,7 @@ function AdminJobsContent() {
   const canWriteJobs = canAdmin("jobs:write");
   const canDeleteJobs = canAdmin("jobs:delete");
   const canBatchDelete = canAdmin("jobs:batch-delete");
+  const canViewApplications = canAdmin("applications:read");
   // 无任何操作权限时不展示勾选列
   const canSelect = canWriteJobs || canDeleteJobs || canBatchDelete;
 
@@ -289,13 +290,22 @@ function AdminJobsContent() {
       width: "280px",
       render: (_, job) => (
         <div className="min-w-0">
-          <Link
-            href={editHref(job.id)}
-            className="block truncate font-medium text-ink transition-colors hover:text-brand-primary"
-            title={job.title}
-          >
-            {job.title}
-          </Link>
+          {canWriteJobs ? (
+            <Link
+              href={editHref(job.id)}
+              className="block truncate font-medium text-ink transition-colors hover:text-brand-primary"
+              title={job.title}
+            >
+              {job.title}
+            </Link>
+          ) : (
+            <span
+              className="block truncate font-medium text-ink"
+              title={job.title}
+            >
+              {job.title}
+            </span>
+          )}
           <p className="truncate text-xs text-ink-muted" title={job.titleEn}>
             {job.titleEn}
           </p>
@@ -352,13 +362,16 @@ function AdminJobsContent() {
       title: "申请",
       width: "90px",
       align: "center",
-      render: (_, job) => (
-        <Link href={`/admin/applications?jobId=${job.id}`} title={`查看 ${job.title} 的申请`}>
-          <Badge variant={job._count.applications > 0 ? "secondary" : "default"}>
-            {job._count.applications}
-          </Badge>
-        </Link>
-      ),
+      render: (_, job) =>
+        canViewApplications ? (
+          <Link href={`/admin/applications?jobId=${job.id}`} title={`查看 ${job.title} 的申请`}>
+            <Badge variant={job._count.applications > 0 ? "secondary" : "default"}>
+              {job._count.applications}
+            </Badge>
+          </Link>
+        ) : (
+          <span className="text-ink-muted">-</span>
+        ),
     },
     {
       key: "updatedAt",
@@ -530,12 +543,16 @@ function AdminJobsContent() {
                   )}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        href={editHref(job.id)}
-                        className="truncate font-medium text-ink transition-colors hover:text-brand-primary"
-                      >
-                        {job.title}
-                      </Link>
+                      {canWriteJobs ? (
+                        <Link
+                          href={editHref(job.id)}
+                          className="truncate font-medium text-ink transition-colors hover:text-brand-primary"
+                        >
+                          {job.title}
+                        </Link>
+                      ) : (
+                        <span className="truncate font-medium text-ink">{job.title}</span>
+                      )}
                       <Badge variant={job.published ? "success" : "default"}>
                         {job.published ? "已发布" : "草稿"}
                       </Badge>
@@ -548,12 +565,14 @@ function AdminJobsContent() {
                       </span>
                       <span>{JOB_TYPE_LABELS[job.type] || job.type || "-"}</span>
                       {job.salary && <span>{job.salary}</span>}
-                      <Link
-                        href={`/admin/applications?jobId=${job.id}`}
-                        className="hover:text-brand-primary hover:underline"
-                      >
-                        {job._count.applications} 份申请
-                      </Link>
+                      {canViewApplications && (
+                        <Link
+                          href={`/admin/applications?jobId=${job.id}`}
+                          className="hover:text-brand-primary hover:underline"
+                        >
+                          {job._count.applications} 份申请
+                        </Link>
+                      )}
                     </div>
                   </div>
                 </div>

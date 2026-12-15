@@ -4,7 +4,9 @@ import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { requireFreshAdminTotp } from "@/lib/admin-totp";
-import { createAuditLogStrict } from "@/lib/audit";
+import { beginAuditLog, finishAuditLog } from "@/lib/audit";
+import { adminAuditContext } from "@/lib/audit-context";
+import { parseAdminJsonBody } from "@/lib/request-body";
 import { apiConsole } from "@/lib/logger";
 import {
   EMAIL_PROVIDER,
@@ -91,7 +93,7 @@ export async function PUT(request: NextRequest) {
     const ownerError = ownerGuard(admin);
     if (ownerError) return ownerError;
     if (!admin) return jsonError("UNAUTHORIZED", "未授权", 401);
-    if (!hasAdminPermission(admin, "email:credentials:read")) {
+    if (!hasAdminPermission(admin, "email:accounts:write")) {
       return jsonError("FORBIDDEN", "权限不足：邮箱管理员凭据管理", 403);
     }
     if (!validateCSRFToken(request)) return csrfForbiddenResponse();
@@ -101,34 +103,49 @@ export async function PUT(request: NextRequest) {
       return jsonError("EMAIL_NOT_CONFIGURED", "邮件服务未配置加密密钥", 503);
     }
 
-    const parsed = UpdateSchema.safeParse(await request.json());
+    const parsedBody = await parseAdminJsonBody<unknown>(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = UpdateSchema.safeParse(parsedBody.data);
     if (!parsed.success) return jsonError("INVALID_PARAMS", "参数格式错误");
 
     const totpFailure = await requireFreshAdminTotp(admin.id, parsed.data.totpCode);
     if (totpFailure) return totpFailure;
 
-    const credential = await upsertEmailAdminCredential({
-      account: parsed.data.account,
-      password: parsed.data.password ?? null,
-      consoleUrl: parsed.data.consoleUrl ?? null,
-      adminId: admin.id,
-    });
-
-    await createAuditLogStrict({
+    const auditId = await beginAuditLog({
       action: "email_admin_credential_update",
       targetType: "email_admin_credential",
-      targetId: credential.id,
-      targetLabel: credential.account,
-      detail: { account: credential.account, passwordChanged: Boolean(parsed.data.password) },
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      authMethod: "totp",
-      sessionJti: admin.jti ?? null,
-      adminId: admin.id,
-      request,
+      targetLabel: parsed.data.account,
+      detail: {
+        account: parsed.data.account,
+        passwordChanged: Boolean(parsed.data.password),
+      },
+      ...adminAuditContext(admin, request, { authMethod: "totp" }),
     });
+    if (!auditId) {
+      return jsonError("AUDIT_UNAVAILABLE", "审计服务不可用，已拒绝更新凭据", 503);
+    }
+
+    let credential: Awaited<ReturnType<typeof upsertEmailAdminCredential>>;
+    try {
+      credential = await upsertEmailAdminCredential({
+        account: parsed.data.account,
+        password: parsed.data.password ?? null,
+        consoleUrl: parsed.data.consoleUrl ?? null,
+        adminId: admin.id,
+      });
+    } catch (error) {
+      await finishAuditLog(auditId, "FAILURE", { error: "UPSERT_FAILED" });
+      throw error;
+    }
+    await finishAuditLog(
+      auditId,
+      "SUCCESS",
+      {
+        account: credential.account,
+        passwordChanged: Boolean(parsed.data.password),
+      },
+      credential.id
+    );
 
     return NextResponse.json(
       {

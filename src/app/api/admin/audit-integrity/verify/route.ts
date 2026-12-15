@@ -8,7 +8,9 @@ import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { verifyAuditDay } from "@/lib/audit-integrity";
-import { createAuditLog } from "@/lib/audit";
+import { createAuditLogStrict } from "@/lib/audit";
+import { requireAdminStepUp } from "@/lib/admin-totp";
+import { parseAdminJsonBody } from "@/lib/request-body";
 import { apiConsole } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
 import { notifyAuditIntegrityFailure } from "@/lib/admin-alert";
@@ -38,10 +40,20 @@ export async function POST(request: NextRequest) {
       );
     }
     if (!validateCSRFToken(request)) return csrfForbiddenResponse();
-    const rateLimitResponse = await checkAdminRateLimit(request, "admin-read");
+    const rateLimitResponse = await checkAdminRateLimit(request, "audit-integrity:verify", admin.id);
     if (rateLimitResponse) return rateLimitResponse;
+    const stepUp = await requireAdminStepUp(request, admin);
+    if (stepUp) return stepUp;
 
-    const body = schema.parse(await request.json());
+    const parsedBody = await parseAdminJsonBody<unknown>(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = schema.parse(parsedBody.data);
+    if (body.stream === "sso" && !hasAdminPermission(admin, "sso:read")) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "权限不足：SSO 审计查看" } },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
     const result = await verifyAuditDay(body.stream, body.day);
 
     // 手工校验也必须落库并触发告警，否则页面状态永远停留在 PENDING/旧结果。
@@ -72,23 +84,31 @@ export async function POST(request: NextRequest) {
       ]);
     }
 
-    await createAuditLog({
-      action: "audit_integrity_verify",
-      targetType: "system",
-      targetId: `${body.stream}/${body.day}`,
-      targetLabel: `${body.stream} ${body.day}`,
-      outcome: result.verified ? "SUCCESS" : "FAILURE",
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      authMethod: "session",
-      sessionJti: admin.jti ?? null,
-      source: "WEB",
-      detail: { ...result },
-      adminId: admin.id,
-      request,
-    });
+    try {
+      await createAuditLogStrict({
+        action: "audit_integrity_verify",
+        targetType: "system",
+        targetId: `${body.stream}/${body.day}`,
+        targetLabel: `${body.stream} ${body.day}`,
+        outcome: result.verified ? "SUCCESS" : "FAILURE",
+        actorType: "ADMIN",
+        actorEmail: admin.email,
+        actorName: admin.name,
+        actorRole: admin.role,
+        authMethod: "step_up",
+        sessionJti: admin.jti ?? null,
+        source: "WEB",
+        detail: { ...result },
+        adminId: admin.id,
+        request,
+      });
+    } catch (error) {
+      apiConsole.error("[AuditIntegrity] 校验审计写入失败:", error);
+      return NextResponse.json(
+        { success: false, error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用" } },
+        { status: 503, headers: NO_STORE_HEADERS }
+      );
+    }
 
     return NextResponse.json({ success: true, data: result }, { headers: NO_STORE_HEADERS });
   } catch (error) {

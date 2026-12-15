@@ -1872,12 +1872,19 @@ export async function undoImportBatch(batchId: string): Promise<UndoResult> {
     webhookUpdates.clear();
   };
 
+  // 同一用户的负数（退款/冲正）行必须先于正数行撤销：正向行释放订单占用时
+  // 若仍有退款占用会抛 SpentOrderHasRefundsError 导致整批撤销永久卡住。
+  // 全局按 userId → amount 升序 → id 排序后再分块，保证跨分块仍满足先后顺序。
+  rows.sort(
+    (a, b) =>
+      a.row.userId!.localeCompare(b.row.userId!) ||
+      (a.row.amount ?? 0) - (b.row.amount ?? 0) ||
+      a.row.id.localeCompare(b.row.id)
+  );
+
   try {
     for (let offset = 0; offset < rows.length; offset += UNDO_CHUNK_SIZE) {
       const chunk = rows.slice(offset, offset + UNDO_CHUNK_SIZE);
-      chunk.sort(
-        (a, b) => a.row.userId!.localeCompare(b.row.userId!) || a.row.id.localeCompare(b.row.id)
-      );
       await prisma.$transaction(
         async (tx) => {
           const current = await tx.spentImportBatch.findUnique({

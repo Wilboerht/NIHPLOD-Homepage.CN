@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+﻿import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
 
 const {
@@ -34,6 +34,8 @@ vi.mock("@/lib/ba-certificate-proxy", () => ({
 
 vi.mock("@/lib/audit", () => ({
   createAuditLog: (...args: unknown[]) => mockCreateAuditLog(...args),
+  beginAuditLog: async (...args: unknown[]) => { await mockCreateAuditLog(...args); return "audit-1"; },
+  finishAuditLog: vi.fn().mockResolvedValue(true),
 }));
 
 vi.mock("@/lib/ba-certificate-notify", () => ({

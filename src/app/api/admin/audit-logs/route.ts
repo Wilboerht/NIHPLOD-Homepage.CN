@@ -153,6 +153,11 @@ export async function GET(request: NextRequest) {
         ...safe,
         actionLabel,
         targetLabel: log.targetLabel ? maskAuditText(log.targetLabel) : null,
+        targetId: typeof log.targetId === "string" ? maskIdentifier(log.targetId) : log.targetId,
+        requestId: null,
+        sessionJti: null,
+        adminId: null,
+        userId: null,
         reason: log.reason ? maskAuditText(log.reason) : null,
         actorName: log.actorName ? maskAuditText(log.actorName) : null,
         actorEmail: log.actorEmail ? maskIdentifier(log.actorEmail) : null,
@@ -162,6 +167,7 @@ export async function GET(request: NextRequest) {
           ? {
               ...log.admin,
               email: maskIdentifier(log.admin.email) ?? "-",
+              name: log.admin.name ? maskAuditText(log.admin.name) : log.admin.name,
             }
           : null,
       };

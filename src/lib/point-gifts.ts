@@ -555,13 +555,6 @@ export async function cancelRedemption(params: {
       const cancelNote = note?.trim() || null;
       const cancelledAt = new Date();
       const willRefund = redemption.user.status !== "DELETED";
-      if (willRefund && enforceDirectLimit) {
-        await consumeDirectLimitTx(tx, {
-          adminId: enforceDirectLimit.adminId,
-          kind: "refund",
-          amount: redemption.points,
-        });
-      }
       const claimed = await tx.pointRedemption.updateMany({
         where: { id: redemptionId, status: "PENDING" },
         data: {
@@ -573,6 +566,14 @@ export async function cancelRedemption(params: {
         },
       });
       if (claimed.count === 0) return { ok: false, code: "ALREADY_PROCESSED" };
+      // 仅在 CAS 抢到取消后才占用直连额度（失败返回会提交事务，必须放在 CAS 之后）
+      if (willRefund && enforceDirectLimit) {
+        await consumeDirectLimitTx(tx, {
+          adminId: enforceDirectLimit.adminId,
+          kind: "refund",
+          amount: redemption.points,
+        });
+      }
 
       await releaseRedemptionStock(tx, redemption.productId, redemption.stockDeducted);
       await recordRedemptionEvent(tx, {

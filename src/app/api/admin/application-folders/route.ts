@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
@@ -6,6 +6,7 @@ import { z } from "zod";
 import { apiConsole } from "@/lib/logger";
 import { beginAuditLog, finishAuditLog } from "@/lib/audit";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 // 创建分类夹 Schema
 const CreateFolderSchema = z.object({
@@ -92,7 +93,9 @@ export async function POST(request: NextRequest) {
       return csrfForbiddenResponse();
     }
 
-    const body = await request.json();
+    const parsedBody = await parseAdminJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.data;
     const parsed = CreateFolderSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

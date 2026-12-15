@@ -190,7 +190,8 @@ export async function buildRetentionPreview(options?: {
       entry.stream === "audit" ? await heldAuditRowsByDay(cutoff) : await heldSsoRowsByDay(cutoff);
 
     for (const item of days) {
-      const status = await getArchiveStatus(entry.stream, item.day);
+      // 保留期清理前必须重新做完整归档/备份文件校验（不得信任缓存锚点标记）
+      const status = await getArchiveStatus(entry.stream, item.day, { verify: "full" });
       const dayHeld = Math.min(item.count, heldByDay.get(item.day) ?? 0);
       // 未通过归档/备份校验的日期不参与删除，但不再阻断其他已验证日期。
       // eligible=0 的桶会在 worker 中被跳过，warnings 仅作为提示展示。

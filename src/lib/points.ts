@@ -164,6 +164,7 @@ export async function applyExternalSpentSync(
             source,
             createdAt: { gte: getUtc8DayStart() },
             spentDelta: { gt: 0 },
+            revertedAt: null,
           },
           _sum: { spentDelta: true },
         });
@@ -347,9 +348,24 @@ export async function applyExternalSpentSync(
     if ((error as { code?: string }).code === "P2002") {
       const duplicate = await prisma.spentSyncRecord?.findUnique({
         where: { userId_reference: { userId, reference } },
-        select: { id: true },
+        select: {
+          id: true,
+          requestedDelta: true,
+          spentDelta: true,
+          orderNoKey: true,
+          source: true,
+        },
       });
       if (duplicate) {
+        // 与正常幂等分支同口径：同一 reference 但金额/订单/来源不一致时视为冲突，
+        // 不能静默当重复上报吞掉（并发的修正请求可能携带不同载荷）。
+        if (
+          (duplicate.requestedDelta ?? duplicate.spentDelta) !== spentDelta ||
+          (duplicate.orderNoKey ?? null) !== normalizedOrder.orderNoKey ||
+          (duplicate.source !== null && duplicate.source !== source)
+        ) {
+          throw new SpentSyncReferenceConflictError();
+        }
         const user = await prisma.user.findUnique({
           where: { id: userId },
           select: { totalSpent: true, membershipLevel: true },

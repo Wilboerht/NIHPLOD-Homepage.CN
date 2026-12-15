@@ -372,6 +372,7 @@ describe("管理端 API 集成测试", () => {
     // 默认：无账户锁定（防止跨测试状态泄漏）
     mockPrisma.loginAttempt.count.mockResolvedValue(0);
     mockPrisma.loginAttempt.findFirst.mockResolvedValue(null);
+    mockPrisma.loginAttempt.findMany.mockResolvedValue([]);
     // 默认：TOTP 一次性消费成功（非重放）
     mockConsumeOnce.mockResolvedValue(true);
   });
@@ -440,10 +441,11 @@ describe("管理端 API 集成测试", () => {
     it("账户锁定应返回 429", async () => {
       mockValidateCSRFToken.mockReturnValue(true);
       // 模拟 5 次失败登录 → 锁定
-      mockPrisma.loginAttempt.count.mockResolvedValue(5);
-      mockPrisma.loginAttempt.findFirst.mockResolvedValue({
-        createdAt: new Date(), // 最近一次失败刚刚发生
-      });
+      mockPrisma.loginAttempt.findMany.mockResolvedValue(
+        Array.from({ length: 5 }, (_, index) => ({
+          createdAt: new Date(Date.now() - index * 1000),
+        }))
+      );
 
       const { POST } = await import("@/app/api/admin/login/route");
       const req = createRequest("/api/admin/login", {

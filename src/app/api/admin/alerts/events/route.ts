@@ -8,7 +8,11 @@ import { createAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { parseUtc8DateBoundary } from "@/lib/timezone";
 import { getActiveSystemAlertStates, listSystemAlertDismissals } from "@/lib/system-alert-state";
-import { canAccessSystemAlert, getSystemAlertDefinition } from "@/lib/system-alerts";
+import {
+  SYSTEM_ALERT_DEFINITIONS,
+  canAccessSystemAlert,
+  getSystemAlertDefinition,
+} from "@/lib/system-alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -75,8 +79,23 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const can = (permission: Parameters<typeof hasAdminPermission>[1]) =>
+      hasAdminPermission(admin, permission);
+    const allowedAlertKeys = SYSTEM_ALERT_DEFINITIONS.map((item) => item.key).filter((key) =>
+      canAccessSystemAlert(key, can)
+    );
+    if (params.alertKey && !allowedAlertKeys.includes(params.alertKey as never)) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "无权查看该告警" } },
+        { status: 403 }
+      );
+    }
     const where: Prisma.SystemAlertEventWhereInput = {
-      ...(params.alertKey ? { alertKey: params.alertKey } : {}),
+      alertKey: params.alertKey
+        ? params.alertKey
+        : allowedAlertKeys.length > 0
+          ? { in: allowedAlertKeys }
+          : { in: [] },
       ...(params.transition ? { transition: params.transition } : {}),
       ...(startDate || endDate
         ? {
@@ -172,7 +191,9 @@ export async function GET(request: NextRequest) {
             total,
             totalPages: Math.max(1, Math.ceil(total / params.pageSize)),
           },
-          activeStates: activeStates.map((state) => ({
+          activeStates: activeStates
+            .filter((state) => allowedAlertKeys.includes(state.key as never))
+            .map((state) => ({
             key: state.key,
             label: state.label,
             href: state.href,
@@ -183,13 +204,15 @@ export async function GET(request: NextRequest) {
             ),
             firstSeenAt: state.firstSeenAt?.toISOString() ?? null,
             lastSeenAt: state.lastSeenAt?.toISOString() ?? null,
-          })),
-          dismissals: dismissals.map((item) => ({
-            alertKey: item.alertKey,
-            count: item.count,
-            dismissedAt: item.dismissedAt.toISOString(),
-            scope: item.scope,
-          })),
+            })),
+          dismissals: dismissals
+            .filter((item) => allowedAlertKeys.includes(item.alertKey as never))
+            .map((item) => ({
+              alertKey: item.alertKey,
+              count: item.count,
+              dismissedAt: item.dismissedAt.toISOString(),
+              scope: item.scope,
+            })),
           generatedAt: new Date().toISOString(),
         },
       },

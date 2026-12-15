@@ -19,6 +19,13 @@ describe("email image proxy", () => {
     expect(isPublicIpAddress("::ffff:127.0.0.1")).toBe(false);
   });
 
+  it("拒绝展开/补零形式的私网 IPv6 地址", () => {
+    expect(isPublicIpAddress("0:0:0:0:0:0:0:1")).toBe(false);
+    expect(isPublicIpAddress("0000:0000:0000:0000:0000:0000:0000:0001")).toBe(false);
+    expect(isPublicIpAddress("0:0:0:0:0:ffff:7f00:1")).toBe(false);
+    expect(isPublicIpAddress("FD00:0000:0000:0000:0000:0000:0000:0001")).toBe(false);
+  });
+
   it("协议相对图片地址转为 https 代理 URL", () => {
     expect(buildEmailImageProxyUrl("//cdn.example.com/a.png")).toBe(
       `/api/admin/email/images/proxy?url=${encodeURIComponent("https://cdn.example.com/a.png")}`

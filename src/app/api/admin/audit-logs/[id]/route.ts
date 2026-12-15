@@ -7,7 +7,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
-import { getAuditLogById, createAuditLog } from "@/lib/audit";
+import { getAuditLogById, createAuditLogStrict } from "@/lib/audit";
 import { maskAuditDetail, maskAuditText, redactSensitiveAuditDetail } from "@/lib/audit-sanitize";
 import { maskIdentifier, maskIp } from "@/lib/mask-phone";
 import { hasAdminPermission } from "@/lib/admin-permissions";
@@ -75,31 +75,52 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           targetLabel: log.targetLabel ? maskAuditText(log.targetLabel) : null,
           reason: log.reason ? maskAuditText(log.reason) : null,
           actorEmail: log.actorEmail ? maskIdentifier(log.actorEmail) : null,
+          actorName: log.actorName ? maskAuditText(log.actorName) : null,
+          sessionJti: null,
+          requestId: null,
+          targetId: null,
           ipAddress: log.ipAddress ? maskIp(log.ipAddress) : null,
           userAgent: null,
-          admin: log.admin ? { ...log.admin, email: maskIdentifier(log.admin.email) ?? "-" } : null,
+          admin: log.admin
+            ? {
+                ...log.admin,
+                email: maskIdentifier(log.admin.email) ?? "-",
+                name: log.admin.name ? maskAuditText(log.admin.name) : log.admin.name,
+              }
+            : null,
         };
 
-    await createAuditLog({
-      action: "audit_log_detail_view",
-      targetType: "system",
-      targetId: log.id,
-      targetLabel: log.action,
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      authMethod: "session",
-      sessionJti: admin.jti ?? null,
-      source: "WEB",
-      detail: {
-        auditLogId: log.id,
-        viewedSensitive: canViewSensitive,
-        action: log.action,
-      },
-      adminId: admin.id,
-      request,
-    });
+    try {
+      await createAuditLogStrict({
+        action: "audit_log_detail_view",
+        targetType: "system",
+        targetId: log.id,
+        targetLabel: log.action,
+        actorType: "ADMIN",
+        actorEmail: admin.email,
+        actorName: admin.name,
+        actorRole: admin.role,
+        authMethod: canViewSensitive ? "step_up" : "session",
+        sessionJti: admin.jti ?? null,
+        source: "WEB",
+        detail: {
+          auditLogId: log.id,
+          viewedSensitive: canViewSensitive,
+          action: log.action,
+        },
+        adminId: admin.id,
+        request,
+      });
+    } catch (error) {
+      apiConsole.error("[AuditLogDetail] 查看审计写入失败，拒绝返回详情:", error);
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝查看" },
+        },
+        { status: 503, headers: NO_STORE_HEADERS }
+      );
+    }
 
     return NextResponse.json({ success: true, data: sanitized }, { headers: NO_STORE_HEADERS });
   } catch (error) {

@@ -87,12 +87,13 @@ export async function POST(request: NextRequest) {
     const missingIds = ids.filter((id) => !foundIds.has(id));
     const responseAdmins = [
       ...admins.map((admin) => {
-        const clientRole = resolveClientRole(client, admin.role, admin.permissions);
-        const clientPermissions = filterClientPermissions(
-          client,
-          admin.role,
-          admin.permissions
-        );
+        const active = admin.status === "ACTIVE" && !admin.deletedAt;
+        const clientRole = active
+          ? resolveClientRole(client, admin.role, admin.permissions)
+          : null;
+        const clientPermissions = active
+          ? filterClientPermissions(client, admin.role, admin.permissions)
+          : [];
         return {
           id: admin.id,
           role: admin.role,

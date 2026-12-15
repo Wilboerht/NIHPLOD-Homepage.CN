@@ -375,7 +375,7 @@ export async function processAndSaveAvatar(
  * 供需要自定义存储目标的调用方使用（如私有 bucket 直传）。
  */
 export async function processImageToWebp(buffer: Buffer): Promise<Buffer> {
-  return sharp(buffer)
+  return sharp(buffer, { limitInputPixels: 40_000_000 })
     .rotate()
     .resize({
       width: uploadConfig.maxWidth,

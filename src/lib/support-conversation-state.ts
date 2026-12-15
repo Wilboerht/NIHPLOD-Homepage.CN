@@ -137,6 +137,12 @@ export async function claimSupportConversation(
   });
   if (!current) throw new SupportStateConflict("会话不存在或已关闭");
   if (
+    current.status === SUPPORT_STATUS.CLOSED ||
+    current.status === SUPPORT_STATUS.AI_ACTIVE
+  ) {
+    throw new SupportStateConflict("仅人工待接待/接待中的会话可以接管");
+  }
+  if (
     current.status === SUPPORT_STATUS.HUMAN_REQUESTED &&
     !current.assignedAdminId &&
     current.handoffRequestedAt &&
@@ -169,6 +175,7 @@ export async function claimSupportConversation(
   const updated = await tx.supportConversation.updateMany({
     where: {
       id: input.conversationId,
+      status: { in: [SUPPORT_STATUS.HUMAN_REQUESTED, SUPPORT_STATUS.HUMAN_ACTIVE] },
       ...(typeof input.expectedStateVersion === "number"
         ? { stateVersion: input.expectedStateVersion }
         : {}),

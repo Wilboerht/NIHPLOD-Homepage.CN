@@ -17,6 +17,7 @@ import {
   normalizeOrderNo,
   releaseSpentOrderClaim,
   SpentOrderConflictError,
+  SpentOrderHasRefundsError,
 } from "@/lib/spent-order";
 import { enqueueNotification } from "@/lib/notification-outbox";
 import { SPENT_CHANNEL_LABELS, SPENT_STATUS_LABELS } from "@/lib/spent-adjustment-meta";
@@ -378,12 +379,22 @@ export async function undoApplication(params: {
       if (!result) throw new Error("SPENT_ADJUSTMENT_USER_MISSING");
       completedSync.push(result);
 
-      await releaseSpentOrderClaim(tx, {
+      const orderNoKey = application.orderNo ? normalizeOrderNo(application.orderNo) : null;
+      const released = await releaseSpentOrderClaim(tx, {
         userId: application.userId,
-        orderNoKey: application.orderNo ? normalizeOrderNo(application.orderNo) : null,
+        orderNoKey,
         source: "SPENT_ADJUSTMENT",
         referencePrefix: `manual:${applicationId}:`,
       });
+      if (!released) {
+        // 兼容历史迁移回填的占用记录（reference = legacy-adjustment:<id>）
+        await releaseSpentOrderClaim(tx, {
+          userId: application.userId,
+          orderNoKey,
+          source: "SPENT_ADJUSTMENT",
+          referencePrefix: `legacy-adjustment:${applicationId}`,
+        });
+      }
       return true;
     });
 
@@ -427,6 +438,13 @@ export async function undoApplication(params: {
         ok: false,
         code: "USER_DELETED",
         message: "用户已注销，不能撤销补录审核并回写积分/等级",
+      };
+    }
+    if (error instanceof SpentOrderHasRefundsError) {
+      return {
+        ok: false,
+        code: "ORDER_HAS_REFUNDS",
+        message: "该订单仍有退款占用，请先撤销对应退款后再撤销审核",
       };
     }
     apiConsole.error("[SpentAdjustment] 撤销审核异常:", error);

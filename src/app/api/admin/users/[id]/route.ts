@@ -371,7 +371,7 @@ export async function GET(request: NextRequest, context: RouteContext) {
               source: a.source,
               createdByAdminName: a.createdByAdmin?.name ?? null,
               reviewAmount: a.reviewAmount,
-              reviewNote: a.reviewNote,
+              reviewNote: canReadSensitive ? a.reviewNote : a.reviewNote ? "[已脱敏]" : null,
               createdAt: a.createdAt.toISOString(),
             })),
             total: adjustmentTotal,
@@ -649,25 +649,46 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
         );
       }
 
-      const saved = await prisma.user
-        .update({
-          where: { id },
+      // 条件更新防并发注销：已注销用户（DELETED 终态）不可被重新写入生日等 PII
+      const updateResult = await prisma.user
+        .updateMany({
+          where: { id, status: { not: "DELETED" } },
           data: birthdayData,
-          select: {
-            id: true,
-            phone: true,
-            status: true,
-            birthday: true,
-            birthdayLocked: true,
-            nickname: true,
-            avatar: true,
-            gender: true,
-          },
         })
         .catch(async (error) => {
           await finishAuditLog(auditId, "FAILURE", birthdayAudit);
           throw error;
         });
+      if (updateResult.count === 0) {
+        await finishAuditLog(auditId, "FAILURE", { ...birthdayAudit, code: "USER_DELETED" });
+        return NextResponse.json(
+          {
+            success: false,
+            error: { code: "USER_DELETED", message: "该用户已注销，状态不可恢复或修改" },
+          },
+          { status: 409 }
+        );
+      }
+      const saved = await prisma.user.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          phone: true,
+          status: true,
+          birthday: true,
+          birthdayLocked: true,
+          nickname: true,
+          avatar: true,
+          gender: true,
+        },
+      });
+      if (!saved) {
+        await finishAuditLog(auditId, "FAILURE", { ...birthdayAudit, code: "USER_MISSING" });
+        return NextResponse.json(
+          { success: false, error: { code: "NOT_FOUND", message: "用户不存在" } },
+          { status: 404 }
+        );
+      }
       updatedUser = saved;
       revalidateTag("user-profile", { expire: 0 });
       void sendProfileUpdateWebhook(saved.id, {

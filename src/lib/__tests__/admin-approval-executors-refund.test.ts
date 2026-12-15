@@ -18,6 +18,7 @@ vi.mock("@/lib/redemption-state-machine", () => ({
 
 vi.mock("@/lib/audit", () => ({
   createAuditLog: (...args: unknown[]) => createAuditMock(...args),
+  createAuditLogStrict: (...args: unknown[]) => createAuditMock(...args),
   createAuditLogTx: vi.fn(),
 }));
 

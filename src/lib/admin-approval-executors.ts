@@ -1,5 +1,5 @@
 import { prisma } from "./prisma";
-import { createAuditLog, createAuditLogTx, type AuditAction, type AuditTargetType } from "./audit";
+import { createAuditLogStrict, createAuditLogTx, type AuditAction, type AuditTargetType } from "./audit";
 import { adjustPoints } from "./points-ledger";
 import { cancelRedemption } from "./point-gifts";
 import { refundAfterSales } from "./redemption-state-machine";
@@ -85,24 +85,28 @@ async function writeExecutorAudit(params: {
   targetLabel?: string | null;
   detail?: Record<string, unknown>;
 }): Promise<void> {
-  await createAuditLog({
-    action: params.action,
-    targetType: params.targetType,
-    targetId: params.targetId ?? undefined,
-    targetLabel: params.targetLabel ?? undefined,
-    detail: {
-      ...params.detail,
-      approvalId: params.ctx.approvalId,
-      requesterId: params.ctx.requester.id,
-      approverId: params.ctx.approver.id,
-    },
-    actorType: "ADMIN",
-    actorEmail: params.ctx.approver.email ?? undefined,
-    actorName: params.ctx.approver.name ?? undefined,
-    actorRole: params.ctx.approver.role,
-    authMethod: "approval",
-    adminId: params.ctx.approver.id,
-  });
+  try {
+    await createAuditLogStrict({
+      action: params.action,
+      targetType: params.targetType,
+      targetId: params.targetId ?? undefined,
+      targetLabel: params.targetLabel ?? undefined,
+      detail: {
+        ...params.detail,
+        approvalId: params.ctx.approvalId,
+        requesterId: params.ctx.requester.id,
+        approverId: params.ctx.approver.id,
+      },
+      actorType: "ADMIN",
+      actorEmail: params.ctx.approver.email ?? undefined,
+      actorName: params.ctx.approver.name ?? undefined,
+      actorRole: params.ctx.approver.role,
+      authMethod: "approval",
+      adminId: params.ctx.approver.id,
+    });
+  } catch {
+    throw new AdminApprovalError("AUDIT_UNAVAILABLE", "审计写入失败，请人工核查审批执行结果", 500);
+  }
 }
 
 async function executePointsAdjust(ctx: ApprovalExecutorContext): Promise<ApprovalExecutorResult> {
@@ -252,16 +256,31 @@ async function executeSpentReviewApprove(
   const payload = spentReviewApprovePayloadSchema.parse(ctx.payload);
   const application = await prisma.spentAdjustmentApplication.findUnique({
     where: { id: payload.applicationId },
-    select: { id: true, userId: true, status: true, amountClaimed: true, reviewAmount: true },
+    select: {
+      id: true,
+      userId: true,
+      status: true,
+      amountClaimed: true,
+      reviewAmount: true,
+      createdByAdminId: true,
+    },
   });
   if (!application) throw new AdminApprovalError("TARGET_NOT_FOUND", "消费补录不存在", 404);
   if (application.status !== "PENDING") {
     throw new AdminApprovalError("STALE", "消费补录已处理，申请已过期", 409);
   }
+  if (application.createdByAdminId && application.createdByAdminId === ctx.requester.id) {
+    throw new AdminApprovalError(
+      "SELF_REVIEW_FORBIDDEN",
+      "不能通过审批审批自己代客提交的消费补录",
+      403
+    );
+  }
   assertSnapshot(ctx, {
     status: application.status,
     amountClaimed: application.amountClaimed,
     reviewAmount: application.reviewAmount,
+    createdByAdminId: application.createdByAdminId,
   });
 
   const result = await reviewApplication({

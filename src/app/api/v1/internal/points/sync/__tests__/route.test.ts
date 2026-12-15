@@ -1,4 +1,4 @@
-/**
+﻿/**
  * POST /api/v1/internal/points/sync 路由测试（2026-09 起仅同步消费额）
  * 覆盖：缺鉴权头 401、签名错误 401、参数校验 400（spentDelta 绝对值上限）、
  *       用户不存在 404、成功入账（含等级重算）、CAS 并发重试、
@@ -138,6 +138,10 @@ describe("POST /api/v1/internal/points/sync（消费额同步）", () => {
     txClient.spentOrderClaim.create.mockResolvedValue({});
     (prisma.spentSyncRecord.findUnique as ReturnType<typeof vi.fn>).mockResolvedValue({
       id: "rec-dup",
+      spentDelta: 150,
+      requestedDelta: 150,
+      orderNoKey: "MALL-ORDER-N001",
+      source: "MALL_SYNC",
     });
     (prisma.spentSyncRecord.aggregate as ReturnType<typeof vi.fn>).mockResolvedValue({
       _sum: { spentDelta: 0 },

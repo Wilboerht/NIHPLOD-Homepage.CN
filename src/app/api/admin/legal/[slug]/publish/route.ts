@@ -12,6 +12,7 @@ import {
   legalErrorResponse,
 } from "@/lib/legal-document-http";
 import { legalPublishRequestSchema, legalSlugSchema } from "@/schemas/legal";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -46,8 +47,9 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     const parsedSlug = legalSlugSchema.safeParse(slug);
     if (!parsedSlug.success) return illegalSlugResponse();
 
-    const body = await request.json();
-    const parsed = legalPublishRequestSchema.parse(body);
+    const rawBody = await parseAdminJsonBody<unknown>(request);
+    if (!rawBody.ok) return rawBody.response;
+    const parsed = legalPublishRequestSchema.parse(rawBody.data);
 
     const document = await publishLegalDocument({
       slug: parsedSlug.data,

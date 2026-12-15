@@ -1,4 +1,4 @@
-/**
+﻿/**
  * POST /api/admin/subsites/ba/certificates 鉴权测试
  *
  * 覆盖「提报证书」(mode=submit) 与「直接核发」(mode=issue)：
@@ -51,6 +51,8 @@ vi.mock("@/lib/ba-certificate-proxy", () => ({
 
 vi.mock("@/lib/audit", () => ({
   createAuditLog: (...args: unknown[]) => mockCreateAuditLog(...args),
+  beginAuditLog: async (...args: unknown[]) => { await mockCreateAuditLog(...args); return "audit-1"; },
+  finishAuditLog: vi.fn().mockResolvedValue(true),
 }));
 vi.mock("@/lib/ba-certificate-notify", () => ({
   notifyBaCertificateIssued: (...args: unknown[]) => mockNotifyBaCertificateIssued(...args),

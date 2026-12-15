@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import type { ReactNode } from "react";
 import { Clock, Copy, Eye, EyeOff, Fingerprint, Smartphone } from "lucide-react";
@@ -99,7 +99,7 @@ export function UserProfileCard({
         <div className="group grid grid-cols-[16px_minmax(0,1fr)_auto] items-start gap-2 py-2">
           <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
           <div className="min-w-0">
-            <p className="text-[11px] leading-4 text-ink-muted">手机号</p>
+            <p className="text-xs leading-4 text-ink-muted">手机号</p>
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <button
                 type="button"
@@ -164,7 +164,7 @@ export function UserProfileCard({
         <div className="group grid grid-cols-[16px_minmax(0,1fr)_auto] items-start gap-2 py-2">
           <Fingerprint className="mt-0.5 h-4 w-4 shrink-0 text-ink-muted" aria-hidden="true" />
           <div className="min-w-0">
-            <p className="text-[11px] leading-4 text-ink-muted">用户 ID</p>
+            <p className="text-xs leading-4 text-ink-muted">用户 ID</p>
             <button
               type="button"
               onClick={onCopyId}

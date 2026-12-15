@@ -31,8 +31,15 @@ vi.mock("@/lib/prisma", () => ({ prisma: prismaMock, default: prismaMock }));
 vi.mock("@/lib/admin-approval-executors", () => ({
   executeApprovalPolicy: executeApprovalPolicyMock,
 }));
-vi.mock("@/lib/audit", () => ({ createAuditLog: createAuditLogMock }));
-vi.mock("@/lib/alert-notify", () => ({ notifyOperationalEvent: notifyOperationalMock }));
+vi.mock("@/lib/audit", () => ({
+  createAuditLog: createAuditLogMock,
+  createAuditLogStrict: createAuditLogMock,
+  createAuditLogTx: createAuditLogMock,
+}));
+vi.mock("@/lib/alert-notify", () => ({
+  notifyOperationalEvent: notifyOperationalMock,
+  notifyWithCooldown: notifyOperationalMock,
+}));
 vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn(), log: vi.fn() },
 }));
@@ -202,6 +209,7 @@ describe("createApprovalRequest", () => {
       })
     );
     expect(createAuditLogMock).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({ action: "admin_approval_requested" })
     );
     expect(notifyOperationalMock).toHaveBeenCalledWith(

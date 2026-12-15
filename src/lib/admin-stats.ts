@@ -149,7 +149,13 @@ export async function getAdminBaseStats(
       getAdminBaPendingComplaints(admin),
       // 邮件同步异常数量很小，实时查询，避免跟随 5 分钟缓存导致仪表盘告警滞后
       canReadEmail
-        ? prisma.emailAccount.count({ where: { isEnabled: true, lastSyncError: { not: null } } })
+        ? prisma.emailAccount.count({
+            where: {
+              isEnabled: true,
+              lastSyncError: { not: null },
+              ...(admin.role === "owner" ? {} : { allowedRoles: { has: admin.role } }),
+            },
+          })
         : Promise.resolve(undefined),
     ]);
 

@@ -1,6 +1,6 @@
-# 账号自助注销方案（设计稿，未实现）
+# 账号自助注销方案（已实现）
 
-> 状态：方案评审用，尚未开发。本文件描述目标流程、数据处置口径与实现拆分，供产品/法务/研发确认后再进入排期。
+> 状态：已实现。核心逻辑见 `src/lib/account-deletion.ts`、`src/lib/account-deletion-requests.ts`；入口包含主站 `/api/user/account/deletion`、OAuth `/api/oauth/account/deletion` 与管理端 `/api/admin/account-deletions`（队列/重试/取消），持有租约 `leaseToken`、执行标记 `subsitesPurgedAt` 与申请手机号哈希 `phoneHash`。
 
 ## 1. 背景与目标
 

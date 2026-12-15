@@ -311,6 +311,17 @@ export async function PATCH(
       );
     }
 
+    if (
+      conversation.assignedAdminId &&
+      conversation.assignedAdminId !== admin.id &&
+      admin.role !== "owner"
+    ) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "只能操作自己接待的会话" } },
+        { status: 403 }
+      );
+    }
+
     const closing = parsed.data.action === "close";
     // 幂等：重复结束/重复恢复 AI 不再追加系统消息
     if (closing && conversation.status === SUPPORT_STATUS.CLOSED) {

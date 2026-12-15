@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -8,6 +8,7 @@ import { maskPhone } from "@/lib/mask-phone";
 import { parseAdminDateRange } from "@/lib/admin-list-date-range";
 import { escapeCSV } from "@/lib/csv";
 import { createAuditLogStrict } from "@/lib/audit";
+import { requireAdminStepUp } from "@/lib/admin-totp";
 import { apiConsole } from "@/lib/logger";
 import { POINT_LEDGER_SOURCE_LABELS, POINT_LEDGER_TYPE_LABELS } from "@/lib/point-meta";
 
@@ -44,6 +45,8 @@ export async function GET(request: NextRequest) {
     }
     const limited = await checkAdminRateLimit(request, "admin-read", admin.id);
     if (limited) return limited;
+    const stepUp = await requireAdminStepUp(request, admin);
+    if (stepUp) return stepUp;
 
     const { searchParams } = new URL(request.url);
     const parsed = querySchema.safeParse({
@@ -91,7 +94,7 @@ export async function GET(request: NextRequest) {
     const rows = await prisma.pointLedger.findMany({
       where,
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-      take: 5000,
+      take: 5001,
       select: {
         id: true,
         type: true,
@@ -106,10 +109,13 @@ export async function GET(request: NextRequest) {
       },
     });
 
+    const truncated = rows.length > 5000;
+    if (truncated) rows.length = 5000;
+
     await createAuditLogStrict({
       action: "points_ledger_export",
       targetType: "point_ledger",
-      detail: { filters: parsed.data, count: rows.length, pii: "masked" },
+      detail: { filters: parsed.data, count: rows.length, truncated, pii: "masked" },
       adminId: admin.id,
       actorType: "ADMIN",
       actorEmail: admin.email,

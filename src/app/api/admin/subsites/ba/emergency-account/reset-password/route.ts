@@ -4,8 +4,8 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { baActorRequest } from "@/lib/ba-certificate-proxy";
 import { mapBaError } from "@/lib/ba-complaints";
-import { createAuditLog } from "@/lib/audit";
-import { logger } from "@/lib/logger";
+import { beginAuditLog, finishAuditLog } from "@/lib/audit";
+import { adminAuditContext } from "@/lib/audit-context";
 
 export const dynamic = "force-dynamic";
 
@@ -26,8 +26,9 @@ function jsonError(code: string, message: string, status: number): NextResponse 
  * 主站 BA 看板：重置 BA 应急账号密码
  * POST /api/admin/subsites/ba/emergency-account/reset-password
  *
- * 权限：ba:admin（owner 天然拥有）+ step-up TOTP。
+ * 权限：ba:admin（owner 天然拥有）+ step-up TOTP；
  * 新密码由 BA 生成，只在本次响应返回一次，主站不落库、不写日志。
+ * 审计在调用 BA 前严格预写（fail-closed），写入失败时不返回新密码。
  */
 export async function POST(request: NextRequest) {
   const admin = await verifyAuth(request);
@@ -42,6 +43,17 @@ export async function POST(request: NextRequest) {
   const stepUpResponse = await requireAdminStepUp(request, admin);
   if (stepUpResponse) return stepUpResponse;
 
+  const auditId = await beginAuditLog({
+    action: "ba_emergency_password_reset",
+    targetType: "ba_emergency_account",
+    targetLabel: "emergency-account",
+    detail: { reset: true },
+    ...adminAuditContext(admin, request, { authMethod: "step_up" }),
+  });
+  if (!auditId) {
+    return jsonError("AUDIT_UNAVAILABLE", "审计服务不可用，已拒绝重置应急密码", 503);
+  }
+
   const result = await baActorRequest<ResetEmergencyPasswordData>(
     admin,
     "/api/internal/admin/emergency-account/reset-password",
@@ -51,22 +63,16 @@ export async function POST(request: NextRequest) {
       timeoutMs: 8000,
     }
   );
-  if (!result.ok) return mapBaError(result);
+  if (!result.ok) {
+    await finishAuditLog(auditId, "FAILURE", { errorCode: result.code });
+    return mapBaError(result);
+  }
 
-  await createAuditLog({
-    action: "ba_emergency_password_reset",
-    targetType: "ba_emergency_account",
-    targetId: result.data.username,
-    targetLabel: result.data.username,
-    detail: { tokenVersion: result.data.tokenVersion },
-    actorType: "ADMIN",
-    actorEmail: admin.email,
-    actorName: admin.name,
-    actorRole: admin.role,
-    adminId: admin.id,
-    request,
-  }).catch((error) =>
-    logger.error("[BAEmergencyAccount] 主站审计写入失败", { error: String(error) })
+  await finishAuditLog(
+    auditId,
+    "SUCCESS",
+    { tokenVersion: result.data.tokenVersion },
+    result.data.username
   );
 
   return NextResponse.json(

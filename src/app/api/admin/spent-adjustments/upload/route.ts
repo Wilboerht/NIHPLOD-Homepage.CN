@@ -16,6 +16,8 @@ import { apiConsole } from "@/lib/logger";
 import { uploadSpentProofFile, isSpentProofMultipartTooLarge } from "@/lib/spent-adjustment-files";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import { isBodyTooLargeError, payloadTooLargeResponse, readFormDataBody } from "@/lib/request-body";
+import { beginAuditLog, finishAuditLog } from "@/lib/audit";
+import { adminAuditContext } from "@/lib/audit-context";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -99,13 +101,32 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const auditId = await beginAuditLog({
+      action: "admin_upload_spent_proof",
+      targetType: "user",
+      targetId: userId,
+      detail: { size: file.size, type: file.type },
+      ...adminAuditContext(admin, request),
+    });
+    if (!auditId) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝上传凭证" },
+        },
+        { status: 503 }
+      );
+    }
+
     const result = await uploadSpentProofFile(file, userId);
     if (!result.ok) {
+      await finishAuditLog(auditId, "FAILURE", { errorCode: result.code });
       return NextResponse.json(
         { success: false, error: { code: result.code, message: result.message } },
         { status: result.status }
       );
     }
+    await finishAuditLog(auditId, "SUCCESS", { size: file.size, type: file.type });
 
     return NextResponse.json({
       success: true,

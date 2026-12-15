@@ -19,28 +19,25 @@ export async function checkAdminLockout(
   // 失败记录滑出窗口后计数归零，锁定会被提前解除（30 分钟锁定最多只生效 15 分钟）。
   // 与用户侧 checkAccountLockout 同口径（lib/auth-security.ts）
   const effectiveWindowMs = Math.max(ADMIN_WINDOW_MS, ADMIN_LOCKOUT_MS);
-  const windowStart = new Date(Date.now() - effectiveWindowMs);
-  const failedAttempts = await prisma.loginAttempt.count({
-    where: {
-      identifier,
-      type: "admin",
-      success: false,
-      createdAt: { gte: windowStart },
-    },
+  const recentFailures = await prisma.loginAttempt.findMany({
+    where: { identifier, type: "admin", success: false },
+    orderBy: { createdAt: "desc" },
+    take: ADMIN_MAX_ATTEMPTS,
+    select: { createdAt: true },
   });
-
-  if (failedAttempts >= ADMIN_MAX_ATTEMPTS) {
-    const lastFailed = await prisma.loginAttempt.findFirst({
-      where: { identifier, type: "admin", success: false, createdAt: { gte: windowStart } },
-      orderBy: { createdAt: "desc" },
-    });
-    if (lastFailed) {
-      const remainingMs = lastFailed.createdAt.getTime() + ADMIN_LOCKOUT_MS - Date.now();
-      if (remainingMs > 0) {
-        return { locked: true, remainingMinutes: Math.ceil(remainingMs / 60 / 1000) };
-      }
-    }
+  if (recentFailures.length < ADMIN_MAX_ATTEMPTS) {
+    return { locked: false, remainingMinutes: 0 };
   }
-
+  const latest = recentFailures[0].createdAt.getTime();
+  const thresholdFailure = recentFailures[ADMIN_MAX_ATTEMPTS - 1].createdAt.getTime();
+  // 达到阈值的这一批失败必须发生在有效计数窗口内（相对触发时刻），
+  // 之后按最近一次失败计算锁定期限，且不再受旧失败滑出窗口影响。
+  if (latest - thresholdFailure > effectiveWindowMs) {
+    return { locked: false, remainingMinutes: 0 };
+  }
+  const remainingMs = latest + ADMIN_LOCKOUT_MS - Date.now();
+  if (remainingMs > 0) {
+    return { locked: true, remainingMinutes: Math.ceil(remainingMs / 60 / 1000) };
+  }
   return { locked: false, remainingMinutes: 0 };
 }

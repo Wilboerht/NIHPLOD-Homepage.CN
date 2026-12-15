@@ -10,8 +10,9 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { prisma } from "@/lib/prisma";
-import { createAuditLog } from "@/lib/audit";
+import { createAuditLogStrict } from "@/lib/audit";
 import { createAuditExportJob } from "@/lib/audit-export";
+import { parseAdminJsonBody } from "@/lib/request-body";
 import { apiConsole } from "@/lib/logger";
 import { parseUtc8DateBoundary } from "@/lib/timezone";
 
@@ -98,7 +99,9 @@ export async function POST(request: NextRequest) {
     const stepUp = await requireAdminStepUp(request, admin);
     if (stepUp) return stepUp;
 
-    const body = createSchema.parse(await request.json());
+    const parsedBody = await parseAdminJsonBody<unknown>(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = createSchema.parse(parsedBody.data);
     const rawStartDate = body.filters.startDate;
     const rawEndDate = body.filters.endDate;
     if (typeof rawStartDate === "string" && rawStartDate && !parseUtc8DateBoundary(rawStartDate, false)) {
@@ -132,29 +135,41 @@ export async function POST(request: NextRequest) {
       filters,
     });
 
-    await createAuditLog({
-      action: "audit_log_export",
-      targetType: "system",
-      targetId: job.id,
-      outcome: "SUCCESS",
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      authMethod: "step_up",
-      sessionJti: admin.jti ?? null,
-      source: "WEB",
-      reason: body.reason ?? "导出审计日志",
-      detail: {
-        phase: "requested",
-        jobId: job.id,
-        stream: body.stream,
-        format: body.format,
-        filters,
-      },
-      adminId: admin.id,
-      request,
-    });
+    try {
+      await createAuditLogStrict({
+        action: "audit_log_export",
+        targetType: "system",
+        targetId: job.id,
+        outcome: "SUCCESS",
+        actorType: "ADMIN",
+        actorEmail: admin.email,
+        actorName: admin.name,
+        actorRole: admin.role,
+        authMethod: "step_up",
+        sessionJti: admin.jti ?? null,
+        source: "WEB",
+        reason: body.reason ?? "导出审计日志",
+        detail: {
+          phase: "requested",
+          jobId: job.id,
+          stream: body.stream,
+          format: body.format,
+          filters,
+        },
+        adminId: admin.id,
+        request,
+      });
+    } catch (error) {
+      apiConsole.error("[AuditExport] 导出申请审计写入失败，取消任务:", error);
+      await prisma.auditExportJob.delete({ where: { id: job.id } }).catch(() => {});
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝导出" },
+        },
+        { status: 503, headers: NO_STORE_HEADERS }
+      );
+    }
 
     return NextResponse.json(
       { success: true, data: { id: job.id, status: job.status } },

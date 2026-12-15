@@ -144,7 +144,13 @@ const SENT_PAYLOAD_SCRUB_EVENTS = new Set([
   "contact_message",
   "job_application",
   "spent_application",
+  "spent_submitted",
+  "spent_review_result",
+  "spent_review_undo",
   "redemption_created",
+  "redemption_status",
+  "redemption_shipped",
+  "support_advisor_reply",
   // 告警/审批/BA 通知同样可能含手机号、邮箱、举报联系方式；发送成功后立即清空
   "alert_notification",
   "approval_notification",
@@ -152,8 +158,10 @@ const SENT_PAYLOAD_SCRUB_EVENTS = new Set([
 ]);
 
 function successPiiScrub(row: ClaimedRow): Record<string, unknown> {
-  // DEAD/SKIPPED 仍保留 payload 以支持管理端重试；仅 SENT 时额外脱敏
-  if (SENT_PAYLOAD_SCRUB_EVENTS.has(row.eventType)) return { payload: {} };
+  // DEAD/SKIPPED 仍保留 payload 以支持管理端重试；仅 SENT 时立即脱敏 PII 副本
+  if (SENT_PAYLOAD_SCRUB_EVENTS.has(row.eventType) || row.channel === "SMS") {
+    return { payload: {}, recipient: Prisma.JsonNull };
+  }
   return terminalPiiScrub(row);
 }
 

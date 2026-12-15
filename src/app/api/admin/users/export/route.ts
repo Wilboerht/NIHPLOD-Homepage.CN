@@ -141,10 +141,14 @@ export async function GET(request: NextRequest) {
     const canReadSensitive = hasAdminPermission(admin, "users:sensitive:read");
     const canReadAdvisor = hasAdminPermission(admin, "advisor:users:read");
     const canReadAdvisorReport = hasAdminPermission(admin, "advisor:report:read");
+    const canReadAdvisorProfile = hasAdminPermission(admin, "advisor:profile:read");
+    const canReadSupportChat = hasAdminPermission(admin, "support:conversations:read");
     const normalized = normalizeUserExportGroups(
       includeRaw,
       canReadAdvisor,
-      canReadAdvisorReport
+      canReadAdvisorReport,
+      canReadAdvisorProfile,
+      canReadSupportChat
     );
     if (normalized.invalid.length > 0) {
       return NextResponse.json(
@@ -156,6 +160,18 @@ export async function GET(request: NextRequest) {
           },
         },
         { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (normalized.forbidden.length > 0) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "FORBIDDEN",
+            message: `权限不足：无法导出 ${normalized.forbidden.join(", ")}`,
+          },
+        },
+        { status: 403, headers: NO_STORE_HEADERS }
       );
     }
     if (normalized.requestedAdvisor && !canReadAdvisor) {

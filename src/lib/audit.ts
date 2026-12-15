@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 审计日志服务
  * 记录管理端关键操作，便于追溯和合规审计
  */
@@ -44,6 +44,8 @@ export type AuditAction =
   | "update_article"
   | "delete_article"
   | "delete_article_media"
+  | "delete_uploaded_media"
+  | "admin_upload_spent_proof"
   | "create_collection"
   | "update_collection"
   | "delete_collection"
@@ -209,6 +211,7 @@ export type AuditAction =
   | "break_glass_view"
   | "admin_login_failed"
   | "admin_totp_failed"
+  | "admin_totp_reset_cli"
   | "amap_config_view"
   | "spent_receipt_view"
   | "spent_proof_public_purge"
@@ -321,6 +324,8 @@ export const AUDIT_ACTIONS = [
   "update_article",
   "delete_article",
   "delete_article_media",
+  "delete_uploaded_media",
+  "admin_upload_spent_proof",
   "create_collection",
   "update_collection",
   "delete_collection",
@@ -486,6 +491,7 @@ export const AUDIT_ACTIONS = [
   "device_force_logout",
   "admin_login_failed",
   "admin_totp_failed",
+  "admin_totp_reset_cli",
   "amap_config_view",
   "spent_receipt_view",
   "spent_proof_public_purge",
@@ -530,6 +536,7 @@ export const AUDIT_ACTIONS = [
   "email_admin_credential_update",
   "email_sync_manual",
   "email_attachment_repair",
+  "admin_stats_refresh",
 ] as const;
 
 export const AUDIT_TARGET_TYPES = [
@@ -563,6 +570,7 @@ export const AUDIT_TARGET_TYPES = [
   "point_campaign",
   "audit_hold",
   "audit_retention",
+  "notification",
   "notification_route",
   "support_conversation",
   "legal_document",
@@ -774,13 +782,30 @@ export async function finishAuditLog(
   targetId?: string
 ): Promise<boolean> {
   try {
+    let mergedDetail: Record<string, unknown> | undefined;
+    if (detail) {
+      const existing =
+        typeof prisma.auditLog.findFirst === "function"
+          ? await prisma.auditLog.findFirst({
+              where: { id },
+              select: { detail: true },
+            })
+          : null;
+      const previous =
+        existing?.detail &&
+        typeof existing.detail === "object" &&
+        !Array.isArray(existing.detail)
+          ? (existing.detail as Record<string, unknown>)
+          : {};
+      mergedDetail = { ...previous, ...detail };
+    }
     const result = await prisma.auditLog.updateMany({
       where: { id },
       data: {
         outcome,
         finalizedAt: new Date(),
         ...(targetId ? { targetId } : {}),
-        ...(detail ? { detail: prepareDetail(detail) } : {}),
+        ...(mergedDetail ? { detail: prepareDetail(mergedDetail) } : {}),
       },
     });
     return result.count > 0;

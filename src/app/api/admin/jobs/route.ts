@@ -91,13 +91,16 @@ export async function GET(request: NextRequest) {
     // 查询总数
     const total = await prisma.job.count({ where });
 
-    // 查询列表（附带申请数，列表页展示并链接到简历管理）
+    // 查询列表（仅在具备 applications:read 时附带申请数，避免泄露招聘进度）
+    const canReadApplications = hasAdminPermission(admin, "applications:read");
     const items = await prisma.job.findMany({
       where,
       orderBy: [{ order: "asc" }, { createdAt: "desc" }, { id: "asc" }],
       skip: (page - 1) * pageSize,
       take: pageSize,
-      include: { _count: { select: { applications: true } } },
+      ...(canReadApplications
+        ? { include: { _count: { select: { applications: true } } } }
+        : {}),
     });
 
     return NextResponse.json({
@@ -105,6 +108,12 @@ export async function GET(request: NextRequest) {
       data: {
         items: items.map((item) => ({
           ...item,
+          _count: {
+            applications:
+              canReadApplications && "_count" in item && item._count
+                ? (item._count as { applications: number }).applications
+                : 0,
+          },
           createdAt: item.createdAt.toISOString(),
           updatedAt: item.updatedAt.toISOString(),
         })),

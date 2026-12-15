@@ -25,6 +25,8 @@ export interface AdminUser {
   permissionOverrides?: string[];
   /** 解析后的有效权限点（owner 为全部） */
   permissions?: string[];
+  /** 当前会话 jti（用于审计会话关联） */
+  jti?: string;
 }
 
 /**

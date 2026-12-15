@@ -1,11 +1,11 @@
-import { createHash, randomUUID } from "crypto";
+﻿import { createHash, randomUUID } from "crypto";
 import type { AdminApprovalRequest, AdminApprovalStatus } from "@/generated/prisma/client";
 import type { AdminUser } from "@/types/auth";
 import { prisma } from "./prisma";
 import type { Prisma } from "@/generated/prisma/client";
 import { stableStringify } from "./audit-chain";
 import { toInputJson } from "./prisma-json";
-import { createAuditLog } from "./audit";
+import { createAuditLog, createAuditLogStrict, createAuditLogTx } from "./audit";
 import { hasAdminPermission } from "./admin-permissions";
 import { requireFreshAdminTotp } from "./admin-totp";
 import { notifyOperationalEvent, notifyWithCooldown } from "./alert-notify";
@@ -114,15 +114,22 @@ async function writeApprovalAudit(
   input: Parameters<typeof createAuditLog>[0],
   approvalId: string
 ): Promise<void> {
-  const ok = await createAuditLog(input);
-  if (ok) return;
-  apiConsole.error("[AdminApproval] 审计写入失败:", input.action, approvalId);
-  notifyApprovalEvent(
-    "approval.audit_failed",
-    `${approvalId}:audit-failed:${input.action}`,
-    "审批审计写入失败",
-    [`- 审批单：${approvalId}`, `- 动作：${input.action}`, "- 请核查审计链与业务执行结果"]
-  );
+  try {
+    await createAuditLogStrict(input);
+  } catch (error) {
+    apiConsole.error("[AdminApproval] 审计写入失败:", input.action, approvalId, error);
+    notifyApprovalEvent(
+      "approval.audit_failed",
+      `${approvalId}:audit-failed:${input.action}`,
+      "审批审计写入失败",
+      [`- 审批单：${approvalId}`, `- 动作：${input.action}`, "- 请核查审计链与业务执行结果"]
+    );
+    throw new AdminApprovalError(
+      "AUDIT_UNAVAILABLE",
+      "审计写入失败，已中止审批后续动作，请核查后重试",
+      500
+    );
+  }
 }
 
 async function resolveApprovalTarget(
@@ -214,6 +221,7 @@ async function resolveApprovalTarget(
           status: true,
           amountClaimed: true,
           reviewAmount: true,
+          createdByAdminId: true,
           user: { select: { nickname: true, phone: true } },
         },
       });
@@ -226,6 +234,17 @@ async function resolveApprovalTarget(
       if (policy.key === "spent.review.undo" && application.status !== "APPROVED") {
         throw new AdminApprovalError("TARGET_NOT_APPROVED", "仅已通过的消费补录可撤销", 409);
       }
+      if (
+        policy.key === "spent.review.approve" &&
+        application.createdByAdminId &&
+        application.createdByAdminId === requester.id
+      ) {
+        throw new AdminApprovalError(
+          "SELF_REVIEW_FORBIDDEN",
+          "不能通过审批审批自己代客提交的消费补录",
+          403
+        );
+      }
       return {
         targetType: "spent_adjustment",
         targetId: application.id,
@@ -234,6 +253,7 @@ async function resolveApprovalTarget(
           status: application.status,
           amountClaimed: application.amountClaimed,
           reviewAmount: application.reviewAmount,
+          createdByAdminId: application.createdByAdminId,
         },
         approvalRequired:
           policy.key === "spent.review.undo" ||
@@ -754,7 +774,7 @@ export async function createApprovalRequest(input: CreateApprovalRequestInput) {
       }
     }
 
-    return tx.adminApprovalRequest.create({
+    const created = await tx.adminApprovalRequest.create({
       data: {
         policyKey: policy.key,
         action: policy.action,
@@ -773,34 +793,34 @@ export async function createApprovalRequest(input: CreateApprovalRequestInput) {
         expiresAt,
       },
     });
-  });
-
-  await createAuditLog({
-    action: "admin_approval_requested",
-    targetType: "system",
-    targetId: request.id,
-    targetLabel: policy.label,
-    detail: {
-      approvalId: request.id,
-      policyKey: policy.key,
-      action: policy.action,
-      executionMode: policy.executionMode,
-      targetType: target.targetType,
-      targetId: target.targetId,
-      targetLabel: target.targetLabel,
-      payloadHash,
-      reason,
-      requesterId: input.admin.id,
-      requesterPermission: requesterPermissionSnapshot,
-      expiresAt: expiresAt.toISOString(),
-    },
-    actorType: "ADMIN",
-    actorEmail: input.admin.email,
-    actorName: input.admin.name,
-    actorRole: input.admin.role,
-    authMethod: "session",
-    sessionJti: null,
-    adminId: input.admin.id,
+    await createAuditLogTx(tx, {
+      action: "admin_approval_requested",
+      targetType: "system",
+      targetId: created.id,
+      targetLabel: policy.label,
+      detail: {
+        approvalId: created.id,
+        policyKey: policy.key,
+        action: policy.action,
+        executionMode: policy.executionMode,
+        targetType: target.targetType,
+        targetId: target.targetId,
+        targetLabel: target.targetLabel,
+        payloadHash,
+        reason,
+        requesterId: input.admin.id,
+        requesterPermission: requesterPermissionSnapshot,
+        expiresAt: expiresAt.toISOString(),
+      },
+      actorType: "ADMIN",
+      actorEmail: input.admin.email,
+      actorName: input.admin.name,
+      actorRole: input.admin.role,
+      authMethod: "session",
+      sessionJti: input.admin.jti ?? null,
+      adminId: input.admin.id,
+    });
+    return created;
   });
 
   const summary = buildApprovalSummary({
@@ -977,7 +997,7 @@ async function markExpired(request: AdminApprovalRequest): Promise<void> {
     data: { status: "EXPIRED", error: "审批已过期", leaseToken: null, heartbeatAt: null },
   });
   if (updated.count === 0) return;
-  await createAuditLog({
+  await createAuditLogStrict({
     action: "admin_approval_expired",
     targetType: "system",
     targetId: request.id,
@@ -1102,7 +1122,7 @@ async function executeApprovedRequest(
     });
     if (completed.count === 0) {
       // 业务副作用可能已完成，但租约已被超时任务回收：不能谎报成功。
-      await createAuditLog({
+      await createAuditLogStrict({
         action: "admin_approval_result_unknown",
         targetType: "system",
         targetId: request.id,
@@ -1122,7 +1142,7 @@ async function executeApprovedRequest(
         error: "执行结果未知（执行租约丢失），请核查业务结果后再决定是否重试",
       };
     }
-    await createAuditLog({
+    await createAuditLogStrict({
       action: "admin_approval_executed",
       targetType: "system",
       targetId: request.id,
@@ -1157,7 +1177,7 @@ async function executeApprovedRequest(
       },
     });
     if (failed.count === 0) {
-      await createAuditLog({
+      await createAuditLogStrict({
         action: "admin_approval_result_unknown",
         targetType: "system",
         targetId: request.id,
@@ -1177,7 +1197,7 @@ async function executeApprovedRequest(
         error: "执行结果未知（执行租约丢失），请核查业务结果后再决定是否重试",
       };
     }
-    await createAuditLog({
+    await createAuditLogStrict({
       action: isStale ? "admin_approval_stale" : "admin_approval_execution_failed",
       targetType: "system",
       targetId: request.id,
@@ -1274,7 +1294,7 @@ export async function retryApprovalRequest(input: ApprovalDecisionInput) {
       );
     }
     if (!approverActive) {
-      await prisma.adminApprovalRequest.updateMany({
+      const reassigned = await prisma.adminApprovalRequest.updateMany({
         where: { id: request.id, status: "EXECUTION_FAILED" },
         data: {
           approverId: input.admin.id,
@@ -1286,6 +1306,9 @@ export async function retryApprovalRequest(input: ApprovalDecisionInput) {
             : `原审批人失效，由 ${input.admin.name} 接管重试`,
         },
       });
+      if (reassigned.count === 0) {
+        throw new AdminApprovalError("INVALID_STATUS", "审批申请已被处理", 409);
+      }
       await writeApprovalAudit(
         {
           action: "admin_approval_reassigned",
@@ -1618,7 +1641,7 @@ async function markApprovedExecutionFailed(
     },
   });
   if (updated.count === 0) return false;
-  await createAuditLog({
+  await createAuditLogStrict({
     action: "admin_approval_execution_failed",
     targetType: "system",
     targetId: requestId,
@@ -1775,7 +1798,7 @@ export async function expirePendingApprovals(now = new Date()): Promise<number> 
     });
     if (updated.count === 0) continue;
     count += 1;
-    await createAuditLog({
+    await createAuditLogStrict({
       action: "admin_approval_execution_failed",
       targetType: "system",
       targetId: request.id,
@@ -1833,7 +1856,7 @@ export async function expirePendingApprovals(now = new Date()): Promise<number> 
     });
     if (updated.count === 0) continue;
     count += 1;
-    await createAuditLog({
+    await createAuditLogStrict({
       action: "admin_approval_expired",
       targetType: "system",
       targetId: request.id,

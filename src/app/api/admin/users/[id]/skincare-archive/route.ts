@@ -12,6 +12,8 @@ import {
   writeAdminSupportAudit,
 } from "@/lib/admin-support";
 import { invalidIdResponse, validateCUID } from "@/lib/validation";
+import { hasAdminPermission } from "@/lib/admin-permissions";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -37,6 +39,9 @@ export async function GET(request: NextRequest, { params }: Context) {
       rateLimitKey: "advisor:diary-read",
     });
     if (!access.ok) return access.response;
+    if (!hasAdminPermission(access.admin, "users:read")) {
+      return supportError("FORBIDDEN", "权限不足", 403);
+    }
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
     const account = await prisma.user.findUnique({ where: { id }, select: { status: true } });
@@ -45,6 +50,7 @@ export async function GET(request: NextRequest, { params }: Context) {
       return supportError("USER_DELETED", "已注销用户不可操作日记", 409);
     const query = new URL(request.url).searchParams;
     const result = await advisorRequest<unknown>("/api/internal/diary", {
+      signQuery: true,
       query: {
         userId: id,
         limit: query.get("limit") ?? undefined,
@@ -78,13 +84,18 @@ export async function POST(request: NextRequest, { params }: Context) {
       rateLimitKey: "advisor:diary-write",
     });
     if (!access.ok) return access.response;
+    if (!hasAdminPermission(access.admin, "users:read")) {
+      return supportError("FORBIDDEN", "权限不足", 403);
+    }
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
     const account = await prisma.user.findUnique({ where: { id }, select: { status: true } });
     if (!account) return supportError("NOT_FOUND", "用户不存在", 404);
     if (account.status === "DELETED")
       return supportError("USER_DELETED", "已注销用户不可操作日记", 409);
-    const parsed = upsertSchema.safeParse(await request.json().catch(() => null));
+    const parsedBody = await parseAdminJsonBody<unknown>(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const parsed = upsertSchema.safeParse(parsedBody.data);
     if (!parsed.success)
       return supportError("INVALID_PARAMS", parsed.error.issues[0]?.message || "参数错误");
     const { reason, ...diary } = parsed.data;
@@ -127,6 +138,9 @@ export async function DELETE(request: NextRequest, { params }: Context) {
       rateLimitKey: "advisor:diary-write",
     });
     if (!access.ok) return access.response;
+    if (!hasAdminPermission(access.admin, "users:read")) {
+      return supportError("FORBIDDEN", "权限不足", 403);
+    }
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
     const account = await prisma.user.findUnique({ where: { id }, select: { status: true } });
@@ -134,8 +148,9 @@ export async function DELETE(request: NextRequest, { params }: Context) {
     if (account.status === "DELETED")
       return supportError("USER_DELETED", "已注销用户不可操作日记", 409);
     const date = new URL(request.url).searchParams.get("date") ?? "";
-    const body = (await request.json().catch(() => ({}))) as { reason?: unknown };
-    const reason = supportReasonSchema.safeParse(body.reason);
+    const parsedBody = await parseAdminJsonBody<{ reason?: unknown }>(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const reason = supportReasonSchema.safeParse(parsedBody.data.reason);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !reason.success) {
       return supportError("INVALID_PARAMS", "请提供有效日期和操作原因");
     }
@@ -155,7 +170,7 @@ export async function DELETE(request: NextRequest, { params }: Context) {
     if (!auditId) return supportError("AUDIT_UNAVAILABLE", "审计不可用，已拒绝操作", 503);
     const result = await advisorRequest<{ success?: boolean; deleted?: number }>(
       "/api/internal/diary",
-      { method: "DELETE", query: { userId: id, date } }
+      { method: "DELETE", query: { userId: id, date }, signQuery: true }
     );
     await finishAuditLog(auditId, result.ok ? "SUCCESS" : "FAILURE", {
       date,

@@ -96,12 +96,21 @@ export function renderEmailSignatureHtml(
   const contactParts: string[] = [];
   if (website) {
     const safeWebsite = escapeHtml(website);
+    let isHttpUrl = false;
+    try {
+      const parsed = new URL(website);
+      isHttpUrl = parsed.protocol === "http:" || parsed.protocol === "https:";
+    } catch {
+      isHttpUrl = false;
+    }
     contactParts.push(
-      '中国官网：<a href="' +
-        safeWebsite +
-        `" style="color:${accent};text-decoration:none;word-break:break-all;">` +
-        safeWebsite +
-        "</a>"
+      isHttpUrl
+        ? "中国官网：<a href=\"" +
+            safeWebsite +
+            `" style="color:${accent};text-decoration:none;word-break:break-all;">` +
+            safeWebsite +
+            "</a>"
+        : `中国官网：${safeWebsite}`
     );
   }
   if (email) {

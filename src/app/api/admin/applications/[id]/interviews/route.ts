@@ -6,6 +6,7 @@ import prisma from "@/lib/prisma";
 import { createAuditLogStrict } from "@/lib/audit";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
+import { parseAdminJsonBody } from "@/lib/request-body";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -30,6 +31,8 @@ export async function GET(
   if (!hasAdminPermission(admin, "applications:read")) {
     return NextResponse.json({ success: false, error: { code: "FORBIDDEN" } }, { status: 403 });
   }
+  const rate = await checkAdminRateLimit(request, "admin-read", admin.id);
+  if (rate) return rate;
   const { id } = await params;
   if (!validateCUID(id)) return invalidIdResponse();
   const interviews = await prisma.jobInterview.findMany({
@@ -58,7 +61,9 @@ export async function POST(
   if (rate) return rate;
   const { id } = await params;
   if (!validateCUID(id)) return invalidIdResponse();
-  const parsed = createSchema.safeParse(await request.json());
+  const rawBody = await parseAdminJsonBody<unknown>(request);
+  if (!rawBody.ok) return rawBody.response;
+  const parsed = createSchema.safeParse(rawBody.data);
   if (!parsed.success) {
     return NextResponse.json(
       { success: false, error: { code: "INVALID_PARAMS", message: "面试参数错误" } },
@@ -106,8 +111,10 @@ export async function POST(
     actorEmail: admin.email,
     actorName: admin.name,
     actorRole: admin.role,
+    authMethod: "session",
+    sessionJti: admin.jti ?? null,
     adminId: admin.id,
     request,
-  }).catch((error) => apiConsole.warn("[Applications] 面试审计写入失败:", error));
+  });
   return NextResponse.json({ success: true, data: interview }, { status: 201 });
 }

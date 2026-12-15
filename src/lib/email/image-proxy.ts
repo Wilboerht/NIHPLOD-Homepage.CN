@@ -42,12 +42,26 @@ function isPublicIpv4(ip: string): boolean {
   return true;
 }
 
+function canonicalizeIpv6(address: string): string | null {
+  try {
+    const hostname = new URL(`http://[${address}]/`).hostname;
+    const normalized = hostname.replace(/^\[/, "").replace(/\]$/, "").toLowerCase();
+    return normalized || null;
+  } catch {
+    return null;
+  }
+}
+
 export function isPublicIpAddress(address: string): boolean {
   const family = net.isIP(address);
   if (family === 4) return isPublicIpv4(address);
   if (family !== 6) return false;
 
-  const value = address.toLowerCase();
+  // 先规范化为压缩小写形式（如 0:0:0:0:0:0:0:1 → ::1），
+  // 否则展开/补零的私网 IPv6 会绕过下方前缀判断。
+  const canonical = canonicalizeIpv6(address);
+  if (!canonical) return false;
+  const value = canonical;
   if (value === "::" || value === "::1") return false;
   if (value.startsWith("::ffff:")) {
     const mapped = value.slice("::ffff:".length);
@@ -107,7 +121,9 @@ async function resolvePublicAddress(hostname: string): Promise<{ address: string
     if (!isPublicIpAddress(host)) {
       throw new EmailImageProxyError("PRIVATE_IP", "不允许访问私有地址");
     }
-    return { address: host, family: net.isIP(host) as 4 | 6 };
+    const family = net.isIP(host) as 4 | 6;
+    const address = family === 6 ? (canonicalizeIpv6(host) ?? host) : host;
+    return { address, family };
   }
 
   const records = await withTimeout(

@@ -1,9 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { SlidersHorizontal, X } from "lucide-react";
+import { SlidersHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { Button } from "@/components/ui/Button";
 import { PanelCard } from "./PanelCard";
 
 interface ListToolbarProps {
@@ -37,7 +36,8 @@ export function ListToolbar({
   className,
 }: ListToolbarProps) {
   const [advancedOpen, setAdvancedOpen] = useState(false);
-  const showClear = activeCount > 0 && Boolean(onClear);
+  void activeCount;
+  void onClear;
 
   return (
     <PanelCard padding="sm" className={cn("space-y-3", className)}>
@@ -46,19 +46,9 @@ export function ListToolbar({
       <div className="flex flex-col gap-3 md:flex-row md:items-center">
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{children}</div>
 
-        {(actions || advanced || showClear) && (
+        {(actions || advanced) && (
           <div className="flex flex-wrap items-center gap-2 md:ml-auto">
             {actions}
-            {showClear && (
-              <Button
-                variant="ghost"
-                size="sm"
-                leftIcon={<X className="h-4 w-4" />}
-                onClick={onClear}
-              >
-                清除筛选
-              </Button>
-            )}
             {advanced && (
               <button
                 type="button"

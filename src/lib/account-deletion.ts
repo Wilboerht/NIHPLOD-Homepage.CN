@@ -167,7 +167,11 @@ export async function executeAccountDeletion(
     // 已 tombstone 的重试仍按原状态发送 deleted webhook 会得到 deleted→deleted；
     // 这里对外统一为 active→deleted（真正状态以本次删除申请为准）。
     const originalStatus = alreadyTombstoned ? "ACTIVE" : user.status;
-    const placeholderPhone = anonymizedPhone(originalPhone, userId);
+    // 已匿名化的用户再次重试时，phone 已是占位值：沿用原占位值，
+    // 避免二次哈希改变墓碑手机号或把占位值当作真实手机号发给子站/短信。
+    const placeholderPhone = alreadyTombstoned
+      ? originalPhone
+      : anonymizedPhone(originalPhone, userId);
 
     const actor = options.auditActor;
     auditId = await beginAuditLog({
@@ -214,7 +218,7 @@ export async function executeAccountDeletion(
       select: { id: true },
     });
     const purge = await purgeUserFromSubsites(userId, {
-      phone: phoneReusedBeforePurge ? undefined : originalPhone,
+      phone: alreadyTombstoned || phoneReusedBeforePurge ? undefined : originalPhone,
     });
     if (!purge.ok) {
       throw new Error(`subsite_purge_failed:${purge.target}:${purge.code}:${purge.message}`);
@@ -530,7 +534,7 @@ export async function executeAccountDeletion(
       "AccountDeletion"
     );
 
-    if (options.notifyUser !== false) {
+    if (options.notifyUser !== false && !alreadyTombstoned) {
       try {
         await enqueueNotification({
           idempotencyKey: `account-deleted:${requestId}:sms`,

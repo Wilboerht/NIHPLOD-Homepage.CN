@@ -3,7 +3,8 @@ import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { mapBaError } from "@/lib/ba-complaints";
 import { baCertificateRequest, baCertificateStream } from "@/lib/ba-certificate-proxy";
-import { createAuditLog } from "@/lib/audit";
+import { createAuditLogStrict } from "@/lib/audit";
+import { adminAuditContext } from "@/lib/audit-context";
 import { apiConsole } from "@/lib/logger";
 import type { BaCertificateDetail } from "@/lib/ba-certificates";
 
@@ -43,19 +44,22 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   );
   if (!stream.ok) return mapBaError(stream);
 
-  await createAuditLog({
-    action: "ba_certificate_download",
-    targetType: "ba_certificate",
-    targetId: id,
-    targetLabel: detail.data.certificate.certNumber,
-    actorType: "ADMIN",
-    actorEmail: admin.email,
-    actorName: admin.name,
-    actorRole: admin.role,
-    adminId: admin.id,
-    detail: { format },
-    request,
-  }).catch((error) => apiConsole.error("[BaCertificateDownload] 审计写入失败", error));
+  try {
+    await createAuditLogStrict({
+      action: "ba_certificate_download",
+      targetType: "ba_certificate",
+      targetId: id,
+      targetLabel: detail.data.certificate.certNumber,
+      ...adminAuditContext(admin, request),
+      detail: { format },
+    });
+  } catch (error) {
+    apiConsole.error("[BaCertificateDownload] 审计写入失败", error);
+    return NextResponse.json(
+      { success: false, error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝下载" } },
+      { status: 503, headers: NO_STORE }
+    );
+  }
 
   const headers = new Headers();
   headers.set(

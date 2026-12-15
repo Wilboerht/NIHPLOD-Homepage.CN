@@ -27,7 +27,7 @@ import {
   LucideIcon,
 } from "lucide-react";
 import type { AdminPermission } from "@/lib/admin-permissions";
-import { getSectionEntry, type AdminSectionKey } from "./admin-sections";
+import { ADMIN_SECTIONS, getSectionEntry, type AdminSectionKey } from "./admin-sections";
 
 /** 侧边栏待办数量来源，对应 /api/admin/nav-counts */
 export type AdminNavCountKey =
@@ -197,7 +197,7 @@ export const adminNavGroups: NavGroup[] = [
         title: "审计中心",
         href: "/admin/audit-logs",
         icon: ScrollText,
-        permission: "audit:read",
+        permissionsAny: ["audit:read", "audit:retention:read"],
         section: "audit",
         activePrefixes: ["/admin/audit-integrity", "/admin/audit-retention"],
       },
@@ -224,7 +224,7 @@ export const adminNavGroups: NavGroup[] = [
         title: "邮件服务",
         href: "/admin/email",
         icon: Mail,
-        permissionsAny: ["email:read", "email:write", "email:accounts:write"],
+        permission: "email:read",
         countKeys: ["emailUnread"],
       },
       {
@@ -233,7 +233,7 @@ export const adminNavGroups: NavGroup[] = [
         icon: Bell,
         section: "notifications",
         activePrefixes: ["/admin/webhook-failures", "/admin/notification-routing"],
-        permission: "notifications:read",
+        permissionsAny: ["notifications:read", "webhooks:read"],
       },
       {
         title: "SSO 管理",
@@ -241,7 +241,7 @@ export const adminNavGroups: NavGroup[] = [
         icon: Key,
         section: "sso",
         activePrefixes: ["/admin/oauth", "/admin/oauth-clients"],
-        permission: "sso:read",
+        permissionsAny: ["sso:read", "sso:clients:read"],
       },
     ],
   },
@@ -260,7 +260,7 @@ export const adminNavGroups: NavGroup[] = [
         icon: BadgeCheck,
         section: "ba",
         activePrefixes: ["/admin/subsites/ba/certificates"],
-        permissionsAny: ["ba:access", "ba:admin"],
+        permissionsAny: ["ba:access", "ba:admin", "ba:certificates:read"],
       },
     ],
   },
@@ -270,16 +270,35 @@ export const adminNavGroups: NavGroup[] = [
 export const adminNavItems: NavItem[] = adminNavGroups.flatMap((group) => group.items);
 
 /** 权限过滤：移除无权项，并丢弃过滤后为空的分组 */
+function canSeeTab(
+  tab: { permission?: AdminPermission; permissionsAny?: AdminPermission[] },
+  permissions: readonly string[]
+): boolean {
+  if (tab.permissionsAny) {
+    return tab.permissionsAny.some((permission) => permissions.includes(permission));
+  }
+  return !tab.permission || permissions.includes(tab.permission);
+}
+
 export function getVisibleNavGroups(permissions: readonly string[]): NavGroup[] {
   return adminNavGroups
     .map((group) => ({
       ...group,
-      items: group.items.filter((item) => {
-        if (item.permissionsAny) {
-          return item.permissionsAny.some((permission) => permissions.includes(permission));
-        }
-        return !item.permission || permissions.includes(item.permission);
-      }),
+      items: group.items
+        .filter((item) => {
+          if (item.permissionsAny) {
+            return item.permissionsAny.some((permission) => permissions.includes(permission));
+          }
+          return !item.permission || permissions.includes(item.permission);
+        })
+        .map((item) => {
+          if (!item.section) return item;
+          const section = ADMIN_SECTIONS[item.section];
+          const accessibleTab = section.tabs.find((tab) => canSeeTab(tab, permissions));
+          if (!accessibleTab || accessibleTab.href === item.href) return item;
+          // 仅有域内子页权限时，入口指向第一个可访问页签，避免点击落入 403
+          return { ...item, href: accessibleTab.href };
+        }),
     }))
     .filter((group) => group.items.length > 0);
 }

@@ -300,7 +300,9 @@ async function processOne(jobId: string): Promise<void> {
   if (!job) return;
   const now = new Date();
   const canClaim =
-    (job.status === "PENDING" && job.expiresAt > now) ||
+    (job.status === "PENDING" &&
+      job.expiresAt > now &&
+      (job.nextRetryAt === null || job.nextRetryAt <= now)) ||
     (job.status === "FAILED" &&
       job.nextRetryAt !== null &&
       job.nextRetryAt <= now &&
@@ -312,7 +314,11 @@ async function processOne(jobId: string): Promise<void> {
     where:
       job.status === "FAILED"
         ? { id: job.id, status: "FAILED", nextRetryAt: { lte: now } }
-        : { id: job.id, status: "PENDING" },
+        : {
+            id: job.id,
+            status: "PENDING",
+            OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: now } }],
+          },
     data: {
       status: "RUNNING",
       startedAt: job.startedAt ?? now,
@@ -598,7 +604,13 @@ export async function processAuditRetentionJobs(): Promise<number> {
   const candidates = await prisma.auditRetentionJob.findMany({
     where: {
       expiresAt: { gt: now },
-      OR: [{ status: "PENDING" }, { status: "FAILED", nextRetryAt: { lte: now } }],
+      OR: [
+        {
+          status: "PENDING",
+          OR: [{ nextRetryAt: null }, { nextRetryAt: { lte: now } }],
+        },
+        { status: "FAILED", nextRetryAt: { lte: now } },
+      ],
     },
     orderBy: { createdAt: "asc" },
     take: JOB_LIMIT * 3,

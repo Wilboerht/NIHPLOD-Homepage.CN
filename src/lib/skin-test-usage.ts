@@ -52,5 +52,6 @@ export async function fetchSkinTestUsage(userId: string): Promise<SkinTestUsage 
       ...(membership ? { level: membership.level, totalSpent: membership.totalSpent } : {}),
     },
     timeoutMs: 3000,
+    signQuery: true,
   });
 }

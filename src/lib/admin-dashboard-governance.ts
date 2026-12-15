@@ -494,7 +494,7 @@ async function loadOwnerGovernanceData(): Promise<OwnerGovernanceData> {
         where: {
           action: { in: OWNER_ONLY_ACTIONS },
           actorType: "ADMIN",
-          actorRole: { not: "owner" },
+          OR: [{ actorRole: { not: "owner" } }, { actorRole: null }],
           createdAt: { gte: since },
         },
       }),

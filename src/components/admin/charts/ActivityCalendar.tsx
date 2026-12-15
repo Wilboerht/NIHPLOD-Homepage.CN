@@ -263,7 +263,7 @@ export function ActivityCalendar({ activity }: { activity: AdminActivity }) {
   const gridWidth = weeks.length * (CELL + GAP) - GAP;
   const color = METRIC_COLOR[metric];
   const levelColors = [
-    "rgb(0 0 0 / 0.05)",
+    `color-mix(in srgb, ${color} 6%, transparent)`,
     `color-mix(in srgb, ${color} 22%, white)`,
     `color-mix(in srgb, ${color} 42%, white)`,
     `color-mix(in srgb, ${color} 66%, white)`,

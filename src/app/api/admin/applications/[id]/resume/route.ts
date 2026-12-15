@@ -88,13 +88,8 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     const fileStat = await stat(download.path);
     const stream = Readable.toWeb(createReadStream(download.path)) as unknown as ReadableStream;
-    const inline =
-      new URL(request.url).searchParams.get("inline") === "1" &&
-      download.filename.toLowerCase().endsWith(".pdf");
+    // 简历强制附件下载，禁止 inline 预览（避免同源直接打开隐藏的候选人 PDF 内容）
     const disposition = contentDispositionAttachment(download.filename);
-    const inlineDisposition = inline
-      ? disposition.replace(/^attachment/i, "inline")
-      : disposition;
 
     return new NextResponse(stream, {
       headers: {
@@ -103,7 +98,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           ? "application/pdf"
           : "application/octet-stream",
         "Content-Length": String(fileStat.size),
-        "Content-Disposition": inlineDisposition,
+        "Content-Disposition": disposition,
       },
     });
   } catch (error) {

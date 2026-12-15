@@ -166,7 +166,7 @@ export async function deliverWecomNotification(
     .map((row) => ({ target: row.target, error: row.error ?? "send failed" }));
 
   const status: WecomDeliveryStatus =
-    queued.length > 0 ? "queued" : failed.length > 0 ? "failed" : "sent";
+    failed.length > 0 ? "failed" : queued.length > 0 ? "queued" : "sent";
   const suppressed = [...routing.suppressedTargets, ...routing.unconfiguredTargets];
 
   return {

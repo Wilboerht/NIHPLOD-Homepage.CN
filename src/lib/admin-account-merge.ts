@@ -6,7 +6,7 @@ import { advisorBaseUrl, advisorRequest } from "@/lib/advisor-internal";
 import { createAuditLogTx } from "@/lib/audit";
 import { calculateLevel, invalidateProfileCache, pushMembershipUpdateWebhook } from "@/lib/points";
 import { enqueueSecurityActionNotification } from "@/lib/security-notify";
-import { maskPhone } from "@/lib/mask-phone";
+import { maskIdentifier, maskPhone } from "@/lib/mask-phone";
 import { apiConsole } from "@/lib/logger";
 import type { AdminUser } from "@/types/auth";
 import { AccountSecurityError } from "@/lib/admin-account-security";
@@ -321,11 +321,15 @@ export async function getAccountMergePreflight(
     source: {
       ...source,
       phone: maskPhone(source.phone),
+      wechatOpenId: maskIdentifier(source.wechatOpenId),
+      wechatUnionId: maskIdentifier(source.wechatUnionId),
       updatedAt: source.updatedAt.toISOString(),
     },
     target: {
       ...target,
       phone: maskPhone(target.phone),
+      wechatOpenId: maskIdentifier(target.wechatOpenId),
+      wechatUnionId: maskIdentifier(target.wechatUnionId),
       updatedAt: target.updatedAt.toISOString(),
     },
     preview: {

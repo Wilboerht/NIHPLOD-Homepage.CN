@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 管理端单个 OAuth Client API
  * GET    /api/admin/oauth-clients/[id] — 详情
  * PATCH  /api/admin/oauth-clients/[id] — 更新
@@ -26,6 +26,7 @@ import {
   enqueueBackchannelLogoutForActiveSessions,
   scheduleBackchannelRedelivery,
 } from "@/lib/backchannel-logout";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 type RouteContext = { params: Promise<{ id: string }> };
 
@@ -140,7 +141,9 @@ export async function PATCH(request: NextRequest, context: RouteContext) {
       return invalidIdResponse();
     }
 
-    const body = await request.json();
+    const parsedBody = await parseAdminJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.data as Parameters<typeof updateOAuthClient>[1];
 
     const previousClient = await getOAuthClientById(id);
     if (!previousClient) {

@@ -119,14 +119,30 @@ export async function GET(request: NextRequest) {
     },
   });
 
+  const searchTerm = parsed.data.search?.trim();
   await createAuditLogStrict({
     action: "application_list_view",
     targetType: "application",
-    detail: { export: true, filters: parsed.data, count: rows.length, pii: "masked" },
+    detail: {
+      export: true,
+      filters: {
+        status: parsed.data.status,
+        jobId: parsed.data.jobId ?? null,
+        folderId: parsed.data.folderId ?? null,
+        dateFrom: parsed.data.dateFrom ?? null,
+        dateTo: parsed.data.dateTo ?? null,
+        hasSearch: Boolean(searchTerm),
+        hasPhoneSearch: Boolean(searchTerm && /^\d{6,}$/.test(searchTerm)),
+      },
+      count: rows.length,
+      pii: "masked",
+    },
     actorType: "ADMIN",
     actorEmail: admin.email,
     actorName: admin.name,
     actorRole: admin.role,
+    authMethod: "step_up",
+    sessionJti: admin.jti ?? null,
     adminId: admin.id,
     request,
   });

@@ -15,6 +15,7 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { isAdminApprovalEnforced } from "@/lib/admin-approval-guard";
 import { requireMoneyOperationTotp } from "@/lib/admin-totp";
 import { undoImportBatch } from "@/lib/spent-import";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 const undoBodySchema = z.object({
   totpCode: z.string().max(20).optional(),
@@ -66,7 +67,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       return invalidIdResponse();
     }
 
-    const parsedBody = undoBodySchema.safeParse(await request.json().catch(() => ({})));
+    const rawBody = await parseAdminJsonBody<unknown>(request);
+    if (!rawBody.ok) return rawBody.response;
+    const parsedBody = undoBodySchema.safeParse(rawBody.data ?? {});
     if (!parsedBody.success) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_PARAMS", message: "参数错误" } },

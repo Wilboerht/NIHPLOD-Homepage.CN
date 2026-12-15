@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -10,6 +10,7 @@ import {
   isAfterSalesStatus,
 } from "@/lib/redemption-meta";
 import { createAuditLogStrict } from "@/lib/audit";
+import { requireAdminStepUp } from "@/lib/admin-totp";
 import { maskPhone } from "@/lib/mask-phone";
 import { escapeCSV } from "@/lib/csv";
 import { apiConsole } from "@/lib/logger";
@@ -55,6 +56,8 @@ export async function GET(request: NextRequest) {
     }
     const limited = await checkAdminRateLimit(request, "point-redemptions:export", admin.id);
     if (limited) return limited;
+    const stepUp = await requireAdminStepUp(request, admin);
+    if (stepUp) return stepUp;
     const parsed = querySchema.safeParse({
       status: request.nextUrl.searchParams.get("status") || undefined,
       search: request.nextUrl.searchParams.get("search")?.trim() || undefined,
@@ -116,7 +119,7 @@ export async function GET(request: NextRequest) {
     const rows = await prisma.pointRedemption.findMany({
       where,
       orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-      take: 5000,
+      take: 5001,
       select: {
         id: true,
         productName: true,
@@ -137,10 +140,13 @@ export async function GET(request: NextRequest) {
       },
     });
 
+    const truncated = rows.length > 5000;
+    if (truncated) rows.length = 5000;
+
     await createAuditLogStrict({
       action: "point_redemption_export",
       targetType: "point_redemption",
-      detail: { filters: parsed.data, count: rows.length, pii: "masked" },
+      detail: { filters: parsed.data, count: rows.length, truncated, pii: "masked" },
       adminId: admin.id,
       actorType: "ADMIN",
       actorEmail: admin.email,

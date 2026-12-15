@@ -1428,21 +1428,6 @@ function AdminApplicationsContent() {
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-1">
-                  {detailApplication.resumeFileName?.toLowerCase().endsWith(".pdf") && (
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() =>
-                        window.open(
-                          `/api/admin/applications/${detailApplication.id}/resume?inline=1`,
-                          "_blank",
-                          "noopener,noreferrer"
-                        )
-                      }
-                    >
-                      预览
-                    </Button>
-                  )}
                   <Button
                     variant="outline"
                     size="sm"

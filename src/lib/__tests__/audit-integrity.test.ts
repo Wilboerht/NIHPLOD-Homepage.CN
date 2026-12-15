@@ -32,48 +32,80 @@ import {
   getUtc8DayRange,
   verifyAuditLogAnchor,
 } from "@/lib/audit-integrity";
+import { computeAuditEntryHash } from "@/lib/audit-chain";
 
 const KEY_BACKUP = process.env.AUDIT_INTEGRITY_HMAC_KEY;
 let lastAuditAnchor: Record<string, unknown> | null = null;
 
-const row = {
-  id: "log-1",
-  createdAt: new Date("2026-10-18T00:00:00.000Z"),
-  action: "admin_login",
-  targetType: "admin",
-  targetId: "admin-1",
-  targetLabel: null,
-  outcome: "SUCCESS",
-  requestId: "req-1",
-  actorType: "ADMIN",
-  actorEmail: "owner@test.com",
-  actorName: "Owner",
-  actorRole: "owner",
-  authMethod: "totp",
-  sessionJti: "jti-1",
-  adminId: "admin-1",
-  userId: null,
-  ipAddress: "1.2.3.4",
-  userAgent: "test",
-  detail: { b: 2, a: 1 },
-  category: "auth",
-  riskLevel: "LOW",
-  source: "WEB",
-  reason: null,
-  schemaVersion: 2,
-  chainVersion: 1,
-  integrityKeyVersion: 1,
-  chainSeq: 1,
-  prevHash: null,
-  entryHash: "a".repeat(64),
-  finalizedAt: new Date("2026-10-18T00:00:00.000Z"),
-};
+function makeRow(overrides: Record<string, unknown> = {}) {
+  const base = {
+    id: "log-1",
+    createdAt: new Date("2026-10-18T00:00:00.000Z"),
+    action: "admin_login",
+    targetType: "admin",
+    targetId: "admin-1",
+    targetLabel: null,
+    outcome: "SUCCESS",
+    requestId: "req-1",
+    actorType: "ADMIN",
+    actorEmail: "owner@test.com",
+    actorName: "Owner",
+    actorRole: "owner",
+    authMethod: "totp",
+    sessionJti: "jti-1",
+    adminId: "admin-1",
+    userId: null,
+    ipAddress: "1.2.3.4",
+    userAgent: "test",
+    detail: { b: 2, a: 1 },
+    category: "auth",
+    riskLevel: "LOW",
+    source: "WEB",
+    reason: null,
+    schemaVersion: 2,
+    chainVersion: 1,
+    integrityKeyVersion: 1,
+    chainSeq: BigInt(1),
+    prevHash: null as string | null,
+    entryHash: "",
+    finalizedAt: new Date("2026-10-18T00:00:00.000Z"),
+    ...overrides,
+  };
+  base.entryHash = computeAuditEntryHash({
+    id: base.id,
+    createdAt: base.createdAt,
+    action: base.action,
+    targetType: base.targetType,
+    targetLabel: base.targetLabel,
+    requestId: base.requestId,
+    actorType: base.actorType,
+    actorEmail: base.actorEmail,
+    actorName: base.actorName,
+    actorRole: base.actorRole,
+    authMethod: base.authMethod,
+    sessionJti: base.sessionJti,
+    adminId: base.adminId,
+    userId: base.userId,
+    category: base.category,
+    riskLevel: base.riskLevel,
+    source: base.source,
+    schemaVersion: base.schemaVersion,
+    chainVersion: base.chainVersion,
+    integrityKeyVersion: base.integrityKeyVersion,
+    chainSeq: BigInt(base.chainSeq as bigint),
+    prevHash: base.prevHash,
+  });
+  return base;
+}
+
+let row = makeRow();
 
 describe("audit integrity anchors", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     lastAuditAnchor = null;
     process.env.AUDIT_INTEGRITY_HMAC_KEY = "x".repeat(32);
+    row = makeRow();
     mocks.auditFindMany.mockResolvedValue([row]);
     mocks.ssoFindMany.mockResolvedValue([]);
     mocks.findAnchor.mockResolvedValue(null);
@@ -139,7 +171,17 @@ describe("audit integrity anchors", () => {
 
     await expect(verifyAuditLogAnchor("2026-10-18")).resolves.toBe(true);
 
-    mocks.auditFindMany.mockResolvedValue([{ ...row, action: "tampered" }]);
+    mocks.auditFindMany.mockResolvedValue([makeRow({ action: "tampered" })]);
     await expect(verifyAuditLogAnchor("2026-10-18")).resolves.toBe(false);
+  });
+
+  it("锚点生成前拒绝哈希链断裂的记录", async () => {
+    const first = makeRow();
+    const broken = makeRow({ id: "log-2", chainSeq: BigInt(3), prevHash: first.entryHash });
+    mocks.auditFindMany.mockResolvedValue([first, broken]);
+
+    await expect(
+      anchorAuditLogsForDay(getUtc8DayRange(new Date("2026-10-18T00:30:00+08:00")))
+    ).rejects.toThrow("CHAIN_SEQ_GAP");
   });
 });

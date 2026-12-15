@@ -378,7 +378,11 @@ export function buildAdminStatsData(
       "REFUNDED",
       "AFTER_SALES_CLOSED",
     ]);
-    const rows = order.map((key) => ({
+    const canViewAfterSales = can("redemptions:after-sales");
+    const visibleOrder = canViewAfterSales
+      ? order
+      : order.filter((key) => !afterSales.has(key));
+    const rows = visibleOrder.map((key) => ({
       key,
       count: counts.redemptionStatusCounts.find((row) => row.key === key)?.count ?? 0,
     }));

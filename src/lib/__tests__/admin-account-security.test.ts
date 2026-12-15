@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   userUpdate: vi.fn(),
   tokenUpdateMany: vi.fn(),
   sessionUpdateMany: vi.fn(),
+  sessionFindMany: vi.fn(),
   queryRaw: vi.fn(),
   audit: vi.fn(),
   notify: vi.fn(),
@@ -12,7 +13,7 @@ const mocks = vi.hoisted(() => ({
 const tx = {
   user: { findUnique: mocks.userFindUnique, update: mocks.userUpdate },
   refreshToken: { updateMany: mocks.tokenUpdateMany },
-  oAuthSession: { updateMany: mocks.sessionUpdateMany },
+  oAuthSession: { updateMany: mocks.sessionUpdateMany, findMany: mocks.sessionFindMany },
   $queryRaw: mocks.queryRaw,
 };
 
@@ -25,6 +26,9 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/audit", () => ({ createAuditLogTx: mocks.audit }));
 vi.mock("@/lib/auth-security", () => ({ hashIdentifier: (value: string) => `hash:${value}` }));
 vi.mock("@/lib/security-notify", () => ({ enqueueSecurityActionNotification: mocks.notify }));
+vi.mock("@/lib/backchannel-logout", () => ({
+  sendBackchannelLogout: vi.fn().mockResolvedValue(undefined),
+}));
 vi.mock("@/lib/logger", () => ({ apiConsole: { warn: vi.fn() } }));
 
 import { changeUserPhoneByAdmin, getPhoneChangePreflight } from "@/lib/admin-account-security";
@@ -51,6 +55,7 @@ describe("admin phone recovery", () => {
     mocks.userUpdate.mockResolvedValue({});
     mocks.tokenUpdateMany.mockResolvedValue({ count: 2 });
     mocks.sessionUpdateMany.mockResolvedValue({ count: 1 });
+    mocks.sessionFindMany.mockResolvedValue([]);
     mocks.audit.mockResolvedValue("audit-1");
     mocks.notify.mockResolvedValue(undefined);
   });

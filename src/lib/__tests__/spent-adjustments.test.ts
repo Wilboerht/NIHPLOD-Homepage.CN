@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 消费补录审核核心逻辑测试（reviewApplication / undoApplication）
  * 覆盖：通过入账、CAS 抢占防重复审核、驳回不产生入账、入账失败补偿回滚、
  * 撤销审核（反向冲正）、撤销补偿恢复、抢占后未知异常补偿
@@ -23,6 +23,7 @@ vi.mock("@/lib/spent-order", () => ({
   releaseSpentOrderClaim: vi.fn().mockResolvedValue(undefined),
   normalizeOrderNo: (value: string) => value,
   SpentOrderConflictError: class SpentOrderConflictError extends Error {},
+  SpentOrderHasRefundsError: class SpentOrderHasRefundsError extends Error {},
 }));
 
 vi.mock("@/lib/points", () => ({

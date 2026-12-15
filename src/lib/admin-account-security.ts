@@ -5,6 +5,7 @@ import { createAuditLogTx } from "@/lib/audit";
 import { hashIdentifier } from "@/lib/auth-security";
 import { enqueueSecurityActionNotification } from "@/lib/security-notify";
 import { maskPhone } from "@/lib/mask-phone";
+import { sendBackchannelLogout } from "@/lib/backchannel-logout";
 import { apiConsole } from "@/lib/logger";
 import type { AdminUser } from "@/types/auth";
 
@@ -104,6 +105,10 @@ export async function changeUserPhoneByAdmin(input: {
       where: { userId: input.userId, revokedAt: null },
       data: { revokedAt: now, revokedReason: "admin_phone_change" },
     });
+    const activeSessions = await tx.oAuthSession.findMany({
+      where: { userId: input.userId, revokedAt: null, expiresAt: { gt: now } },
+      select: { clientId: true, sessionId: true },
+    });
     await tx.oAuthSession.updateMany({
       where: { userId: input.userId, revokedAt: null },
       data: { revokedAt: now },
@@ -127,8 +132,20 @@ export async function changeUserPhoneByAdmin(input: {
       adminId: input.actor.id,
       request: input.request,
     });
-    return { previousPhone: user.phone };
+    return { previousPhone: user.phone, activeSessions };
   });
+
+  if (result.activeSessions.length > 0) {
+    const clientIds = [...new Set(result.activeSessions.map((session) => session.clientId))];
+    const sids: Record<string, string> = {};
+    for (const session of result.activeSessions) {
+      if (!sids[session.clientId]) sids[session.clientId] = session.sessionId;
+    }
+    await sendBackchannelLogout(input.userId, clientIds, {
+      includeInactive: true,
+      sids,
+    }).catch((error) => apiConsole.warn("[AdminPhoneChange] backchannel 通知失败:", error));
+  }
 
   const reference = input.approvalId ?? `direct:${now.getTime()}`;
   await Promise.all([

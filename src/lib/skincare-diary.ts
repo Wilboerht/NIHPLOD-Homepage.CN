@@ -36,6 +36,7 @@ export async function upsertSkincareDiary(
     method: "POST",
     query: { userId },
     body,
+    signQuery: true,
   });
   if (!result.ok) return result;
 

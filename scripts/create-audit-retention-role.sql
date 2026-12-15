@@ -47,5 +47,9 @@ BEGIN
   IF to_regclass('public."AuditLogAnchor"') IS NOT NULL THEN
     EXECUTE 'GRANT SELECT ON "AuditLogAnchor" TO audit_retention';
   END IF;
+
+  IF to_regclass('public."AuditChainCursor"') IS NOT NULL THEN
+    EXECUTE 'GRANT SELECT, INSERT, UPDATE ON "AuditChainCursor" TO audit_retention';
+  END IF;
 END
 $$;

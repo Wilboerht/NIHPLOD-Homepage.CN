@@ -208,9 +208,16 @@ describe("auth-security", () => {
   });
 
   describe("checkAccountLockout", () => {
+    const failuresAgo = (minutes: number[]) =>
+      [...minutes]
+        .sort((a, b) => a - b)
+        .map((minutesAgo) => ({
+          createdAt: new Date(Date.now() - minutesAgo * 60 * 1000),
+        }));
+
     it("失败次数未达阈值时不应锁定", async () => {
       const mock = await getMockLoginAttempt();
-      mock.count.mockResolvedValueOnce(2);
+      mock.findMany.mockResolvedValueOnce(failuresAgo([1, 2, 3, 4]));
 
       const result = await checkAccountLockout("13800138000");
 
@@ -219,10 +226,7 @@ describe("auth-security", () => {
 
     it("失败次数达到阈值时应锁定账户", async () => {
       const mock = await getMockLoginAttempt();
-      mock.count.mockResolvedValueOnce(5);
-      mock.findFirst.mockResolvedValueOnce({
-        createdAt: new Date(),
-      });
+      mock.findMany.mockResolvedValueOnce(failuresAgo([0, 1, 2, 3, 4]));
 
       const result = await checkAccountLockout("13800138000", DEFAULT_BRUTE_FORCE_CONFIG);
 
@@ -232,14 +236,20 @@ describe("auth-security", () => {
 
     it("锁定时间过期后应允许登录", async () => {
       const mock = await getMockLoginAttempt();
-      mock.count.mockResolvedValueOnce(5);
-      mock.findFirst.mockResolvedValueOnce({
-        createdAt: new Date(Date.now() - 60 * 60 * 1000), // 1 小时前
-      });
+      mock.findMany.mockResolvedValueOnce(failuresAgo([60, 61, 62, 63, 64]));
 
       const result = await checkAccountLockout("13800138000", DEFAULT_BRUTE_FORCE_CONFIG);
 
       expect(result.locked).toBe(false);
+    });
+
+    it("早期失败滑出窗口后锁定不会被提前解除", async () => {
+      const mock = await getMockLoginAttempt();
+      mock.findMany.mockResolvedValueOnce(failuresAgo([30, 23, 16, 9, 2]));
+
+      const result = await checkAccountLockout("13800138000", DEFAULT_BRUTE_FORCE_CONFIG);
+
+      expect(result.locked).toBe(true);
     });
   });
 

@@ -32,7 +32,7 @@ describe("ListToolbar", () => {
     expect(screen.getByRole("button", { name: /收起高级筛选/ })).toBeInTheDocument();
   });
 
-  it("存在有效筛选时展示清除入口", () => {
+  it("不再额外渲染全局清除筛选按钮（由各控件自带的清空/全部项承担）", () => {
     const onClear = vi.fn();
     render(
       <ListToolbar activeCount={1} onClear={onClear}>
@@ -40,17 +40,17 @@ describe("ListToolbar", () => {
       </ListToolbar>
     );
 
-    fireEvent.click(screen.getByRole("button", { name: "清除筛选" }));
-    expect(onClear).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("button", { name: /清除筛选/ })).toBeNull();
+    expect(onClear).not.toHaveBeenCalled();
   });
 
-  it("没有有效筛选时不渲染清除入口", () => {
+  it("没有有效筛选时同样不渲染清除入口", () => {
     render(
       <ListToolbar activeCount={0} onClear={vi.fn()}>
         <input aria-label="搜索" />
       </ListToolbar>
     );
 
-    expect(screen.queryByRole("button", { name: "清除筛选" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /清除筛选/ })).toBeNull();
   });
 });

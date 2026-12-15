@@ -16,7 +16,19 @@ const SettingsSchema = z.object({
   signatureEnabled: z.boolean(),
   brandName: z.string().trim().max(120),
   tagline: z.string().trim().max(200),
-  website: z.string().trim().max(500),
+  website: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((value) => {
+      if (!value) return true;
+      try {
+        const url = new URL(value);
+        return url.protocol === "http:" || url.protocol === "https:";
+      } catch {
+        return false;
+      }
+    }, "网站需为 http(s) URL"),
   contactEmail: z.string().trim().max(200),
   contactPhone: z.string().trim().max(100),
   contactWechat: z.string().trim().max(100),

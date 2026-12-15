@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
@@ -11,6 +11,7 @@ import { revalidatePath, revalidateTag } from "next/cache";
 import { invalidateAdminStats } from "@/lib/admin-stats-invalidate";
 import { LLMS_DOCS_TAG, PRODUCTS_TAG } from "@/lib/cache-tags";
 import { cuidSchema } from "@/lib/validation";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 // 排序更新 Schema
 const OrderUpdateSchema = z.object({
@@ -56,7 +57,9 @@ export async function PUT(request: NextRequest) {
     const rateLimitResponse = await checkAdminRateLimit(request);
     if (rateLimitResponse) return rateLimitResponse;
 
-    const body = await request.json();
+    const parsedBody = await parseAdminJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.data;
     const parsed = OrderUpdateSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

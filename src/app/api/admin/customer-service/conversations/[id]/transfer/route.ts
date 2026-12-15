@@ -70,6 +70,7 @@ export async function POST(
           id: true,
           status: true,
           stateVersion: true,
+          assignedAdminId: true,
           user: { select: { membershipLevel: true } },
         },
       }),
@@ -82,6 +83,13 @@ export async function POST(
       return NextResponse.json(
         { success: false, error: { code: "NOT_FOUND", message: "会话不存在" } },
         { status: 404 }
+      );
+    }
+    // 仅当前接待人或 owner 可以转接，避免任意客服移动他人会话
+    if (conversation.assignedAdminId !== admin.id && admin.role !== "owner") {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "只能转接自己接待的会话" } },
+        { status: 403 }
       );
     }
     if (!target || target.status !== "ACTIVE") {

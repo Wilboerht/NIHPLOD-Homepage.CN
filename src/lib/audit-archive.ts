@@ -526,7 +526,8 @@ export async function getArchiveStatus(
     return {
       archived: true,
       verified,
-      backupVerified: verified,
+      // 缓存模式无法证明备份文件仍存在且未被篡改，不得把归档状态当作备份已验证。
+      backupVerified: false,
       sha256: anchor.archiveSha256,
     };
   }

@@ -6,6 +6,7 @@ import prisma from "@/lib/prisma";
 import { createAuditLogStrict } from "@/lib/audit";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
+import { parseAdminJsonBody } from "@/lib/request-body";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -36,7 +37,9 @@ export async function PATCH(
   if (rate) return rate;
   const { id, interviewId } = await params;
   if (!validateCUID(id) || !validateCUID(interviewId)) return invalidIdResponse();
-  const parsed = patchSchema.safeParse(await request.json());
+  const rawBody = await parseAdminJsonBody<unknown>(request);
+  if (!rawBody.ok) return rawBody.response;
+  const parsed = patchSchema.safeParse(rawBody.data);
   if (!parsed.success) {
     return NextResponse.json(
       { success: false, error: { code: "INVALID_PARAMS", message: "面试参数错误" } },
@@ -85,9 +88,11 @@ export async function PATCH(
     actorEmail: admin.email,
     actorName: admin.name,
     actorRole: admin.role,
+    authMethod: "session",
+    sessionJti: admin.jti ?? null,
     adminId: admin.id,
     request,
-  }).catch((error) => apiConsole.warn("[Applications] 面试审计写入失败:", error));
+  });
   return NextResponse.json({ success: true, data: interview });
 }
 
@@ -103,6 +108,8 @@ export async function DELETE(
   if (!hasAdminPermission(admin, "applications:write")) {
     return NextResponse.json({ success: false, error: { code: "FORBIDDEN" } }, { status: 403 });
   }
+  const rate = await checkAdminRateLimit(request, "admin-write", admin.id);
+  if (rate) return rate;
   const { id, interviewId } = await params;
   if (!validateCUID(id) || !validateCUID(interviewId)) return invalidIdResponse();
   const deleted = await prisma.jobInterview.deleteMany({
@@ -124,5 +131,19 @@ export async function DELETE(
       },
     })
     .catch((error) => apiConsole.warn("[Applications] 写入面试时间线失败:", error));
+  await createAuditLogStrict({
+    action: "update_application",
+    targetType: "application",
+    targetId: id,
+    detail: { interviewId, deleted: true },
+    actorType: "ADMIN",
+    actorEmail: admin.email,
+    actorName: admin.name,
+    actorRole: admin.role,
+    authMethod: "session",
+    sessionJti: admin.jti ?? null,
+    adminId: admin.id,
+    request,
+  });
   return NextResponse.json({ success: true });
 }

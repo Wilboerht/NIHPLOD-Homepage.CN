@@ -185,8 +185,15 @@ export function isUserExportGroup(value: string): value is UserExportGroup {
 export function normalizeUserExportGroups(
   raw: string | null | undefined,
   canReadAdvisor: boolean,
-  canReadAdvisorReport: boolean = canReadAdvisor
-): { groups: UserExportGroup[]; invalid: string[]; requestedAdvisor: boolean } {
+  canReadAdvisorReport: boolean = canReadAdvisor,
+  canReadAdvisorProfile: boolean = false,
+  canReadSupportChat: boolean = false
+): {
+  groups: UserExportGroup[];
+  invalid: string[];
+  requestedAdvisor: boolean;
+  forbidden: UserExportGroup[];
+} {
   const values = raw
     ? raw
         .split(",")
@@ -195,16 +202,31 @@ export function normalizeUserExportGroups(
     : [...DEFAULT_USER_EXPORT_GROUPS];
   const invalid = values.filter((item) => !isUserExportGroup(item));
   const requested = new Set(values.filter(isUserExportGroup));
+  const forbidden: UserExportGroup[] = [];
 
-  if (!raw && !canReadAdvisor) {
-    for (const group of ADVISOR_EXPORT_GROUPS) requested.delete(group);
+  const permissionFor: Partial<Record<UserExportGroup, boolean>> = {
+    advisorProfile: canReadAdvisorProfile,
+    supportChat: canReadSupportChat,
+  };
+  for (const group of ADVISOR_EXPORT_GROUPS) {
+    permissionFor[group] = canReadAdvisor;
   }
-  // 日记原文/完整报告属于报告级敏感数据；没有 advisor:report:read 时
-  // 默认导出不得包含，显式请求由 API 返回 403。
-  if (!canReadAdvisorReport) {
-    requested.delete("advisorDiary");
-    requested.delete("advisorFullAnalysis");
+  permissionFor.advisorDiary = canReadAdvisor && canReadAdvisorReport;
+  permissionFor.advisorFullAnalysis = canReadAdvisor && canReadAdvisorReport;
+
+  for (const group of [...requested]) {
+    const allowed = permissionFor[group];
+    if (allowed === undefined) continue;
+    if (allowed) continue;
+    if (raw) {
+      // 显式请求无权限分组：保留在 requested 中交由 API 返回 403，避免静默降级
+      forbidden.push(group);
+    } else {
+      // 默认导出仅裁剪无权限分组，不报错
+      requested.delete(group);
+    }
   }
+
   const requestedAdvisor = [...requested].some((group) => ADVISOR_EXPORT_GROUPS.includes(group));
 
   requested.add("profile");
@@ -214,6 +236,7 @@ export function normalizeUserExportGroups(
     groups: USER_EXPORT_GROUPS.filter((group) => requested.has(group)),
     invalid,
     requestedAdvisor,
+    forbidden,
   };
 }
 

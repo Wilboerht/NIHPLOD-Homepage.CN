@@ -132,6 +132,7 @@ export async function advisorRequest<T>(
       body: bodyText || undefined,
       signal: AbortSignal.timeout(options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
       cache: "no-store",
+      redirect: "error",
     });
     const payload = (await res.json().catch(() => null)) as {
       error?: string | { code?: string; message?: string };

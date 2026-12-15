@@ -10,6 +10,7 @@ import { createHmac, timingSafeEqual } from "crypto";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
 import {
+  computeAuditEntryHash,
   createAuditDigestHasher,
   getAuditIntegrityKey,
   getAuditIntegrityKeyVersion,
@@ -194,6 +195,140 @@ async function digestStreamRows(
   return { count, digest: hasher.digest() };
 }
 
+/**
+ * 校验某日审计日志的哈希链完整性：
+ * - 逐条重算 entryHash 并与入库值比对；
+ * - 同日本地 chainSeq 连续且 prevHash 衔接上一条 entryHash；
+ * - 首条尝试与全局前驱（chainSeq-1）的 entryHash 衔接（前驱被保留期清理时跳过）。
+ */
+export async function verifyAuditChainForRange(dayRange: AuditDayRange): Promise<{
+  ok: boolean;
+  error?: string;
+}> {
+  let lastSeq: bigint | null = null;
+  let prevHash: string | null = null;
+  let first = true;
+  const select = {
+    id: true,
+    createdAt: true,
+    action: true,
+    targetType: true,
+    targetLabel: true,
+    requestId: true,
+    actorType: true,
+    actorEmail: true,
+    actorName: true,
+    actorRole: true,
+    authMethod: true,
+    sessionJti: true,
+    adminId: true,
+    userId: true,
+    category: true,
+    riskLevel: true,
+    source: true,
+    schemaVersion: true,
+    chainVersion: true,
+    integrityKeyVersion: true,
+    chainSeq: true,
+    prevHash: true,
+    entryHash: true,
+  } as const;
+
+  type ChainRow = {
+    id: string;
+    createdAt: Date;
+    action: string;
+    targetType: string;
+    targetLabel: string | null;
+    requestId: string | null;
+    actorType: string;
+    actorEmail: string | null;
+    actorName: string | null;
+    actorRole: string | null;
+    authMethod: string | null;
+    sessionJti: string | null;
+    adminId: string | null;
+    userId: string | null;
+    category: string | null;
+    riskLevel: string | null;
+    source: string | null;
+    schemaVersion: number;
+    chainVersion: number;
+    integrityKeyVersion: number;
+    chainSeq: bigint | null;
+    prevHash: string | null;
+    entryHash: string | null;
+  };
+  for (;;) {
+    const rows: ChainRow[] = await prisma.auditLog.findMany({
+      where: {
+        createdAt: { gte: dayRange.fromAt, lt: dayRange.toAt },
+        chainSeq: lastSeq === null ? { not: null } : { gt: lastSeq },
+      },
+      orderBy: { chainSeq: "asc" },
+      take: 1000,
+      select,
+    });
+    if (rows.length === 0) break;
+    for (const row of rows) {
+      if (row.chainSeq === null) continue;
+      if (!row.entryHash) {
+        return { ok: false, error: "CHAIN_ENTRY_HASH_MISSING" };
+      }
+      const computed = computeAuditEntryHash({
+        id: row.id,
+        createdAt: row.createdAt,
+        action: row.action,
+        targetType: row.targetType,
+        targetLabel: row.targetLabel,
+        requestId: row.requestId,
+        actorType: row.actorType,
+        actorEmail: row.actorEmail,
+        actorName: row.actorName,
+        actorRole: row.actorRole,
+        authMethod: row.authMethod,
+        sessionJti: row.sessionJti,
+        adminId: row.adminId,
+        userId: row.userId,
+        category: row.category,
+        riskLevel: row.riskLevel,
+        source: row.source,
+        schemaVersion: row.schemaVersion ?? 2,
+        chainVersion: row.chainVersion ?? 1,
+        integrityKeyVersion: row.integrityKeyVersion ?? 1,
+        chainSeq: row.chainSeq,
+        prevHash: row.prevHash,
+      });
+      if (computed !== row.entryHash) {
+        return { ok: false, error: "CHAIN_ENTRY_HASH_MISMATCH" };
+      }
+      if (lastSeq !== null) {
+        if (row.chainSeq !== lastSeq + BigInt(1)) {
+          return { ok: false, error: "CHAIN_SEQ_GAP" };
+        }
+        if (row.prevHash !== prevHash) {
+          return { ok: false, error: "CHAIN_PREV_HASH_MISMATCH" };
+        }
+      } else if (first) {
+        first = false;
+        if (row.chainSeq > BigInt(1)) {
+          const predecessor = await prisma.auditLog.findFirst({
+            where: { chainSeq: row.chainSeq - BigInt(1) },
+            select: { entryHash: true },
+          });
+          if (predecessor && row.prevHash !== predecessor.entryHash) {
+            return { ok: false, error: "CHAIN_PREV_HASH_MISMATCH" };
+          }
+        }
+      }
+      lastSeq = row.chainSeq;
+      prevHash = row.entryHash;
+    }
+    if (rows.length < 1000) break;
+  }
+  return { ok: true };
+}
+
 function signaturePayload(input: {
   stream: AuditStream;
   day: string;
@@ -235,6 +370,14 @@ export async function anchorAuditStreamForDay(
   stream: AuditStream,
   dayRange: AuditDayRange = getUtc8DayRange(new Date(Date.now() - DAY_MS))
 ): Promise<AnchorResult> {
+  if (stream === "audit") {
+    const chainCheck = await verifyAuditChainForRange(dayRange);
+    if (!chainCheck.ok) {
+      throw new Error(
+        `[AuditIntegrity] 哈希链校验失败，拒绝生成锚点: ${stream}/${dayRange.day} (${chainCheck.error})`
+      );
+    }
+  }
   const { digest, count } = await digestStreamRows(stream, dayRange);
 
   const existing = await prisma.auditLogAnchor.findFirst({
@@ -492,20 +635,48 @@ export async function verifyAuditDay(
     };
   }
 
+  if (stream === "audit") {
+    const chainCheck = await verifyAuditChainForRange(dayRange);
+    if (!chainCheck.ok) {
+      return {
+        stream,
+        day,
+        verified: false,
+        count: anchor.count,
+        digest: anchor.digest,
+        signatureVersion: anchor.signatureVersion,
+        keyVersion: anchor.keyVersion,
+        archiveVerified: false,
+        backupVerified: false,
+        error: chainCheck.error,
+      };
+    }
+  }
+
   if (anchor.archivedAt) {
     const archiveVerified = await verifyArchiveDay(stream, day);
     const backupVerified = await verifyArchiveBackup(stream, day);
+    const remaining = await digestStreamRows(stream, dayRange);
+    // 归档后数据库行可能已被保留期清理；仅当仍保留完整行集时校验 DB 摘要，
+    // 防止“只改了 DB 行、归档文件未动”绕过验证。
+    const dbVerified =
+      remaining.count === 0 ||
+      (remaining.count === anchor.count && remaining.digest === anchor.digest);
     return {
       stream,
       day,
-      verified: archiveVerified,
+      verified: archiveVerified && dbVerified,
       count: anchor.count,
       digest: anchor.digest,
       signatureVersion: anchor.signatureVersion,
       keyVersion: anchor.keyVersion,
       archiveVerified,
       backupVerified,
-      error: archiveVerified ? undefined : "ARCHIVE_VERIFICATION_FAILED",
+      error: !archiveVerified
+        ? "ARCHIVE_VERIFICATION_FAILED"
+        : !dbVerified
+          ? "DIGEST_MISMATCH"
+          : undefined,
     };
   }
 

@@ -21,10 +21,12 @@ async function main() {
   }
 
   const { prisma } = await import("../src/lib/prisma");
+  const { createAuditLogStrict } = await import("../src/lib/audit");
+  const { revokeSubsiteAdminSessionsSafe } = await import("../src/lib/subsites-admin-session");
   try {
     const admin = await prisma.admin.findFirst({
       where: { email, deletedAt: null },
-      select: { id: true, email: true, name: true, role: true, status: true },
+      select: { id: true, email: true, name: true, role: true, status: true, permissions: true },
     });
     if (!admin) {
       console.error(`未找到管理员: ${email}`);
@@ -44,17 +46,26 @@ async function main() {
         tokenVersion: { increment: 1 },
       },
     });
-    await prisma.auditLog.create({
-      data: {
-        action: "admin_totp_reset_cli",
-        targetType: "admin",
-        targetId: admin.id,
-        targetLabel: admin.email,
-        detail: { reason: "offline_emergency_reset" },
-        actorType: "SYSTEM",
-        outcome: "SUCCESS",
-      },
+    await createAuditLogStrict({
+      action: "admin_totp_reset_cli",
+      targetType: "admin",
+      targetId: admin.id,
+      targetLabel: admin.email,
+      detail: { reason: "offline_emergency_reset" },
+      actorType: "SYSTEM",
+      authMethod: "cli",
+      source: "SYSTEM",
     });
+    await revokeSubsiteAdminSessionsSafe(
+      {
+        id: admin.id,
+        email: admin.email,
+        name: admin.name,
+        role: admin.role,
+        permissionOverrides: admin.permissions,
+      },
+      "ResetAdminTotp"
+    );
 
     console.log(
       `已重置 ${admin.name} <${admin.email}> 的 TOTP；下次登录需重新绑定。`

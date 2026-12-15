@@ -288,11 +288,24 @@ function applyCspNonce(request: NextRequest, response: NextResponse): NextRespon
   const matchPathname = safeDecodePathname(pathname);
   const method = request.method;
 
-  if (isStaticPath(matchPathname) || isApiPath(matchPathname)) {
+  // 无条件剥离客户端伪造的页面路径头，再按真实路径写入。
+  const cleanedHeaders = new Headers(request.headers);
+  cleanedHeaders.delete(ADMIN_PAGE_PATH_HEADER);
+  if (matchesPath(matchPathname, PROTECTED_PATHS)) {
+    cleanedHeaders.set(ADMIN_PAGE_PATH_HEADER, matchPathname);
+  }
+  const passThrough = () => {
+    if (response.headers.get("x-middleware-next") === "1") {
+      return NextResponse.next({ request: { headers: cleanedHeaders } });
+    }
     return response;
+  };
+
+  if (isStaticPath(matchPathname) || isApiPath(matchPathname)) {
+    return passThrough();
   }
   if (method !== "GET" && method !== "HEAD") {
-    return response;
+    return passThrough();
   }
 
   const nonce = generateNonce();
@@ -305,16 +318,8 @@ function applyCspNonce(request: NextRequest, response: NextResponse): NextRespon
     return response;
   }
 
-  const requestHeaders = new Headers(request.headers);
+  const requestHeaders = cleanedHeaders;
   requestHeaders.set("x-nonce", nonce);
-
-  // 服务端 /admin layout 依赖真实 pathname 做页面级权限校验。
-  // 无论是否管理端路径，都先删除客户端自带的同名头（编码路径不会命中
-  // PROTECTED_PATHS，若不删除会把伪造值透传给服务端），再写入真实路径。
-  requestHeaders.delete(ADMIN_PAGE_PATH_HEADER);
-  if (matchesPath(matchPathname, PROTECTED_PATHS)) {
-    requestHeaders.set(ADMIN_PAGE_PATH_HEADER, matchPathname);
-  }
 
   // 必须同时改写 request 头，服务端组件才能通过 headers() 读取 nonce
   const rewritten = NextResponse.next({ request: { headers: requestHeaders } });

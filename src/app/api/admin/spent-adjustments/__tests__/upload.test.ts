@@ -33,6 +33,10 @@ vi.mock("@/lib/spent-adjustment-files", () => ({
   isSpentProofMultipartTooLarge: vi.fn().mockReturnValue(false),
 }));
 
+vi.mock("@/lib/audit", () => ({
+  beginAuditLog: vi.fn().mockResolvedValue("audit-1"),
+  finishAuditLog: vi.fn().mockResolvedValue(true),
+}));
 vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), log: vi.fn(), debug: vi.fn() },
 }));

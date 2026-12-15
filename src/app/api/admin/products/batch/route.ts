@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { invalidateAdminStats } from "@/lib/admin-stats-invalidate";
 import prisma from "@/lib/prisma";
@@ -15,6 +15,7 @@ import { LLMS_DOCS_TAG, PRODUCTS_TAG } from "@/lib/cache-tags";
 import { scheduleAdvisorProductSync } from "@/lib/advisor-product-sync";
 import { filterDeletableProductImageUrls } from "@/lib/product-media";
 import { cuidSchema } from "@/lib/validation";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 // 批量操作 Schema
 const BatchActionSchema = z.object({
@@ -45,7 +46,9 @@ export async function POST(request: NextRequest) {
     }
 
     // 解析请求体
-    const body = await request.json();
+    const parsedBody = await parseAdminJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.data;
     const parsed = BatchActionSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

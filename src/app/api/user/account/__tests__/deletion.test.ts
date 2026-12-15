@@ -192,7 +192,7 @@ describe("/api/user/account/deletion", () => {
       const body = await res.json();
       expect(body.data.request.status).toBe("PENDING");
       expect(mockDeletionCreate).not.toHaveBeenCalled();
-      expect(mockDeletionUpdate).not.toHaveBeenCalled();
+      expect(mockDeletionUpdateMany).not.toHaveBeenCalled();
     });
 
     it("存在未履约权益时返回 warnings 提示但不阻断", async () => {
@@ -255,13 +255,14 @@ describe("/api/user/account/deletion", () => {
 
     it("原位重置历史申请时同步更新 phoneHash", async () => {
       mockDeletionFindUnique.mockResolvedValue({ ...pendingRequest, status: "CANCELLED" });
-      mockDeletionUpdate.mockResolvedValue(pendingRequest);
+      mockDeletionUpdateMany.mockResolvedValue({ count: 1 });
 
       const res = await POST(postRequest({ password: "Pass1234" }));
 
       expect(res.status).toBe(200);
-      expect(mockDeletionUpdate).toHaveBeenCalledWith(
+      expect(mockDeletionUpdateMany).toHaveBeenCalledWith(
         expect.objectContaining({
+          where: { userId: "user-1", status: { in: ["CANCELLED", "FAILED"] } },
           data: expect.objectContaining({ status: "PENDING", phoneHash: "hmac-13800138000" }),
         })
       );

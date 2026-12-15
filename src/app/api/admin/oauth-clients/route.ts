@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 管理端 OAuth Client CRUD API
  * GET  /api/admin/oauth-clients — 分页列表
  * POST /api/admin/oauth-clients — 创建新 Client
@@ -17,6 +17,7 @@ import { recordSsoEvent } from "@/lib/sso-audit";
 import { apiConsole } from "@/lib/logger";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { prisma } from "@/lib/prisma";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -162,7 +163,9 @@ export async function POST(request: NextRequest) {
     const stepUpResponse = await requireAdminStepUp(request, admin);
     if (stepUpResponse) return stepUpResponse;
 
-    const body = await request.json();
+    const parsedBody = await parseAdminJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.data as Parameters<typeof createOAuthClient>[0];
     const auditId = await beginAuditLog({
       action: "oauth_client_create",
       targetType: "oauth_client",

@@ -217,7 +217,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       );
     }
 
-    const reference = `admin-adjust:${requestId}`;
+    // 幂等请求号按管理员隔离，避免不同管理员使用相同 requestId 时静默吞单/互相阻塞
+    const reference = `admin-adjust:${admin.id}:${requestId}`;
 
     const result = await prisma.$transaction(async (tx) => {
       const adjusted = await adjustPoints(tx, { userId: id, amount, reference, note });

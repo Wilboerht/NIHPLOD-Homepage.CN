@@ -11,7 +11,11 @@ const { prismaMock, revokeMock, auditMock } = vi.hoisted(() => ({
 }));
 
 vi.mock("@/lib/prisma", () => ({ prisma: prismaMock, default: prismaMock }));
-vi.mock("@/lib/audit", () => ({ createAuditLog: auditMock, createAuditLogTx: vi.fn() }));
+vi.mock("@/lib/audit", () => ({
+  createAuditLog: auditMock,
+  createAuditLogStrict: auditMock,
+  createAuditLogTx: vi.fn(),
+}));
 vi.mock("@/lib/subsites-admin-session", () => ({
   revokeSubsiteAdminSessionsSafe: revokeMock,
 }));

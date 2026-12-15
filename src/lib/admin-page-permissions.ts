@@ -68,7 +68,7 @@ export const ADMIN_PAGE_RULES: readonly AdminPageRule[] = [
   // 邮件服务
   {
     match: (pathname) => pathname === "/admin/email",
-    anyOf: ["email:read", "email:write", "email:accounts:write"],
+    allOf: ["email:read"],
   },
 
   // 会员与管理员
@@ -86,7 +86,7 @@ export const ADMIN_PAGE_RULES: readonly AdminPageRule[] = [
   },
   { match: (pathname) => pathname === "/admin/articles", allOf: ["articles:read"] },
   { match: isTopicEditPath, allOf: ["articles:read", "articles:write"] },
-  { match: (pathname) => pathname === "/admin/topics/new", allOf: ["articles:write"] },
+  { match: (pathname) => pathname === "/admin/topics/new", allOf: ["articles:read", "articles:write"] },
   { match: (pathname) => pathname === "/admin/topics", allOf: ["articles:read"] },
 
   // 商品与分类

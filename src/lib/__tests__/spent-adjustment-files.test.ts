@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 消费补录凭证文件助手单元测试（spent-adjustment-files）
  *
  * 覆盖：上传校验分支、私有 OSS / 本地私有存储选择、归属校验、
@@ -37,7 +37,10 @@ vi.mock("@/lib/ali-oss", () => ({
 }));
 
 vi.mock("@/lib/prisma", () => ({
-  prisma: { spentAdjustmentApplication: { findFirst: mocks.findFirst } },
+  prisma: {
+    spentAdjustmentApplication: { findFirst: mocks.findFirst },
+    pointRedemption: { findFirst: mocks.findFirst },
+  },
 }));
 
 vi.mock("fs", () => ({

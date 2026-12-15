@@ -23,6 +23,7 @@ import { maskAuditDetail, maskAuditText, redactSensitiveAuditDetail } from "./au
 import { maskIdentifier, maskIp } from "./mask-phone";
 import { escapeCSV } from "./csv";
 import { notifyAuditExportFailure } from "./admin-alert";
+import { hasAdminPermission } from "./admin-permissions";
 import { parseUtc8DateBoundary } from "./timezone";
 
 export type ExportFormat = "csv" | "jsonl";
@@ -118,11 +119,17 @@ function sanitizeAuditRow(
   if (canViewSensitive) return scrubbed;
   return {
     ...scrubbed,
+    targetId: scrubbed.targetId ? maskIdentifier(String(scrubbed.targetId)) : scrubbed.targetId,
     targetLabel: scrubbed.targetLabel ? maskAuditText(String(scrubbed.targetLabel)) : null,
+    requestId: null,
+    sessionJti: null,
+    adminId: null,
+    userId: null,
     reason: scrubbed.reason ? maskAuditText(String(scrubbed.reason)) : null,
     detail: maskAuditDetail(scrubbed.detail),
     ipAddress: scrubbed.ipAddress ? maskIp(String(scrubbed.ipAddress)) : null,
     userAgent: null,
+    actorName: scrubbed.actorName ? maskAuditText(String(scrubbed.actorName)) : null,
     actorEmail: scrubbed.actorEmail ? maskIdentifier(String(scrubbed.actorEmail)) : null,
   };
 }
@@ -137,6 +144,9 @@ function sanitizeSsoRow(
   return {
     ...row,
     userId: row.userId ? maskIdentifier(String(row.userId)) : null,
+    requestId: null,
+    tenantId: row.tenantId ? maskIdentifier(String(row.tenantId)) : null,
+    clientName: row.clientName ? maskAuditText(String(row.clientName)) : null,
     ip: row.ip ? maskIp(String(row.ip)) : null,
     userAgent: null,
     detail: maskAuditDetail(row.detail),
@@ -395,7 +405,26 @@ async function processOneJob(jobId: string): Promise<void> {
   const job = await prisma.auditExportJob.findUnique({ where: { id: jobId } });
   if (!job) return;
   const filters = job.filters as unknown as AuditExportFilters | SsoExportFilters;
-  const canViewSensitive = Boolean((filters as AuditExportFilters).canViewSensitive === true);
+  let canViewSensitive = Boolean((filters as AuditExportFilters).canViewSensitive === true);
+  if (canViewSensitive) {
+    // 任务执行时重新校验申请人当前权限：避免导出前被撤权仍产出未脱敏文件
+    const requester = job.adminId
+      ? await prisma.admin.findUnique({
+          where: { id: job.adminId },
+          select: { role: true, permissions: true, status: true, deletedAt: true },
+        })
+      : null;
+    const requesterActive =
+      requester && requester.status === "ACTIVE" && requester.deletedAt === null;
+    canViewSensitive = Boolean(
+      requesterActive &&
+        requester &&
+        hasAdminPermission(
+          { role: requester.role, permissionOverrides: requester.permissions },
+          "audit:sensitive:read"
+        )
+    );
+  }
   const format = (job.format === "jsonl" ? "jsonl" : "csv") as ExportFormat;
   const root = getExportRoot();
   const filePath = join(root, `${job.id}.${format}`);

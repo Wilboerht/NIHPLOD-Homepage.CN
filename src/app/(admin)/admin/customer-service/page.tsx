@@ -1,4 +1,4 @@
-"use client";
+﻿"use client";
 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
@@ -1783,14 +1783,14 @@ function AdminCustomerServiceContent() {
                               event.stopPropagation();
                               updateParams({ tag: itemTag });
                             }}
-                            className="shrink-0 rounded-full bg-brand-primary/8 px-1.5 py-0.5 text-[11px] text-brand-primary hover:bg-brand-primary/15"
+                            className="shrink-0 rounded-full bg-brand-primary/8 px-1.5 py-0.5 text-xs text-brand-primary hover:bg-brand-primary/15"
                           >
                             #{itemTag}
                           </button>
                         ))}
                         {item.waitingSince &&
                           (item.status === "HUMAN_REQUESTED" || item.adminUnreadCount > 0) && (
-                            <span className="shrink-0 text-[11px] text-status-warning-strong">
+                            <span className="shrink-0 text-xs text-status-warning-strong">
                               等待 {formatRelativeTime(item.waitingSince)}
                             </span>
                           )}
@@ -2205,7 +2205,7 @@ function AdminCustomerServiceContent() {
                                     {isAdmin && (
                                       <span
                                         className={cn(
-                                          "inline-flex items-center gap-0.5 text-[11px]",
+                                          "inline-flex items-center gap-0.5 text-xs",
                                           message.readByUserAt
                                             ? "text-status-success-strong"
                                             : "text-ink-faint"
@@ -2280,7 +2280,7 @@ function AdminCustomerServiceContent() {
                                     {message.attachmentsExpired &&
                                       message.content &&
                                       message.content !== "[图片]" && (
-                                        <p className="mt-1 text-[11px] opacity-70">
+                                        <p className="mt-1 text-xs opacity-70">
                                           图片已按隐私政策清理
                                         </p>
                                       )}
@@ -2303,7 +2303,7 @@ function AdminCustomerServiceContent() {
                                           <span className="block truncate text-xs font-medium text-ink">
                                             {product.name}
                                           </span>
-                                          <span className="block text-[11px] text-ink-muted">
+                                          <span className="block text-xs text-ink-muted">
                                             {product.category} · ¥{product.price}
                                           </span>
                                         </span>

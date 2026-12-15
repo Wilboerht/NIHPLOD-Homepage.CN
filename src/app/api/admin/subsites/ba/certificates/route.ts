@@ -5,8 +5,9 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { parseAdminJsonBody } from "@/lib/request-body";
-import { createAuditLog } from "@/lib/audit";
-import { apiConsole } from "@/lib/logger";
+import { beginAuditLog, finishAuditLog } from "@/lib/audit";
+import { adminAuditContext } from "@/lib/audit-context";
+import { createBaStepUpTicket } from "@/lib/ba-certificate-action-route";
 import { mapBaError } from "@/lib/ba-complaints";
 import { baCertificateRequest } from "@/lib/ba-certificate-proxy";
 import {
@@ -79,9 +80,17 @@ export async function POST(request: NextRequest) {
       { status: 403, headers: NO_STORE }
     );
   }
+  let stepUpTicket: string | undefined;
   if (mode === "issue") {
     const stepUp = await requireAdminStepUp(request, admin);
     if (stepUp) return stepUp;
+    const ticketResult = await createBaStepUpTicket(
+      { id: admin.id, ver: admin.ver },
+      "ba.certificates.issue",
+      "new"
+    );
+    if (!ticketResult.ok) return ticketResult.response;
+    stepUpTicket = ticketResult.ticket;
   }
   if (!parsed.data.draft || typeof parsed.data.draft !== "object") {
     return NextResponse.json(
@@ -98,36 +107,51 @@ export async function POST(request: NextRequest) {
         ? "custom"
         : "default"
       : undefined;
+  const auditDetail = {
+    mode,
+    idempotencyKey,
+    ...(sealSource ? { sealSource } : {}),
+  };
+  const auditId = await beginAuditLog({
+    action: mode === "issue" ? "ba_certificate_issue" : "ba_certificate_submit",
+    targetType: "ba_certificate",
+    targetId: undefined,
+    targetLabel: mode === "issue" ? "new-certificate" : "certificate-submission",
+    detail: auditDetail,
+    ...adminAuditContext(admin, request, { authMethod: mode === "issue" ? "step_up" : "session" }),
+  });
+  if (!auditId) {
+    return NextResponse.json(
+      { success: false, error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝执行" } },
+      { status: 503, headers: NO_STORE }
+    );
+  }
   const result = await baCertificateRequest<unknown>(admin, "/api/internal/admin/certificates", {
     method: "POST",
     idempotencyKey,
     body: { mode, draft: parsed.data.draft, idempotencyKey },
+    stepUpTicket,
   });
-  if (!result.ok) return mapBaError(result);
+  if (!result.ok) {
+    await finishAuditLog(auditId, "FAILURE", { ...auditDetail, errorCode: result.code });
+    return mapBaError(result);
+  }
 
-  await createAuditLog({
-    action: mode === "issue" ? "ba_certificate_issue" : "ba_certificate_submit",
-    targetType: "ba_certificate",
-    targetId:
-      result.data && typeof result.data === "object" && "id" in result.data
-        ? String((result.data as { id: unknown }).id)
-        : undefined,
-    targetLabel:
-      result.data && typeof result.data === "object" && "certNumber" in result.data
-        ? String((result.data as { certNumber: unknown }).certNumber)
-        : undefined,
-    actorType: "ADMIN",
-    actorEmail: admin.email,
-    actorName: admin.name,
-    actorRole: admin.role,
-    adminId: admin.id,
-    detail: {
-      mode,
-      idempotencyKey,
-      ...(sealSource ? { sealSource } : {}),
+  const resultTargetId =
+    result.data && typeof result.data === "object" && "id" in result.data
+      ? String((result.data as { id: unknown }).id)
+      : undefined;
+  await finishAuditLog(
+    auditId,
+    "SUCCESS",
+    {
+      ...auditDetail,
+      ...(result.data && typeof result.data === "object" && "certNumber" in result.data
+        ? { certNumber: String((result.data as { certNumber: unknown }).certNumber) }
+        : {}),
     },
-    request,
-  }).catch((error) => apiConsole.error("[BaCertificateCreate] 审计写入失败", error));
+    resultTargetId
+  );
 
   if (mode === "issue" && result.data && typeof result.data === "object") {
     notifyBaCertificateIssued(result.data as Partial<BaCertificateListItem>, idempotencyKey);

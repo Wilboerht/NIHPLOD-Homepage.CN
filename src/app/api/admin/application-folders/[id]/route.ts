@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+﻿import { NextRequest, NextResponse } from "next/server";
 import prisma from "@/lib/prisma";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
@@ -8,6 +8,7 @@ import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { beginAuditLog, finishAuditLog } from "@/lib/audit";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { requireAdminStepUp } from "@/lib/admin-totp";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 type RouteParams = { params: Promise<{ id: string }> };
 
@@ -110,7 +111,9 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
 
     if (!validateCSRFToken(request)) return csrfForbiddenResponse();
 
-    const body = await request.json();
+    const parsedBody = await parseAdminJsonBody(request);
+    if (!parsedBody.ok) return parsedBody.response;
+    const body = parsedBody.data;
     const validated = UpdateFolderSchema.parse(body);
 
     const existing = await prisma.applicationFolder.findUnique({ where: { id } });

@@ -129,8 +129,13 @@ export async function submitDeletionRequest(params: {
   if (existing && existing.status === DELETION_STATUS.PENDING) {
     record = existing;
   } else if (existing) {
-    record = await prisma.accountDeletionRequest.update({
-      where: { userId },
+    // 条件重置：只允许 CANCELLED/FAILED 原位重置为 PENDING，
+    // 避免与并发抢占的 RUNNING 执行任务竞态（覆盖租约导致匿名化后状态错乱）。
+    const reset = await prisma.accountDeletionRequest.updateMany({
+      where: {
+        userId,
+        status: { in: [DELETION_STATUS.CANCELLED, DELETION_STATUS.FAILED] },
+      },
       data: {
         status: DELETION_STATUS.PENDING,
         reason: reason ?? null,
@@ -145,6 +150,22 @@ export async function submitDeletionRequest(params: {
         leaseToken: null,
       },
     });
+    if (reset.count === 0) {
+      const current = await prisma.accountDeletionRequest.findUnique({ where: { userId } });
+      if (!current || current.status === DELETION_STATUS.RUNNING) {
+        return {
+          ok: false,
+          status: 409,
+          code: "DELETION_IN_PROGRESS",
+          message: "注销正在执行中，请稍后再查询结果",
+        };
+      }
+      record = current;
+    } else {
+      const updated = await prisma.accountDeletionRequest.findUnique({ where: { userId } });
+      if (!updated) throw new Error("account_deletion_request_missing");
+      record = updated;
+    }
   } else {
     try {
       record = await prisma.accountDeletionRequest.create({

@@ -362,6 +362,8 @@ export async function findSpentClaimIssues(limit = 100): Promise<CappedResult<Sp
       WHERE "spentDelta" < 0
         AND "revertedAt" IS NULL
         AND "orderNoKey" IS NOT NULL
+        AND "reference" NOT LIKE 'import-undo:%'
+        AND "reference" NOT LIKE 'manual-undo:%'
       GROUP BY "orderNoKey"
     ),
     import_refunds AS (

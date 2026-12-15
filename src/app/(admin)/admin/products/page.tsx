@@ -85,13 +85,19 @@ function AdminProductsContent() {
       ? Math.min(100, Math.floor(pageSizeParam))
       : 10;
   const categoryId = searchParams.get("categoryId") || "";
-  const status = searchParams.get("status") || "all";
-  const ai = searchParams.get("ai") || "all";
+  const rawStatus = searchParams.get("status") || "all";
+  const rawAi = searchParams.get("ai") || "all";
+  const rawSortBy = searchParams.get("sortBy") || "";
+  const rawSortOrder = searchParams.get("sortOrder") || "";
+  const status = ["all", "published", "draft"].includes(rawStatus) ? rawStatus : "all";
+  const ai = ["all", "enabled", "disabled"].includes(rawAi) ? rawAi : "all";
   const search = searchParams.get("search") || "";
-  const sortBy = searchParams.get("sortBy") || "";
+  const sortBy = ["createdAt", "updatedAt", "name", "order", "price"].includes(rawSortBy)
+    ? rawSortBy
+    : "";
   // 默认交给 API 的 order asc；只有显式排序时才携带 sortOrder，
   // 避免默认 desc 与“数字越小越靠前”的业务语义相反。
-  const sortOrder = searchParams.get("sortOrder") || "";
+  const sortOrder = ["asc", "desc"].includes(rawSortOrder) ? rawSortOrder : "";
   const effectiveSortOrder = sortBy ? (sortOrder as "asc" | "desc") || "asc" : undefined;
   const listQuery = searchParams.toString();
   const returnTo = `/admin/products${listQuery ? `?${listQuery}` : ""}`;
@@ -162,8 +168,11 @@ function AdminProductsContent() {
     deferInEffect(fetchProducts);
   }, [fetchProducts]);
 
-  // 更新 URL 参数
-  const updateParams = (updates: Record<string, string | null>) => {
+  // 更新 URL 参数；搜索输入防抖后使用 replace，避免每次击键产生历史记录
+  const updateParams = (
+    updates: Record<string, string | null>,
+    options: { replace?: boolean } = {}
+  ) => {
     const params = new URLSearchParams(searchParams.toString());
 
     Object.entries(updates).forEach(([key, value]) => {
@@ -180,7 +189,9 @@ function AdminProductsContent() {
     }
 
     const query = params.toString();
-    router.push(`/admin/products${query ? `?${query}` : ""}`);
+    const target = `/admin/products${query ? `?${query}` : ""}`;
+    if (options.replace) router.replace(target);
+    else router.push(target);
   };
 
   // URL 中 page 越界时收敛到最后一页
@@ -190,10 +201,6 @@ function AdminProductsContent() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [page, pagination.totalPages]);
-
-  const hasFilters = Boolean(search) || Boolean(categoryId) || status !== "all" || ai !== "all";
-  const clearFilters = () =>
-    updateParams({ search: null, categoryId: null, status: null, ai: null });
 
   // 状态筛选选项
   const statusOptions: SelectOption[] = [
@@ -305,7 +312,7 @@ function AdminProductsContent() {
             {/* 搜索框 */}
             <AdminSearchInput
               value={search}
-              onCommit={(next) => updateParams({ search: next || null })}
+              onCommit={(next) => updateParams({ search: next || null }, { replace: true })}
               ariaLabel="搜索产品"
               placeholder="搜索产品名称..."
               className="min-w-[200px] max-w-md flex-1"
@@ -343,11 +350,7 @@ function AdminProductsContent() {
               />
             </div>
 
-            {hasFilters && (
-              <Button variant="ghost" size="sm" onClick={clearFilters}>
-                重置筛选
-              </Button>
-            )}
+
           </div>
         </PanelCard>
 
@@ -376,8 +379,6 @@ function AdminProductsContent() {
             canBatchDelete={canBatchDelete}
             canWrite={canWriteProducts}
             canEdit={canEditProducts}
-            isFiltered={hasFilters}
-            onClearFilters={clearFilters}
           />
         )}
 

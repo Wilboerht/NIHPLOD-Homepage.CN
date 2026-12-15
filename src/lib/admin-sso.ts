@@ -30,7 +30,9 @@ export function getAdminSsoSigningConfig(): AdminSsoSigningConfig {
   const requestedAlg = process.env.ADVISOR_ADMIN_SSO_SIGNING_ALG?.trim().toUpperCase();
   const privateKey = process.env.ADVISOR_ADMIN_SSO_PRIVATE_KEY;
   const legacySecret = process.env.ADVISOR_ADMIN_SSO_SECRET;
-  const signingAlg = requestedAlg || (privateKey ? "RS256" : legacySecret ? "HS256" : "");
+  // 不得隐式降级为 HS256：只有显式配置 ADVISOR_ADMIN_SSO_SIGNING_ALG=HS256
+  // 才允许共享密钥签名，否则缺私钥必须 fail-closed。
+  const signingAlg = requestedAlg || "RS256";
 
   if (signingAlg === "RS256") {
     if (!privateKey) {

@@ -77,6 +77,19 @@ export async function GET(request: NextRequest) {
         { status: 404, headers: NO_STORE_HEADERS }
       );
     }
+    // 按记录类型校验对应权限，避免售后权限读取消费补录凭证（或反向越权）
+    if (application && !hasAdminPermission(admin, "spent:read")) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "权限不足：消费凭证查看" } },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (redemption && !hasAdminPermission(admin, "redemptions:after-sales")) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "权限不足：售后凭证查看" } },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
 
     await createAuditLogStrict({
       action: "spent_receipt_view",
@@ -87,6 +100,7 @@ export async function GET(request: NextRequest) {
       actorName: admin.name,
       actorRole: admin.role,
       authMethod: "session",
+      sessionJti: admin.jti ?? null,
       adminId: admin.id,
       request,
     });

@@ -88,6 +88,9 @@ export async function POST(request: NextRequest) {
           revocationFailed = true;
           apiConsole.warn("[AdminLogout] step-up grant 撤销失败:", err);
         });
+        await prisma.adminSsoCode
+          .deleteMany({ where: { adminId: payload.id, used: false } })
+          .catch((err) => apiConsole.warn("[AdminLogout] 未使用 SSO 授权码清理失败:", err));
 
         const dbAdmin = await prisma.admin.findUnique({
           where: { id: payload.id },

@@ -9,8 +9,10 @@ import {
   type BaComplaintActionData,
   type BaComplaintDetailData,
 } from "@/lib/ba-complaints";
-import { createAuditLog } from "@/lib/audit";
-import { logger } from "@/lib/logger";
+import { beginAuditLog, finishAuditLog } from "@/lib/audit";
+import { adminAuditContext } from "@/lib/audit-context";
+import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
+import { parseAdminJsonBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -59,6 +61,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 }
 
 export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  if (!validateCSRFToken(request)) return csrfForbiddenResponse();
   const admin = await verifyAuth(request);
   if (!admin) return jsonError("UNAUTHORIZED", "未授权管理员访问", 401);
   if (!hasAdminPermission(admin, "ba:complaints:write")) {
@@ -68,18 +71,29 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   const rateLimitResponse = await checkAdminRateLimit(request, "admin-write", admin.id);
   if (rateLimitResponse) return rateLimitResponse;
 
-  let body: unknown;
-  try {
-    body = await request.json();
-  } catch {
-    return jsonError("INVALID_REQUEST", "请求体格式错误", 400);
-  }
-  const parsed = statusSchema.safeParse(body);
+  const parsedBody = await parseAdminJsonBody<unknown>(request);
+  if (!parsedBody.ok) return parsedBody.response;
+  const parsed = statusSchema.safeParse(parsedBody.data);
   if (!parsed.success) {
     return jsonError("INVALID_PARAMS", "状态或审核备注无效", 400);
   }
 
   const { id } = await params;
+  const auditDetail = {
+    status: parsed.data.status ?? null,
+    hasReviewNote: Boolean(parsed.data.review_note),
+  };
+  const auditId = await beginAuditLog({
+    action: "ba_complaint_status_update",
+    targetType: "ba_complaint",
+    targetId: id,
+    targetLabel: id,
+    detail: auditDetail,
+    ...adminAuditContext(admin, request),
+  });
+  if (!auditId) {
+    return jsonError("AUDIT_UNAVAILABLE", "审计服务不可用，已拒绝处置举报", 503);
+  }
   const result = await baActorRequest<BaComplaintActionData>(
     admin,
     `/api/internal/admin/complaints/${encodeURIComponent(id)}/status`,
@@ -91,24 +105,11 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       },
     }
   );
-  if (!result.ok) return mapBaError(result);
-
-  await createAuditLog({
-    action: "ba_complaint_status_update",
-    targetType: "ba_complaint",
-    targetId: id,
-    targetLabel: id,
-    detail: {
-      status: parsed.data.status ?? null,
-      hasReviewNote: Boolean(parsed.data.review_note),
-    },
-    actorType: "ADMIN",
-    actorEmail: admin.email,
-    actorName: admin.name,
-    actorRole: admin.role,
-    adminId: admin.id,
-    request,
-  }).catch((error) => logger.error("[BAComplaint] 主站审计写入失败", { error: String(error) }));
+  if (!result.ok) {
+    await finishAuditLog(auditId, "FAILURE", { ...auditDetail, errorCode: result.code });
+    return mapBaError(result);
+  }
+  await finishAuditLog(auditId, "SUCCESS", auditDetail);
 
   return NextResponse.json(
     { success: true, data: result.data },
@@ -120,6 +121,7 @@ export async function DELETE(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  if (!validateCSRFToken(request)) return csrfForbiddenResponse();
   const admin = await verifyAuth(request);
   if (!admin) return jsonError("UNAUTHORIZED", "未授权管理员访问", 401);
   if (!hasAdminPermission(admin, "ba:complaints:delete")) {
@@ -133,27 +135,28 @@ export async function DELETE(
   if (stepUpResponse) return stepUpResponse;
 
   const { id } = await params;
-  const result = await baActorRequest<{ id: string }>(
-    admin,
-    `/api/internal/admin/complaints/${encodeURIComponent(id)}/delete`,
-    { method: "POST", body: {} }
-  );
-  if (!result.ok) return mapBaError(result);
-
-  await createAuditLog({
+  const auditId = await beginAuditLog({
     action: "ba_complaint_delete",
     targetType: "ba_complaint",
     targetId: id,
     targetLabel: id,
     detail: { softDeleted: true },
     reason: "soft_delete",
-    actorType: "ADMIN",
-    actorEmail: admin.email,
-    actorName: admin.name,
-    actorRole: admin.role,
-    adminId: admin.id,
-    request,
-  }).catch((error) => logger.error("[BAComplaint] 主站审计写入失败", { error: String(error) }));
+    ...adminAuditContext(admin, request, { authMethod: "step_up" }),
+  });
+  if (!auditId) {
+    return jsonError("AUDIT_UNAVAILABLE", "审计服务不可用，已拒绝删除举报", 503);
+  }
+  const result = await baActorRequest<{ id: string }>(
+    admin,
+    `/api/internal/admin/complaints/${encodeURIComponent(id)}/delete`,
+    { method: "POST", body: {} }
+  );
+  if (!result.ok) {
+    await finishAuditLog(auditId, "FAILURE", { softDeleted: false, errorCode: result.code });
+    return mapBaError(result);
+  }
+  await finishAuditLog(auditId, "SUCCESS", { softDeleted: true });
 
   return NextResponse.json(
     { success: true, data: result.data },

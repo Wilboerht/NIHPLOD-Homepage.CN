@@ -4,11 +4,16 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
-import { createAuditLog } from "@/lib/audit";
+import { requireAdminStepUp } from "@/lib/admin-totp";
+import { createAuditLogStrict } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { escapeCSV } from "@/lib/csv";
 import { parseUtc8DateBoundary, getUtc8DateKey } from "@/lib/timezone";
-import { getSystemAlertDefinition } from "@/lib/system-alerts";
+import {
+  SYSTEM_ALERT_DEFINITIONS,
+  canAccessSystemAlert,
+  getSystemAlertDefinition,
+} from "@/lib/system-alerts";
 
 export const dynamic = "force-dynamic";
 
@@ -64,15 +69,17 @@ export async function GET(request: NextRequest) {
         { status: 401, headers: NO_STORE_HEADERS }
       );
     }
-    if (!hasAdminPermission(admin, "audit:read")) {
+    if (!hasAdminPermission(admin, "audit:read") || !hasAdminPermission(admin, "audit:export")) {
       return NextResponse.json(
-        { success: false, error: { code: "FORBIDDEN", message: "权限不足：审计日志查看" } },
+        { success: false, error: { code: "FORBIDDEN", message: "权限不足：审计日志导出" } },
         { status: 403, headers: NO_STORE_HEADERS }
       );
     }
 
     const rateLimitResponse = await checkAdminRateLimit(request, "system-alerts:export", admin.id);
     if (rateLimitResponse) return rateLimitResponse;
+    const stepUp = await requireAdminStepUp(request, admin);
+    if (stepUp) return stepUp;
 
     const { searchParams } = new URL(request.url);
     const params = querySchema.safeParse({
@@ -101,8 +108,23 @@ export async function GET(request: NextRequest) {
       );
     }
 
+    const can = (permission: Parameters<typeof hasAdminPermission>[1]) =>
+      hasAdminPermission(admin, permission);
+    const allowedAlertKeys = SYSTEM_ALERT_DEFINITIONS.map((item) => item.key).filter((key) =>
+      canAccessSystemAlert(key, can)
+    );
+    if (params.data.alertKey && !allowedAlertKeys.includes(params.data.alertKey as never)) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "无权导出该告警" } },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
     const where: Prisma.SystemAlertEventWhereInput = {
-      ...(params.data.alertKey ? { alertKey: params.data.alertKey } : {}),
+      alertKey: params.data.alertKey
+        ? params.data.alertKey
+        : allowedAlertKeys.length > 0
+          ? { in: allowedAlertKeys }
+          : { in: [] },
       ...(params.data.transition ? { transition: params.data.transition } : {}),
       ...(startDate || endDate
         ? {
@@ -149,30 +171,38 @@ export async function GET(request: NextRequest) {
     }
     const csv = `\uFEFF${lines.join("\r\n")}\r\n`;
 
-    await createAuditLog({
-      action: "system_alert_export",
-      targetType: "system",
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      authMethod: "session",
-      sessionJti: admin.jti ?? null,
-      source: "WEB",
-      detail: {
-        filters: {
-          alertKey: params.data.alertKey ?? null,
-          transition: params.data.transition ?? null,
-          startDate: params.data.startDate ?? null,
-          endDate: params.data.endDate ?? null,
+    try {
+      await createAuditLogStrict({
+        action: "system_alert_export",
+        targetType: "system",
+        actorType: "ADMIN",
+        actorEmail: admin.email,
+        actorName: admin.name,
+        actorRole: admin.role,
+        authMethod: "step_up",
+        sessionJti: admin.jti ?? null,
+        source: "WEB",
+        detail: {
+          filters: {
+            alertKey: params.data.alertKey ?? null,
+            transition: params.data.transition ?? null,
+            startDate: params.data.startDate ?? null,
+            endDate: params.data.endDate ?? null,
+          },
+          rows: exported.length,
+          truncated,
+          limit,
         },
-        rows: exported.length,
-        truncated,
-        limit,
-      },
-      adminId: admin.id,
-      request,
-    });
+        adminId: admin.id,
+        request,
+      });
+    } catch (error) {
+      apiConsole.error("[AdminAlertEventsExport] 导出审计写入失败:", error);
+      return NextResponse.json(
+        { success: false, error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝导出" } },
+        { status: 503, headers: NO_STORE_HEADERS }
+      );
+    }
 
     const filename = `system-alert-events-${getUtc8DateKey(new Date())}.csv`;
     return new NextResponse(csv, {

@@ -1,4 +1,4 @@
-/**
+﻿/**
  * 审计日志动作/目标类型中文标签（客户端与服务端共用，避免两处漂移）
  */
 export const AUDIT_ACTION_LABELS: Record<string, string> = {
@@ -28,6 +28,8 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   update_article: "更新品牌动态文章",
   delete_article: "删除品牌动态文章",
   delete_article_media: "删除品牌动态媒体",
+  delete_uploaded_media: "删除上传媒体文件",
+  admin_upload_spent_proof: "管理员上传消费凭证",
   create_collection: "创建品牌动态专题",
   update_collection: "更新品牌动态专题",
   delete_collection: "删除品牌动态专题",
@@ -172,6 +174,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   device_force_logout: "强制下线设备",
   admin_login_failed: "管理员登录失败",
   admin_totp_failed: "管理员二次验证失败",
+  admin_totp_reset_cli: "离线重置管理员 TOTP",
   amap_config_view: "查看高德地图密钥",
   spent_receipt_view: "查看消费凭证图片",
   spent_proof_public_purge: "清理公开消费凭证",

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
-import { hasAdminPermission } from "@/lib/admin-permissions";
+import { hasAdminPermission, type AdminPermission } from "@/lib/admin-permissions";
 import { apiConsole } from "@/lib/logger";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { BODY_LIMITS } from "@/lib/body-limits";
@@ -97,6 +97,29 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // 按目录收敛权限：不同业务域只能写入自己的上传目录
+    const folderPermissionMap: Record<string, AdminPermission> = {
+      articles: "articles:write",
+      files: "articles:write",
+      products: "products:write",
+      images: "products:write",
+      categories: "categories:write",
+      jobs: "jobs:write",
+    };
+    const requiredFolderPermission = folderPermissionMap[folder];
+    if (!requiredFolderPermission) {
+      return NextResponse.json(
+        { success: false, error: { code: "INVALID_FOLDER", message: "不支持的上传目录" } },
+        { status: 400 }
+      );
+    }
+    if (!hasAdminPermission(admin, requiredFolderPermission)) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "无该目录的上传权限" } },
+        { status: 403 }
+      );
+    }
+
     // 验证文件
     const validation = validateUploadServer(file.type, file.size);
     if (!validation.valid) {
@@ -114,6 +137,25 @@ export async function POST(request: NextRequest) {
     if (!typeCheck.valid) {
       return NextResponse.json(
         { success: false, error: { code: "INVALID_FILE_TYPE", message: typeCheck.error } },
+        { status: 400 }
+      );
+    }
+    if (!typeCheck.detectedType || typeCheck.detectedType !== file.type) {
+      return NextResponse.json(
+        { success: false, error: { code: "MIME_MISMATCH", message: "文件内容与声明类型不一致" } },
+        { status: 400 }
+      );
+    }
+    const expectedExts: Record<string, readonly string[]> = {
+      "image/jpeg": ["jpg", "jpeg"],
+      "image/png": ["png"],
+      "image/webp": ["webp"],
+      "image/gif": ["gif"],
+      "application/pdf": ["pdf"],
+    };
+    if (!(expectedExts[file.type] ?? []).includes(ext)) {
+      return NextResponse.json(
+        { success: false, error: { code: "EXT_MISMATCH", message: "文件扩展名与内容类型不一致" } },
         { status: 400 }
       );
     }

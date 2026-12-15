@@ -38,13 +38,13 @@ describe("support conversation state", () => {
     tx.$queryRaw.mockResolvedValue([]);
     tx.supportConversation.findUniqueOrThrow.mockResolvedValue({
       id: "c1",
-      status: "AI_ACTIVE",
+      status: "HUMAN_REQUESTED",
       stateVersion: 2,
       assignedAdminId: null,
       assignedAdminAt: null,
     });
     tx.supportConversation.findUnique.mockResolvedValue({
-      status: "AI_ACTIVE",
+      status: "HUMAN_REQUESTED",
       assignedAdminId: null,
       handoffRequestedAt: null,
     });
@@ -101,7 +101,7 @@ describe("support conversation state", () => {
       adminId: "admin-1",
       expectedStateVersion: 1,
     });
-    expect(claimed.previousStatus).toBe("AI_ACTIVE");
+    expect(claimed.previousStatus).toBe("HUMAN_REQUESTED");
 
     expect(tx.supportConversation.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -117,6 +117,26 @@ describe("support conversation state", () => {
         }),
       })
     );
+  });
+
+  it("rejects claiming CLOSED or AI_ACTIVE conversations", async () => {
+    tx.supportConversation.findUnique.mockResolvedValue({
+      status: "CLOSED",
+      assignedAdminId: null,
+      handoffRequestedAt: null,
+    });
+    await expect(
+      claimSupportConversation(tx as never, { conversationId: "c1", adminId: "admin-1" })
+    ).rejects.toSatisfy((error: unknown) => isSupportStateConflict(error));
+
+    tx.supportConversation.findUnique.mockResolvedValue({
+      status: "AI_ACTIVE",
+      assignedAdminId: null,
+      handoffRequestedAt: null,
+    });
+    await expect(
+      claimSupportConversation(tx as never, { conversationId: "c1", adminId: "admin-1" })
+    ).rejects.toSatisfy((error: unknown) => isSupportStateConflict(error));
   });
 
   it("rejects claim when admin active limit is reached", async () => {

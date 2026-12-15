@@ -86,11 +86,17 @@ function isLocalSpentProofAllowed(): boolean {
 }
 
 async function hasApplicationImage(userId: string, key: string): Promise<boolean> {
-  const application = await prisma.spentAdjustmentApplication.findFirst({
-    where: { userId, images: { has: key } },
-    select: { id: true },
-  });
-  return Boolean(application);
+  const [application, redemption] = await Promise.all([
+    prisma.spentAdjustmentApplication.findFirst({
+      where: { userId, images: { has: key } },
+      select: { id: true },
+    }),
+    prisma.pointRedemption.findFirst({
+      where: { userId, afterSalesImages: { has: key } },
+      select: { id: true },
+    }),
+  ]);
+  return Boolean(application || redemption);
 }
 
 /**

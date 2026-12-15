@@ -50,10 +50,15 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     }
 
     await prisma.$transaction(async (tx) => {
-      await tx.auditLegalHold.update({
-        where: { id },
+      // 与 retention worker 串行化，避免释放 hold 时正在执行的清理批次继续删除
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('AuditRetention:worker'))`;
+      const released = await tx.auditLegalHold.updateMany({
+        where: { id, active: true },
         data: { active: false, releasedBy: admin.id, releasedAt: new Date() },
       });
+      if (released.count === 0) {
+        throw new Error("HOLD_ALREADY_RELEASED");
+      }
 
       await createAuditLogTx(tx, {
         action: "audit_legal_hold_release",
@@ -82,6 +87,12 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
 
     return NextResponse.json({ success: true }, { headers: NO_STORE_HEADERS });
   } catch (error) {
+    if (error instanceof Error && error.message === "HOLD_ALREADY_RELEASED") {
+      return NextResponse.json(
+        { success: false, error: { code: "NOT_FOUND", message: "法律保留不存在或已解除" } },
+        { status: 404 }
+      );
+    }
     if (error instanceof z.ZodError) {
       return NextResponse.json(
         { success: false, error: { code: "VALIDATION_ERROR", message: "参数错误" } },

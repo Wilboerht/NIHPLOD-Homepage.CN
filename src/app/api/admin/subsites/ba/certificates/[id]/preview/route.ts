@@ -4,7 +4,9 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { mapBaError } from "@/lib/ba-complaints";
 import { baActorStream, baCertificateRequest } from "@/lib/ba-certificate-proxy";
 import { prepareCertificateImage, parsePreviewWidth } from "@/lib/ba-certificate-image";
-import { createAuditLog } from "@/lib/audit";
+import { createAuditLogStrict } from "@/lib/audit";
+import { adminAuditContext } from "@/lib/audit-context";
+import { apiConsole } from "@/lib/logger";
 import type { BaCertificateDetail } from "@/lib/ba-certificates";
 
 export const dynamic = "force-dynamic";
@@ -67,19 +69,22 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
         { query: { format: "png" }, timeoutMs: 30000 }
       );
   if (!result.ok) return mapBaError(result);
-  await createAuditLog({
-    action: "ba_certificate_preview",
-    targetType: "ba_certificate",
-    targetId: id,
-    targetLabel: certificate.certNumber,
-    detail: { draft: isDraft },
-    actorType: "ADMIN",
-    actorEmail: admin.email,
-    actorName: admin.name,
-    actorRole: admin.role,
-    adminId: admin.id,
-    request,
-  }).catch(() => {});
+  try {
+    await createAuditLogStrict({
+      action: "ba_certificate_preview",
+      targetType: "ba_certificate",
+      targetId: id,
+      targetLabel: certificate.certNumber,
+      detail: { draft: isDraft },
+      ...adminAuditContext(admin, request),
+    });
+  } catch (error) {
+    apiConsole.error("[BaCertificatePreview] 审计写入失败", error);
+    return NextResponse.json(
+      { success: false, error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝预览" } },
+      { status: 503 }
+    );
+  }
   const width = parsePreviewWidth(request.nextUrl.searchParams.get("w"));
   const formatParam = request.nextUrl.searchParams.get("format");
   const format: "webp" | "png" | undefined =

@@ -149,40 +149,32 @@ export async function checkAccountLockout(
     // 计数窗口至少覆盖锁定周期：若窗口（15m）短于锁定时长（30m），
     // 失败记录滑出窗口后计数归零，锁定会被提前解除（30 分钟锁定最多只生效 15 分钟）
     const effectiveWindowMinutes = Math.max(config.windowMinutes, config.lockoutMinutes);
-    const windowStart = new Date(Date.now() - effectiveWindowMinutes * 60 * 1000);
+    const effectiveWindowMs = effectiveWindowMinutes * 60 * 1000;
+    const windowStart = new Date(Date.now() - effectiveWindowMs);
+    const failedIdentifier = hashIdentifier(identifier);
 
-    const failedAttempts = await prisma.loginAttempt.count({
-      where: {
-        identifier: hashIdentifier(identifier),
-        success: false,
-        createdAt: { gte: windowStart },
-      },
+    const recentFailures = await prisma.loginAttempt.findMany({
+      where: { identifier: failedIdentifier, success: false },
+      orderBy: { createdAt: "desc" },
+      take: config.maxAttempts,
+      select: { createdAt: true },
     });
+    const failedAttempts = recentFailures.filter(
+      (attempt) => attempt.createdAt.getTime() >= windowStart.getTime()
+    ).length;
 
-    if (failedAttempts >= config.maxAttempts) {
-      // 账户已锁定，计算剩余锁定时间
-      const lastFailedAttempt = await prisma.loginAttempt.findFirst({
-        where: {
-          identifier: hashIdentifier(identifier),
-          success: false,
-          createdAt: { gte: windowStart },
-        },
-        orderBy: { createdAt: "desc" },
-      });
-
-      if (lastFailedAttempt) {
-        const lockoutUntil = new Date(
-          lastFailedAttempt.createdAt.getTime() + config.lockoutMinutes * 60 * 1000
-        );
-        const now = new Date();
-
-        if (lockoutUntil > now) {
-          const remainingMs = lockoutUntil.getTime() - now.getTime();
-          const remainingMinutes = Math.ceil(remainingMs / 60 / 1000);
+    if (recentFailures.length >= config.maxAttempts) {
+      const latest = recentFailures[0].createdAt.getTime();
+      const thresholdFailure = recentFailures[config.maxAttempts - 1].createdAt.getTime();
+      // 达到阈值的这批失败必须发生在有效计数窗口内（相对触发时刻）；
+      // 锁定后不再因为早期失败滑出窗口而提前解除。
+      if (latest - thresholdFailure <= effectiveWindowMs) {
+        const remainingMs = latest + config.lockoutMinutes * 60 * 1000 - Date.now();
+        if (remainingMs > 0) {
           return {
             locked: true,
-            remainingMinutes,
-            failedAttempts,
+            remainingMinutes: Math.ceil(remainingMs / 60 / 1000),
+            failedAttempts: Math.max(failedAttempts, config.maxAttempts),
             maxAttempts: config.maxAttempts,
           };
         }

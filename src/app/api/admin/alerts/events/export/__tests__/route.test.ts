@@ -21,7 +21,11 @@ vi.mock("@/lib/auth", () => ({
 vi.mock("@/lib/admin-permissions", () => ({
   hasAdminPermission: (...args: unknown[]) => hasPermissionMock(...args),
 }));
-vi.mock("@/lib/audit", () => ({ createAuditLog: (...args: unknown[]) => auditMock(...args) }));
+vi.mock("@/lib/audit", () => ({
+  createAuditLog: (...args: unknown[]) => auditMock(...args),
+  createAuditLogStrict: (...args: unknown[]) => auditMock(...args),
+}));
+vi.mock("@/lib/admin-totp", () => ({ requireAdminStepUp: vi.fn().mockResolvedValue(null) }));
 vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), log: vi.fn(), debug: vi.fn() },
 }));
