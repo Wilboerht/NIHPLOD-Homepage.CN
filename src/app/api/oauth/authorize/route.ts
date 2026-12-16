@@ -942,7 +942,7 @@ export async function POST(request: NextRequest) {
     // 服务端存储，缺失时无法确认回传参数未被篡改，拒绝并提示重新发起授权
     if (!oauthId) {
       return noStoreJson(
-        { error: "invalid_request", error_description: "ȱ�� oauth_id���������·�����Ȩ" },
+        { error: "invalid_request", error_description: "缺少 oauth_id，请返回重新发起授权" },
         { status: 400 }
       );
     }

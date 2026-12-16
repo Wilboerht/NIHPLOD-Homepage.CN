@@ -137,6 +137,8 @@ async function resolveWechatOAuthOptions(
     "profile",
     "phone",
     "membership",
+    "birthday",
+    "profile:write",
     "phone:write",
     "password:write",
   ];
@@ -395,7 +397,8 @@ export async function POST(request: NextRequest) {
       request,
       wechatExchangeToken,
       oauth ?? undefined,
-      parsed.data
+      parsed.data,
+      releaseConsumedToken
     );
   } catch (error) {
     await releaseConsumedToken().catch((releaseError) => {
@@ -430,11 +433,14 @@ async function finalizeLogin(
     privacyConsent?: boolean;
     termsConsent?: boolean;
     marketingConsent?: boolean;
-  }
+  },
+  releaseConsumedToken?: () => Promise<void>
 ) {
   // 校验账号状态
   const statusCheck = await checkUserStatus(user.id);
   if (!statusCheck.valid) {
+    // 业务失败：释放一次性 exchange token，允许用户处理后重试
+    if (releaseConsumedToken) await releaseConsumedToken();
     return NextResponse.json(
       {
         success: false,

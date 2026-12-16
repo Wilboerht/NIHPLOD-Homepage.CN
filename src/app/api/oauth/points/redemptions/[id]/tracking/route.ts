@@ -10,6 +10,7 @@ import { getOAuthCorsHeaders } from "@/lib/oauth-cors";
 import { authenticateOAuthUserRequest, checkOAuthUserRateLimit } from "@/lib/oauth-user-auth";
 import { decorateOAuthResponse } from "@/lib/oauth-resource-auth";
 import { getRedemptionTrackingResponse } from "@/lib/points-mall-api";
+import { isOAuthClientAllowed } from "@/lib/oauth-constants";
 import { apiConsole } from "@/lib/logger";
 
 type RouteContext = { params: Promise<{ id: string }> };
@@ -23,6 +24,18 @@ export async function GET(request: NextRequest, context: RouteContext) {
       action: "points_tracking",
     });
     if (!auth.ok) return auth.response;
+
+    // 物流轨迹属履约 PII：与兑换列表/详情/售后保持同一客户端准入策略
+    if (
+      !isOAuthClientAllowed("OAUTH_MALL_PII_ALLOWED_CLIENTS", auth.payload.client_id, [
+        "wechat-mp-points",
+      ])
+    ) {
+      return auth.resJson(
+        { error: "insufficient_scope", error_description: "该客户端未被允许读取兑换物流信息" },
+        403
+      );
+    }
 
     if (!(await checkOAuthUserRateLimit(auth.payload.id, 20))) {
       return auth.resJson(

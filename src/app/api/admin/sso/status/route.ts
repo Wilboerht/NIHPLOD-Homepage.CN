@@ -75,6 +75,8 @@ export async function POST(request: NextRequest) {
       where: { id: { in: ids } },
       select: {
         id: true,
+        email: true,
+        name: true,
         role: true,
         permissions: true,
         tokenVersion: true,
@@ -99,6 +101,8 @@ export async function POST(request: NextRequest) {
           : [];
         return {
           id: admin.id,
+          email: admin.email,
+          name: admin.name,
           role: admin.role,
           permissions: clientPermissions,
           clientRole,
@@ -114,6 +118,8 @@ export async function POST(request: NextRequest) {
       // 主站已删除的管理员也必须出现在响应中，子站才能撤销影子账号会话。
       ...missingIds.map((id) => ({
         id,
+        email: null,
+        name: null,
         role: "unknown",
         permissions: [],
         clientRole: null,

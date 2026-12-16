@@ -78,6 +78,7 @@ import {
   sendOpsDailyDigest,
   sendRedemptionExpiryReminders,
 } from "./ops-alert";
+import { sendJobPendingReminder } from "./job-alert";
 import { scanAdvisorAlerts } from "./advisor-alert";
 import { scanSupportSlaAlerts } from "./support-alert";
 import { cleanupDirectLimitCounters } from "./admin-direct-limits";
@@ -156,6 +157,7 @@ const TASK_KEYS: Record<string, string> = {
   "Execute Account Deletions": "execute-account-deletions",
   "Anonymize Deleted Admins": "anonymize-deleted-admins",
   "Ops Daily Digest": "ops-daily-digest",
+  "Job Pending Reminder": "job-pending-reminder",
   "Gift Low Stock Alert": "gift-low-stock-alert",
   "Advisor Health Alert": "advisor-health-alert",
   "Support SLA Alerts": "support-sla-alerts",
@@ -954,6 +956,19 @@ const tasks: ScheduledTask[] = [
         await sendOpsDailyDigest();
       } catch (error) {
         apiConsole.error("[Cron] 运营日报发送失败:", error);
+        throw error;
+      }
+    },
+  },
+  {
+    name: "Job Pending Reminder",
+    // 每天 09:15 汇总待处理超过 24 小时申请与今日面试；仅有待办时才通知招聘群
+    cronExpression: "15 9 * * *",
+    handler: async () => {
+      try {
+        await sendJobPendingReminder();
+      } catch (error) {
+        apiConsole.error("[Cron] 招聘待办提醒发送失败:", error);
         throw error;
       }
     },

@@ -10,11 +10,13 @@ const mocks = vi.hoisted(() => {
     findJob: vi.fn(),
     findRecentApplication: vi.fn(),
     createApplication: vi.fn(),
-    enqueueNotificationWithResult: vi.fn(),
+    transaction: vi.fn(),
+    executeRaw: vi.fn(),
+    txFindRecentApplication: vi.fn(),
+    enqueueWecomNotification: vi.fn(),
+    processNotificationOutbox: vi.fn(),
     uploadResumeFile: vi.fn(),
     deleteResumeFile: vi.fn(),
-    resolveWecomTargets: vi.fn(),
-    sendWecomNotificationToTarget: vi.fn(),
     formatJobApplicationToWecom: vi.fn(),
     fileTypeFromBuffer: vi.fn(),
     validateCSRFToken: vi.fn(),
@@ -34,11 +36,15 @@ vi.mock("next/server", async (importOriginal) => {
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     job: { findFirst: mocks.findJob },
-    jobApplication: { findFirst: mocks.findRecentApplication, create: mocks.createApplication },
+    jobApplication: { findFirst: mocks.findRecentApplication },
+    $transaction: mocks.transaction,
   },
 }));
 vi.mock("@/lib/notification-outbox", () => ({
-  enqueueNotificationWithResult: mocks.enqueueNotificationWithResult,
+  processNotificationOutbox: mocks.processNotificationOutbox,
+}));
+vi.mock("@/lib/wecom-delivery", () => ({
+  enqueueWecomNotification: mocks.enqueueWecomNotification,
 }));
 vi.mock("@/lib/resume-files", () => ({
   uploadResumeFile: mocks.uploadResumeFile,
@@ -46,11 +52,6 @@ vi.mock("@/lib/resume-files", () => ({
   sanitizeResumeFileName: (name: string) => name,
 }));
 vi.mock("@/lib/wecom", () => ({
-  WECOM_TARGET_IDS: ["main", "ops", "jobs", "alerts"],
-  resolveWecomTargets: mocks.resolveWecomTargets,
-  resolveWecomTargetsForIds: () => mocks.resolveWecomTargets(),
-  isWecomTargetConfigured: () => true,
-  sendWecomNotificationToTarget: mocks.sendWecomNotificationToTarget,
   formatJobApplicationToWecom: mocks.formatJobApplicationToWecom,
 }));
 vi.mock("@/lib/ratelimit", () => ({
@@ -84,6 +85,8 @@ function pdfFile(name = "张三简历.pdf", content = "%PDF-1.7\n") {
   return new File([content], name, { type: "application/pdf" });
 }
 
+const CREATED_AT = new Date("2026-12-16T04:30:00.000Z");
+
 describe("POST /api/careers/apply", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -93,14 +96,38 @@ describe("POST /api/careers/apply", () => {
     mocks.validateCSRFToken.mockReturnValue(true);
     mocks.fileTypeFromBuffer.mockResolvedValue({ mime: "application/pdf" });
     mocks.uploadResumeFile.mockResolvedValue({ key: "private-oss:resumes/x.pdf" });
-    mocks.findJob.mockResolvedValue({ id: "job-1", title: "前端工程师" });
+    mocks.findJob.mockResolvedValue({
+      id: "job-1",
+      title: "前端工程师",
+      location: "上海",
+      type: "fulltime",
+    });
     mocks.findRecentApplication.mockResolvedValue(null);
-    mocks.createApplication.mockResolvedValue({ id: "app-1" });
-    mocks.enqueueNotificationWithResult.mockResolvedValue({ id: "notif-1", created: true });
-    mocks.resolveWecomTargets.mockReturnValue([
-      { id: "jobs", url: "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=jobs" },
-    ]);
-    mocks.sendWecomNotificationToTarget.mockResolvedValue({ success: true });
+    mocks.txFindRecentApplication.mockResolvedValue(null);
+    mocks.executeRaw.mockResolvedValue(1);
+    mocks.createApplication.mockResolvedValue({ id: "app-1", createdAt: CREATED_AT });
+    mocks.transaction.mockImplementation(async (callback: (tx: unknown) => unknown) =>
+      callback({
+        $executeRaw: mocks.executeRaw,
+        jobApplication: {
+          findFirst: mocks.txFindRecentApplication,
+          create: mocks.createApplication,
+        },
+      })
+    );
+    mocks.enqueueWecomNotification.mockResolvedValue({
+      targets: ["jobs"],
+      created: true,
+      ids: ["outbox-1"],
+    });
+    mocks.processNotificationOutbox.mockResolvedValue({
+      claimed: 1,
+      sent: 1,
+      retried: 0,
+      dead: 0,
+      skipped: 0,
+      failed: 0,
+    });
     mocks.formatJobApplicationToWecom.mockReturnValue("msg");
     mocks.deleteResumeFile.mockResolvedValue(undefined);
   });
@@ -149,7 +176,7 @@ describe("POST /api/careers/apply", () => {
     expect(mocks.createApplication).not.toHaveBeenCalled();
   });
 
-  it("合法投递会 trim 姓名、保存快照/同意时间，并在响应后异步通知", async () => {
+  it("合法投递会保存快照、同步入队招聘通知并在响应后触发发送", async () => {
     const file = pdfFile();
     const response = await POST(
       formRequest({
@@ -163,6 +190,8 @@ describe("POST /api/careers/apply", () => {
     );
 
     expect(response.status).toBe(200);
+    expect(mocks.executeRaw).toHaveBeenCalled();
+    expect(mocks.txFindRecentApplication).toHaveBeenCalled();
     expect(mocks.createApplication).toHaveBeenCalledWith({
       data: expect.objectContaining({
         jobId: "job-1",
@@ -175,11 +204,33 @@ describe("POST /api/careers/apply", () => {
         consentAt: expect.any(Date),
       }),
     });
-    expect(mocks.sendWecomNotificationToTarget).not.toHaveBeenCalled();
-
+    expect(mocks.formatJobApplicationToWecom).toHaveBeenCalledWith(
+      expect.objectContaining({
+        applicationId: "app-1",
+        jobId: "job-1",
+        name: "张三",
+        phone: "13800138000",
+        position: "前端工程师",
+        location: "上海",
+        jobType: "fulltime",
+        submittedAt: CREATED_AT,
+      })
+    );
+    expect(mocks.enqueueWecomNotification).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: "msg",
+        type: "job",
+        eventKey: "job.application",
+        idempotencyKey: "job-application:app-1",
+        eventType: "job_application",
+        aggregateType: "application",
+        aggregateId: "app-1",
+        enqueueWhenUnconfigured: true,
+      })
+    );
     expect(mocks.afterCallbacks).toHaveLength(1);
     await mocks.afterCallbacks[0]();
-    expect(mocks.sendWecomNotificationToTarget).toHaveBeenCalledWith("msg", "jobs");
+    expect(mocks.processNotificationOutbox).toHaveBeenCalledWith({ limit: 10 });
   });
 
   it("数据库写入失败时会等待清理已上传文件", async () => {
@@ -222,6 +273,28 @@ describe("POST /api/careers/apply", () => {
     expect(mocks.afterCallbacks).toHaveLength(0);
   });
 
+  it("并发重复投递在事务锁内被拦下并清理多上传的简历", async () => {
+    mocks.txFindRecentApplication.mockResolvedValue({ id: "app-existing" });
+
+    const response = await POST(
+      formRequest({
+        jobId: "job-1",
+        name: "张三",
+        phone: "13800138000",
+        consent: "true",
+        website: "",
+        resume: pdfFile(),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.txFindRecentApplication).toHaveBeenCalled();
+    expect(mocks.createApplication).not.toHaveBeenCalled();
+    expect(mocks.deleteResumeFile).toHaveBeenCalledWith("private-oss:resumes/x.pdf");
+    expect(mocks.enqueueWecomNotification).not.toHaveBeenCalled();
+    expect(mocks.afterCallbacks).toHaveLength(0);
+  });
+
   it("请求体不是合法 multipart 表单时返回 400 而非 500", async () => {
     const request = new NextRequest("http://localhost/api/careers/apply", {
       method: "POST",
@@ -235,10 +308,31 @@ describe("POST /api/careers/apply", () => {
     expect(body.error.code).toBe("INVALID_FORM_DATA");
   });
 
-  it("即时通知失败时按目标写入 Outbox 兜底重试", async () => {
-    mocks.sendWecomNotificationToTarget.mockResolvedValue({
-      success: false,
-      error: "请求超时 (10s)",
+  it("通知入队失败不阻断投递，也不注册 after 发送任务", async () => {
+    mocks.enqueueWecomNotification.mockRejectedValue(new Error("outbox unavailable"));
+
+    const response = await POST(
+      formRequest({
+        jobId: "job-1",
+        name: "张三",
+        phone: "13800138000",
+        consent: "true",
+        website: "",
+        resume: pdfFile(),
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(mocks.enqueueWecomNotification).toHaveBeenCalled();
+    expect(mocks.afterCallbacks).toHaveLength(0);
+  });
+
+  it("路由静音/无目标时不触发 after 发送任务", async () => {
+    mocks.enqueueWecomNotification.mockResolvedValue({
+      targets: [],
+      created: false,
+      ids: [],
+      suppressed: true,
     });
 
     const response = await POST(
@@ -253,41 +347,7 @@ describe("POST /api/careers/apply", () => {
     );
 
     expect(response.status).toBe(200);
-    expect(mocks.enqueueNotificationWithResult).not.toHaveBeenCalled();
-
-    await mocks.afterCallbacks[0]();
-    expect(mocks.enqueueNotificationWithResult).toHaveBeenCalledWith(
-      expect.objectContaining({
-        idempotencyKey: "job-application:app-1:jobs",
-        channel: "WECOM",
-        eventType: "job_application",
-        aggregateId: "app-1",
-        payload: {
-          content: "msg",
-          wecomType: "job",
-          eventKey: "job.application",
-          target: "jobs",
-        },
-      })
-    );
-  });
-
-  it("求职申请只投递招聘群，不再投递综合管理群", async () => {
-    const response = await POST(
-      formRequest({
-        jobId: "job-1",
-        name: "张三",
-        phone: "13800138000",
-        consent: "true",
-        website: "",
-        resume: pdfFile(),
-      })
-    );
-    expect(response.status).toBe(200);
-
-    await mocks.afterCallbacks[0]();
-    expect(mocks.sendWecomNotificationToTarget).toHaveBeenCalledTimes(1);
-    expect(mocks.sendWecomNotificationToTarget).toHaveBeenCalledWith("msg", "jobs");
-    expect(mocks.enqueueNotificationWithResult).not.toHaveBeenCalled();
+    expect(mocks.enqueueWecomNotification).toHaveBeenCalled();
+    expect(mocks.afterCallbacks).toHaveLength(0);
   });
 });

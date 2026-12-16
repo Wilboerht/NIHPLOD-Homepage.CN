@@ -109,6 +109,30 @@ export function isWecomTargetConfigured(id: WecomTargetId): boolean {
   return Boolean(getWecomTargetUrl(id));
 }
 
+export interface WecomTargetConfigState {
+  configured: boolean;
+  envName: string;
+  /** 非敏感原因说明，供管理端提示；不返回 Webhook URL */
+  reason?: string;
+}
+
+export function getWecomTargetConfigState(id: WecomTargetId): WecomTargetConfigState {
+  const envName = WECOM_TARGET_ENV_NAMES[id];
+  if (getWecomTargetUrl(id)) return { configured: true, envName };
+  if (id === "alerts") {
+    const rawAlerts = process.env.WECOM_ALERTS_WEBHOOK?.trim();
+    const mainUrl = process.env.WECOM_BOT_WEBHOOK?.trim();
+    if (rawAlerts && mainUrl && rawAlerts === mainUrl) {
+      return {
+        configured: false,
+        envName,
+        reason: "与综合管理群共用 Webhook，视为未配置",
+      };
+    }
+  }
+  return { configured: false, envName, reason: `未配置环境变量 ${envName}` };
+}
+
 /** 按目标角色顺序解析 webhook；同 URL 去重并保留首个角色（main 优先）。 */
 export function resolveWecomTargetsForIds(ids: readonly WecomTargetId[]): WecomTarget[] {
   const targets: WecomTarget[] = [];
@@ -324,6 +348,12 @@ export function formatBaComplaintToWecom(data: {
   return `### 新打假举报\n${lines.join("\n")}`;
 }
 
+const JOB_TYPE_LABELS: Record<string, string> = {
+  fulltime: "全职",
+  parttime: "兼职",
+  intern: "实习",
+};
+
 /**
  * 格式化职位申请信息为 WeCom Markdown 格式
  */
@@ -331,14 +361,35 @@ export function formatJobApplicationToWecom(data: {
   name: string;
   phone: string;
   position: string;
+  applicationId?: string;
+  jobId?: string;
+  location?: string | null;
+  jobType?: string | null;
+  submittedAt?: Date;
 }) {
+  const meta: string[] = [];
+  const location = data.location?.trim();
+  if (location) meta.push(escapeWecomMarkdown(location));
+  const jobType = data.jobType?.trim();
+  if (jobType) meta.push(escapeWecomMarkdown(JOB_TYPE_LABELS[jobType] ?? jobType));
+  const position = meta.length
+    ? `${escapeWecomMarkdown(data.position)}（${meta.join(" · ")}）`
+    : escapeWecomMarkdown(data.position);
+
+  const query = new URLSearchParams();
+  if (data.applicationId) query.set("application", data.applicationId);
+  if (data.jobId) query.set("jobId", data.jobId);
+  const qs = query.toString();
+  const link = `${SITE_URL}/admin/applications${qs ? `?${qs}` : ""}`;
+  const submittedAt = data.submittedAt ?? new Date();
+
   return `### 求职申请
 > **申请人**: ${escapeWecomMarkdown(data.name)}
-> **应聘职位**: ${escapeWecomMarkdown(data.position)}
+> **应聘职位**: ${position}
 > **手机号**: ${escapeWecomMarkdown(displayPhone(data.phone))}
-> **提交时间**: ${new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}
+> **提交时间**: ${submittedAt.toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}
 
-[前往招聘管理查看简历](${SITE_URL}/admin/applications)`;
+[查看简历并处理](${link})`;
 }
 
 /**

@@ -52,6 +52,8 @@ export interface OAuthResourceAuthOk {
   resJson: OAuthResJson;
   /** 当前请求命中的 CORS 白名单头（无 Origin/未命中时为空对象） */
   corsHeaders: Record<string, string>;
+  /** 本层是否已执行并通过法务同意校验（供上层鉴权避免重复查库） */
+  consentChecked?: boolean;
 }
 
 /**
@@ -242,6 +244,7 @@ export async function authenticateOAuthResourceRequest(
   // 法务同意策略统一在资源鉴权层强制执行（fail-closed），
   // 覆盖直接调用本函数的 userinfo / membership / spent-adjustments 等端点。
   const pathname = request.nextUrl?.pathname;
+  let consentChecked = false;
   if (pathname && !isM2mPayload(payload) && oauthRouteRequiresConsent(pathname)) {
     const consent = await getConsentStatus(payload.id);
     if (consent.required) {
@@ -271,9 +274,10 @@ export async function authenticateOAuthResourceRequest(
         ),
       };
     }
+    consentChecked = true;
   }
 
-  return { ok: true, payload, ip, resJson, corsHeaders };
+  return { ok: true, payload, ip, resJson, corsHeaders, consentChecked };
 }
 
 /**

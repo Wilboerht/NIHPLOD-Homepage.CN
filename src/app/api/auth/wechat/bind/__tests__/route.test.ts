@@ -21,6 +21,11 @@ vi.mock("@/lib/wechat", () => ({
 vi.mock("@/lib/miniprogram-clients", () => ({
   DEFAULT_MINIPROGRAM_CLIENT_ID: "wechat-mp-skin",
   resolveMiniprogramCredentials: vi.fn(),
+  resolveMiniprogramOAuthScopes: vi.fn().mockReturnValue([]),
+}));
+
+vi.mock("@/lib/oauth-client", () => ({
+  getOAuthClientByClientId: vi.fn(),
 }));
 
 vi.mock("@/lib/jwt", () => ({
@@ -53,6 +58,7 @@ vi.mock("@/lib/logger", () => ({
 import { resolveWechatBinding } from "@/lib/wechat-binding";
 import { getMiniprogramPhone } from "@/lib/wechat";
 import { resolveMiniprogramCredentials } from "@/lib/miniprogram-clients";
+import { getOAuthClientByClientId } from "@/lib/oauth-client";
 import { verifyWechatBindToken, consumeWechatBindToken, releaseWechatBindToken } from "@/lib/jwt";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { rateLimit } from "@/lib/ratelimit";
@@ -62,6 +68,7 @@ import { POST } from "@/app/api/auth/wechat/bind/route";
 const mockResolve = resolveWechatBinding as ReturnType<typeof vi.fn>;
 const mockGetPhone = getMiniprogramPhone as ReturnType<typeof vi.fn>;
 const mockResolveCredentials = resolveMiniprogramCredentials as ReturnType<typeof vi.fn>;
+const mockGetOAuthClient = getOAuthClientByClientId as ReturnType<typeof vi.fn>;
 const mockVerifyBindToken = verifyWechatBindToken as ReturnType<typeof vi.fn>;
 const mockValidateCSRF = validateCSRFToken as ReturnType<typeof vi.fn>;
 const mockRateLimit = rateLimit as ReturnType<typeof vi.fn>;
@@ -88,6 +95,13 @@ describe("POST /api/auth/wechat/bind CSRF 豁免", () => {
     mockResolveCredentials.mockReturnValue({
       appId: "wx1234567890abcdef",
       appSecret: "s".repeat(32),
+    });
+    mockGetOAuthClient.mockResolvedValue({
+      clientId: "wechat-mp-skin",
+      scopes: ["openid", "profile", "phone", "membership", "profile:write", "birthday"],
+      isActive: true,
+      isPublic: true,
+      accessTokenTtlSeconds: 900,
     });
     mockVerifyBindToken.mockResolvedValue({
       type: "wechat_bind",
@@ -193,6 +207,60 @@ describe("POST /api/auth/wechat/bind CSRF 豁免", () => {
     expect(mockValidateCSRF).toHaveBeenCalled();
     expect(res.status).toBe(200);
     expect(data.success).toBe(true);
+  });
+
+  it("小程序 wx.request 携带 servicewechat.com Referer 时应豁免 CSRF", async () => {
+    const res = await POST(
+      createRequest(
+        { ...validBody, bindToken: "body-bind-token" },
+        { headers: { Referer: "https://servicewechat.com/wx1234567890abcdef/1/page-frame.html" } }
+      )
+    );
+    const data = await res.json();
+
+    expect(mockValidateCSRF).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(data.success).toBe(true);
+  });
+
+  it("小程序 bindToken 通道应携带 OAuth 选项签发（避免 legacy HS256 token）", async () => {
+    mockVerifyBindToken.mockResolvedValue({
+      type: "wechat_bind",
+      openid: "openid-1",
+      provider: "wechat_miniprogram",
+      mpClientId: "wechat-mp-points",
+    });
+    mockGetOAuthClient.mockResolvedValue({
+      clientId: "wechat-mp-points",
+      scopes: ["openid", "profile", "phone", "membership", "profile:write"],
+      isActive: true,
+      isPublic: true,
+      accessTokenTtlSeconds: 900,
+    });
+
+    const res = await POST(createRequest({ ...validBody, bindToken: "body-bind-token" }));
+
+    expect(res.status).toBe(200);
+    expect(mockResolve).toHaveBeenCalledWith(
+      expect.objectContaining({
+        oauth: {
+          clientId: "wechat-mp-points",
+          scope: "openid profile phone membership profile:write",
+          accessTokenTtlSeconds: 900,
+        },
+      })
+    );
+  });
+
+  it("小程序 OAuth Client 配置缺失时返回 500 并拒绝绑定", async () => {
+    mockGetOAuthClient.mockResolvedValue(null);
+
+    const res = await POST(createRequest({ ...validBody, bindToken: "body-bind-token" }));
+    const data = await res.json();
+
+    expect(res.status).toBe(500);
+    expect(data.error.code).toBe("OAUTH_CLIENT_MISSING");
+    expect(mockResolve).not.toHaveBeenCalled();
   });
 
   it("Cookie 通道（无 body bindToken）无 CSRF 应返回 403", async () => {
@@ -342,6 +410,13 @@ describe("bind token 一次性占用（防重放/并发）", () => {
     mockRateLimit.mockResolvedValue({ success: true });
     (getClientIP as ReturnType<typeof vi.fn>).mockReturnValue("127.0.0.1");
     mockValidateCSRF.mockReturnValue(true);
+    mockGetOAuthClient.mockResolvedValue({
+      clientId: "wechat-mp-skin",
+      scopes: ["openid", "profile", "phone", "membership", "profile:write", "birthday"],
+      isActive: true,
+      isPublic: true,
+      accessTokenTtlSeconds: 900,
+    });
     mockVerifyBindToken.mockResolvedValue({
       type: "wechat_bind",
       openid: "openid-1",

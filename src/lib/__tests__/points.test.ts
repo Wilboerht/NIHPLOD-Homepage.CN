@@ -37,6 +37,7 @@ vi.mock("@/lib/prisma", () => ({
 vi.mock("@/lib/points-ledger", () => ({
   creditSpendPoints: vi.fn().mockResolvedValue(undefined),
   refundSpendPoints: vi.fn().mockResolvedValue(undefined),
+  POINT_TX_OPTIONS: {},
   withPointTxRetry: async <T>(fn: () => Promise<T>) => fn(),
 }));
 

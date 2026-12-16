@@ -29,7 +29,11 @@ import {
   checkAndRecordNonce,
   hashRequestBody,
 } from "@/lib/internal-api";
-import { grantCheckinPoints, getPointBalanceView } from "@/lib/points-ledger";
+import {
+  POINT_TX_OPTIONS,
+  grantCheckinPoints,
+  getPointBalanceView,
+} from "@/lib/points-ledger";
 import { auditInternalPoints } from "@/lib/internal-points-audit";
 import { getUtc8DateKey } from "@/lib/timezone";
 import { z } from "zod";
@@ -180,17 +184,6 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const existing = await prisma.pointLedger.findUnique({
-      where: { userId_reference: { userId, reference } },
-      select: { id: true },
-    });
-    if (existing) {
-      const balance = await getPointBalanceView(prisma, userId);
-      return NextResponse.json({
-        success: true,
-        data: { granted: 0, duplicated: true, available: balance.available },
-      });
-    }
     const todayKey = getUtc8DateKey();
     const yesterdayKey = getUtc8DateKey(new Date(Date.now() - 86_400_000));
     const referenceDate = referenceMatch[2];
@@ -252,7 +245,7 @@ export async function POST(request: NextRequest) {
         throw new Error("POINTS_AUDIT_UNAVAILABLE");
       }
       return { ...grant, available: balance.available };
-    });
+    }, POINT_TX_OPTIONS);
 
     return NextResponse.json({
       success: true,

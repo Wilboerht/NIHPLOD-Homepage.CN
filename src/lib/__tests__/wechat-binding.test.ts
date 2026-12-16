@@ -7,6 +7,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 
 vi.mock("@/lib/prisma", () => {
   const txClient = {
+    $queryRaw: vi.fn().mockResolvedValue([]),
     user: {
       findFirst: vi.fn(),
       findUnique: vi.fn(),

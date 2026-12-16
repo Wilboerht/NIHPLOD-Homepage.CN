@@ -15,6 +15,9 @@ vi.mock("@/lib/prisma", () => ({
     oAuthSession: {
       findUnique: vi.fn(),
     },
+    oAuthClient: {
+      findUnique: vi.fn().mockResolvedValue({ isActive: true, scopeVersion: 0 }),
+    },
     user: {
       findUnique: vi.fn(),
     },

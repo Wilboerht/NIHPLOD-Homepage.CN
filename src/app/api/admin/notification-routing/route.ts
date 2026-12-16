@@ -23,7 +23,7 @@ import {
 } from "@/lib/wecom-routing";
 import {
   WECOM_TARGET_IDS,
-  isWecomTargetConfigured,
+  getWecomTargetConfigState,
   WECOM_TARGET_LABELS,
   type WecomTargetId,
 } from "@/lib/wecom";
@@ -66,6 +66,7 @@ function recentOutboxItem(row: {
     id: row.id,
     eventType: row.eventType,
     eventKey: typeof payload.eventKey === "string" ? payload.eventKey : null,
+    target: typeof payload.target === "string" ? payload.target : null,
     status: row.status,
     attempts: row.attempts,
     lastError: row.lastError,
@@ -128,7 +129,7 @@ export async function GET(request: NextRequest) {
           targets: TARGETS.map((target) => ({
             id: target,
             label: WECOM_TARGET_LABELS[target],
-            configured: isWecomTargetConfigured(target),
+            ...getWecomTargetConfigState(target),
           })),
           events: matrix,
           recentOutbox,

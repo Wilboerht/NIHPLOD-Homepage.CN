@@ -20,10 +20,15 @@ export const ADVISOR_HUMAN_MEMBER_LEVELS = new Set(["DIAMOND"]);
  * - Bearer 通道要求 membership scope，且仅限已知小程序 client（H5 走 Cookie 不受限）
  */
 export function advisorAuthOptions(): UserOrOAuthAuthOptions {
+  const extraClients = (process.env.ADVISOR_ALLOWED_OAUTH_CLIENTS || "")
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
   return {
     requireLegalConsent: true,
     requiredOAuthScope: "membership",
-    allowedOAuthClientIds: resolveMiniprogramClientIds(),
+    // 默认仅小程序客户端；测肤子站/其他官方客户端需在 ADVISOR_ALLOWED_OAUTH_CLIENTS 显式追加
+    allowedOAuthClientIds: [...new Set([...resolveMiniprogramClientIds(), ...extraClients])],
   };
 }
 

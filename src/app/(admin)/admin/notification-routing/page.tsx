@@ -35,6 +35,7 @@ import { formatDateTimeSeconds } from "@/lib/format";
 import { getStatusLabel } from "@/lib/admin-status";
 import {
   WECOM_EVENT_CATEGORIES,
+  getWecomEventDefinition,
   type WecomEventCategory,
   type WecomEventState,
   type WecomEventTargetState,
@@ -45,12 +46,15 @@ interface TargetConfig {
   id: "main" | "ops" | "jobs" | "alerts";
   label: string;
   configured: boolean;
+  envName?: string;
+  reason?: string;
 }
 
 interface RecentOutboxItem {
   id: string;
   eventType: string;
   eventKey: string | null;
+  target: string | null;
   status: string;
   attempts: number;
   lastError: string | null;
@@ -79,6 +83,11 @@ interface MuteDialogState {
 }
 
 const TARGET_ORDER = ["main", "ops", "jobs", "alerts"] as const;
+const HOUR_MS = 60 * 60 * 1000;
+
+function muteRestoreIso(hours: number): string {
+  return new Date(Date.now() + hours * HOUR_MS).toISOString();
+}
 
 const SOURCE_LABELS: Record<WecomRouteSource, string> = {
   default: "默认",
@@ -103,11 +112,18 @@ function hasAbnormalRoute(event: WecomEventState): boolean {
   return event.targets.some(
     (target) =>
       target.allowed &&
-      (!target.configured ||
-        !target.enabled ||
-        target.source === "muted" ||
-        target.source === "override")
+      (!target.configured || !target.enabled || target.source === "muted")
   );
+}
+
+function hasCustomRoute(event: WecomEventState): boolean {
+  return event.targets.some(
+    (target) => target.allowed && target.source === "override" && target.enabled
+  );
+}
+
+function hasMutedRoute(event: WecomEventState): boolean {
+  return event.targets.some((target) => target.allowed && target.source === "muted");
 }
 
 function targetText(state: WecomEventTargetState | undefined): string {
@@ -159,10 +175,13 @@ function NotificationRoutingContent() {
     : "";
   const q = searchParams.get("q")?.trim() ?? "";
   const abnormalOnly = searchParams.get("abnormal") === "1";
+  const changedOnly = searchParams.get("changed") === "1";
+  const mutedOnly = searchParams.get("muted") === "1";
   const [actingKey, setActingKey] = useState("");
   const [muteDialog, setMuteDialog] = useState<MuteDialogState | null>(null);
   const [muteReason, setMuteReason] = useState("");
   const [muteHours, setMuteHours] = useState("6");
+  const [muteRestoreAt, setMuteRestoreAt] = useState<string | null>(null);
   const [muteSubmitting, setMuteSubmitting] = useState(false);
   const [testTarget, setTestTarget] = useState("");
 
@@ -176,19 +195,41 @@ function NotificationRoutingContent() {
     router.replace(`${pathname}${query ? `?${query}` : ""}`, { scroll: false });
   };
 
-  const activeFilterCount = Number(Boolean(q)) + Number(Boolean(category)) + Number(abnormalOnly);
+  const activeFilterCount =
+    Number(Boolean(q)) +
+    Number(Boolean(category)) +
+    Number(abnormalOnly) +
+    Number(changedOnly) +
+    Number(mutedOnly);
+
+  const clearFilters = () =>
+    updateParams({ q: null, category: null, abnormal: null, changed: null, muted: null });
 
   const visibleEvents = useMemo(() => {
     const needle = q.toLocaleLowerCase("zh-CN");
     return (data?.events ?? []).filter((event) => {
       if (category && event.category !== category) return false;
       if (abnormalOnly && !hasAbnormalRoute(event)) return false;
+      if (changedOnly && !hasCustomRoute(event)) return false;
+      if (mutedOnly && !hasMutedRoute(event)) return false;
       if (!needle) return true;
       return [event.label, event.key, event.description ?? ""].some((value) =>
         value.toLocaleLowerCase("zh-CN").includes(needle)
       );
     });
-  }, [abnormalOnly, category, data?.events, q]);
+  }, [abnormalOnly, category, changedOnly, data?.events, mutedOnly, q]);
+
+  const routeSummary = useMemo(() => {
+    const events = data?.events ?? [];
+    return {
+      abnormal: events.filter(hasAbnormalRoute).length,
+      custom: events.filter(hasCustomRoute).length,
+      muted: events.filter(hasMutedRoute).length,
+    };
+  }, [data?.events]);
+
+  const outboxPending = data?.recentOutbox.counts.PENDING ?? 0;
+  const outboxDead = data?.recentOutbox.counts.DEAD ?? 0;
 
   const updateRoute = async (
     event: WecomEventState,
@@ -217,6 +258,7 @@ function NotificationRoutingContent() {
       return true;
     } catch (err) {
       toast.error(getApiErrorMessage(err, "更新通知路由失败"));
+      void load();
       return false;
     } finally {
       setActingKey("");
@@ -225,9 +267,11 @@ function NotificationRoutingContent() {
 
   const handleToggle = async (event: WecomEventState, target: WecomEventTargetState) => {
     if (event.critical && target.target === "main" && target.allowed) {
+      const mode = target.enabled ? "mute" : "restore";
       setMuteReason("");
       setMuteHours("6");
-      setMuteDialog({ event, mode: target.enabled ? "mute" : "restore" });
+      setMuteRestoreAt(mode === "mute" ? muteRestoreIso(6) : null);
+      setMuteDialog({ event, mode });
       return;
     }
     await updateRoute(event, target, { enabled: !target.enabled });
@@ -247,10 +291,7 @@ function NotificationRoutingContent() {
       if (!code) return;
       const target = muteDialog.event.targets.find((item) => item.target === "main");
       if (!target) return;
-      const mutedUntil =
-        muteDialog.mode === "mute"
-          ? new Date(Date.now() + Number(muteHours) * 60 * 60 * 1000).toISOString()
-          : null;
+      const mutedUntil = muteDialog.mode === "mute" ? muteRestoreIso(Number(muteHours)) : null;
       const ok = await updateRoute(muteDialog.event, target, {
         enabled: muteDialog.mode === "restore",
         mutedUntil,
@@ -289,13 +330,60 @@ function NotificationRoutingContent() {
   const targetLabel = (targetId: string) =>
     (data?.targets ?? []).find((target) => target.id === targetId)?.label ?? targetId;
 
+  const targetConfig = (targetId: string) =>
+    (data?.targets ?? []).find((target) => target.id === targetId);
+
+  const targetBadgeText = (target: TargetConfig) => {
+    if (target.configured) return `${target.label}：已配置`;
+    if (target.reason?.includes("共用")) return `${target.label}：未配置（共用 Webhook）`;
+    return `${target.label}：未配置${target.envName ? `（${target.envName}）` : ""}`;
+  };
+
+  const targetConfigTitle = (target: TargetConfig) =>
+    target.configured
+      ? target.envName
+        ? `${target.envName} 已配置`
+        : "Webhook 已配置"
+      : target.reason ?? (target.envName ? `未配置环境变量 ${target.envName}` : "未配置 Webhook");
+
+  const testDisabledReason = (target: TargetConfig): string | null => {
+    if (!data?.capabilities.canWrite) return "当前账号无通知修改权限";
+    if (!target.configured) return targetConfigTitle(target);
+    if (target.id === "main" && !data?.capabilities.canTestMain) return "仅 owner 可测试综合管理群";
+    if (testTarget) return "正在测试发送，请稍候";
+    return null;
+  };
+
+  const outboxHref = (status: string) =>
+    `/admin/notification-outbox?channel=WECOM&status=${encodeURIComponent(status)}`;
+
+  const outboxEventLabel = (item: RecentOutboxItem) => {
+    const definition = item.eventKey ? getWecomEventDefinition(item.eventKey) : null;
+    return definition?.label ?? item.eventKey ?? item.eventType;
+  };
+
   const categoryLabel = (categoryKey: WecomEventCategory) =>
     WECOM_EVENT_CATEGORIES.find((entry) => entry.key === categoryKey)?.label ?? categoryKey;
 
   const renderTargetControl = (event: WecomEventState, targetId: string) => {
     const target = sortTargets(event.targets).find((item) => item.target === targetId);
-    if (!target || !target.allowed || !target.configured) {
-      return <span className="text-xs text-ink-faint">—</span>;
+    if (!target || !target.allowed) {
+      return (
+        <span className="text-xs text-ink-faint" title="该事件不允许投递到此群">
+          不适用
+        </span>
+      );
+    }
+    const config = targetConfig(targetId);
+    if (!target.configured) {
+      return (
+        <span
+          className="text-center text-xs text-status-warning-strong"
+          title={config ? targetConfigTitle(config) : "目标群未配置 Webhook"}
+        >
+          未配置
+        </span>
+      );
     }
     const acting = actingKey === `${event.key}:${target.target}`;
     const disabled = !data?.capabilities.canWrite || acting;
@@ -321,7 +409,7 @@ function NotificationRoutingContent() {
     return (
       <div className="flex flex-col items-center gap-1">
         <Switch
-          ariaLabel={`${event.label} 投递到 ${targetId}`}
+          ariaLabel={`${event.label} 投递到 ${targetLabel(targetId)}`}
           checked={target.enabled}
           disabled={disabled || (target.target === "main" && !canManageMain)}
           onChange={() => void handleToggle(event, target)}
@@ -346,6 +434,11 @@ function NotificationRoutingContent() {
                 <LockKeyhole className="h-3 w-3" />
                 强制 main
               </span>
+            </Badge>
+          )}
+          {hasCustomRoute(event) && (
+            <Badge variant="info" size="sm" title="与默认路由不同的自定义启用">
+              已自定义
             </Badge>
           )}
         </div>
@@ -373,11 +466,15 @@ function NotificationRoutingContent() {
   };
 
   const targetColumns: Column<WecomEventState>[] = TARGET_ORDER.map((targetId) => {
-    const configured = data?.targets.find((target) => target.id === targetId)?.configured;
+    const config = targetConfig(targetId);
+    const configured = config?.configured;
     return {
       key: `target-${targetId}`,
       title: (
-        <span className="inline-flex flex-wrap items-center justify-center gap-1.5">
+        <span
+          className="inline-flex flex-wrap items-center justify-center gap-1.5"
+          title={config ? targetConfigTitle(config) : undefined}
+        >
           {targetLabel(targetId)}
           <span
             className={
@@ -448,6 +545,85 @@ function NotificationRoutingContent() {
       )}
 
       <PanelCard>
+        <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
+          <button
+            type="button"
+            aria-pressed={abnormalOnly}
+            onClick={() =>
+              updateParams(
+                abnormalOnly
+                  ? { abnormal: null }
+                  : { abnormal: "1", changed: null, muted: null }
+              )
+            }
+            className={`rounded-control border px-3 py-2 text-left transition-colors ${
+              abnormalOnly
+                ? "border-brand-primary bg-brand-primary/5"
+                : "border-line bg-surface hover:bg-surface-muted"
+            }`}
+          >
+            <span className="block text-xs text-ink-muted">需关注</span>
+            <span className="mt-0.5 block text-xl font-semibold text-ink">
+              {routeSummary.abnormal}
+            </span>
+            <span className="block text-xs text-ink-muted">未配置 / 关闭 / 静音</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={changedOnly}
+            onClick={() =>
+              updateParams(
+                changedOnly
+                  ? { changed: null }
+                  : { changed: "1", abnormal: null, muted: null }
+              )
+            }
+            className={`rounded-control border px-3 py-2 text-left transition-colors ${
+              changedOnly
+                ? "border-brand-primary bg-brand-primary/5"
+                : "border-line bg-surface hover:bg-surface-muted"
+            }`}
+          >
+            <span className="block text-xs text-ink-muted">已自定义</span>
+            <span className="mt-0.5 block text-xl font-semibold text-ink">
+              {routeSummary.custom}
+            </span>
+            <span className="block text-xs text-ink-muted">与默认路由不同</span>
+          </button>
+          <button
+            type="button"
+            aria-pressed={mutedOnly}
+            onClick={() =>
+              updateParams(
+                mutedOnly ? { muted: null } : { muted: "1", abnormal: null, changed: null }
+              )
+            }
+            className={`rounded-control border px-3 py-2 text-left transition-colors ${
+              mutedOnly
+                ? "border-brand-primary bg-brand-primary/5"
+                : "border-line bg-surface hover:bg-surface-muted"
+            }`}
+          >
+            <span className="block text-xs text-ink-muted">当前静音</span>
+            <span className="mt-0.5 block text-xl font-semibold text-ink">
+              {routeSummary.muted}
+            </span>
+            <span className="block text-xs text-ink-muted">critical 临时静音</span>
+          </button>
+          <Link
+            href={outboxHref("DEAD")}
+            className="rounded-control border border-line bg-surface px-3 py-2 text-left transition-colors hover:bg-surface-muted"
+          >
+            <span className="block text-xs text-ink-muted">WeCom 队列</span>
+            <span className="mt-0.5 block text-xl font-semibold text-ink">{outboxDead}</span>
+            <span className="block text-xs text-ink-muted">
+              死信 {outboxDead} · 待处理 {outboxPending}
+            </span>
+          </Link>
+        </div>
+      </PanelCard>
+
+      <PanelCard>
         <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
           <div className="min-w-0 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
@@ -457,8 +633,9 @@ function NotificationRoutingContent() {
                   key={target.id}
                   variant={target.configured ? "success" : "warning"}
                   size="sm"
+                  title={targetConfigTitle(target)}
                 >
-                  {target.label}：{target.configured ? "已配置" : "未配置"}
+                  {targetBadgeText(target)}
                 </Badge>
               ))}
             </div>
@@ -489,16 +666,20 @@ function NotificationRoutingContent() {
                   <ChevronDown className="h-4 w-4" aria-hidden="true" />
                 </span>
               }
-              items={(data?.targets ?? []).map((target) => ({
-                label: target.label,
-                icon: <Send className="h-3.5 w-3.5" />,
-                disabled:
-                  !data?.capabilities.canWrite ||
-                  !target.configured ||
-                  (target.id === "main" && !data?.capabilities.canTestMain) ||
-                  Boolean(testTarget),
-                onClick: () => void handleTestSend(target),
-              }))}
+              items={(data?.targets ?? []).map((target) => {
+                const reason = testDisabledReason(target);
+                return {
+                  label: (
+                    <span title={reason ?? undefined}>
+                      {target.label}
+                      {!target.configured ? "（未配置）" : ""}
+                    </span>
+                  ),
+                  icon: <Send className="h-3.5 w-3.5" />,
+                  disabled: Boolean(reason),
+                  onClick: () => void handleTestSend(target),
+                };
+              })}
             />
             {!data?.capabilities.canWrite && (
               <span className="text-xs text-ink-muted">当前账号无通知修改权限，仅可查看。</span>
@@ -510,7 +691,7 @@ function NotificationRoutingContent() {
       <ListToolbar
         actions={<span className="text-xs text-ink-muted">共 {visibleEvents.length} 个事件</span>}
         activeCount={activeFilterCount}
-        onClear={() => updateParams({ q: null, category: null, abnormal: null })}
+        onClear={clearFilters}
       >
         <AdminSearchInput
           value={q}
@@ -537,7 +718,13 @@ function NotificationRoutingContent() {
         <Switch
           label="仅异常"
           checked={abnormalOnly}
-          onChange={(checked) => updateParams({ abnormal: checked ? "1" : null })}
+          onChange={(checked) =>
+            updateParams(
+              checked
+                ? { abnormal: "1", changed: null, muted: null }
+                : { abnormal: null }
+            )
+          }
         />
       </ListToolbar>
 
@@ -553,7 +740,7 @@ function NotificationRoutingContent() {
           ariaLabel="通知路由事件"
           emptyText="暂无通知事件"
           isFiltered={activeFilterCount > 0}
-          onClearFilters={() => updateParams({ q: null, category: null, abnormal: null })}
+          onClearFilters={clearFilters}
           mobileCard={(event) => (
             <div className="space-y-3">
               <div className="min-w-0">
@@ -565,6 +752,11 @@ function NotificationRoutingContent() {
                         <LockKeyhole className="h-3 w-3" />
                         强制 main
                       </span>
+                    </Badge>
+                  )}
+                  {hasCustomRoute(event) && (
+                    <Badge variant="info" size="sm" title="与默认路由不同的自定义启用">
+                      已自定义
                     </Badge>
                   )}
                   {!category && (
@@ -597,16 +789,22 @@ function NotificationRoutingContent() {
       <PanelCard className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold text-ink">最近 WeCom 队列</h2>
+            <h2 className="text-sm font-semibold text-ink">最近 WeCom 队列（最近 8 条）</h2>
             <p className="mt-0.5 text-xs text-ink-muted">
               仅展示最近入队/失败记录；成功即时发送请到「事务通知」与「告警历史」查看。
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {Object.entries(data?.recentOutbox.counts ?? {}).map(([status, count]) => (
-              <Badge key={status} variant="secondary" size="sm">
-                {getStatusLabel("notification", status)}：{count}
-              </Badge>
+              <Link
+                key={status}
+                href={outboxHref(status)}
+                title={`查看${getStatusLabel("notification", status)}队列`}
+              >
+                <Badge variant="secondary" size="sm" className="transition-colors hover:bg-brand-primary/10">
+                  {getStatusLabel("notification", status)}：{count}
+                </Badge>
+              </Link>
             ))}
             <Button asChild variant="ghost" size="sm">
               <Link href="/admin/notification-outbox">查看全部队列</Link>
@@ -628,15 +826,22 @@ function NotificationRoutingContent() {
                 className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-line px-3 py-2"
               >
                 <div className="min-w-0">
-                  <p className="truncate text-sm text-ink">{item.eventKey ?? item.eventType}</p>
-                  <p className="text-xs text-ink-muted">
+                  <p className="truncate text-sm text-ink">{outboxEventLabel(item)}</p>
+                  <p className="truncate text-xs text-ink-muted">
+                    {item.eventKey ? `${item.eventKey} · ` : ""}
+                    {item.target ? `${targetLabel(item.target)} · ` : ""}
                     {formatDateTimeSeconds(item.createdAt)} · 尝试 {item.attempts}
                   </p>
                   {item.lastError && (
                     <p className="truncate text-xs text-status-danger-fg">{item.lastError}</p>
                   )}
                 </div>
-                <StatusBadge domain="notification" status={item.status} />
+                <div className="flex items-center gap-2">
+                  <StatusBadge domain="notification" status={item.status} />
+                  <Button asChild variant="ghost" size="sm">
+                    <Link href={outboxHref(item.status)}>查看</Link>
+                  </Button>
+                </div>
               </div>
             ))}
           </div>
@@ -679,27 +884,37 @@ function NotificationRoutingContent() {
               : "仅临时静音该事件到综合管理群，最长 24 小时；到期自动恢复。其他目标不受影响。"}
           </Alert>
           {muteDialog?.mode === "mute" && (
-            <Select
-              label="静音时长"
-              value={muteHours}
-              onChange={(event) => setMuteHours(event.target.value)}
-              options={[
-                { value: "1", label: "1 小时" },
-                { value: "6", label: "6 小时" },
-                { value: "12", label: "12 小时" },
-                { value: "24", label: "24 小时" },
-              ]}
-            />
+            <>
+              <Select
+                label="静音时长"
+                value={muteHours}
+                onChange={(event) => {
+                  const nextHours = event.target.value;
+                  setMuteHours(nextHours);
+                  setMuteRestoreAt(muteRestoreIso(Number(nextHours)));
+                }}
+                options={[
+                  { value: "1", label: "1 小时" },
+                  { value: "6", label: "6 小时" },
+                  { value: "12", label: "12 小时" },
+                  { value: "24", label: "24 小时" },
+                ]}
+              />
+              <p className="text-xs text-ink-muted">
+                预计自动恢复时间：
+                {muteRestoreAt ? formatDateTimeSeconds(muteRestoreAt) : "-"}
+              </p>
+            </>
           )}
           <Input
-            label="原因"
+            label="原因（至少 2 字）"
             value={muteReason}
             onChange={(event) => setMuteReason(event.target.value)}
             placeholder="例如：维护期间临时静音，完成后恢复"
             maxLength={500}
           />
           <p className="text-xs text-ink-muted">
-            需要 owner 权限并输入一次性二次验证码，操作会写入审计。
+            已输入 {muteReason.trim().length}/500 字；需要 owner 权限并输入一次性二次验证码，操作会写入审计。
           </p>
         </div>
       </Modal>

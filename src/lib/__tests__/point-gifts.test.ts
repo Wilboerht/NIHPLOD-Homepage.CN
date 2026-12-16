@@ -36,6 +36,7 @@ vi.mock("@/lib/points-ledger", () => ({
   getPointBalanceView: vi.fn(),
   lockPointBalance: vi.fn().mockResolvedValue(undefined),
   adjustPoints: vi.fn().mockResolvedValue({ duplicated: false }),
+  POINT_TX_OPTIONS: {},
   withPointTxRetry: async <T>(fn: () => Promise<T>) => fn(),
 }));
 

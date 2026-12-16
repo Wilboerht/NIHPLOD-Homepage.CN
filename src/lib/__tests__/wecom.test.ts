@@ -11,6 +11,7 @@ vi.mock("@/lib/logger", () => ({
 import {
   formatContactToWecom,
   formatJobApplicationToWecom,
+  getWecomTargetConfigState,
   isWecomTargetConfigured,
   resolveWecomTargets,
   resolveWecomTargetsForIds,
@@ -229,6 +230,68 @@ describe("长内容 4096 字节保护", () => {
     expect(Buffer.byteLength(body.markdown.content, "utf8")).toBeLessThanOrEqual(
       WECOM_MARKDOWN_MAX_BYTES
     );
+  });
+});
+
+describe("formatJobApplicationToWecom", () => {
+  it("生成简洁排版与申请详情深链", () => {
+    const content = formatJobApplicationToWecom({
+      applicationId: "app-1",
+      jobId: "job-1",
+      name: "李四",
+      phone: "13900139000",
+      position: "美容顾问",
+      location: "上海",
+      jobType: "fulltime",
+      submittedAt: new Date("2026-12-16T04:30:00.000Z"),
+    });
+
+    expect(content).toContain("### 求职申请");
+    expect(content).toContain("> **申请人**: 李四");
+    expect(content).toContain("> **应聘职位**: 美容顾问（上海 · 全职）");
+    expect(content).toContain("https://nihplod.cn/admin/applications");
+    expect(content).toContain("application=app-1");
+    expect(content).toContain("jobId=job-1");
+    expect(content).toContain("[查看简历并处理]");
+    expect(content.split("\n").filter((line) => line.startsWith("> **")).length).toBe(4);
+  });
+
+  it("缺少地点/类型/申请 ID 时保持兼容", () => {
+    const content = formatJobApplicationToWecom({
+      name: "李四",
+      phone: "13900139000",
+      position: "美容顾问",
+    });
+
+    expect(content).toContain("> **应聘职位**: 美容顾问\n");
+    expect(content).toContain("[查看简历并处理](https://nihplod.cn/admin/applications)");
+  });
+});
+
+describe("getWecomTargetConfigState", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("未配置目标返回对应环境变量名", () => {
+    vi.stubEnv("WECOM_OPS_WEBHOOK", "");
+
+    expect(getWecomTargetConfigState("ops")).toEqual({
+      configured: false,
+      envName: "WECOM_OPS_WEBHOOK",
+      reason: "未配置环境变量 WECOM_OPS_WEBHOOK",
+    });
+  });
+
+  it("alerts 与综合管理群共用 Webhook 时说明原因", () => {
+    vi.stubEnv("WECOM_BOT_WEBHOOK", BOSS);
+    vi.stubEnv("WECOM_ALERTS_WEBHOOK", BOSS);
+
+    expect(getWecomTargetConfigState("alerts")).toEqual({
+      configured: false,
+      envName: "WECOM_ALERTS_WEBHOOK",
+      reason: "与综合管理群共用 Webhook，视为未配置",
+    });
   });
 });
 

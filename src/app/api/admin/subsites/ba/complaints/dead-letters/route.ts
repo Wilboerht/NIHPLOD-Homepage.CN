@@ -3,7 +3,6 @@ import { readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { z } from "zod";
 import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
 import { canReadBaComplaints, hasAdminPermission } from "@/lib/admin-permissions";
-import { baInternalRequest } from "@/lib/ba-internal";
 import { baActorRequest } from "@/lib/ba-certificate-proxy";
 import { mapBaError } from "@/lib/ba-complaints";
 import { createAuditLog } from "@/lib/audit";
@@ -27,7 +26,7 @@ export async function GET(request: NextRequest) {
   const rateLimitResponse = await checkAdminRateLimit(request, "admin-read", admin.id);
   if (rateLimitResponse) return rateLimitResponse;
 
-  const result = await baInternalRequest("/api/internal/admin/complaints/dead-letters");
+  const result = await baActorRequest(admin, "/api/internal/admin/complaints/dead-letters");
   if (!result.ok) return mapBaError(result);
   return NextResponse.json(
     { success: true, data: result.data },

@@ -5,7 +5,7 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { withUserOrOAuthAuth } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
-import { requestAdvisorChat } from "@/lib/advisor-internal";
+import { advisorRequest, requestAdvisorChat } from "@/lib/advisor-internal";
 import { sanitizeAdvisorProductCards } from "@/lib/advisor-product-cards";
 import {
   advisorAuthOptions,
@@ -80,6 +80,35 @@ async function acquireAdvisorAiLock(conversationId: string): Promise<Date | null
 
 function autoHandoffOnAiFailure(): boolean {
   return process.env.ADVISOR_CHAT_AUTO_HANDOFF_ON_AI_FAILURE !== "false";
+}
+
+/**
+ * 校验客户端传入的 reportSessionId 归属当前用户（测肤子站为报告数据源）。
+ * 校验失败/上游不可用时忽略该报告上下文，避免跨账号报告引用被写入会话。
+ */
+async function resolveOwnedReportSessionId(
+  userId: string,
+  candidate: string | null
+): Promise<string | null> {
+  if (!candidate) return null;
+  try {
+    const result = await advisorRequest<{ found?: boolean; userId?: unknown }>(
+      "/api/internal/report-summary",
+      {
+        query: { sessionId: candidate },
+        signQuery: true,
+        timeoutMs: 2500,
+      }
+    );
+    if (!result.ok) return null;
+    const payload = result.data as { data?: { found?: boolean; userId?: unknown }; found?: boolean; userId?: unknown } | null;
+    const record = payload && typeof payload === "object" && "data" in payload && payload.data
+      ? payload.data
+      : payload;
+    return record?.found === true && String(record.userId ?? "") === userId ? candidate : null;
+  } catch {
+    return null;
+  }
 }
 
 class AttachmentBindingError extends Error {
@@ -220,7 +249,10 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
   const content = typeof record.content === "string" ? record.content.trim() : "";
   const clientMessageId = typeof record.clientMessageId === "string" ? record.clientMessageId : "";
   const attachmentIdRaw = typeof record.attachmentId === "string" ? record.attachmentId.trim() : "";
-  const reportSessionId = isSupportReportId(record.reportSessionId) ? record.reportSessionId : null;
+  const reportSessionCandidate = isSupportReportId(record.reportSessionId)
+    ? record.reportSessionId
+    : null;
+  const reportSessionId = await resolveOwnedReportSessionId(user.id, reportSessionCandidate);
 
   if (attachmentIdRaw && !isValidSupportChatAttachmentId(attachmentIdRaw)) {
     return NextResponse.json(

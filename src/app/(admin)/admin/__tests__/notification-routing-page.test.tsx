@@ -167,7 +167,7 @@ describe("通知路由页面", () => {
 
     const table = await screen.findByRole("table", { name: "通知路由事件" });
     expect(within(table).getByText("新留言")).toBeInTheDocument();
-    const opsSwitch = within(table).getByRole("switch", { name: "新留言 投递到 ops" });
+    const opsSwitch = within(table).getByRole("switch", { name: "新留言 投递到 运营群" });
     fireEvent.click(opsSwitch);
 
     await waitFor(() => {
@@ -186,6 +186,8 @@ describe("通知路由页面", () => {
     expect(within(table).getByText("新的 Owner 审批")).toBeInTheDocument();
     fireEvent.click(within(table).getByRole("button", { name: "临时静音" }));
     expect(await screen.findByText("临时静音综合管理群")).toBeInTheDocument();
+    expect(screen.getByText(/预计自动恢复时间/)).toBeInTheDocument();
+    expect(screen.getByLabelText("原因（至少 2 字）")).toBeInTheDocument();
   });
 
   it("系统告警不展示综合管理群临时静音，技术告警群可单独开关", async () => {
@@ -193,7 +195,9 @@ describe("通知路由页面", () => {
 
     const table = await screen.findByRole("table", { name: "通知路由事件" });
     expect(within(table).getByText("定时任务失败")).toBeInTheDocument();
-    expect(within(table).getByRole("switch", { name: "定时任务失败 投递到 alerts" })).toBeChecked();
+    expect(
+      within(table).getByRole("switch", { name: "定时任务失败 投递到 技术告警群" })
+    ).toBeChecked();
   });
 
   it("非 owner 不可测试综合管理群", async () => {
@@ -239,5 +243,105 @@ describe("通知路由页面", () => {
     expect(routerReplaceMock).toHaveBeenCalledWith(expect.stringContaining("abnormal=1"), {
       scroll: false,
     });
+  });
+
+  it("概览指标支持快捷筛选并区分需关注与已自定义", async () => {
+    const customTargets = targets.map((target) =>
+      target.target === "ops"
+        ? { ...target, source: "override" as const, enabled: true }
+        : target
+    );
+    apiGetMock.mockResolvedValue({
+      ...routingData,
+      events: [
+        ...routingData.events,
+        {
+          key: "contact.custom",
+          label: "自定义事件",
+          description: "显式开启招聘群",
+          category: "business",
+          type: "contact",
+          critical: false,
+          targets: customTargets,
+        },
+      ],
+    });
+
+    render(<NotificationRoutingPage />);
+    await screen.findByRole("table", { name: "通知路由事件" });
+
+    const attention = screen.getByRole("button", { name: /需关注/ });
+    expect(within(attention).getByText("0")).toBeInTheDocument();
+    fireEvent.click(attention);
+    expect(routerReplaceMock).toHaveBeenCalledWith(expect.stringContaining("abnormal=1"), {
+      scroll: false,
+    });
+
+    const custom = screen.getByRole("button", { name: /已自定义/ });
+    expect(within(custom).getByText("1")).toBeInTheDocument();
+    fireEvent.click(custom);
+    expect(routerReplaceMock).toHaveBeenCalledWith(expect.stringContaining("changed=1"), {
+      scroll: false,
+    });
+
+    const muted = screen.getByRole("button", { name: /当前静音/ });
+    fireEvent.click(muted);
+    expect(routerReplaceMock).toHaveBeenCalledWith(expect.stringContaining("muted=1"), {
+      scroll: false,
+    });
+  });
+
+  it("未配置目标展示具体环境变量名", async () => {
+    apiGetMock.mockResolvedValue({
+      ...routingData,
+      targets: routingData.targets.map((target) =>
+        target.id === "ops"
+          ? {
+              ...target,
+              configured: false,
+              envName: "WECOM_OPS_WEBHOOK",
+              reason: "未配置环境变量 WECOM_OPS_WEBHOOK",
+            }
+          : target
+      ),
+    });
+
+    render(<NotificationRoutingPage />);
+    const table = await screen.findByRole("table", { name: "通知路由事件" });
+    expect(screen.getByText("运营群：未配置（WECOM_OPS_WEBHOOK）")).toBeInTheDocument();
+    expect(within(table).getAllByText("未配置").length).toBeGreaterThan(0);
+  });
+
+  it("最近队列展示中文事件名、目标群与可跳转链接", async () => {
+    apiGetMock.mockResolvedValue({
+      ...routingData,
+      recentOutbox: {
+        counts: { DEAD: 1 },
+        items: [
+          {
+            id: "outbox-1",
+            eventType: "job_application",
+            eventKey: "job.application",
+            target: "jobs",
+            status: "DEAD",
+            attempts: 6,
+            lastError: "请求超时",
+            createdAt: "2026-12-09T00:00:00.000Z",
+          },
+        ],
+      },
+    });
+
+    render(<NotificationRoutingPage />);
+    await screen.findByRole("table", { name: "通知路由事件" });
+    expect(screen.getByText("求职申请")).toBeInTheDocument();
+    expect(screen.getByText(/招聘群 ·/)).toBeInTheDocument();
+    const links = screen.getAllByRole("link");
+    expect(
+      links.some(
+        (link) =>
+          link.getAttribute("href") === "/admin/notification-outbox?channel=WECOM&status=DEAD"
+      )
+    ).toBe(true);
   });
 });

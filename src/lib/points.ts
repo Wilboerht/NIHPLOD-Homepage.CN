@@ -15,7 +15,12 @@ import type { MembershipLevel, Prisma } from "@/generated/prisma/client";
 import { revalidateTag } from "next/cache";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
-import { creditSpendPoints, refundSpendPoints, withPointTxRetry } from "@/lib/points-ledger";
+import {
+  POINT_TX_OPTIONS,
+  creditSpendPoints,
+  refundSpendPoints,
+  withPointTxRetry,
+} from "@/lib/points-ledger";
 import { sendProfileUpdateWebhook, normalizeGender } from "@/lib/profile-webhook";
 import { LEVEL_THRESHOLDS, MEMBERSHIP_LEVELS, POINT_EARN_YUAN_PER_POINT } from "@/lib/membership";
 import {
@@ -129,6 +134,10 @@ export async function applyExternalSpentSync(
   try {
     // 成功入账时事务额外返回 previous（入账前快照），用于提交后判断消费额/等级是否实际变化
     const execute = async (tx: Prisma.TransactionClient) => {
+      // 先锁用户行，再检查幂等：并发同 reference 请求会在此串行化，后到者
+      // 获锁后能读到先到者已提交的 SpentSyncRecord，返回 duplicated 而不是
+      // 触发 SpentOrderConflictError / P2002。
+      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
       // 幂等检查：同一用户同一单据已入账过，直接返回当前权威消费额
       const existing = await tx.spentSyncRecord.findUnique({
         where: { userId_reference: { userId, reference } },
@@ -151,7 +160,6 @@ export async function applyExternalSpentSync(
         return { ...current, duplicated: true, previous: undefined, appliedDelta: 0 };
       }
 
-      await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
       if (
         spentDelta > 0 &&
         dailyLimitYuan &&
@@ -307,7 +315,7 @@ export async function applyExternalSpentSync(
     };
     const txOutcome = txClient
       ? await execute(txClient)
-      : await withPointTxRetry(() => prisma.$transaction(execute));
+      : await withPointTxRetry(() => prisma.$transaction(execute, POINT_TX_OPTIONS));
 
     if (txOutcome) {
       const result = {

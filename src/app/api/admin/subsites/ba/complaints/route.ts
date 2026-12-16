@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
 import { canReadBaComplaints } from "@/lib/admin-permissions";
-import { baInternalRequest } from "@/lib/ba-internal";
+import { baActorRequest } from "@/lib/ba-certificate-proxy";
 import { mapBaError, type BaComplaintListData } from "@/lib/ba-complaints";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +46,8 @@ export async function GET(request: NextRequest) {
     return jsonError("INVALID_PARAMS", "查询参数无效", 400);
   }
 
-  const result = await baInternalRequest<BaComplaintListData>(
+  const result = await baActorRequest<BaComplaintListData>(
+    admin,
     "/api/internal/admin/complaints",
     {
       query: {

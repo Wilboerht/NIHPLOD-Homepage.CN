@@ -9,7 +9,7 @@ vi.mock("@/lib/prisma", () => ({
       findUnique: vi.fn(),
     },
     oAuthClient: {
-      findUnique: vi.fn(),
+      findUnique: vi.fn().mockResolvedValue({ isActive: true, scopeVersion: 0 }),
     },
     user: {
       // 默认未改过密码：不影响既有验证用例
@@ -492,7 +492,8 @@ describe("JWT 工具", () => {
       expect(await verifyOAuthAccessToken(token, "client-m2m")).toBeNull();
     });
 
-    it("用户 token 不走 client 状态校验（行为不变）", async () => {
+    it("用户 token 也校验 client 状态，停用后旧 token 立即失效", async () => {
+      mockFindClient.mockResolvedValue({ isActive: true });
       const token = await signOAuthAccessToken({
         id: "user-1",
         phone: "13800138000",
@@ -501,7 +502,11 @@ describe("JWT 工具", () => {
       });
       const payload = await verifyOAuthAccessToken(token, "client-m2m");
       expect(payload).toMatchObject({ id: "user-1" });
-      expect(mockFindClient).not.toHaveBeenCalled();
+      expect(mockFindClient).toHaveBeenCalled();
+
+      mockFindClient.mockResolvedValue({ isActive: false });
+      invalidateM2mClientCache("client-m2m");
+      expect(await verifyOAuthAccessToken(token, "client-m2m")).toBeNull();
     });
   });
 

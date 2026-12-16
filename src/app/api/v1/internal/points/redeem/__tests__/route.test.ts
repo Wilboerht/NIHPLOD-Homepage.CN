@@ -166,6 +166,7 @@ describe("POST /api/v1/internal/points/redeem（商城积分兑礼扣减）", ()
       membershipLevel: "REGULAR",
       status: "ACTIVE",
     });
+    txClient.user.findUnique.mockResolvedValue({ membershipLevel: "REGULAR", status: "ACTIVE" });
 
     const res = await POST(createSignedRequest(VALID_BODY));
 
@@ -239,6 +240,25 @@ describe("POST /api/v1/internal/points/redeem（商城积分兑礼扣减）", ()
       membershipLevel: "GOLD",
     });
     expect(txClient.pointBalance.update).not.toHaveBeenCalled();
+  });
+
+  it("首次成功后会员降档，重试同 reference 仍幂等返回 duplicated 成功", async () => {
+    txClient.user.findUnique.mockResolvedValue({ membershipLevel: "REGULAR", status: "ACTIVE" });
+    txClient.pointLedger.findUnique.mockResolvedValue({
+      id: "ledger-1",
+      type: "REDEEM",
+      amount: -300,
+      source: "MALL",
+    });
+    txClient.pointBalance.findUnique.mockResolvedValue({ available: 700 });
+
+    const res = await POST(createSignedRequest(VALID_BODY));
+    const data = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(data.data.duplicated).toBe(true);
+    expect(data.data.spent).toBe(0);
+    expect(data.data.available).toBe(700);
   });
 
   it("userId 定位成功（微信占位号/换绑后账号场景），响应回传 userId", async () => {

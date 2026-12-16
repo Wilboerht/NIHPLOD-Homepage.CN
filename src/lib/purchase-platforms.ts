@@ -60,12 +60,16 @@ export function getPurchasePlatformLabel(key: PurchasePlatformKey): string {
   return PURCHASE_PLATFORM_LABELS[key];
 }
 
+const MINI_PROGRAM_SHORT_LINK_PREFIXES = ["#小程序://", "#微信小店://"] as const;
+
 export function isValidMiniProgramShortLink(value: string): boolean {
   const shortLink = value.trim();
-  const prefix = "#小程序://";
+  const matched = MINI_PROGRAM_SHORT_LINK_PREFIXES.find((prefix) =>
+    shortLink.startsWith(prefix)
+  );
   return (
-    shortLink.startsWith(prefix) &&
-    shortLink.length > prefix.length &&
+    Boolean(matched) &&
+    shortLink.length > (matched?.length ?? 0) &&
     !/[\u0000-\u001f\u007f]/.test(shortLink)
   );
 }

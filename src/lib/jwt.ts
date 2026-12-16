@@ -1436,6 +1436,12 @@ export async function verifyOAuthAccessToken(
         return null;
       }
     } else if (userId) {
+      // 用户 OAuth token：client 停用后立即失效（含无 sid 的兼容期旧 token）
+      const tokenClientId = (payload as { client_id?: unknown }).client_id;
+      if (typeof tokenClientId === "string" && tokenClientId) {
+        const clientState = await getM2mClientState(tokenClientId);
+        if (!clientState.active) return null;
+      }
       if (await isTokenBlacklisted(userId)) {
         return null;
       }

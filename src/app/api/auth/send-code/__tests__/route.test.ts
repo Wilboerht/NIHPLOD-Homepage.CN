@@ -167,6 +167,19 @@ describe("POST /api/auth/send-code type=bind", () => {
     expect(mockSendLoginCode).not.toHaveBeenCalled();
   });
 
+  it("type=bind 携带 servicewechat.com Referer 视为原生小程序请求并豁免 CSRF", async () => {
+    const res = await POST(
+      createRequest(bindBody, {
+        Referer: "https://servicewechat.com/wx9fb8f3d1c719c4ed/12/page-frame.html",
+      })
+    );
+    const data = await res.json();
+
+    expect(mockValidateCSRF).not.toHaveBeenCalled();
+    expect(res.status).toBe(200);
+    expect(data.success).toBe(true);
+  });
+
   it("type=bind 携带 Origin 且 CSRF 通过但无绑定凭证时仍假发送", async () => {
     mockValidateCSRF.mockReturnValue(true);
     mockPrisma.user.findUnique.mockResolvedValue({ id: "user-1" });

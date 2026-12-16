@@ -11,6 +11,7 @@ import { Prisma } from "@/generated/prisma/client";
 import type { MembershipLevel } from "@/generated/prisma/client";
 import { POINT_REDEEM_RATES } from "@/lib/membership";
 import {
+  POINT_TX_OPTIONS,
   adjustPoints,
   getPointBalanceView,
   lockPointBalance,
@@ -343,7 +344,7 @@ export async function redeemGiftForUser(params: {
           available: result.available,
           redemptionId: redemption.id,
         };
-      })
+      }, POINT_TX_OPTIONS)
     );
   } catch (error) {
     if (error instanceof RedeemRollback) {
@@ -357,8 +358,9 @@ export async function redeemGiftForUser(params: {
         select: { id: true, points: true },
       });
       if (existing) {
-        const balance = await prisma.$transaction((txBalance) =>
-          getPointBalanceView(txBalance, userId)
+        const balance = await prisma.$transaction(
+          (txBalance) => getPointBalanceView(txBalance, userId),
+          POINT_TX_OPTIONS
         );
         return {
           ok: true,
@@ -495,7 +497,7 @@ export async function fulfillRedemption(params: {
         ),
       ]);
       return { ok: true as const };
-    })
+    }, POINT_TX_OPTIONS)
   );
 }
 
@@ -635,7 +637,7 @@ export async function cancelRedemption(params: {
         return { ok: true, points: redemption.points };
       }
       return { ok: true, points: 0 };
-    })
+    }, POINT_TX_OPTIONS)
   );
 }
 
@@ -669,7 +671,7 @@ export async function updateRedemptionWaybill(params: {
       idempotencyKey: `redemption-waybill:${redemptionId}:${Date.now()}`,
     });
     return { ok: true };
-  });
+  }, POINT_TX_OPTIONS);
 }
 
 /**

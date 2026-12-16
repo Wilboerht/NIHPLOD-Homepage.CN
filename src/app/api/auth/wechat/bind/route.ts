@@ -16,11 +16,14 @@ import { recordLoginConsent } from "@/lib/login-consent";
 import {
   DEFAULT_MINIPROGRAM_CLIENT_ID,
   resolveMiniprogramCredentials,
+  resolveMiniprogramOAuthScopes,
 } from "@/lib/miniprogram-clients";
+import { getOAuthClientByClientId } from "@/lib/oauth-client";
 import { apiConsole } from "@/lib/logger";
 import { logAuthEvent } from "@/lib/auth-logger";
 import { getClientIP } from "@/lib/client-ip";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
+import { hasBrowserOrigin } from "@/lib/request-origin";
 import { rateLimit } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import { isBodyTooLargeError, payloadTooLargeResponse, readJsonBody } from "@/lib/request-body";
@@ -86,15 +89,14 @@ export async function POST(request: NextRequest) {
     }
 
     // CSRF 校验：body 携带 bindToken 的非浏览器通道（小程序等）无 Cookie，无法双端比对，予以豁免。
-    // 豁免前提：请求不得携带 Origin/Referer —— 小程序 wx.request 不携带来源头；浏览器发起的
-    // 跨站 POST（含 text/plain 简单请求）浏览器强制携带 Origin，因此携带来源头的请求即使带
-    // bindToken 也仍走 CSRF 校验，杜绝跨站滥用该豁免发起登录 CSRF（与 /api/auth/send-code
-    // 对 bind 通道的豁免口径一致）。豁免安全性：绑定必须通过 SMS 验证码（攻击者无法获取），
-    // 且 bindToken 为服务端签名 JWT，不可伪造。浏览器 Cookie 通道保持强制校验。
-    const hasBrowserOrigin = Boolean(
-      request.headers.get("origin") || request.headers.get("referer")
-    );
-    if ((!result.data.bindToken || hasBrowserOrigin) && !validateCSRFToken(request)) {
+    // 豁免前提：请求不得携带浏览器来源头 —— 小程序 wx.request 可能携带
+    // `https://servicewechat.com/...` Referer，已由 hasBrowserOrigin 识别为原生请求；
+    // 浏览器发起的跨站 POST（含 text/plain 简单请求）强制携带 Origin 或非小程序 Referer，
+    // 因此即使带 bindToken 也仍走 CSRF 校验，杜绝跨站滥用该豁免发起登录 CSRF（与
+    // /api/auth/send-code 对 bind 通道的豁免口径一致）。豁免安全性：绑定必须通过 SMS
+    // 验证码（攻击者无法获取），且 bindToken 为服务端签名 JWT，不可伪造。
+    const browserOrigin = hasBrowserOrigin(request);
+    if ((!result.data.bindToken || browserOrigin) && !validateCSRFToken(request)) {
       return csrfForbiddenResponse();
     }
 
@@ -233,6 +235,53 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    // 小程序 bindToken 通道：签发 RS256 OAuth 双 Token（aud=来源小程序 clientId），
+    // 与 /api/auth/wechat/miniprogram-login 保持一致；否则小程序刷新/资源接口会因
+    // legacy HS256 token 缺少 client_id/aud 而不被 OAuth 端点接受。
+    // 浏览器 Cookie 通道（无 body bindToken）保持原有 HS256 内部会话行为。
+    let oauthOptions:
+      | { clientId: string; scope: string; accessTokenTtlSeconds: number }
+      | undefined;
+    if (result.data.bindToken) {
+      const mpClientId =
+        (wechatInfo.type === "wechat_bind" ? wechatInfo.mpClientId : undefined) ||
+        DEFAULT_MINIPROGRAM_CLIENT_ID;
+      const mpClient = await getOAuthClientByClientId(mpClientId);
+      if (!mpClient || !mpClient.isActive || !mpClient.isPublic) {
+        apiConsole.error(
+          `[WechatBind] OAuth Client "${mpClientId}" 不存在、已停用或不是 public client`
+        );
+        return await failAndRelease(
+          {
+            success: false,
+            error: { code: "OAUTH_CLIENT_MISSING", message: "登录服务配置异常，请稍后再试" },
+          },
+          500
+        );
+      }
+      const baseScopes = "openid profile phone membership profile:write birthday";
+      const additionalScopes = resolveMiniprogramOAuthScopes(mpClientId);
+      const requested = [...baseScopes.split(" "), ...additionalScopes];
+      const granted = [...new Set(requested)].filter(
+        (scope) => scope === "openid" || mpClient.scopes.includes(scope)
+      );
+      if (granted.length === 0) {
+        apiConsole.error(`[WechatBind] OAuth Client "${mpClientId}" 没有可用 scope`);
+        return await failAndRelease(
+          {
+            success: false,
+            error: { code: "OAUTH_CLIENT_MISSING", message: "登录服务配置异常，请稍后再试" },
+          },
+          500
+        );
+      }
+      oauthOptions = {
+        clientId: mpClient.clientId,
+        scope: granted.join(" "),
+        accessTokenTtlSeconds: mpClient.accessTokenTtlSeconds,
+      };
+    }
+
     const bindingResult = await resolveWechatBinding({
       phone,
       code: smsCode,
@@ -241,6 +290,7 @@ export async function POST(request: NextRequest) {
       allowAutoPassword,
       wechatInfo,
       request,
+      oauth: oauthOptions,
       // provider 只取 bindToken 载荷（签发入口已知平台），缺省回落 wechat_open（resolveWechatBinding 内默认）
       provider: wechatInfo.type === "wechat_bind" ? wechatInfo.provider : undefined,
     });
@@ -252,7 +302,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { user, accessToken, refreshToken, passwordGenerated, message } = bindingResult.data;
+    const { user, accessToken, refreshToken, expiresIn, passwordGenerated, message } =
+      bindingResult.data;
 
     await recordLoginConsent({
       userId: user.id,
@@ -268,6 +319,7 @@ export async function POST(request: NextRequest) {
     if (result.data.bindToken) {
       responseData.accessToken = accessToken;
       responseData.refreshToken = refreshToken;
+      if (typeof expiresIn === "number") responseData.expiresIn = expiresIn;
     }
 
     const response = NextResponse.json({

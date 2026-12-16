@@ -410,6 +410,14 @@ export async function resolveWechatBinding(
   let unionIdConflict = false;
   try {
     user = await prisma.$transaction(async (tx) => {
+      // 同一微信身份（UnionID 优先，跨小程序共享）的绑定/建号事务串行化，
+      // 防止两个小程序并发首登时各自创建独立账号（积分/档案分叉）。
+      const identityLockKey =
+        isWechatProvider && wechatInfo.unionid
+          ? `union:${wechatInfo.unionid}`
+          : `openid:${provider}:${identityNamespace}:${wechatInfo.openid}`;
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('wechat_binding'), hashtext(${identityLockKey}))`;
+
       const oldWechatUser = await tx.user.findFirst({
         // unionid 分支仅限微信系 provider：非微信 unionid 不得与 wechatUnionId 列比对
         where:

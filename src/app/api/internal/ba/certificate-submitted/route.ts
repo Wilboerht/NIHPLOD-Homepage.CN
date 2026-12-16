@@ -32,6 +32,8 @@ const bodySchema = z.object({
   endDate: z.string().max(32).nullable().optional(),
   submittedBy: z.string().max(100).nullable().optional(),
   createdAt: z.string().max(64).nullable().optional(),
+  /** 本次提交唯一标识（修改后重新提交时须变化，否则会被 Outbox 幂等去重） */
+  submissionId: z.string().min(1).max(128).optional(),
 });
 
 function jsonError(code: string, message: string, status: number): NextResponse {
@@ -137,7 +139,8 @@ export async function POST(request: NextRequest) {
     return jsonError("INVALID_PARAMS", "证书编号无效", 400);
   }
 
-  const idempotencyKey = `ba-certificate-pending-review:${parsed.data.certNumber}:${parsed.data.certificateId}`;
+  const submissionSuffix = parsed.data.submissionId ? `:${parsed.data.submissionId}` : "";
+  const idempotencyKey = `ba-certificate-pending-review:${parsed.data.certNumber}:${parsed.data.certificateId}${submissionSuffix}`;
   const content = [`## ${message.title}`, "", ...message.lines].join("\n");
 
   let enqueued;

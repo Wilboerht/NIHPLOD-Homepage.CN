@@ -20,6 +20,7 @@ import { logAuthEvent } from "@/lib/auth-logger";
 import { apiConsole } from "@/lib/logger";
 import { verifyUserToken, verifyWechatBindToken } from "@/lib/jwt";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
+import { hasBrowserOrigin } from "@/lib/request-origin";
 import { verifyCaptchaToken } from "@/lib/captcha";
 import { WECHAT_BIND_COOKIE_NAME } from "@/types/auth";
 
@@ -105,22 +106,21 @@ export async function POST(request: NextRequest) {
     const result = sendCodeSchema.safeParse(body);
 
     // CSRF 校验：type=bind（小程序「关联官网账户」发码通道）豁免 —— 小程序无 Cookie，
-    // 无法完成双提交校验。豁免前提：请求不得携带 Origin/Referer —— 小程序 wx.request
-    // 不携带来源头；浏览器发起的跨站 POST（含 text/plain 简单请求）浏览器强制携带 Origin，
-    // 因此携带来源头的 bind 请求仍走 CSRF 校验，杜绝跨站滥用该豁免发短信/枚举账户。
+    // 无法完成双提交校验。豁免前提：请求不得携带浏览器来源头 —— 小程序 wx.request 可能
+    // 携带 `https://servicewechat.com/...` Referer（由 hasBrowserOrigin 识别为原生请求）；
+    // 浏览器发起的跨站 POST（含 text/plain 简单请求）强制携带 Origin 或非小程序 Referer，
+    // 因此携带浏览器来源头的 bind 请求仍走 CSRF 校验，杜绝跨站滥用该豁免发短信/枚举账户。
     // 豁免安全性由短信验证码本身（攻击者无法获取）+ 60 秒发送间隔 /
     // 每小时 5 次 / IP 限流保证，与 /api/auth/wechat/bind 对 bindToken 通道的豁免逻辑同理。
     // 其余 type（浏览器场景）保持强制双提交校验。
-    const hasBrowserOrigin = Boolean(
-      request.headers.get("origin") || request.headers.get("referer")
-    );
+    const browserOrigin = hasBrowserOrigin(request);
     // 子站 BFF（Bearer 鉴权）代理发码：跨站请求无法携带自定义 Authorization 头
     //（非简单请求会触发预检并被 CORS 拦截），因此 Bearer 请求天然免疫 CSRF
     //（与 withUserAuth 对 Bearer 免 CSRF 的口径一致）；额外要求手机号与 token 所有者一致、
     // 且账户为 ACTIVE，避免被用于给任意号码发码/枚举账户。
     let bearerOwnedPhone = false;
     const authHeader = request.headers.get("authorization");
-    if (!hasBrowserOrigin && result.success && authHeader?.startsWith("Bearer ")) {
+    if (!browserOrigin && result.success && authHeader?.startsWith("Bearer ")) {
       const payload = await verifyUserToken(authHeader.slice("Bearer ".length));
       if (payload?.id) {
         const owner = await prisma.user.findUnique({
@@ -131,7 +131,7 @@ export async function POST(request: NextRequest) {
       }
     }
     const csrfExempt =
-      (result.success && result.data.type === "bind" && !hasBrowserOrigin) || bearerOwnedPhone;
+      (result.success && result.data.type === "bind" && !browserOrigin) || bearerOwnedPhone;
     if (!csrfExempt && !validateCSRFToken(request)) {
       return csrfForbiddenResponse();
     }

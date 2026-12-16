@@ -62,6 +62,14 @@ export const WECOM_EVENTS = [
     defaultTargets: ["jobs"],
   },
   {
+    key: "job.pending_reminder",
+    label: "招聘待办提醒",
+    description: "待处理申请超过 24 小时或今日有面试时提醒",
+    category: "business",
+    type: "job",
+    defaultTargets: ["jobs"],
+  },
+  {
     key: "spent.application",
     label: "积分申请",
     description: "消费补录/积分申请",

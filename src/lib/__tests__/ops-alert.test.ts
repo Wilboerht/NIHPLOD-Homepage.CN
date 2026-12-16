@@ -139,6 +139,9 @@ describe("ops-alert", () => {
     expect(main.title).toContain("运营日报");
     const mainContent = main.lines.join("\n");
     expect(mainContent).toContain("新增用户：4");
+    expect(mainContent).toContain("招聘：新增 3");
+    expect(mainContent).toContain("待处理 2");
+    expect(mainContent).toContain("超 3 天未处理 3");
     expect(mainContent).toContain("消费补录通过：3 笔 / ¥2,000");
     expect(mainContent).toContain("兑换履约：2 笔 / 300 积分");
     expect(mainContent).toContain("售后退分：2 笔 / 100 积分");
@@ -198,6 +201,7 @@ describe("ops-alert", () => {
     expect(calls).toHaveLength(2);
     expect(calls[0].ruleKey).toContain("2026-10-28");
     expect(calls[0].title).toContain("2026-10-28");
+    expect(calls[0].lines.join("\n")).not.toContain("招聘：");
   });
 
   it("礼品低库存单独预警，且无低库存时不发送", async () => {

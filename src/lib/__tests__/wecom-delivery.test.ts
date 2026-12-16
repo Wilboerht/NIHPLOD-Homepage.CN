@@ -195,6 +195,7 @@ describe("deliverWecomNotification", () => {
 describe("enqueueWecomNotification", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    enqueueMock.mockReset();
     resolveRoutingMock.mockResolvedValue(routing([MAIN, OPS]));
     enqueueMock
       .mockResolvedValueOnce({ id: "outbox-1", created: true })
@@ -238,6 +239,49 @@ describe("enqueueWecomNotification", () => {
     const result = await enqueueWecomNotification(baseInput);
 
     expect(result).toEqual({ targets: [], created: false, ids: [] });
+    expect(enqueueMock).not.toHaveBeenCalled();
+  });
+
+  it("无 webhook 且显式允许时入队一条无 target 记录", async () => {
+    resolveRoutingMock.mockResolvedValue({
+      targets: [],
+      configured: false,
+      suppressed: false,
+      suppressedTargets: [],
+      unconfiguredTargets: ["jobs"],
+    });
+    enqueueMock.mockReset();
+    enqueueMock.mockResolvedValue({ id: "outbox-unconfigured", created: true });
+
+    const result = await enqueueWecomNotification({
+      ...baseInput,
+      enqueueWhenUnconfigured: true,
+    });
+
+    expect(result).toEqual({ targets: [], created: true, ids: ["outbox-unconfigured"] });
+    expect(enqueueMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idempotencyKey: "event-1",
+        payload: expect.not.objectContaining({ target: expect.anything() }),
+      })
+    );
+  });
+
+  it("路由静音时不入队", async () => {
+    resolveRoutingMock.mockResolvedValue({
+      targets: [],
+      configured: true,
+      suppressed: true,
+      suppressedTargets: ["jobs"],
+      unconfiguredTargets: [],
+    });
+
+    const result = await enqueueWecomNotification({
+      ...baseInput,
+      enqueueWhenUnconfigured: true,
+    });
+
+    expect(result).toEqual({ targets: [], created: false, ids: [], suppressed: true });
     expect(enqueueMock).not.toHaveBeenCalled();
   });
 });

@@ -589,9 +589,15 @@ export async function sendOpsDailyDigest(now = new Date()): Promise<void> {
     )} 积分（昨日 ${fmt(refundedCountPrev)} 笔 / ${fmt(
       refundedPointsPrev
     )} 积分，积分 ${delta(refundedPointsToday, refundedPointsPrev)}）`,
-    `- 新增留言 / 简历：${fmt(messagesToday)} / ${fmt(
-      applicationsToday
-    )}（昨日 ${fmt(messagesPrev)} / ${fmt(applicationsPrev)}）`,
+    `- 新增留言：${fmt(messagesToday)}（${compare(messagesToday, messagesPrev)}）`,
+    ...(applicationsToday > 0 || applicationsPendingAgg._count > 0 || agedApplications > 0
+      ? [
+          `- 招聘：新增 ${fmt(applicationsToday)}（${compare(
+            applicationsToday,
+            applicationsPrev
+          )}），待处理 ${fmt(applicationsPendingAgg._count)}，超 3 天未处理 ${fmt(agedApplications)}`,
+        ]
+      : []),
     `- 客服回复：${fmt(supportRepliesToday)} 条（${compare(
       supportRepliesToday,
       supportRepliesPrev

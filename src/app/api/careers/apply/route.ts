@@ -3,7 +3,8 @@ import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 import { deleteResumeFile, sanitizeResumeFileName, uploadResumeFile } from "@/lib/resume-files";
 import { formatJobApplicationToWecom } from "@/lib/wecom";
-import { sendWecomWithOutboxFallback } from "@/lib/wecom-notify";
+import { enqueueWecomNotification } from "@/lib/wecom-delivery";
+import { processNotificationOutbox } from "@/lib/notification-outbox";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
 import { isBodyTooLargeError, payloadTooLargeResponse, readFormDataBody } from "@/lib/request-body";
 import { fileTypeFromBuffer } from "file-type";
@@ -265,26 +266,56 @@ export async function POST(request: NextRequest) {
     if (process.env.NODE_ENV === "development")
       apiConsole.debug("✅ [Apply API] Resume stored privately:", resumeKey);
 
-    // 保存申请记录到数据库
+    // 保存申请记录到数据库（事务内用 advisory lock 串行化同职位+手机号，防并发重复投递）
     if (process.env.NODE_ENV === "development")
       apiConsole.debug("💾 [Apply API] Creating DB record");
     let applicationId = "";
+    let applicationCreatedAt = new Date();
     try {
       const userId = await resolveAuthenticatedUserIdForPhone(request, validatedPhone);
-      const application = await prisma.jobApplication.create({
-        data: {
-          jobId: validatedJobId,
-          name: validatedName,
-          phone: validatedPhone,
-          userId,
-          resumePath: resumeKey,
-          resumeFileName: sanitizeResumeFileName(resumeField.name),
-          resumeSize: resumeField.size,
-          jobTitleSnapshot: job.title,
-          consentAt: new Date(),
-        },
+      const duplicateCutoff = new Date(Date.now() - DUPLICATE_APPLICATION_WINDOW_MS);
+      const lockKey = `job-application:${validatedJobId}:${validatedPhone}`;
+      const application = await prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey}))`;
+        const duplicate = await tx.jobApplication.findFirst({
+          where: {
+            jobId: validatedJobId,
+            phone: validatedPhone,
+            createdAt: { gte: duplicateCutoff },
+          },
+          select: { id: true },
+        });
+        if (duplicate) return null;
+        return tx.jobApplication.create({
+          data: {
+            jobId: validatedJobId,
+            name: validatedName,
+            phone: validatedPhone,
+            userId,
+            resumePath: resumeKey,
+            resumeFileName: sanitizeResumeFileName(resumeField.name),
+            resumeSize: resumeField.size,
+            jobTitleSnapshot: job.title,
+            consentAt: new Date(),
+          },
+        });
       });
+
+      if (!application) {
+        // 并发窗口内已存在同职位+手机号投递：清理本次多上传的简历并静默成功
+        try {
+          await deleteResumeFile(resumeKey);
+        } catch (cleanupError) {
+          apiConsole.error("❌ [Apply API] Failed to clean up duplicate resume:", cleanupError);
+        }
+        return NextResponse.json({
+          success: true,
+          data: { message: SUCCESS_MESSAGE },
+        });
+      }
+
       applicationId = application.id;
+      applicationCreatedAt = application.createdAt ?? new Date();
       if (process.env.NODE_ENV === "development")
         apiConsole.debug("✅ [Apply API] DB record created");
     } catch (dbError) {
@@ -297,29 +328,47 @@ export async function POST(request: NextRequest) {
       throw dbError;
     }
 
-    // 通知不阻塞候选人响应：响应发出后由 after 执行。
+    // 先同步写入 Outbox 保证持久化，再在响应后触发 worker 立即发送；
+    // 即使响应后进程重启或触发失败，cron worker 仍会指数退避重试。
     const wecomMsg = formatJobApplicationToWecom({
+      applicationId,
+      jobId: validatedJobId,
       name: validatedName,
       phone: validatedPhone,
       // 使用数据库中的职位标题，而非用户提交的标题（防篡改）
       position: job.title,
+      location: job.location,
+      jobType: job.type,
+      submittedAt: applicationCreatedAt,
     });
-    after(async () => {
-      try {
-        // 失败时由 helper 写入通知 Outbox，cron worker 指数退避重试，死信进管理端
-        await sendWecomWithOutboxFallback({
-          content: wecomMsg,
-          type: "job",
-          eventKey: "job.application",
-          idempotencyKey: `job-application:${applicationId}`,
-          eventType: "job_application",
-          aggregateType: "application",
-          aggregateId: applicationId,
-        });
-      } catch (notifError) {
-        apiConsole.error("❌ [Apply API] Notification system error:", notifError);
+    let enqueuedIds: string[] = [];
+    try {
+      const enqueued = await enqueueWecomNotification({
+        content: wecomMsg,
+        type: "job",
+        eventKey: "job.application",
+        idempotencyKey: `job-application:${applicationId}`,
+        eventType: "job_application",
+        aggregateType: "application",
+        aggregateId: applicationId,
+        enqueueWhenUnconfigured: true,
+      });
+      enqueuedIds = enqueued.ids;
+      if (enqueuedIds.length === 0 && !enqueued.suppressed) {
+        apiConsole.warn("[Apply API] 招聘通知未入队：未配置招聘群 Webhook 或路由关闭");
       }
-    });
+    } catch (notifError) {
+      apiConsole.error("❌ [Apply API] Notification enqueue error:", notifError);
+    }
+    if (enqueuedIds.length > 0) {
+      after(async () => {
+        try {
+          await processNotificationOutbox({ limit: 10 });
+        } catch (notifError) {
+          apiConsole.error("❌ [Apply API] Notification worker trigger error:", notifError);
+        }
+      });
+    }
 
     return NextResponse.json({
       success: true,

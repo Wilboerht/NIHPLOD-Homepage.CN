@@ -88,6 +88,12 @@ export function isRetryablePointTxError(error: unknown): boolean {
  * 积分事务重试包装：死锁/写冲突时短暂退避后重跑整个事务。
  * 事务内所有写入必须可安全重放（幂等检查也在事务内完成）。
  */
+/**
+ * 积分核心交互事务统一参数：默认 5s 交互事务超时对批量过期/高并发兑换过短。
+ * statement_timeout 为 30s，这里给交互事务留足等待与执行时间。
+ */
+export const POINT_TX_OPTIONS = { maxWait: 10_000, timeout: 30_000 } as const;
+
 export async function withPointTxRetry<T>(fn: () => Promise<T>, attempts = 3): Promise<T> {
   let lastError: unknown;
   for (let attempt = 0; attempt < attempts; attempt += 1) {
@@ -753,7 +759,10 @@ export async function expirePointsCron(): Promise<number> {
   let failed = 0;
   for (const { userId } of due) {
     try {
-      const count = await prisma.$transaction((tx) => expirePoints(tx, userId, now));
+      const count = await prisma.$transaction(
+        (tx) => expirePoints(tx, userId, now),
+        POINT_TX_OPTIONS
+      );
       expiredTotal += count;
     } catch (error) {
       failed += 1;
@@ -835,7 +844,7 @@ export async function grantBirthdayRewards(): Promise<{ rewarded: number; skippe
           level: fresh.membershipLevel,
           year: occasionYear,
         });
-      });
+      }, POINT_TX_OPTIONS);
       if (result.granted) rewarded += 1;
       else skipped += 1;
     } catch (error) {

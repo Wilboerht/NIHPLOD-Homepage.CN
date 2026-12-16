@@ -48,6 +48,7 @@ describe("wecom events registry", () => {
     expect(WECOM_EVENT_BY_KEY["support.handoff"].defaultTargets).toEqual(["ops"]);
     expect(WECOM_EVENT_BY_KEY["ops.daily_digest"].defaultTargets).toEqual(["main", "ops"]);
     expect(WECOM_EVENT_BY_KEY["job.application"].defaultTargets).toEqual(["jobs"]);
+    expect(WECOM_EVENT_BY_KEY["job.pending_reminder"].defaultTargets).toEqual(["jobs"]);
     expect(WECOM_EVENT_BY_KEY["email.received"].defaultTargets).toEqual(["main", "ops"]);
     expect(WECOM_EVENT_BY_KEY["cron.failure"].defaultTargets).toEqual(["alerts"]);
     expect(WECOM_EVENT_BY_KEY["audit.high_risk"].defaultTargets).toEqual(["alerts"]);

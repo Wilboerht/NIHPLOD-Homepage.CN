@@ -6,6 +6,7 @@ const mockGetConversation = vi.fn();
 const mockListRecent = vi.fn();
 const mockHasAiConsent = vi.fn();
 const mockRequestAdvisorChat = vi.fn();
+const mockAdvisorRequest = vi.fn();
 const mockGetImageQuota = vi.fn();
 const mockReadAttachmentRefs = vi.fn();
 const mockReadImage = vi.fn();
@@ -60,6 +61,7 @@ vi.mock("@/lib/ratelimit", () => ({
 }));
 vi.mock("@/lib/advisor-internal", () => ({
   requestAdvisorChat: (...args: unknown[]) => mockRequestAdvisorChat(...args),
+  advisorRequest: (...args: unknown[]) => mockAdvisorRequest(...args),
 }));
 vi.mock("@/lib/support-notify", () => ({
   notifySupportHandoff: (...args: unknown[]) => mockNotifyHandoff(...args),
@@ -200,6 +202,15 @@ describe("advisor messages POST", () => {
     prismaMock.supportConversation.findUnique.mockResolvedValue({ status: "AI_ACTIVE" });
     prismaMock.advisorProfile.findUnique.mockResolvedValue(null);
     prismaMock.advisorProfile.upsert.mockResolvedValue({});
+    mockAdvisorRequest.mockImplementation(async (_path: string, opts?: { query?: { sessionId?: string } }) => ({
+      ok: true,
+      status: 200,
+      data: {
+        found: true,
+        userId: "user-1",
+        sessionId: opts?.query?.sessionId,
+      },
+    }));
   });
 
   it("人工接待中不要求 AI 同意，消息落库并持久化报告 ID", async () => {

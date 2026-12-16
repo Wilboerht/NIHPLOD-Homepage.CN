@@ -33,7 +33,7 @@ import {
   checkAndRecordNonce,
   hashRequestBody,
 } from "@/lib/internal-api";
-import { redeemPoints, withPointTxRetry } from "@/lib/points-ledger";
+import { POINT_TX_OPTIONS, redeemPoints, withPointTxRetry } from "@/lib/points-ledger";
 import { auditInternalPoints } from "@/lib/internal-points-audit";
 import { POINT_REDEEM_RATES } from "@/lib/membership";
 import { z } from "zod";
@@ -172,27 +172,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    if (user.status !== "ACTIVE") {
-      return NextResponse.json(
-        { success: false, error: { code: "ACCOUNT_DISABLED", message: "账户不可用" } },
-        { status: 403 }
-      );
-    }
-
-    // 6. 等级拦截：普通档不可兑礼（积分商城仅银卡及以上开放），商城侧由 redeemRate=null 控制展示
-    if (POINT_REDEEM_RATES[user.membershipLevel] === null) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: { code: "NOT_ELIGIBLE", message: "银卡及以上会员可参与积分兑礼" },
-        },
-        { status: 403 }
-      );
-    }
-
-    // 7. 事务内重读等级后再扣减（幂等 + 物化 + FIFO）：
-    // 商城按外部快照折算积分，若事务提交前发生退款降档，必须拒绝让商城重新折算，
-    // 避免按高档 rate 少扣积分。
+    // 6. 事务内重读等级后再扣减（幂等 + 物化 + FIFO）：
+    //    先做精确幂等命中检查（同 reference 同金额同来源），命中则跳过等级/状态校验，
+    //    保证首次成功后即使会员降档/封禁，商城重试仍返回 duplicated 成功而非 403/409；
+    //    非幂等请求才按最新等级校验（普通档不可兑礼；降档则要求重新折算）。
     const outcome = await withPointTxRetry(() =>
       prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${user.id} FOR UPDATE`;
@@ -200,14 +183,28 @@ export async function POST(request: NextRequest) {
           where: { id: user.id },
           select: { membershipLevel: true, status: true },
         });
-        if (!fresh || fresh.status !== "ACTIVE") {
-          return { kind: "INACTIVE" as const };
-        }
-        if (fresh.membershipLevel !== user.membershipLevel) {
-          return { kind: "LEVEL_CHANGED" as const, level: fresh.membershipLevel };
-        }
-        if (POINT_REDEEM_RATES[fresh.membershipLevel] === null) {
-          return { kind: "NOT_ELIGIBLE" as const };
+
+        const ledgerReference = `redeem:${reference}`;
+        const existingLedger = await tx.pointLedger.findUnique({
+          where: { userId_reference: { userId: user.id, reference: ledgerReference } },
+          select: { type: true, amount: true, source: true },
+        });
+        const isExactReplay =
+          !!existingLedger &&
+          existingLedger.type === "REDEEM" &&
+          existingLedger.amount === -points &&
+          existingLedger.source === "MALL";
+
+        if (!isExactReplay) {
+          if (!fresh || fresh.status !== "ACTIVE") {
+            return { kind: "INACTIVE" as const };
+          }
+          if (fresh.membershipLevel !== user.membershipLevel) {
+            return { kind: "LEVEL_CHANGED" as const, level: fresh.membershipLevel };
+          }
+          if (POINT_REDEEM_RATES[fresh.membershipLevel] === null) {
+            return { kind: "NOT_ELIGIBLE" as const };
+          }
         }
         const result = await redeemPoints(tx, {
           userId: user.id,
@@ -240,7 +237,7 @@ export async function POST(request: NextRequest) {
           }
         }
         return { kind: "OK" as const, result };
-      })
+      }, POINT_TX_OPTIONS)
     );
 
     if (outcome.kind === "INACTIVE") {

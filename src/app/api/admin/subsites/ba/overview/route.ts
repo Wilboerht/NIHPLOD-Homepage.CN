@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { checkAdminRateLimit, verifyAuth } from "@/lib/auth";
 import { canReadBaComplaints, hasAdminPermission } from "@/lib/admin-permissions";
-import { baInternalRequest } from "@/lib/ba-internal";
+import { baActorRequest } from "@/lib/ba-certificate-proxy";
 import { apiConsole } from "@/lib/logger";
 import type {
   BaDashboardData,
@@ -49,7 +49,7 @@ export async function GET(request: NextRequest) {
 
   const canReadComplaints = canReadBaComplaints(admin);
   const canManageEmergencyAccount = hasAdminPermission(admin, "ba:admin");
-  const result = await baInternalRequest<BaDashboardData>(DASHBOARD_PATH, {
+  const result = await baActorRequest<BaDashboardData>(admin, DASHBOARD_PATH, {
     query: {
       includeComplaints: canReadComplaints ? "true" : "false",
       includeEmergency: canManageEmergencyAccount ? "true" : "false",

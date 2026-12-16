@@ -194,12 +194,14 @@ export async function enqueueWecomNotification(
   const routing = await resolveWecomEventTargets(input.eventKey, input.type);
   const targets = routing.targets;
   if (targets.length === 0) {
-    return {
-      targets: [],
-      created: false,
-      ids: [],
-      ...(routing.suppressed ? { suppressed: true } : {}),
-    };
+    if (routing.suppressed) {
+      return { targets: [], created: false, ids: [], suppressed: true };
+    }
+    if (input.enqueueWhenUnconfigured) {
+      const row = await enqueueNotificationWithResult(enqueuePayload(input));
+      return { targets: [], created: row.created, ids: [row.id] };
+    }
+    return { targets: [], created: false, ids: [] };
   }
 
   const rows = await Promise.all(

@@ -111,7 +111,7 @@ export async function authenticateOAuthUserRequest(
   const pathname = request.nextUrl?.pathname;
   const requireLegalConsent =
     options.requireLegalConsent ?? (pathname ? oauthRouteRequiresConsent(pathname) : true);
-  if (requireLegalConsent) {
+  if (requireLegalConsent && !auth.consentChecked) {
     const consent = await getConsentStatus(payload.id);
     if (consent.required) {
       scheduleSsoEvent({
