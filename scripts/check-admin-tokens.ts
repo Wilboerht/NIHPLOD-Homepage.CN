@@ -213,6 +213,8 @@ const RULE_FILE_ALLOWLIST: Record<string, string[]> = {
     "admin/applications/page.tsx",
     // 日历指标切换是图表内部控件，与通用列表筛选语义不同
     "admin/charts/ActivityCalendar.tsx",
+    // 通知路由的统计卡同时展示计数与说明，使用 aria-pressed 表达当前筛选，不是胶囊分段组
+    "admin/notification-routing/page.tsx",
   ],
   "hand-rolled-spinner": [],
   // 密码/TOTP 掩码使用等宽间距是功能性表达

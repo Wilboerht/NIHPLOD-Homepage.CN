@@ -57,7 +57,14 @@ import { useConfirmDialog } from "@/components/ui/ConfirmProvider";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
 import { isTotpRequired, useTotpConfirm } from "@/hooks/useTotpConfirm";
-import { apiDelete, apiGet, ApiError, apiPatch, apiPost } from "@/lib/api-client";
+import {
+  ADMIN_SESSION_EXPIRED_EVENT,
+  apiDelete,
+  apiGet,
+  ApiError,
+  apiPatch,
+  apiPost,
+} from "@/lib/api-client";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -562,9 +569,7 @@ function AdminCustomerServiceContent() {
                 ? {
                     ...message,
                     attachments: message.attachments.map((attachment) =>
-                      attachment.id === attachmentId
-                        ? { ...attachment, url: data.url }
-                        : attachment
+                      attachment.id === attachmentId ? { ...attachment, url: data.url } : attachment
                     ),
                   }
                 : message
@@ -739,7 +744,18 @@ function AdminCustomerServiceContent() {
         if (!options.silent && seq === listSeqRef.current) setListLoading(false);
       }
     },
-    [page, status, unreadOnly, assigned, sort, tag, search, showError, updateParams, setConversationParam]
+    [
+      page,
+      status,
+      unreadOnly,
+      assigned,
+      sort,
+      tag,
+      search,
+      showError,
+      updateParams,
+      setConversationParam,
+    ]
   );
 
   const markReadUpTo = useCallback(
@@ -818,7 +834,10 @@ function AdminCustomerServiceContent() {
         if (
           lastIncoming &&
           data.conversation.adminUnreadCount > 0 &&
-          (options.before || !options.silent || options.markReadOnOpen || messagesAtBottomRef.current)
+          (options.before ||
+            !options.silent ||
+            options.markReadOnOpen ||
+            messagesAtBottomRef.current)
         ) {
           markReadUpTo(id, lastIncoming.id, firstLoaded?.id ?? null);
         }
@@ -921,8 +940,13 @@ function AdminCustomerServiceContent() {
           conversation?: {
             id: string;
             status: ConversationStatus;
+            stateVersion: number;
             adminUnreadCount: number;
             lastMessageAt: string;
+            lastUserMessageAt: string | null;
+            assignedAdminId: string | null;
+            aiGeneratingAt: string | null;
+            lastClosedAt: string | null;
           } | null;
         };
         if (data.counts) {
@@ -935,9 +959,14 @@ function AdminCustomerServiceContent() {
         if (data.capacity) setCapacity(data.capacity);
         const fingerprint = JSON.stringify([
           data.counts,
+          data.conversation?.stateVersion,
           data.conversation?.lastMessageAt,
+          data.conversation?.lastUserMessageAt,
           data.conversation?.status,
           data.conversation?.adminUnreadCount,
+          data.conversation?.assignedAdminId,
+          data.conversation?.aiGeneratingAt,
+          data.conversation?.lastClosedAt,
         ]);
         if (fingerprint === lastStreamSnapshotRef.current) return;
         lastStreamSnapshotRef.current = fingerprint;
@@ -951,11 +980,16 @@ function AdminCustomerServiceContent() {
       }
     };
     const handleError = () => setStreamConnected(false);
+    const handleSessionExpired = () => {
+      window.dispatchEvent(new Event(ADMIN_SESSION_EXPIRED_EVENT));
+    };
     source.addEventListener("update", handleUpdate as EventListener);
     source.addEventListener("error", handleError);
+    source.addEventListener("session-expired", handleSessionExpired);
     return () => {
       source.removeEventListener("update", handleUpdate as EventListener);
       source.removeEventListener("error", handleError);
+      source.removeEventListener("session-expired", handleSessionExpired);
       source.close();
       setStreamConnected(false);
       lastStreamSnapshotRef.current = "";
@@ -1183,13 +1217,7 @@ function AdminCustomerServiceContent() {
       );
       failedSendRef.current = null;
       delete draftsRef.current[conversationId];
-      success(
-        productIds.length > 0
-          ? "产品卡片已发送"
-          : attachmentId
-            ? "已发送"
-            : "已回复"
-      );
+      success(productIds.length > 0 ? "产品卡片已发送" : attachmentId ? "已发送" : "已回复");
       if (selectedIdRef.current === conversationId) {
         replyRef.current = "";
         setReply("");
@@ -1503,9 +1531,7 @@ function AdminCustomerServiceContent() {
     setActionLoading(action);
     try {
       if (action === "claim" || action === "release") {
-        await apiPost(
-          `/api/admin/customer-service/conversations/${conversationId}/${action}`
-        );
+        await apiPost(`/api/admin/customer-service/conversations/${conversationId}/${action}`);
       } else {
         await apiPatch(`/api/admin/customer-service/conversations/${conversationId}`, {
           action,
@@ -1769,12 +1795,11 @@ function AdminCustomerServiceContent() {
                             我接待
                           </Badge>
                         )}
-                        {item.assignedAdminName &&
-                          item.assignedAdminId !== currentAdminId && (
-                            <Badge variant="secondary" size="sm">
-                              {item.assignedAdminName}
-                            </Badge>
-                          )}
+                        {item.assignedAdminName && item.assignedAdminId !== currentAdminId && (
+                          <Badge variant="secondary" size="sm">
+                            {item.assignedAdminName}
+                          </Badge>
+                        )}
                         {item.adminUnreadCount > 0 && (
                           <Badge variant="danger" size="sm">
                             {item.adminUnreadCount > 99 ? "99+" : item.adminUnreadCount}
@@ -1794,9 +1819,15 @@ function AdminCustomerServiceContent() {
                               event.stopPropagation();
                               updateParams({ tag: itemTag });
                             }}
-                            className="shrink-0 rounded-full bg-brand-primary/8 px-1.5 py-0.5 text-xs text-brand-primary hover:bg-brand-primary/15"
+                            className="shrink-0"
                           >
-                            #{itemTag}
+                            <Badge
+                              variant="primary"
+                              size="sm"
+                              className="hover:bg-brand-primary/15"
+                            >
+                              #{itemTag}
+                            </Badge>
                           </button>
                         ))}
                         {item.waitingSince &&
@@ -2405,7 +2436,7 @@ function AdminCustomerServiceContent() {
                         {selectedProducts.map((product) => (
                           <span
                             key={product.id}
-                            className="inline-flex max-w-full items-center gap-2 rounded-full bg-brand-primary/8 px-2.5 py-1 text-xs text-ink"
+                            className="bg-brand-primary/8 inline-flex max-w-full items-center gap-2 rounded-full px-2.5 py-1 text-xs text-ink"
                           >
                             <span className="max-w-52 truncate">{product.name}</span>
                             <span className="tabular-nums text-ink-muted">¥{product.price}</span>
@@ -2649,9 +2680,7 @@ function AdminCustomerServiceContent() {
                         {item.capacity ? ` · ${item.capacity}` : ""}
                       </span>
                     </span>
-                    <span className="shrink-0 text-sm tabular-nums text-ink">
-                      ¥{item.price}
-                    </span>
+                    <span className="shrink-0 text-sm tabular-nums text-ink">¥{item.price}</span>
                     <span className="shrink-0 text-xs text-brand-primary">
                       {selected ? "已添加" : "添加"}
                     </span>
@@ -2735,10 +2764,7 @@ function AdminCustomerServiceContent() {
           ) : (
             <div className="max-h-[40vh] space-y-2 overflow-y-auto pr-1">
               {quickReplies.map((item) => (
-                <div
-                  key={item.id}
-                  className="rounded-control border border-line bg-surface p-3"
-                >
+                <div key={item.id} className="rounded-control border border-line bg-surface p-3">
                   <div className="flex flex-wrap items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -2789,11 +2815,7 @@ function AdminCustomerServiceContent() {
         size="lg"
         footer={
           <div className="flex justify-end">
-            <Button
-              variant="ghost"
-              onClick={() => setNotesOpen(false)}
-              disabled={noteSaving}
-            >
+            <Button variant="ghost" onClick={() => setNotesOpen(false)} disabled={noteSaving}>
               关闭
             </Button>
           </div>
@@ -2834,7 +2856,10 @@ function AdminCustomerServiceContent() {
           ) : (
             <div className="max-h-[45vh] space-y-2 overflow-y-auto pr-1">
               {notes.map((note) => (
-                <div key={note.id} className="rounded-control border border-line bg-surface-subtle p-3">
+                <div
+                  key={note.id}
+                  className="rounded-control border border-line bg-surface-subtle p-3"
+                >
                   <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-ink-muted">
                     <span>{note.adminName || "客服"}</span>
                     <span title={formatDateTime(note.createdAt)}>
@@ -2861,11 +2886,7 @@ function AdminCustomerServiceContent() {
         size="md"
         footer={
           <div className="flex justify-end gap-2">
-            <Button
-              variant="ghost"
-              onClick={() => setTagEditorOpen(false)}
-              disabled={tagSaving}
-            >
+            <Button variant="ghost" onClick={() => setTagEditorOpen(false)} disabled={tagSaving}>
               取消
             </Button>
             <Button onClick={() => void saveTags()} loading={tagSaving}>
@@ -2882,7 +2903,7 @@ function AdminCustomerServiceContent() {
               tagDraft.map((itemTag) => (
                 <span
                   key={itemTag}
-                  className="inline-flex items-center gap-1 rounded-full bg-brand-primary/8 px-2 py-1 text-xs text-ink"
+                  className="bg-brand-primary/8 inline-flex items-center gap-1 rounded-full px-2 py-1 text-xs text-ink"
                 >
                   #{itemTag}
                   <button

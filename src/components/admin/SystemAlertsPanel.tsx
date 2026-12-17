@@ -118,7 +118,7 @@ export function SystemAlertsPanel({ alerts, className }: SystemAlertsPanelProps)
                 type="button"
                 onClick={() => void dismiss(alert)}
                 disabled={dismissing}
-                className="mr-2 shrink-0 rounded-control p-1.5 text-ink-faint transition-colors hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40"
+                className="mr-2 shrink-0 rounded-control p-1.5 text-ink-faint transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
                 aria-label={`忽略告警：${alert.label}`}
                 title="忽略该告警（计数继续增长时会重新提醒）"
               >

@@ -298,9 +298,7 @@ export function ApprovalRequestDialog({
               { value: "ACTIVE", label: "启用" },
             ]}
             value={adminStatus}
-            onChange={(event) =>
-              setAdminStatus(event.target.value as "ACTIVE" | "DISABLED")
-            }
+            onChange={(event) => setAdminStatus(event.target.value as "ACTIVE" | "DISABLED")}
           />
         )}
 

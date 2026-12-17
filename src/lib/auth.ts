@@ -24,6 +24,7 @@ import { normalizeRateLimitIdentifier } from "@/lib/client-ip";
 import { resolveAdminPermissions } from "@/lib/admin-permissions";
 
 const CSRF_SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const verifiedAdminIds = new WeakMap<NextRequest, string>();
 
 // ============================================
 // 管理员认证
@@ -187,6 +188,7 @@ async function verifyAuthCore(request: NextRequest): Promise<AdminJWTPayload | n
     return null;
   }
 
+  verifiedAdminIds.set(request, admin.id);
   return {
     id: admin.id,
     email: admin.email,
@@ -289,6 +291,7 @@ export function withRole<T extends NextRequest, C = unknown, R extends Response 
  * 防止管理后台 API 被爆破或 DoS
  *
  * @param key 可选的限流 key 后缀，默认为 "admin-write"
+ * @param subject 可选的管理员 ID；认证完成后省略时会自动使用当前管理员
  * @param options 可按端点覆盖配额；不同 key 使用独立桶
  * @returns 通过时返回 null，超限时直接返回 429 Response
  */
@@ -299,10 +302,11 @@ export async function checkAdminRateLimit(
   options?: { maxRequests?: number; windowMs?: number }
 ): Promise<NextResponse | null> {
   const ip = getClientIP(request);
-  // 有管理员身份时按 adminId 分桶，避免办公室 NAT 下多个 HR 共享同一个 IP 桶；
-  // 无身份时（登录/SSO 等）仍按 IP。
-  const identifier = subject
-    ? `${key}:admin:${subject}`
+  // 认证后的请求按 adminId 分桶，避免办公室 NAT 下多个管理员共享同一个 IP 桶；
+  // 登录、SSO 等未认证请求仍按 IP。
+  const adminId = subject || verifiedAdminIds.get(request);
+  const identifier = adminId
+    ? `${key}:admin:${adminId}`
     : `${key}:${normalizeRateLimitIdentifier(ip)}`;
   const result = await rateLimit(identifier, "default", {
     maxRequests: options?.maxRequests ?? 30,

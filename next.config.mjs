@@ -12,10 +12,26 @@ const allowedRemoteImageHosts = [
   ...(aliOssPublicDomain ? [aliOssPublicDomain] : []),
   ...(aliOssBucket ? [`${aliOssBucket}.${aliOssRegion}.aliyuncs.com`] : []),
   ...(process.env.NEXT_PUBLIC_APP_URL
-    ? [(() => { try { return new URL(process.env.NEXT_PUBLIC_APP_URL).hostname; } catch { return ""; } })()]
+    ? [
+        (() => {
+          try {
+            return new URL(process.env.NEXT_PUBLIC_APP_URL).hostname;
+          } catch {
+            return "";
+          }
+        })(),
+      ]
     : []),
   ...(process.env.NEXT_PUBLIC_WWW_URL
-    ? [(() => { try { return new URL(process.env.NEXT_PUBLIC_WWW_URL).hostname; } catch { return ""; } })()]
+    ? [
+        (() => {
+          try {
+            return new URL(process.env.NEXT_PUBLIC_WWW_URL).hostname;
+          } catch {
+            return "";
+          }
+        })(),
+      ]
     : []),
 ].filter((host, index, all) => Boolean(host) && all.indexOf(host) === index);
 
@@ -175,6 +191,15 @@ const nextConfig = {
 
     return [
       ...productionHeaders,
+      // 管理端 API 可能包含 PII、会话内容或健康信息，统一禁止浏览器与中间缓存存储。
+      {
+        source: "/api/admin/:path*",
+        headers: [
+          { key: "Cache-Control", value: "no-store, private, no-transform" },
+          { key: "Pragma", value: "no-cache" },
+          { key: "X-Content-Type-Options", value: "nosniff" },
+        ],
+      },
       // Agent 发现：主页通过 Link 响应头（RFC 8288）声明机器可读资源，
       // 其中 api-catalog 指向 RFC 9727 定义的 API 目录。
       // Next.js 对同名响应头会覆盖，因此用单个 Link 头 + 逗号分隔多个链接。

@@ -196,11 +196,7 @@ export function SystemAlertIndicator({
           <span
             className={cn(
               "text-xs font-medium",
-              danger
-                ? "text-status-danger-fg"
-                : idle
-                  ? "text-ink-muted"
-                  : "text-status-warning-fg"
+              danger ? "text-status-danger-fg" : idle ? "text-ink-muted" : "text-status-warning-fg"
             )}
           >
             系统告警
@@ -236,7 +232,7 @@ export function SystemAlertIndicator({
                     type="button"
                     onClick={() => onDismiss(alert)}
                     disabled={dismissing}
-                    className="shrink-0 rounded-control p-1.5 text-ink-faint transition-colors hover:bg-surface-hover hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40"
+                    className="shrink-0 rounded-control p-1.5 text-ink-faint transition-colors hover:bg-surface-hover hover:text-ink focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
                     aria-label={`忽略告警：${alert.label}`}
                     title="忽略该告警（计数继续增长时会重新提醒）"
                   >
@@ -284,7 +280,7 @@ export function SystemAlertIndicator({
                     type="button"
                     onClick={onDismissAll}
                     disabled={dismissing}
-                    className="text-xs text-ink-muted transition-colors hover:text-ink hover:underline disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40"
+                    className="text-xs text-ink-muted transition-colors hover:text-ink hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {dismissing ? "处理中…" : "全部忽略"}
                   </button>
@@ -294,7 +290,7 @@ export function SystemAlertIndicator({
                     type="button"
                     onClick={onDismissAllGlobal}
                     disabled={dismissing}
-                    className="text-xs text-status-warning-strong transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40"
+                    className="text-xs text-status-warning-strong transition-colors hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {dismissing ? "处理中…" : "全员忽略"}
                   </button>
@@ -309,7 +305,7 @@ export function SystemAlertIndicator({
                     type="button"
                     onClick={onRestoreAll}
                     disabled={dismissing}
-                    className="text-xs text-ink-muted transition-colors hover:text-ink hover:underline disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40"
+                    className="text-xs text-ink-muted transition-colors hover:text-ink hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {dismissing ? "处理中…" : `恢复我的提醒（${dismissedSelfCount}）`}
                   </button>
@@ -319,7 +315,7 @@ export function SystemAlertIndicator({
                     type="button"
                     onClick={onRestoreAllGlobal}
                     disabled={dismissing}
-                    className="text-xs text-status-warning-strong transition-colors hover:underline disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40"
+                    className="text-xs text-status-warning-strong transition-colors hover:underline focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-primary/40 disabled:cursor-not-allowed disabled:opacity-50"
                   >
                     {dismissing ? "处理中…" : `恢复全员提醒（${dismissedGlobalCount}）`}
                   </button>

@@ -483,12 +483,7 @@ export function BaComplaintsContent({ sourceTabs }: { sourceTabs?: ReactNode }) 
                 {detailSensitive && sensitiveReveal.revealed ? (
                   <span className="flex flex-wrap items-center gap-2">
                     <span>{detail.complaint.contactInfo || "未填写"}</span>
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={sensitiveReveal.hide}
-                    >
+                    <Button type="button" variant="ghost" size="sm" onClick={sensitiveReveal.hide}>
                       隐藏
                     </Button>
                   </span>

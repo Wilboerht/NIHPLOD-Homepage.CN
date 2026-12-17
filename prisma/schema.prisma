@@ -56,25 +56,25 @@ model Product {
 // ============================================
 
 model Article {
-  id             String    @id @default(cuid())
-  slug           String    @unique // URL 标识
-  title          String
-  excerpt        String?   @db.Text // 摘要（为空时自动从正文截取）
-  content        String    @db.Text // 已消毒 HTML
-  coverImage     String?
-  coverImageAlt  String?
-  tags           String[]  @default([])
-  authorName     String? // 为空时展示 NIHPLOD 旎柏
-  published            Boolean   @default(false)
-  publishedAt          DateTime? // 发布时间（发布/定时发布时间；公开查询要求 <= now）
-  publishedNotifiedAt  DateTime? // 定时发布到期后已推送搜索引擎的时间（避免重复推送）
-  deletedAt            DateTime? // 回收站删除时间；为空表示正常
-  featured             Boolean   @default(false)
-  order                Int       @default(0) // 预留排序
-  seoTitle             String?
-  seoDescription       String?
-  createdAt            DateTime  @default(now())
-  updatedAt            DateTime  @default(now()) @updatedAt
+  id                  String    @id @default(cuid())
+  slug                String    @unique // URL 标识
+  title               String
+  excerpt             String?   @db.Text // 摘要（为空时自动从正文截取）
+  content             String    @db.Text // 已消毒 HTML
+  coverImage          String?
+  coverImageAlt       String?
+  tags                String[]  @default([])
+  authorName          String? // 为空时展示 NIHPLOD 旎柏
+  published           Boolean   @default(false)
+  publishedAt         DateTime? // 发布时间（发布/定时发布时间；公开查询要求 <= now）
+  publishedNotifiedAt DateTime? // 定时发布到期后已推送搜索引擎的时间（避免重复推送）
+  deletedAt           DateTime? // 回收站删除时间；为空表示正常
+  featured            Boolean   @default(false)
+  order               Int       @default(0) // 预留排序
+  seoTitle            String?
+  seoDescription      String?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @default(now()) @updatedAt
 
   relatedProducts ArticleProduct[]
   collections     ArticleCollectionItem[]
@@ -91,18 +91,18 @@ model Article {
 
 // 文章版本快照：每次编辑/删除前保存，用于版本历史与恢复
 model ArticleRevision {
-  id         String   @id @default(cuid())
-  articleId  String
-  article    Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
-  editorId   String?
-  editorName String?
-  reason     String // create/update/delete/restore
-  title      String
-  slug       String
-  published  Boolean
+  id          String    @id @default(cuid())
+  articleId   String
+  article     Article   @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  editorId    String?
+  editorName  String?
+  reason      String // create/update/delete/restore
+  title       String
+  slug        String
+  published   Boolean
   publishedAt DateTime?
-  snapshot   Json
-  createdAt  DateTime @default(now())
+  snapshot    Json
+  createdAt   DateTime  @default(now())
 
   @@index([articleId, createdAt(sort: Desc)])
 }
@@ -134,7 +134,7 @@ model ArticleMediaUsage {
   createdAt DateTime @default(now())
 
   asset   ArticleMediaAsset @relation(fields: [assetId], references: [id], onDelete: Cascade)
-  article Article            @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  article Article           @relation(fields: [articleId], references: [id], onDelete: Cascade)
 
   @@id([assetId, articleId, kind])
   @@index([articleId])
@@ -342,6 +342,7 @@ model JobApplication {
 
   @@index([jobId, createdAt(sort: Desc)])
   @@index([status, createdAt(sort: Desc)])
+  @@index([status, updatedAt(sort: Desc), id])
   @@index([folderId])
   @@index([userId, createdAt(sort: Desc)])
   @@index([createdAt(sort: Desc)])
@@ -519,11 +520,11 @@ model User {
   contactMessages             ContactMessage[]
   jobApplications             JobApplication[]
 
-  oauthCodes           OAuthAuthorizationCode[] @relation("OAuthCodeUser")
-  oauthSessions        OAuthSession[]           @relation("OAuthSessionUser")
-  oauthConsents        UserConsent[]            @relation("UserConsentUser")
-  privacyConsents      PrivacyConsent[]
-  userConsentStates    UserConsentState[]
+  oauthCodes             OAuthAuthorizationCode[] @relation("OAuthCodeUser")
+  oauthSessions          OAuthSession[]           @relation("OAuthSessionUser")
+  oauthConsents          UserConsent[]            @relation("UserConsentUser")
+  privacyConsents        PrivacyConsent[]
+  userConsentStates      UserConsentState[]
   supportConversations   SupportConversation[]
   supportChatAttachments SupportChatAttachment[]
   advisorProfile         AdvisorProfile?
@@ -573,40 +574,48 @@ model ExternalIdentity {
  * 一个用户同一渠道仅一条会话，不做多会话列表。
  */
 model SupportConversation {
-  id                 String    @id @default(cuid())
-  userId             String
-  channel            String    @default("ADVISOR") // ADVISOR | BRAND
-  status             String    @default("AI_ACTIVE") // AI_ACTIVE | HUMAN_REQUESTED | HUMAN_ACTIVE | CLOSED
-  latestReportId     String?
-  lastMessageAt      DateTime  @default(now())
-  lastUserMessageAt  DateTime?
-  lastAdminMessageAt DateTime?
-  handoffRequestedAt DateTime?
-  assignedAdminId    String?
-  adminUnreadCount   Int       @default(0)
-  userUnreadCount    Int       @default(0)
-  closedAt           DateTime?
+  id                  String    @id @default(cuid())
+  userId              String
+  channel             String    @default("ADVISOR") // ADVISOR | BRAND
+  status              String    @default("AI_ACTIVE") // AI_ACTIVE | HUMAN_REQUESTED | HUMAN_ACTIVE | CLOSED
+  latestReportId      String?
+  lastMessageAt       DateTime  @default(now())
+  lastUserMessageAt   DateTime?
+  lastAdminMessageAt  DateTime?
+  handoffRequestedAt  DateTime?
+  assignedAdminId     String?
+  adminUnreadCount    Int       @default(0)
+  userUnreadCount     Int       @default(0)
+  closedAt            DateTime?
   /**
    * AI 生成锁：防止客户端超时重试/多端并发导致重复调用 AI（TTL 120s）
    */
-  aiGeneratingAt     DateTime?
-  /** 状态机版本号：所有状态/接待人变更必须 CAS 递增，用于丢弃迟到 AI 回复 */
-  stateVersion       Int       @default(0)
-  /** 人工接待抢占时间；null 表示未接待 */
-  assignedAdminAt    DateTime?
-  /** 管理端会话标签（最多 10 个，自由文本，用于筛选和统计） */
-  tags               String[]  @default([])
-  /** 最近一次人工结束的会话快照，供 CSAT 归属与 KPI 使用 */
-  lastClosedAt       DateTime?
+  aiGeneratingAt      DateTime?
+  /**
+   * 状态机版本号：所有状态/接待人变更必须 CAS 递增，用于丢弃迟到 AI 回复
+   */
+  stateVersion        Int       @default(0)
+  /**
+   * 人工接待抢占时间；null 表示未接待
+   */
+  assignedAdminAt     DateTime?
+  /**
+   * 管理端会话标签（最多 10 个，自由文本，用于筛选和统计）
+   */
+  tags                String[]  @default([])
+  /**
+   * 最近一次人工结束的会话快照，供 CSAT 归属与 KPI 使用
+   */
+  lastClosedAt        DateTime?
   lastClosedByAdminId String?
-  metadata           Json?
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @default(now()) @updatedAt
+  metadata            Json?
+  createdAt           DateTime  @default(now())
+  updatedAt           DateTime  @default(now()) @updatedAt
 
-  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
-  messages     SupportMessage[]
-  notes        SupportNote[]
-  csatEntries  SupportCsat[]
+  user        User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages    SupportMessage[]
+  notes       SupportNote[]
+  csatEntries SupportCsat[]
 
   @@unique([userId, channel])
   @@index([status, lastMessageAt(sort: Desc)])
@@ -632,7 +641,7 @@ model SupportMessage {
   readByAdminAt      DateTime?
   createdAt          DateTime  @default(now())
 
-  conversation SupportConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  conversation   SupportConversation    @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   chatAttachment SupportChatAttachment?
 
   @@unique([conversationId, clientMessageId])
@@ -646,20 +655,20 @@ model SupportMessage {
  * aiProcessed=true 表示该图片已成功交给 AI 视觉模型处理（用于每日额度统计）。
  */
 model SupportChatAttachment {
-  id                String   @id @default(cuid())
+  id                String    @id @default(cuid())
   userId            String
   uploadedByAdminId String?
-  objectKey         String   @unique
-  contentType       String   @default("image/webp")
+  objectKey         String    @unique
+  contentType       String    @default("image/webp")
   sizeBytes         Int
   width             Int
   height            Int
-  status            String   @default("PENDING") // PENDING | ATTACHED
-  aiProcessed       Boolean  @default(false)
+  status            String    @default("PENDING") // PENDING | ATTACHED
+  aiProcessed       Boolean   @default(false)
   aiProcessedAt     DateTime?
-  messageId         String?  @unique
-  createdAt         DateTime @default(now())
-  updatedAt         DateTime @default(now()) @updatedAt
+  messageId         String?   @unique
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @default(now()) @updatedAt
 
   user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
   message SupportMessage? @relation(fields: [messageId], references: [id], onDelete: Cascade)
@@ -1967,25 +1976,25 @@ model PointRedemption {
   cancelNote    String?               @db.Text // 取消原因（管理端填写）
 
   // 售后 / 退货 / 退款
-  afterSalesRequestedAt  DateTime?
-  afterSalesRequestedById String?  // 代客发起售后的管理员；用于四眼隔离
-  afterSalesReason       String?   @db.Text
-  afterSalesImages       String[]  @default([])
-  afterSalesReviewedAt   DateTime?
-  afterSalesReviewedById String?
-  afterSalesReviewNote   String?   @db.Text
-  afterSalesApprovedAt   DateTime?
-  afterSalesClosedAt     DateTime?
-  returnWaybillNo        String?
-  returnCarrier          String?
-  returnShippedAt        DateTime?
-  returnReceivedAt       DateTime?
-  inspectionNote         String?   @db.Text
-  restockApproved        Boolean   @default(false)
-  stockRestored          Boolean   @default(false)
-  stockRestoredAt        DateTime?
-  refundedPoints         Int       @default(0)
-  refundedAt             DateTime?
+  afterSalesRequestedAt   DateTime?
+  afterSalesRequestedById String? // 代客发起售后的管理员；用于四眼隔离
+  afterSalesReason        String?   @db.Text
+  afterSalesImages        String[]  @default([])
+  afterSalesReviewedAt    DateTime?
+  afterSalesReviewedById  String?
+  afterSalesReviewNote    String?   @db.Text
+  afterSalesApprovedAt    DateTime?
+  afterSalesClosedAt      DateTime?
+  returnWaybillNo         String?
+  returnCarrier           String?
+  returnShippedAt         DateTime?
+  returnReceivedAt        DateTime?
+  inspectionNote          String?   @db.Text
+  restockApproved         Boolean   @default(false)
+  stockRestored           Boolean   @default(false)
+  stockRestoredAt         DateTime?
+  refundedPoints          Int       @default(0)
+  refundedAt              DateTime?
 
   createdAt DateTime @default(now())
 
@@ -2058,31 +2067,31 @@ enum AdminStatus {
 }
 
 model Admin {
-  id                String      @id @default(cuid())
-  email             String      @unique // 登录邮箱
-  password          String // 加密密码
-  name              String // 显示名称
-  role              AdminRole   @default(admin)
+  id                 String      @id @default(cuid())
+  email              String      @unique // 登录邮箱
+  password           String // 加密密码
+  name               String // 显示名称
+  role               AdminRole   @default(admin)
   // 个人权限覆盖：条目为权限点（追加授权）或 "!权限点"（从角色模板撤销）；
   // 最终权限 = 角色模板 − 撤销 + 追加（owner 恒为全部权限，忽略覆盖）
-  permissions       String[]    @default([])
+  permissions        String[]    @default([])
   // 会话版本：改密/改角色/改权限/禁用/删除时递增，JWT 中 ver 不匹配即视为失效。
   // 取代历史上的“用户级 token 黑名单”，避免新登录也被拦截、旧 token 在黑名单过期后复活。
-  tokenVersion      Int         @default(0)
-  mustChangePassword Boolean    @default(false) // 新建/管理员重置后首次登录须先改密
-  status            AdminStatus @default(ACTIVE) // 账号状态
-  deletedAt         DateTime? // 软删除时间
-  deletedBy         String? // 软删除操作者 adminId（不设 FK，保留操作者删除后的归因）
-  deletionReason    String?     @db.Text // 删除原因
-  anonymizedAt      DateTime? // 离职账号匿名化时间（保留 id 供审计关联）
-  totpSecret        String? // 加密后的 TOTP secret
-  totpEnabled       Boolean     @default(false)
-  totpEnabledAt     DateTime? // TOTP 绑定时间（启用/重绑时写入，关闭后置空）
-  totpResetRequired Boolean     @default(false) // 恢复码已消费，必须重新绑定 TOTP
-  totpBackupCodes   String?     @db.Text // 加密存储的备用码 JSON 数组
-  lastLoginAt       DateTime? // 最近成功登录时间（含 TOTP 校验通过）
-  createdAt         DateTime    @default(now())
-  updatedAt         DateTime    @default(now()) @updatedAt
+  tokenVersion       Int         @default(0)
+  mustChangePassword Boolean     @default(false) // 新建/管理员重置后首次登录须先改密
+  status             AdminStatus @default(ACTIVE) // 账号状态
+  deletedAt          DateTime? // 软删除时间
+  deletedBy          String? // 软删除操作者 adminId（不设 FK，保留操作者删除后的归因）
+  deletionReason     String?     @db.Text // 删除原因
+  anonymizedAt       DateTime? // 离职账号匿名化时间（保留 id 供审计关联）
+  totpSecret         String? // 加密后的 TOTP secret
+  totpEnabled        Boolean     @default(false)
+  totpEnabledAt      DateTime? // TOTP 绑定时间（启用/重绑时写入，关闭后置空）
+  totpResetRequired  Boolean     @default(false) // 恢复码已消费，必须重新绑定 TOTP
+  totpBackupCodes    String?     @db.Text // 加密存储的备用码 JSON 数组
+  lastLoginAt        DateTime? // 最近成功登录时间（含 TOTP 校验通过）
+  createdAt          DateTime    @default(now())
+  updatedAt          DateTime    @default(now()) @updatedAt
 
   auditLogs                AuditLog[] // 审计日志关联
   spentAdjustmentReviews   SpentAdjustmentApplication[] @relation("SpentAdjustmentReview")
@@ -2122,7 +2131,6 @@ model AdminTotpRebind {
 
 /**
  * 管理员邮箱历史
- *
  * - 改邮箱、软删除时归档旧邮箱，允许离职账号原邮箱在冷却期后被新管理员复用
  * - 只存邮箱字面值（本身已是登录标识），不存密码等凭证
  */

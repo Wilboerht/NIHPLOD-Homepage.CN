@@ -189,7 +189,12 @@ describe("管理端仪表盘组件", () => {
     render(
       <SystemAlertIndicator
         alerts={[
-          { key: "account-deletions", label: "注销执行失败", count: 1, href: "/admin/account-deletions" },
+          {
+            key: "account-deletions",
+            label: "注销执行失败",
+            count: 1,
+            href: "/admin/account-deletions",
+          },
           { key: "webhooks", label: "Webhook 投递失败", count: 3, href: "/admin/webhook-failures" },
         ]}
       />

@@ -290,6 +290,15 @@ export function AdminShell({
     () => (loading ? undefined : Array.from(permissions)),
     [loading, permissions]
   );
+  const hasNavCountSource = useMemo(
+    () =>
+      permissionList
+        ? getVisibleNavGroups(permissionList).some((group) =>
+            group.items.some((item) => Boolean(item.countKey || item.countKeys?.length))
+          )
+        : false,
+    [permissionList]
+  );
 
   // 路由变化时收起移动端抽屉（渲染期间调整状态，避免 effect 级联渲染）
   const [lastPathname, setLastPathname] = useState(pathname);
@@ -380,27 +389,9 @@ export function AdminShell({
     };
   }, []);
 
-  // 加载侧边栏待处理数量：只请求有对应权限的模块，避免必然 403
+  // 加载侧边栏待处理数量：由权限过滤后的导航配置决定，避免新增待办来源时漏掉请求
   useEffect(() => {
-    if (!permissionList) return;
-    const canReadAny =
-      permissionList.includes("messages:read") ||
-      permissionList.includes("ba:complaints:read") ||
-      permissionList.includes("ba:complaints:write") ||
-      permissionList.includes("ba:complaints:delete") ||
-      permissionList.includes("ba:complaints:sensitive:read") ||
-      permissionList.includes("users:read") ||
-      permissionList.includes("users:security:write") ||
-      permissionList.includes("spent:read") ||
-      permissionList.includes("redemptions:read") ||
-      permissionList.includes("redemptions:after-sales") ||
-      permissionList.includes("applications:read") ||
-      permissionList.includes("approvals:request") ||
-      permissionList.includes("approvals:review") ||
-      permissionList.includes("webhooks:read") ||
-      permissionList.includes("cron:read") ||
-      permissionList.includes("email:read");
-    if (!canReadAny) return;
+    if (!permissionList || !hasNavCountSource) return;
 
     let cancelled = false;
     apiGet<
@@ -441,7 +432,7 @@ export function AdminShell({
     return () => {
       cancelled = true;
     };
-  }, [loading, permissionList, navCountsVersion]);
+  }, [hasNavCountSource, permissionList, navCountsVersion]);
 
   if (redirecting) {
     return (

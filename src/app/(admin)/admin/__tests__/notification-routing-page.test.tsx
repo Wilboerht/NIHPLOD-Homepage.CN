@@ -247,9 +247,7 @@ describe("通知路由页面", () => {
 
   it("概览指标支持快捷筛选并区分需关注与已自定义", async () => {
     const customTargets = targets.map((target) =>
-      target.target === "ops"
-        ? { ...target, source: "override" as const, enabled: true }
-        : target
+      target.target === "ops" ? { ...target, source: "override" as const, enabled: true } : target
     );
     apiGetMock.mockResolvedValue({
       ...routingData,

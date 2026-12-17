@@ -118,8 +118,8 @@ export function UserDeleteDialog({ target, onClose, onDeleted }: UserDeleteDialo
         ) : preflight ? (
           <Alert tone="warning" density="sm" icon={null} role="status" bodyClassName="space-y-1">
             <p>
-              剩余积分 {preflight.pointsAvailable}；待履约 {preflight.pendingRedemptions} 笔；进行中售后{" "}
-              {preflight.activeAfterSales} 笔。
+              剩余积分 {preflight.pointsAvailable}；待履约 {preflight.pendingRedemptions}{" "}
+              笔；进行中售后 {preflight.activeAfterSales} 笔。
             </p>
             <p>
               外部身份 {preflight.externalIdentities} 个；累计消费 ¥
@@ -129,7 +129,8 @@ export function UserDeleteDialog({ target, onClose, onDeleted }: UserDeleteDialo
               preflight.independentRecords.jobApplications > 0) && (
               <p>
                 同手机号另有留言 {preflight.independentRecords.contactMessages} 条、简历{" "}
-                {preflight.independentRecords.jobApplications} 份；这些记录不会在账号注销时自动删除。
+                {preflight.independentRecords.jobApplications}{" "}
+                份；这些记录不会在账号注销时自动删除。
               </p>
             )}
           </Alert>

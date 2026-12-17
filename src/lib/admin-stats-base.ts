@@ -82,31 +82,42 @@ export async function collectAdminBaseSnapshot(): Promise<AdminBaseSnapshot> {
     getUtc8DateKey(new Date(dayStart.getTime() - (6 - index) * DAY_MS))
   );
   const trendStart = new Date(dayStart.getTime() - 6 * DAY_MS);
-  const countByDay = (rows: { createdAt: Date }[]): number[] => {
+  const countByDay = (rows: { day: string; count: bigint }[]): number[] => {
     const counts = new Map<string, number>(trendDays.map((day) => [day, 0]));
     for (const row of rows) {
-      const key = getUtc8DateKey(row.createdAt);
-      if (counts.has(key)) counts.set(key, (counts.get(key) ?? 0) + 1);
+      if (counts.has(row.day)) counts.set(row.day, Number(row.count));
     }
     return trendDays.map((day) => counts.get(day) ?? 0);
   };
   const [userTrendRows, messageTrendRows, spentTrendRows, redemptionTrendRows] = await Promise.all([
-    prisma.user.findMany({
-      where: { createdAt: { gte: trendStart }, status: { not: "DELETED" } },
-      select: { createdAt: true },
-    }),
-    prisma.contactMessage.findMany({
-      where: { createdAt: { gte: trendStart } },
-      select: { createdAt: true },
-    }),
-    prisma.spentAdjustmentApplication.findMany({
-      where: { createdAt: { gte: trendStart } },
-      select: { createdAt: true },
-    }),
-    prisma.pointRedemption.findMany({
-      where: { createdAt: { gte: trendStart } },
-      select: { createdAt: true },
-    }),
+    prisma.$queryRaw<{ day: string; count: bigint }[]>`
+      SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS day,
+             count(*)::bigint AS count
+      FROM "User"
+      WHERE "createdAt" >= ${trendStart} AND "status" <> 'DELETED'
+      GROUP BY 1
+    `,
+    prisma.$queryRaw<{ day: string; count: bigint }[]>`
+      SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS day,
+             count(*)::bigint AS count
+      FROM "ContactMessage"
+      WHERE "createdAt" >= ${trendStart}
+      GROUP BY 1
+    `,
+    prisma.$queryRaw<{ day: string; count: bigint }[]>`
+      SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS day,
+             count(*)::bigint AS count
+      FROM "SpentAdjustmentApplication"
+      WHERE "createdAt" >= ${trendStart}
+      GROUP BY 1
+    `,
+    prisma.$queryRaw<{ day: string; count: bigint }[]>`
+      SELECT to_char(("createdAt" AT TIME ZONE 'UTC' AT TIME ZONE 'Asia/Shanghai')::date, 'YYYY-MM-DD') AS day,
+             count(*)::bigint AS count
+      FROM "PointRedemption"
+      WHERE "createdAt" >= ${trendStart}
+      GROUP BY 1
+    `,
   ]);
 
   return {

@@ -111,8 +111,7 @@ function hasCriticalMain(event: WecomEventState): boolean {
 function hasAbnormalRoute(event: WecomEventState): boolean {
   return event.targets.some(
     (target) =>
-      target.allowed &&
-      (!target.configured || !target.enabled || target.source === "muted")
+      target.allowed && (!target.configured || !target.enabled || target.source === "muted")
   );
 }
 
@@ -344,7 +343,7 @@ function NotificationRoutingContent() {
       ? target.envName
         ? `${target.envName} 已配置`
         : "Webhook 已配置"
-      : target.reason ?? (target.envName ? `未配置环境变量 ${target.envName}` : "未配置 Webhook");
+      : (target.reason ?? (target.envName ? `未配置环境变量 ${target.envName}` : "未配置 Webhook"));
 
   const testDisabledReason = (target: TargetConfig): string | null => {
     if (!data?.capabilities.canWrite) return "当前账号无通知修改权限";
@@ -551,9 +550,7 @@ function NotificationRoutingContent() {
             aria-pressed={abnormalOnly}
             onClick={() =>
               updateParams(
-                abnormalOnly
-                  ? { abnormal: null }
-                  : { abnormal: "1", changed: null, muted: null }
+                abnormalOnly ? { abnormal: null } : { abnormal: "1", changed: null, muted: null }
               )
             }
             className={`rounded-control border px-3 py-2 text-left transition-colors ${
@@ -573,9 +570,7 @@ function NotificationRoutingContent() {
             aria-pressed={changedOnly}
             onClick={() =>
               updateParams(
-                changedOnly
-                  ? { changed: null }
-                  : { changed: "1", abnormal: null, muted: null }
+                changedOnly ? { changed: null } : { changed: "1", abnormal: null, muted: null }
               )
             }
             className={`rounded-control border px-3 py-2 text-left transition-colors ${
@@ -720,9 +715,7 @@ function NotificationRoutingContent() {
           checked={abnormalOnly}
           onChange={(checked) =>
             updateParams(
-              checked
-                ? { abnormal: "1", changed: null, muted: null }
-                : { abnormal: null }
+              checked ? { abnormal: "1", changed: null, muted: null } : { abnormal: null }
             )
           }
         />
@@ -801,7 +794,11 @@ function NotificationRoutingContent() {
                 href={outboxHref(status)}
                 title={`查看${getStatusLabel("notification", status)}队列`}
               >
-                <Badge variant="secondary" size="sm" className="transition-colors hover:bg-brand-primary/10">
+                <Badge
+                  variant="secondary"
+                  size="sm"
+                  className="transition-colors hover:bg-brand-primary/10"
+                >
                   {getStatusLabel("notification", status)}：{count}
                 </Badge>
               </Link>
@@ -914,7 +911,8 @@ function NotificationRoutingContent() {
             maxLength={500}
           />
           <p className="text-xs text-ink-muted">
-            已输入 {muteReason.trim().length}/500 字；需要 owner 权限并输入一次性二次验证码，操作会写入审计。
+            已输入 {muteReason.trim().length}/500 字；需要 owner
+            权限并输入一次性二次验证码，操作会写入审计。
           </p>
         </div>
       </Modal>

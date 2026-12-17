@@ -5,12 +5,15 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCUID } from "@/lib/validation";
 import { ADVISOR_CHANNEL, SUPPORT_STATUS } from "@/lib/advisor-support";
 import { getSupportAdminActiveLimit } from "@/lib/support-conversation-state";
+import { getGlobalSupportSnapshot } from "@/lib/support-conversation-stream-cache";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 const TICK_MS = 5000;
+const REAUTH_INTERVAL_MS = 30_000;
+const MAX_CONNECTION_MS = 30 * 60 * 1000;
 
 /**
  * 客服工作台 SSE：推送待人工/已接待未读/我的并发，以及当前选中会话的变化。
@@ -33,27 +36,21 @@ export async function GET(request: NextRequest) {
   const rawConversationId = request.nextUrl.searchParams.get("conversationId") || "";
   const conversationId = validateCUID(rawConversationId) ? rawConversationId : null;
   const encoder = new TextEncoder();
+  let activeAdmin = admin;
+  let lastVerifiedAt = Date.now();
   let closed = false;
   let ticking = false;
   let timer: ReturnType<typeof setInterval> | null = null;
+  let connectionTimeout: ReturnType<typeof setTimeout> | null = null;
 
   const snapshot = async () => {
-    const [handoff, activeUnread, myActive, conversation] = await Promise.all([
-      prisma.supportConversation.count({
-        where: { channel: ADVISOR_CHANNEL, status: SUPPORT_STATUS.HUMAN_REQUESTED },
-      }),
+    const [global, myActive, conversation] = await Promise.all([
+      getGlobalSupportSnapshot(),
       prisma.supportConversation.count({
         where: {
           channel: ADVISOR_CHANNEL,
           status: SUPPORT_STATUS.HUMAN_ACTIVE,
-          adminUnreadCount: { gt: 0 },
-        },
-      }),
-      prisma.supportConversation.count({
-        where: {
-          channel: ADVISOR_CHANNEL,
-          status: SUPPORT_STATUS.HUMAN_ACTIVE,
-          assignedAdminId: admin.id,
+          assignedAdminId: activeAdmin.id,
         },
       }),
       conversationId
@@ -62,6 +59,7 @@ export async function GET(request: NextRequest) {
             select: {
               id: true,
               status: true,
+              stateVersion: true,
               adminUnreadCount: true,
               lastMessageAt: true,
               lastUserMessageAt: true,
@@ -73,12 +71,13 @@ export async function GET(request: NextRequest) {
         : null,
     ]);
     return {
-      counts: { handoff, activeUnread, myActive },
+      counts: { ...global, myActive },
       capacity: { active: myActive, limit: getSupportAdminActiveLimit() },
       conversation: conversation
         ? {
             id: conversation.id,
             status: conversation.status,
+            stateVersion: conversation.stateVersion,
             adminUnreadCount: conversation.adminUnreadCount,
             lastMessageAt: conversation.lastMessageAt.toISOString(),
             lastUserMessageAt: conversation.lastUserMessageAt?.toISOString() ?? null,
@@ -95,15 +94,38 @@ export async function GET(request: NextRequest) {
     async start(controller) {
       const send = (event: string, data: unknown) => {
         if (closed) return;
-        controller.enqueue(
-          encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`)
-        );
+        controller.enqueue(encoder.encode(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`));
       };
-      controller.enqueue(encoder.encode("retry: 5000\n\n"));
+      const closeStream = (event?: "session-expired" | "reconnect") => {
+        if (closed) return;
+        if (event) send(event, {});
+        closed = true;
+        if (timer) clearInterval(timer);
+        if (connectionTimeout) clearTimeout(connectionTimeout);
+        try {
+          controller.close();
+        } catch {
+          // already closed
+        }
+      };
+      const revalidateConnection = async () => {
+        if (Date.now() - lastVerifiedAt < REAUTH_INTERVAL_MS) return true;
+        const currentAdmin = await verifyAuth(request);
+        if (!currentAdmin || !hasAdminPermission(currentAdmin, "support:conversations:read")) {
+          return false;
+        }
+        activeAdmin = currentAdmin;
+        lastVerifiedAt = Date.now();
+        return true;
+      };
       const tick = async () => {
         if (closed || ticking) return;
         ticking = true;
         try {
+          if (!(await revalidateConnection())) {
+            closeStream("session-expired");
+            return;
+          }
           send("update", await snapshot());
         } catch (error) {
           apiConsole.warn("[AdminCustomerService] SSE snapshot failed:", error);
@@ -112,28 +134,25 @@ export async function GET(request: NextRequest) {
           ticking = false;
         }
       };
+      controller.enqueue(encoder.encode("retry: 5000\n\n"));
       await tick();
+      if (closed) return;
       timer = setInterval(() => void tick(), TICK_MS);
-      request.signal.addEventListener("abort", () => {
-        closed = true;
-        if (timer) clearInterval(timer);
-        try {
-          controller.close();
-        } catch {
-          // already closed
-        }
-      });
+      connectionTimeout = setTimeout(() => closeStream("reconnect"), MAX_CONNECTION_MS);
+      if (request.signal.aborted) closeStream();
+      else request.signal.addEventListener("abort", () => closeStream(), { once: true });
     },
     cancel() {
       closed = true;
       if (timer) clearInterval(timer);
+      if (connectionTimeout) clearTimeout(connectionTimeout);
     },
   });
 
   return new Response(stream, {
     headers: {
       "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
+      "Cache-Control": "no-store, private, no-transform",
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
     },

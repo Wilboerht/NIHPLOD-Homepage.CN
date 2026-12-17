@@ -5,16 +5,18 @@ import { screen, waitFor, within } from "@testing-library/react";
 import { renderAdminPage } from "./test-helpers";
 
 const apiGetMock = vi.fn();
+const apiPatchMock = vi.fn();
+let mockSearchParams = new URLSearchParams();
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn(), back: vi.fn() }),
-  useSearchParams: () => new URLSearchParams(),
+  useSearchParams: () => mockSearchParams,
   usePathname: () => "/admin/applications",
 }));
 
 vi.mock("@/lib/api-client", () => ({
   apiGet: (...args: unknown[]) => apiGetMock(...args),
-  apiPatch: vi.fn(),
+  apiPatch: (...args: unknown[]) => apiPatchMock(...args),
   apiPost: vi.fn(),
   apiDelete: vi.fn(),
   ApiError: class ApiError extends Error {
@@ -96,9 +98,14 @@ const detail = {
   events: [],
 };
 
+let detailResponse = detail;
+
 describe("简历管理页面", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockSearchParams = new URLSearchParams();
+    detailResponse = detail;
+    apiPatchMock.mockResolvedValue({ updatedAt: "2026-12-17T00:00:00.000Z" });
     apiGetMock.mockImplementation((url: string) => {
       if (url === "/api/admin/application-folders") {
         return Promise.resolve([{ id: "f1", name: "初筛通过", applicationCount: 1 }]);
@@ -106,7 +113,19 @@ describe("简历管理页面", () => {
       if (url === "/api/admin/jobs") {
         return Promise.resolve({ items: [job], pagination: { total: 1, totalPages: 1 } });
       }
-      if (url === "/api/admin/applications/app-1") return Promise.resolve(detail);
+      if (url === "/api/admin/applications/app-1") return Promise.resolve(detailResponse);
+      if (url === "/api/admin/applications/board") {
+        const pendingApplication = { ...application, status: "pending" };
+        return Promise.resolve({
+          columns: [
+            {
+              status: "pending",
+              count: 1,
+              items: [pendingApplication],
+            },
+          ],
+        });
+      }
       if (url === "/api/admin/applications") {
         return Promise.resolve({
           items: [application],
@@ -142,5 +161,28 @@ describe("简历管理页面", () => {
       "aria-pressed",
       "true"
     );
+  });
+
+  it("看板打开待处理详情并自动初筛后刷新看板", async () => {
+    mockSearchParams = new URLSearchParams("view=board");
+    detailResponse = { ...detail, status: "pending" };
+    apiPatchMock.mockResolvedValue({
+      ...detailResponse,
+      status: "reviewed",
+      updatedAt: "2026-12-17T00:00:00.000Z",
+    });
+
+    renderAdminPage(<ApplicationsPage />);
+
+    const candidate = await screen.findByText("梅先生");
+    candidate.closest("button")?.click();
+
+    await waitFor(() => expect(apiPatchMock).toHaveBeenCalled());
+    await waitFor(() => {
+      const boardRequests = apiGetMock.mock.calls.filter(
+        ([url]) => url === "/api/admin/applications/board"
+      );
+      expect(boardRequests.length).toBeGreaterThanOrEqual(2);
+    });
   });
 });

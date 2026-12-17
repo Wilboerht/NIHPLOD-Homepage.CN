@@ -430,9 +430,7 @@ export function ProductsTable({
                   disabled={actionLoading !== null}
                 >
                   <Sparkles
-                    className={
-                      record.advisorAiEnabled ? "h-4 w-4 text-brand-primary" : "h-4 w-4"
-                    }
+                    className={record.advisorAiEnabled ? "h-4 w-4 text-brand-primary" : "h-4 w-4"}
                   />
                 </IconButton>
               </Tooltip>
@@ -564,9 +562,7 @@ export function ProductsTable({
             ? {
                 label: "新增产品",
                 onClick: () =>
-                  router.push(
-                    `/admin/products/new?returnTo=${encodeURIComponent(returnTo)}`
-                  ),
+                  router.push(`/admin/products/new?returnTo=${encodeURIComponent(returnTo)}`),
               }
             : undefined
         }
@@ -666,9 +662,7 @@ export function ProductsTable({
                           ? `关闭 ${record.name} 的护肤顾问 AI`
                           : `开放 ${record.name} 给护肤顾问 AI`
                       }
-                      onClick={() =>
-                        void handleToggleAdvisorAi(record.id, record.advisorAiEnabled)
-                      }
+                      onClick={() => void handleToggleAdvisorAi(record.id, record.advisorAiEnabled)}
                       disabled={actionLoading !== null}
                     >
                       <Sparkles

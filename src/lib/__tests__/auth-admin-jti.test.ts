@@ -5,6 +5,7 @@ const mocks = vi.hoisted(() => ({
   verifyToken: vi.fn(),
   isTokenBlacklisted: vi.fn().mockResolvedValue(false),
   findUnique: vi.fn(),
+  rateLimit: vi.fn().mockResolvedValue({ success: true }),
 }));
 
 vi.mock("@/lib/jwt", () => ({
@@ -24,7 +25,7 @@ vi.mock("@/lib/token-blacklist", () => ({
 }));
 
 vi.mock("@/lib/ratelimit", () => ({
-  rateLimit: vi.fn().mockResolvedValue({ success: true }),
+  rateLimit: mocks.rateLimit,
   getClientIP: vi.fn().mockReturnValue("127.0.0.1"),
 }));
 
@@ -33,7 +34,7 @@ vi.mock("@/lib/csrf", () => ({
   csrfForbiddenResponse: vi.fn(),
 }));
 
-import { withAuth } from "@/lib/auth";
+import { checkAdminRateLimit, withAuth } from "@/lib/auth";
 
 describe("withAuth 管理员会话载荷", () => {
   beforeEach(() => {
@@ -72,5 +73,22 @@ describe("withAuth 管理员会话载荷", () => {
     const body = await response.json();
 
     expect(body.jti).toBe("session-jti-1");
+  });
+
+  it("认证后的限流默认按管理员 ID 分桶", async () => {
+    const request = new NextRequest("http://localhost/api/admin/test", {
+      method: "GET",
+      headers: { cookie: "__Host-admin_token=test-token" },
+    });
+    const wrapped = withAuth(async () => NextResponse.json({ ok: true }));
+    await wrapped(request, undefined as never);
+
+    await checkAdminRateLimit(request, "admin-test");
+
+    expect(mocks.rateLimit).toHaveBeenCalledWith(
+      "admin-test:admin:admin-1",
+      "default",
+      expect.objectContaining({ storageFailureMode: "fail_closed" })
+    );
   });
 });

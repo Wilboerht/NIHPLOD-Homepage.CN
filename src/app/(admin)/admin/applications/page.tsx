@@ -325,6 +325,11 @@ function AdminApplicationsContent() {
   );
   const total = typeof data?.pagination?.total === "number" ? data.pagination.total : 0;
   const pendingCount = typeof data?.pendingCount === "number" ? data.pendingCount : 0;
+  const [boardReloadKey, setBoardReloadKey] = useState(0);
+  const refreshApplications = useCallback(async () => {
+    setBoardReloadKey((key) => key + 1);
+    await fetchApplications();
+  }, [fetchApplications]);
 
   useEffect(() => {
     const totalPages = Math.ceil(total / 20);
@@ -377,11 +382,11 @@ function AdminApplicationsContent() {
           ? { ...prev, status: newStatus, updatedAt: updated.updatedAt ?? prev.updatedAt }
           : prev
       );
-      fetchApplications();
+      refreshApplications();
     } catch (err) {
       if (err instanceof ApiError && err.code === "STATUS_CONFLICT") {
         showError("该申请状态已被其他管理员更新，已刷新列表");
-        fetchApplications();
+        refreshApplications();
         return;
       }
       showError(err instanceof Error ? err.message : "更新失败");
@@ -461,14 +466,14 @@ function AdminApplicationsContent() {
             }
           : prev
       );
-      fetchApplications();
+      refreshApplications();
     } catch (err) {
       if (
         err instanceof ApiError &&
         (err.code === "STALE_APPLICATION" || err.code === "STATUS_CONFLICT")
       ) {
         showError("该申请已被其他管理员修改，请刷新后重试");
-        fetchApplications();
+        refreshApplications();
         return;
       }
       showError(err instanceof Error ? err.message : "保存失败");
@@ -506,7 +511,7 @@ function AdminApplicationsContent() {
           : prev
       );
       success("候选人评价已保存");
-      fetchApplications();
+      refreshApplications();
     } catch (error) {
       showError(error instanceof Error ? error.message : "保存评价失败");
     } finally {
@@ -548,7 +553,7 @@ function AdminApplicationsContent() {
         note: "",
       });
       await reloadDetailForInterview();
-      fetchApplications();
+      refreshApplications();
     } catch (error) {
       showError(error instanceof Error ? error.message : "安排面试失败");
     } finally {
@@ -564,6 +569,7 @@ function AdminApplicationsContent() {
       });
       success("面试结果已更新");
       await reloadDetailForInterview();
+      refreshApplications();
     } catch (error) {
       showError(error instanceof Error ? error.message : "更新面试结果失败");
     }
@@ -592,8 +598,9 @@ function AdminApplicationsContent() {
       // 删除本页最后一条时回退一页
       if (applications.length === 1 && page > 1) {
         update({ page: String(page - 1) }, { resetPage: false });
+        setBoardReloadKey((key) => key + 1);
       } else {
-        fetchApplications();
+        refreshApplications();
       }
     } catch (err) {
       showError(err instanceof Error ? err.message : "删除失败");
@@ -636,12 +643,12 @@ function AdminApplicationsContent() {
           ? { ...prev, status: "reviewed", updatedAt: updated.updatedAt ?? prev.updatedAt }
           : prev
       );
-      fetchApplications();
+      refreshApplications();
     } catch (err) {
       if (err instanceof ApiError && err.code === "STATUS_CONFLICT") {
         // 其他管理员已改状态：不要覆盖，拉取最新详情
         showError("该申请状态已被其他管理员更新");
-        fetchApplications();
+        refreshApplications();
         await reloadDetail(application.id);
       }
       // 自动标记失败不打断查看流程
@@ -779,7 +786,7 @@ function AdminApplicationsContent() {
         update({ folderId: null }, { replace: true });
       } else {
         // 该分类下的申请已变为未分类，刷新当前列表避免展示旧分类
-        fetchApplications();
+        refreshApplications();
       }
     } catch (error) {
       showError(error instanceof ApiError ? error.message : "删除失败");
@@ -796,7 +803,7 @@ function AdminApplicationsContent() {
         expectedUpdatedAt: application.updatedAt,
       });
       success("分类已更新");
-      fetchApplications();
+      refreshApplications();
       fetchFolders();
       if (detailApplication?.id === application.id) {
         const updatedFolder = folderId ? folders.find((f) => f.id === folderId) : null;
@@ -817,7 +824,7 @@ function AdminApplicationsContent() {
   };
 
   const refreshAll = async () => {
-    await Promise.all([fetchApplications(), fetchFolders(), fetchJobs()]);
+    await Promise.all([refreshApplications(), fetchFolders(), fetchJobs()]);
   };
 
   // 表格列定义
@@ -1157,7 +1164,8 @@ function AdminApplicationsContent() {
           }}
           canWrite={canWrite}
           onOpen={(id) => void viewDetail({ id } as Application)}
-          reloadKey={0}
+          onChanged={refreshApplications}
+          reloadKey={boardReloadKey}
         />
       )}
       {viewMode !== "board" &&
@@ -1374,7 +1382,7 @@ function AdminApplicationsContent() {
                     userId={detailApplication.userId}
                     onChanged={(userId) => {
                       setDetailApplication((current) => (current ? { ...current, userId } : null));
-                      void fetchApplications();
+                      void refreshApplications();
                     }}
                   />
                 </div>

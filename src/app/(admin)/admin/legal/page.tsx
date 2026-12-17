@@ -97,9 +97,7 @@ function LegalDocumentsContent() {
           {documents.map((document) => {
             const meta = DOCUMENT_META[document.slug];
             const Icon = meta.icon;
-            const updatedAt = document.hasDraft
-              ? document.draftUpdatedAt
-              : document.publishedAt;
+            const updatedAt = document.hasDraft ? document.draftUpdatedAt : document.publishedAt;
             const statusText =
               document.hasDraft && document.draftUpdatedAt
                 ? `草稿更新 ${formatRelativeTime(document.draftUpdatedAt)}${

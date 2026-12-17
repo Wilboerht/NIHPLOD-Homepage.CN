@@ -183,6 +183,38 @@ describe("AdminShell 导航反馈", () => {
     expect(await within(approvalLink).findByLabelText("2 条待处理")).toBeInTheDocument();
   });
 
+  it("仅有客服权限时也加载并显示会话待办", async () => {
+    mockPermissions = new Set(["dashboard:read", "support:conversations:read"]);
+    mockFetch.mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: async () => ({
+        success: true,
+        data: {
+          supportConversations: 2,
+          supportHandoff: 1,
+          supportActiveUnread: 1,
+        },
+      }),
+    });
+
+    render(
+      <ToastProvider>
+        <AdminShell>
+          <div>客服工作台内容</div>
+        </AdminShell>
+      </ToastProvider>
+    );
+
+    const nav = screen.getAllByRole("navigation")[0];
+    const supportLink = within(nav).getByRole("link", { name: /客服工作台/ });
+    expect(await within(supportLink).findByLabelText("2 条待处理")).toBeInTheDocument();
+    expect(mockFetch).toHaveBeenCalledWith(
+      "/api/admin/nav-counts",
+      expect.objectContaining({ credentials: "include" })
+    );
+  });
+
   it("账号菜单向上展开并保留触发器语义", () => {
     render(
       <ToastProvider>
