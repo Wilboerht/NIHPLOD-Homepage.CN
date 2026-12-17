@@ -103,6 +103,7 @@ describe("BA complaint notification", () => {
     expect(mocks.enqueue).toHaveBeenCalledWith(
       expect.objectContaining({
         type: "ops",
+        eventKey: "ba.complaint",
         idempotencyKey: "ba-complaint:complaint-1",
         eventType: "ba_complaint",
         aggregateId: "complaint-1",

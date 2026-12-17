@@ -12,11 +12,16 @@ import { resolveMiniprogramCredentials } from "@/lib/miniprogram-clients";
 import { POINTS_MP_CLIENT_ID, SKIN_MP_CLIENT_ID } from "@/lib/miniprogram-notify";
 import {
   isWecomTargetId,
+  resolveWecomTargets,
   sendWecomNotification,
   sendWecomNotificationToTarget,
   type WecomNotificationType,
 } from "@/lib/wecom";
-import { isWecomEventKey } from "@/lib/wecom-events";
+import {
+  getWecomEventAllowedTargets,
+  getWecomEventDefinition,
+  isWecomEventKey,
+} from "@/lib/wecom-events";
 import { resolveWecomEventTargets } from "@/lib/wecom-routing";
 import { prisma } from "@/lib/prisma";
 
@@ -297,7 +302,9 @@ async function sendMiniprogramJob(job: NotificationOutboxJob): Promise<Notificat
       data = {
         thing1: { value: "护肤顾问回复" },
         thing2: { value: truncate("您有一条新的顾问回复", 20) },
-        time3: { value: formatWxTime(Number.isNaN(occurredAt.getTime()) ? new Date() : occurredAt) },
+        time3: {
+          value: formatWxTime(Number.isNaN(occurredAt.getTime()) ? new Date() : occurredAt),
+        },
       };
       break;
     }
@@ -360,12 +367,31 @@ async function sendWecomJob(job: NotificationOutboxJob): Promise<NotificationSen
   const content = str(payload.content);
   if (!content) return { ok: false, skipped: true, error: "缺少 WeCom 内容" };
   const target = str(payload.target);
+  const eventKey = str(payload.eventKey);
   const wecomType = (str(payload.wecomType) || "admin") as WecomNotificationType;
+  const eventDefinition = isWecomEventKey(eventKey) ? getWecomEventDefinition(eventKey) : null;
+
+  const sendToTargets = async (
+    targets: Array<{ id: Parameters<typeof sendWecomNotificationToTarget>[1] }>
+  ) => {
+    const results = await Promise.all(
+      targets.map((routedTarget) => sendWecomNotificationToTarget(content, routedTarget.id))
+    );
+    const errors = results
+      .map((result) => (result.success ? null : (result.error ?? "WeCom 发送失败")))
+      .filter((error): error is string => Boolean(error));
+    if (errors.length === 0) return { ok: true as const };
+    return {
+      ok: false as const,
+      skipped: errors.every((error) => nonRetryable(error)),
+      retryable: errors.some((error) => !nonRetryable(error)),
+      error: errors.join("; "),
+    };
+  };
 
   // 新记录按目标角色只重试失败的群，避免其他群重复接收。
   // 历史无 target 记录：带 eventKey 的按当前事件路由重新解析；没有 eventKey 的才走旧 type 规则。
   if (!target) {
-    const eventKey = str(payload.eventKey);
     if (isWecomEventKey(eventKey)) {
       const routing = await resolveWecomEventTargets(eventKey, wecomType);
       if (routing.targets.length === 0) {
@@ -375,27 +401,36 @@ async function sendWecomJob(job: NotificationOutboxJob): Promise<NotificationSen
           error: routing.suppressed ? "通知已按路由静音/关闭" : "未配置可投递目标",
         };
       }
-      const results = await Promise.all(
-        routing.targets.map((routedTarget) =>
-          sendWecomNotificationToTarget(content, routedTarget.id)
-        )
-      );
-      const errors = results
-        .map((result) => (result.success ? null : (result.error ?? "WeCom 发送失败")))
-        .filter((error): error is string => Boolean(error));
-      if (errors.length === 0) return { ok: true };
-      return {
-        ok: false,
-        skipped: errors.every((error) => nonRetryable(error)),
-        retryable: errors.some((error) => !nonRetryable(error)),
-        error: errors.join("; "),
-      };
+      return sendToTargets(routing.targets);
+    }
+    // 历史 BA 证书 Outbox 记录可能没有 eventKey，用 eventType 兜底禁止进入运营群
+    if (job.eventType === "ba_certificate") {
+      const legacyTargets = resolveWecomTargets(wecomType).filter((item) => item.id !== "ops");
+      if (legacyTargets.length === 0) {
+        return { ok: false, skipped: true, error: "未配置可投递目标" };
+      }
+      return sendToTargets(legacyTargets);
     }
   }
 
-  const result = isWecomTargetId(target)
-    ? await sendWecomNotificationToTarget(content, target)
-    : await sendWecomNotification(content, wecomType);
+  if (isWecomTargetId(target)) {
+    if (eventDefinition && !getWecomEventAllowedTargets(eventDefinition).includes(target)) {
+      return { ok: false, skipped: true, error: "该事件不允许投递到此目标群" };
+    }
+    if (!eventDefinition && job.eventType === "ba_certificate" && target === "ops") {
+      return { ok: false, skipped: true, error: "BA 证书通知不投递运营群" };
+    }
+    const result = await sendWecomNotificationToTarget(content, target);
+    if (result.success) return { ok: true };
+    return {
+      ok: false,
+      skipped: nonRetryable(result.error ?? ""),
+      retryable: !nonRetryable(result.error ?? ""),
+      error: result.error ?? "WeCom 发送失败",
+    };
+  }
+
+  const result = await sendWecomNotification(content, wecomType);
   if (result.success) return { ok: true };
   return {
     ok: false,

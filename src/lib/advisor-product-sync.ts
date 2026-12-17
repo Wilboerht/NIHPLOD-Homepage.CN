@@ -11,7 +11,9 @@ import { after } from "next/server";
 import { randomUUID } from "crypto";
 import prisma from "@/lib/prisma";
 import { advisorRequest } from "@/lib/advisor-internal";
+import { notifyWithCooldownAsync } from "@/lib/alert-notify";
 import { apiConsole } from "@/lib/logger";
+import { SITE_URL } from "@/lib/site-url";
 import { htmlToPlainText, sanitizeHtml } from "@/lib/html-sanitize";
 import {
   getPurchasePlatformLabel,
@@ -428,6 +430,47 @@ async function pushAdvisorProductSnapshotV2(
   };
 }
 
+const PRODUCT_SYNC_FAILURE_COOLDOWN_MS = 30 * 60 * 1000;
+
+const TRIGGER_LABELS: Record<AdvisorProductSyncTrigger, string> = {
+  save: "保存产品后同步",
+  manual: "手动同步",
+  daily: "每日兜底同步",
+};
+
+/** 同步失败时发送技术告警；跳过禁用、dry-run 与并发占用（非故障） */
+async function reportAdvisorProductSyncFailure(
+  options: AdvisorProductPushOptions,
+  result: AdvisorProductPushResult
+): Promise<void> {
+  if (options.dryRun || result.skipped || result.code === "SYNC_IN_PROGRESS") return;
+  try {
+    await notifyWithCooldownAsync({
+      eventKey: "advisor.product_sync_failed",
+      ruleKey: "advisor-product-sync-failed",
+      count: 1,
+      cooldownMs: PRODUCT_SYNC_FAILURE_COOLDOWN_MS,
+      type: "admin",
+      title: "测肤产品同步失败",
+      lines: [
+        `- 触发来源：${TRIGGER_LABELS[options.trigger]}`,
+        ...(result.productCount !== undefined
+          ? [`- 产品数量：${result.productCount.toLocaleString("zh-CN")}`]
+          : []),
+        ...(result.code ? [`- 错误码：${result.code}`] : []),
+        ...(typeof result.status === "number" && result.status > 0
+          ? [`- HTTP 状态：${result.status}`]
+          : []),
+        `- 详情：${result.message || "测肤子站同步失败"}`,
+        `- 时间：${new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}`,
+        `- 管理端：${SITE_URL}/admin/products`,
+      ],
+    });
+  } catch (error) {
+    apiConsole.warn("[AdvisorProductSync] 发送同步失败告警异常", error);
+  }
+}
+
 /** 推送全量快照到子站；供保存钩子、手动按钮、每日脚本共用 */
 export async function pushAdvisorProductSnapshot(
   options: AdvisorProductPushOptions
@@ -436,6 +479,26 @@ export async function pushAdvisorProductSnapshot(
     return { ok: true, skipped: true, reason: "disabled" };
   }
 
+  let result: AdvisorProductPushResult;
+  try {
+    result = await pushAdvisorProductSnapshotInternal(options);
+  } catch (error) {
+    apiConsole.error("[AdvisorProductSync] 推送异常", error);
+    result = {
+      ok: false,
+      code: "SYNC_ERROR",
+      message: error instanceof Error ? error.message : String(error),
+    };
+  }
+  if (!result.ok && !result.skipped) {
+    await reportAdvisorProductSyncFailure(options, result);
+  }
+  return result;
+}
+
+async function pushAdvisorProductSnapshotInternal(
+  options: AdvisorProductPushOptions
+): Promise<AdvisorProductPushResult> {
   let snapshot: AdvisorProductSnapshot;
   try {
     snapshot = await buildAdvisorProductSnapshot();
@@ -536,9 +599,30 @@ export function scheduleAdvisorProductSync(trigger: AdvisorProductSyncTrigger = 
         await pushAdvisorProductSnapshot({ trigger });
       } catch (error) {
         apiConsole.error("[AdvisorProductSync] 后台推送异常", error);
+        await reportAdvisorProductSyncFailure(
+          { trigger },
+          {
+            ok: false,
+            code: "BACKGROUND_ERROR",
+            message: error instanceof Error ? error.message : String(error),
+          }
+        );
       }
     });
   } catch (error) {
     apiConsole.error("[AdvisorProductSync] 无法注册后台推送", error);
+    void notifyWithCooldownAsync({
+      eventKey: "advisor.product_sync_failed",
+      ruleKey: "advisor-product-sync-failed",
+      count: 1,
+      cooldownMs: PRODUCT_SYNC_FAILURE_COOLDOWN_MS,
+      type: "admin",
+      title: "测肤产品同步失败",
+      lines: [
+        `- 触发来源：${TRIGGER_LABELS[trigger]}`,
+        "- 详情：无法注册后台推送",
+        "- 请检查服务器运行环境",
+      ],
+    }).catch(() => {});
   }
 }

@@ -168,7 +168,7 @@ describe("advisor-alert", () => {
     expect(result.alerted).toBe(true);
     expect(mocks.notifyWithCooldown).toHaveBeenCalledTimes(1);
     const alert = mocks.notifyWithCooldown.mock.calls[0][0];
-    expect(alert.type).toBe("ops");
+    expect(alert.type).toBe("admin");
     expect(alert.title).toBe("测肤子站健康告警");
     expect(alert.lines.join("\n")).toContain("日预算使用率偏高");
     expect(alert.lines.join("\n")).toContain("text-deepseek 已熔断");

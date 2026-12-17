@@ -160,12 +160,17 @@ describe("ops-alert", () => {
     expect(ops.title).toContain("运营日报");
     const opsContent = ops.lines.join("\n");
     expect(opsContent).toContain("留言：5");
-    expect(opsContent).toContain("简历：3");
     expect(opsContent).toContain("消费补录申请：2");
     expect(opsContent).toContain("兑换申请：1");
     expect(opsContent).toContain("客服回复：6 条");
     expect(opsContent).toContain("申报 ¥5,000");
     expect(opsContent).toContain("留言未读 >24h：5");
+    expect(opsContent).toContain("[登录中台](https://nihplod.cn/admin-login)");
+    expect(opsContent.match(/\]\(/g)).toHaveLength(1);
+    expect(opsContent).not.toContain("/admin/messages");
+    for (const forbidden of ["招聘", "简历", "审批", "BA", "证书", "举报"]) {
+      expect(opsContent).not.toContain(forbidden);
+    }
   });
 
   it("cron 延迟跨过 0 点时回退统计前一天全天", async () => {

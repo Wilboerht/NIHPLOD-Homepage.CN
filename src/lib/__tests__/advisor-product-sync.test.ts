@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   info: vi.fn(),
   warn: vi.fn(),
   error: vi.fn(),
+  notifyWithCooldownAsync: vi.fn(),
 }));
 
 vi.mock("next/server", () => ({
@@ -16,6 +17,9 @@ vi.mock("@/lib/prisma", () => ({
 }));
 vi.mock("@/lib/advisor-internal", () => ({
   advisorRequest: mocks.advisorRequest,
+}));
+vi.mock("@/lib/alert-notify", () => ({
+  notifyWithCooldownAsync: mocks.notifyWithCooldownAsync,
 }));
 vi.mock("@/lib/logger", () => ({
   apiConsole: {
@@ -197,7 +201,7 @@ describe("pushAdvisorProductSnapshot", () => {
     expect(mocks.advisorRequest).not.toHaveBeenCalled();
   });
 
-  it("子站 4xx 错误直接返回，不重试", async () => {
+  it("子站 4xx 错误直接返回，不重试，并发送技术告警", async () => {
     mocks.advisorRequest.mockResolvedValue({
       ok: false,
       status: 400,
@@ -208,12 +212,50 @@ describe("pushAdvisorProductSnapshot", () => {
     expect(result.ok).toBe(false);
     expect(result.code).toBe("INVALID_SNAPSHOT");
     expect(mocks.advisorRequest).toHaveBeenCalledTimes(1);
+    expect(mocks.notifyWithCooldownAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventKey: "advisor.product_sync_failed",
+        ruleKey: "advisor-product-sync-failed",
+        title: "测肤产品同步失败",
+        lines: expect.arrayContaining([
+          "- 触发来源：手动同步",
+          "- 错误码：INVALID_SNAPSHOT",
+          expect.stringContaining("- 详情：第 1/1 批同步失败：bad snapshot"),
+        ]),
+      })
+    );
   });
 
-  it("快照构建失败时返回错误", async () => {
+  it("dry-run 失败不发同步告警，SYNC_IN_PROGRESS 不告警", async () => {
+    mocks.advisorRequest.mockResolvedValue({
+      ok: false,
+      status: 400,
+      code: "INVALID_SNAPSHOT",
+      message: "bad snapshot",
+    });
+    await pushAdvisorProductSnapshot({ trigger: "manual", dryRun: true });
+    expect(mocks.notifyWithCooldownAsync).not.toHaveBeenCalled();
+
+    mocks.advisorRequest.mockResolvedValue({
+      ok: false,
+      status: 409,
+      code: "SYNC_IN_PROGRESS",
+      message: "busy",
+    });
+    await pushAdvisorProductSnapshot({ trigger: "manual" });
+    expect(mocks.notifyWithCooldownAsync).not.toHaveBeenCalled();
+  });
+
+  it("快照构建失败时返回错误并发送技术告警", async () => {
     mocks.findMany.mockRejectedValue(new Error("db down"));
-    const result = await pushAdvisorProductSnapshot({ trigger: "manual" });
+    const result = await pushAdvisorProductSnapshot({ trigger: "daily" });
     expect(result.ok).toBe(false);
     expect(result.code).toBe("SNAPSHOT_BUILD_FAILED");
+    expect(mocks.notifyWithCooldownAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventKey: "advisor.product_sync_failed",
+        lines: expect.arrayContaining(["- 触发来源：每日兜底同步"]),
+      })
+    );
   });
 });

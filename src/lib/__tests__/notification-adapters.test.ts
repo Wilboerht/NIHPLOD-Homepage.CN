@@ -15,14 +15,27 @@ vi.mock("@/lib/wechat", () => ({
 vi.mock("@/lib/wecom", () => ({
   isWecomTargetId: (value: string) =>
     value === "main" || value === "ops" || value === "jobs" || value === "alerts",
+  resolveWecomTargets: () => [
+    { id: "main", url: "https://example.invalid/main" },
+    { id: "ops", url: "https://example.invalid/ops" },
+  ],
   sendWecomNotification: (...args: unknown[]) => sendAllMock(...args),
   sendWecomNotificationToTarget: (...args: unknown[]) => sendTargetMock(...args),
 }));
 vi.mock("@/lib/miniprogram-clients", () => ({ resolveMiniprogramCredentials: vi.fn() }));
 vi.mock("@/lib/miniprogram-notify", () => ({ POINTS_MP_CLIENT_ID: "points" }));
-vi.mock("@/lib/wecom-events", () => ({
-  isWecomEventKey: (value: string) => value === "contact.message",
-}));
+vi.mock("@/lib/wecom-events", () => {
+  const definitions: Record<string, { defaultTargets: string[] }> = {
+    "contact.message": { defaultTargets: ["main", "ops"] },
+    "ba.complaint": { defaultTargets: ["main", "ops"] },
+    "ba.certificate.issued": { defaultTargets: ["main"] },
+  };
+  return {
+    isWecomEventKey: (value: string) => value in definitions,
+    getWecomEventDefinition: (value: string) => definitions[value] ?? null,
+    getWecomEventAllowedTargets: (event: { defaultTargets: string[] }) => event.defaultTargets,
+  };
+});
 vi.mock("@/lib/wecom-routing", () => ({
   resolveWecomEventTargets: (...args: unknown[]) => routingMock(...args),
 }));
@@ -114,6 +127,35 @@ describe("notification adapters WeCom", () => {
 
     expect(result.ok).toBe(true);
     expect(sendTargetMock).toHaveBeenCalledWith("alert", "alerts");
+    expect(sendAllMock).not.toHaveBeenCalled();
+  });
+
+  it("BA 打假举报的历史 Outbox 记录可以发送到运营群（与主站留言一致）", async () => {
+    const result = await dispatchNotificationOutbox(
+      job({ content: "ba", wecomType: "ops", target: "ops", eventKey: "ba.complaint" })
+    );
+
+    expect(result.ok).toBe(true);
+    expect(sendTargetMock).toHaveBeenCalledWith("ba", "ops");
+  });
+
+  it("BA 证书的历史 Outbox 记录不会发送到运营群", async () => {
+    const result = await dispatchNotificationOutbox(
+      job({ content: "ba", wecomType: "ops", target: "ops", eventKey: "ba.certificate.issued" })
+    );
+
+    expect(result).toMatchObject({ ok: false, skipped: true });
+    expect(sendTargetMock).not.toHaveBeenCalled();
+  });
+
+  it("无 eventKey 的历史 BA 证书 Outbox 记录按 type 兜底时跳过运营群", async () => {
+    const result = await dispatchNotificationOutbox(
+      job({ content: "ba", wecomType: "ops" }, "ba_certificate")
+    );
+
+    expect(result.ok).toBe(true);
+    expect(sendTargetMock).toHaveBeenCalledTimes(1);
+    expect(sendTargetMock).toHaveBeenCalledWith("ba", "main");
     expect(sendAllMock).not.toHaveBeenCalled();
   });
 });

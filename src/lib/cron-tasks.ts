@@ -95,6 +95,7 @@ import {
   purgePendingSupportChatAttachments,
 } from "./support-chat-cleanup";
 import { scanBaCertificateAlerts } from "./ba-certificate-notify";
+import { scanBaComplaintDeadLetterAlerts } from "./ba-complaint-alert";
 import { syncAllEmailAccounts } from "./email/imap-sync";
 import { cleanupEmailData } from "./email/retention";
 import { processEmailSendJobs } from "./email/send-queue";
@@ -180,6 +181,7 @@ const TASK_KEYS: Record<string, string> = {
   "Close Stale After-Sales": "close-stale-after-sales",
   "After-Sales Aging Alert": "after-sales-aging-alert",
   "BA Certificate Alerts": "ba-certificate-alerts",
+  "BA Complaint Dead Letter Alerts": "ba-complaint-dead-letter-alerts",
   "Reap Stale Cron Runs": "reap-stale-cron-runs",
   "Sync Email Inboxes": "sync-email-inboxes",
   "Cleanup Email Data": "cleanup-email-data",
@@ -1283,6 +1285,19 @@ const tasks: ScheduledTask[] = [
       if (result.enabled) {
         apiConsole.info(
           `[Cron] BA 证书扫描完成: ${result.checked} 张，告警=${result.alerted ? "是" : "否"}`
+        );
+      }
+    },
+  },
+  {
+    name: "BA Complaint Dead Letter Alerts",
+    cronExpression: "*/15 * * * *",
+    isCleanup: true,
+    handler: async () => {
+      const result = await scanBaComplaintDeadLetterAlerts();
+      if (result.enabled) {
+        apiConsole.info(
+          `[Cron] BA 举报死信扫描完成: ${result.checked} 条，告警=${result.alerted ? "是" : "否"}`
         );
       }
     },

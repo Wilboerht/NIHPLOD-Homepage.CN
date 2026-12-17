@@ -7,7 +7,8 @@
 - Webhook 地址是密钥，只来自环境变量 `WECOM_BOT_WEBHOOK`、`WECOM_OPS_WEBHOOK`、`WECOM_JOBS_WEBHOOK`、`WECOM_ALERTS_WEBHOOK`；控制页只返回是否配置，不能查看或编辑 URL。
 - 事件定义和默认目标在 `src/lib/wecom-events.ts`，数据库只保存事件/目标覆盖。
 - 只允许开启/关闭事件已有的目标；审计日报已明确允许综合管理群，其余审计/系统事件仍不可新增到综合管理群。
-- 综合管理群只接收留言、BA 打假举报、BA 证书待审核、审批关键节点、运营日报、审计日报与共享邮箱新邮件；积分申请、兑换申请、客服转人工等运营类通知默认进运营群；系统告警、其他安全审计、技术失败默认进入技术告警群，不进入综合管理群。
+- 综合管理群只接收留言、BA 打假举报、BA 证书待审核/核发/生效/到期、审批关键节点、运营日报、审计日报与共享邮箱新邮件；积分申请、兑换申请、客服转人工等运营类通知默认进运营群；系统告警、其他安全审计、技术失败默认进入技术告警群，不进入综合管理群。
+- BA 打假举报通知与主站留言共用同一通知目标（综合管理群 + 运营群），便于客服回访；BA 证书相关通知（待审核/核发/生效/到期）只允许投递综合管理群，运营群不可配置接收；历史 Outbox 中指向运营群的 BA 证书记录会跳过。
 - 数据库读取失败时回退默认路由，避免故障静默安全告警。
 
 ## 权限
@@ -24,7 +25,7 @@
 
 事件 key 采用稳定的点号命名，例如：
 
-- `ba.certificate.pending_review`、`ba.certificate.issued`、`ba.certificate.expiry`、`ba.certificate.scan_failed`
+- `ba.complaint`（与主站留言同目标）、`ba.certificate.pending_review`、`ba.certificate.issued`、`ba.certificate.expiry`、`ba.certificate.scan_failed`、`ba.complaint.dead_letter`、`ba.complaint.dead_letter_scan_failed`
 - `cron.failure`、`outbox.dead`
 - `approval.requested`、`audit.high_risk`
 - `support.handoff`
@@ -34,10 +35,10 @@
 默认目标按业务分组：
 
 - 综合管理群：留言、BA 打假举报、BA 证书待审核、审批关键节点、运营日报（含招聘汇总数字，无招聘数据时隐藏）、审计日报、共享邮箱新邮件。
-- 运营群：积分申请、兑换申请、客服转人工、BA 证书核发/生效/到期、运营提醒、共享邮箱、运营日报。
+- 运营群：积分申请、兑换申请、客服转人工、运营提醒、共享邮箱、运营日报、BA 打假举报（与主站留言一起供客服回访；不接收 BA 证书通知）。
 - 招聘群：求职申请、招聘待办提醒（仅当存在超过 24 小时未处理申请或今日待面试时发送，不发送每日日报）。
-- 技术告警群：系统告警、安全审计、BA 扫描失败、审批技术失败。
-- BA 证书待审核：新提报或修改后重新提交待审时默认投递综合管理群，也可在路由中额外开启运营群；BA 工作台提报会通过 `/api/internal/ba/certificate-submitted` 回调主站，复用同一事件路由。
+- 技术告警群：系统告警、安全审计、测肤子站健康告警、测肤内部鉴权失败、测肤产品同步失败、BA 扫描失败、BA 举报通知死信、审批技术失败。
+- BA 证书待审核：新提报或修改后重新提交待审时默认投递综合管理群，不允许开启运营群；BA 工作台提报会通过 `/api/internal/ba/certificate-submitted` 回调主站，复用同一事件路由。
 - 审计日报：默认综合管理群，也可在路由中额外开启技术告警群。
 - 仅站内、不主动发企业微信：`audit.pending_backlog`、`audit.retention_eligible`、`audit.retention_result`；需要时可单独开启技术告警群。
 - 技术告警群未配置 `WECOM_ALERTS_WEBHOOK` 时，系统告警/安全审计只会出现在管理端站内告警，不会回到综合管理群。

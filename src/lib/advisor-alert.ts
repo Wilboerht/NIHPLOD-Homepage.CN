@@ -47,6 +47,8 @@ async function getDashboardIssues(issues: string[]): Promise<void> {
       apiConsole.warn("[AdvisorAlert] 子站概览未配置，跳过告警");
       return;
     }
+    // UNAUTHORIZED 由 advisorRequest 统一发专门的内部鉴权失败告警，避免重复汇总
+    if (result.code === "UNAUTHORIZED") return;
     issues.push(`概览接口不可用：${result.code}/${result.status}`);
     return;
   }
@@ -109,6 +111,8 @@ async function getAnalyticsIssues(issues: string[]): Promise<void> {
       apiConsole.warn("[AdvisorAlert] 子站分析接口未配置，跳过告警");
       return;
     }
+    // UNAUTHORIZED 由 advisorRequest 统一发专门的内部鉴权失败告警，避免重复汇总
+    if (result.code === "UNAUTHORIZED") return;
     issues.push(`分析接口不可用：${result.code}/${result.status}`);
     return;
   }
@@ -163,7 +167,7 @@ export async function scanAdvisorAlerts(): Promise<AdvisorAlertScanResult> {
     ruleKey: "advisor-health",
     count: issues.length,
     cooldownMs: cooldownMs(),
-    type: "ops",
+    type: "admin",
     title: "测肤子站健康告警",
     lines: [
       ...issues.map((issue) => `- ${issue}`),

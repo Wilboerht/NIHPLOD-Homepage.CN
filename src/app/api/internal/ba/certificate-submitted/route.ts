@@ -118,9 +118,7 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const hasWebhook = Boolean(
-    process.env.WECOM_BOT_WEBHOOK?.trim() || process.env.WECOM_OPS_WEBHOOK?.trim()
-  );
+  const hasWebhook = Boolean(process.env.WECOM_BOT_WEBHOOK?.trim());
   if (!hasWebhook) {
     apiConsole.error("[BaCertificateNotify] 未配置企业微信 Webhook，无法发送通知");
     return jsonError("NOTIFICATION_NOT_CONFIGURED", "企业微信通知渠道未配置", 503);

@@ -148,8 +148,7 @@ export function sendAlert(
   }, "AlertNotify");
 }
 
-/** 带冷却的告警：先 claim 再发送；失败且未能入队时释放冷却。 */
-export function notifyWithCooldown(params: {
+export interface NotifyWithCooldownParams {
   eventKey: WecomEventKey;
   ruleKey: string;
   count: number;
@@ -159,36 +158,42 @@ export function notifyWithCooldown(params: {
   lines: string[];
   /** 仅投递指定目标（用于同一事件给不同群发送差异化内容） */
   targetAllowlist?: readonly WecomTargetId[];
-}): void {
+}
+
+/** 带冷却告警的可等待版本：供独立脚本/cron 在退出前确保发送与入队完成。 */
+export async function notifyWithCooldownAsync(params: NotifyWithCooldownParams): Promise<void> {
   const { eventKey, ruleKey, count, cooldownMs, type, title, lines, targetAllowlist } = params;
-  runAfterResponse(async () => {
-    let claimedAt: Date | null = null;
-    try {
-      const claim = await claimAlertWithToken(ruleKey, count, cooldownMs);
-      if (!claim.claimed) return;
-      claimedAt = claim.claimedAt;
-    } catch (error) {
-      // 去重检查依赖数据库；数据库异常时宁可重复发送，也不能静默丢失告警
-      apiConsole.warn("[AlertNotify] 告警去重检查失败，继续发送:", error);
-      claimedAt = new Date();
-    }
+  let claimedAt: Date | null = null;
+  try {
+    const claim = await claimAlertWithToken(ruleKey, count, cooldownMs);
+    if (!claim.claimed) return;
+    claimedAt = claim.claimedAt;
+  } catch (error) {
+    // 去重检查依赖数据库；数据库异常时宁可重复发送，也不能静默丢失告警
+    apiConsole.warn("[AlertNotify] 告警去重检查失败，继续发送:", error);
+    claimedAt = new Date();
+  }
 
-    const idempotencyKey = `alert:${ruleKey}:${claimedAt?.getTime() ?? Date.now()}`;
-    const result = await deliverAlert({
-      eventKey,
-      type,
-      title,
-      lines,
-      ruleKey,
-      idempotencyKey,
-      ...(targetAllowlist ? { targetAllowlist } : {}),
-    });
+  const idempotencyKey = `alert:${ruleKey}:${claimedAt?.getTime() ?? Date.now()}`;
+  const result = await deliverAlert({
+    eventKey,
+    type,
+    title,
+    lines,
+    ruleKey,
+    idempotencyKey,
+    ...(targetAllowlist ? { targetAllowlist } : {}),
+  });
 
-    // 无配置/入队失败：没有后续重试，释放冷却让下一轮扫描重新尝试
-    if (result.status === "failed" && claimedAt) {
-      await releaseAlert(ruleKey, claimedAt);
-    }
-  }, "AlertNotify");
+  // 无配置/入队失败：没有后续重试，释放冷却让下一轮扫描重新尝试
+  if (result.status === "failed" && claimedAt) {
+    await releaseAlert(ruleKey, claimedAt);
+  }
+}
+
+/** 带冷却的告警：先 claim 再发送；失败且未能入队时释放冷却。 */
+export function notifyWithCooldown(params: NotifyWithCooldownParams): void {
+  runAfterResponse(() => notifyWithCooldownAsync(params), "AlertNotify");
 }
 
 /** 无冷却的运营通知（审批等）：写告警历史，失败自动入 Outbox。 */

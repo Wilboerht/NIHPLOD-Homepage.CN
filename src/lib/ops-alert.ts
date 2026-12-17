@@ -362,7 +362,7 @@ export async function sendGiftLowStockAlert(now = new Date()): Promise<void> {
 /**
  * 运营日报：
  * - 综合管理群：关键业务/资金指标、待办与风险、超时积压；
- * - 运营群：完整明细（今日新增、资金、待处理、积压）。
+ * - 运营群：仅运营相关明细（留言、消费补录、兑换、客服、礼品库存），不含招聘、审批、BA 等内容。
  * cron 每天 23:55 发送；若因延迟跨过 00:00，自动回退为统计前一天全天。
  * 礼品库存单独预警，不混入日报。
  */
@@ -643,7 +643,6 @@ export async function sendOpsDailyDigest(now = new Date()): Promise<void> {
     "",
     `## ${periodLabel}新增`,
     `- 留言：${fmt(messagesToday)}（${compare(messagesToday, messagesPrev)}）`,
-    `- 简历：${fmt(applicationsToday)}（${compare(applicationsToday, applicationsPrev)}）`,
     `- 消费补录申请：${fmt(spentToday)}（${compare(spentToday, spentPrev)}）`,
     `- 兑换申请：${fmt(redemptionsToday)}（${compare(redemptionsToday, redemptionsPrev)}）`,
     `- 新增用户：${fmt(usersToday)}（${compare(usersToday, usersPrev)}）`,
@@ -676,10 +675,6 @@ export async function sendOpsDailyDigest(now = new Date()): Promise<void> {
     "",
     "## 待处理",
     `- 未读留言：${fmt(unreadAgg._count)}（最老 ${formatAge(unreadAgg._min.createdAt, now)}）`,
-    `- 简历待处理：${fmt(applicationsPendingAgg._count)}（最老 ${formatAge(
-      applicationsPendingAgg._min.createdAt,
-      now
-    )}）`,
     `- 消费补录待审：${fmt(spentPendingAgg._count)} 笔 / 申报 ${money(
       spentPendingAgg._sum.amountClaimed
     )}（最老 ${formatAge(spentPendingAgg._min.createdAt, now)}）`,
@@ -698,15 +693,11 @@ export async function sendOpsDailyDigest(now = new Date()): Promise<void> {
     "",
     "## 积压与风险",
     `- 留言未读 >24h：${fmt(agedMessages)}`,
-    `- 简历待处理 >3d：${fmt(agedApplications)}`,
     `- 消费补录待审 >24h：${fmt(agedSpent)}`,
     `- 兑换待履约 >48h：${fmt(agedRedemptions)}`,
-    `- 审批待处理：${fmt(approvalsPending)} 笔（${expiringHours} 小时内临期 ${fmt(
-      approvalsExpiring
-    )}）`,
     `- 礼品低库存：${fmt(lowStockCount)} 个`,
     "",
-    `[留言](${SITE_URL}/admin/messages?status=unread) · [简历](${SITE_URL}/admin/applications?status=pending) · [客服工作台](${SITE_URL}/admin/customer-service) · [消费补录](${SITE_URL}/admin/spent-adjustments?status=PENDING) · [兑换](${SITE_URL}/admin/point-gifts?status=PENDING)`,
+    `[登录中台](${SITE_URL}/admin-login)`,
   ];
 
   notifyWithCooldown({

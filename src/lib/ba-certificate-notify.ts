@@ -8,13 +8,8 @@
  */
 import { createHash } from "node:crypto";
 import { baCertificateRequest } from "./ba-certificate-proxy";
-import type {
-  BaCertificateAdmin,
-  BaCertificateListItem,
-  BaCertificateListData,
-} from "./ba-certificates";
-import { prisma } from "./prisma";
-import { hasAdminPermission } from "./admin-permissions";
+import type { BaCertificateListItem, BaCertificateListData } from "./ba-certificates";
+import { loadBaAlertActor } from "./ba-alert-actor";
 import { notifyOperationalEvent, notifyWithCooldown } from "./alert-notify";
 import {
   buildBaCertificatePendingReviewMessage,
@@ -38,44 +33,8 @@ const ADMIN_LIST_PATH = "/admin/subsites/ba/certificates";
 
 const ACTOR_PERMISSION = "ba:certificates:read";
 
-/**
- * 扫描 actor 必须是 BA 已同步的真实管理员（BA 会按 actor 的本地影账号校验权限）。
- * 优先 BA_CERTIFICATE_ALERT_ACTOR_EMAIL，其次 BA_CERTIFICATE_ALERT_ACTOR_ID，
- * 未配置时回退到最早的 ACTIVE owner；都不满足则返回 null，扫描失败会告警。
- */
-async function loadScanActor(): Promise<BaCertificateAdmin | null> {
-  const configuredEmail = process.env.BA_CERTIFICATE_ALERT_ACTOR_EMAIL?.trim();
-  const configuredId = process.env.BA_CERTIFICATE_ALERT_ACTOR_ID?.trim();
-  const where = {
-    status: "ACTIVE" as const,
-    deletedAt: null,
-    anonymizedAt: null,
-    ...(configuredId
-      ? { id: configuredId }
-      : configuredEmail
-        ? { email: { equals: configuredEmail, mode: "insensitive" as const } }
-        : { role: "owner" as const }),
-  };
-
-  const admin = await prisma.admin.findFirst({
-    where,
-    orderBy: { createdAt: "asc" },
-    select: { id: true, email: true, name: true, role: true, permissions: true },
-  });
-  if (!admin) return null;
-
-  const actor: BaCertificateAdmin = {
-    id: admin.id,
-    email: admin.email,
-    name: admin.name,
-    role: admin.role,
-    permissionOverrides: admin.permissions,
-  };
-  const canReadCertificates = hasAdminPermission(actor, ACTOR_PERMISSION);
-  const canAccessBa =
-    hasAdminPermission(actor, "ba:access") || hasAdminPermission(actor, "ba:admin");
-  if (!canReadCertificates || !canAccessBa) return null;
-  return actor;
+async function loadScanActor() {
+  return loadBaAlertActor([ACTOR_PERMISSION]);
 }
 
 export interface BaCertificateAlertResult {

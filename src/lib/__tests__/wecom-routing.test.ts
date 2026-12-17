@@ -122,16 +122,40 @@ describe("wecom routing", () => {
     expect(resolution.suppressed).toBe(false);
   });
 
-  it("BA 证书核发/生效/到期默认投递综合管理群与运营群", async () => {
+  it("BA 打假举报与主站留言同目标，投递综合管理群与运营群", async () => {
+    const resolution = await resolveWecomEventTargets("ba.complaint", "ops");
+    expect(resolution.targets.map((target) => target.id)).toEqual(["main", "ops"]);
+    expect(resolution.suppressed).toBe(false);
+  });
+
+  it("BA 证书与死信告警默认只投递综合管理群/技术告警群，不投递运营群", async () => {
     for (const key of [
+      "ba.certificate.pending_review",
       "ba.certificate.issued",
       "ba.certificate.activated",
       "ba.certificate.expiry",
     ] as const) {
       const resolution = await resolveWecomEventTargets(key, "ops");
-      expect(resolution.targets.map((target) => target.id)).toEqual(["main", "ops"]);
+      expect(resolution.targets.map((target) => target.id)).toEqual(["main"]);
       expect(resolution.suppressed).toBe(false);
     }
+    for (const key of [
+      "ba.certificate.scan_failed",
+      "ba.complaint.dead_letter",
+      "ba.complaint.dead_letter_scan_failed",
+    ] as const) {
+      const resolution = await resolveWecomEventTargets(key, "admin");
+      expect(resolution.targets.map((target) => target.id)).toEqual(["alerts"]);
+      expect(resolution.suppressed).toBe(false);
+    }
+  });
+
+  it("历史 BA 证书路由覆盖开启运营群会被忽略", async () => {
+    prismaMock.wecomRouteOverride.findMany.mockResolvedValue([
+      { eventKey: "ba.certificate.issued", target: "ops", enabled: true, mutedUntil: null },
+    ]);
+    const resolution = await resolveWecomEventTargets("ba.certificate.issued", "ops");
+    expect(resolution.targets.map((target) => target.id)).toEqual(["main"]);
   });
 
   it("矩阵和解析结果保持一致", async () => {

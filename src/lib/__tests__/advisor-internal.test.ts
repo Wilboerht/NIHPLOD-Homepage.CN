@@ -7,8 +7,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const globalFetch = vi.fn();
 global.fetch = globalFetch as unknown as typeof fetch;
 
+const alertMocks = vi.hoisted(() => ({
+  notifyWithCooldown: vi.fn(),
+}));
+
 vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), log: vi.fn(), debug: vi.fn() },
+}));
+vi.mock("@/lib/alert-notify", () => ({
+  notifyWithCooldown: alertMocks.notifyWithCooldown,
+  notifyWithCooldownAsync: vi.fn(),
 }));
 
 import {
@@ -108,6 +116,44 @@ describe("advisorRequest", () => {
     globalFetch.mockRejectedValueOnce(new Error("network"));
     const rejected = await advisorRequest("/api/internal/diary");
     expect(rejected).toMatchObject({ ok: false, code: "UPSTREAM_ERROR" });
+  });
+
+  it("内部接口鉴权失败（401/UNAUTHORIZED）时发送技术告警", async () => {
+    process.env.ADVISOR_INTERNAL_SECRET = "s";
+    globalFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 401,
+      json: async () => ({ error: { code: "UNAUTHORIZED", message: "invalid key" } }),
+    });
+
+    const result = await advisorRequest("/api/internal/admin/dashboard");
+
+    expect(result).toMatchObject({ ok: false, status: 401, code: "UNAUTHORIZED" });
+    expect(alertMocks.notifyWithCooldown).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventKey: "advisor.auth_failed",
+        ruleKey: "advisor-internal-auth-failed",
+        title: "测肤子站内部鉴权失败",
+        lines: expect.arrayContaining([
+          "- 接口：/api/internal/admin/dashboard",
+          "- 状态：401",
+          "- 详情：invalid key",
+        ]),
+      })
+    );
+  });
+
+  it("非鉴权失败不触发内部鉴权告警", async () => {
+    process.env.ADVISOR_INTERNAL_SECRET = "s";
+    globalFetch.mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      json: async () => ({ error: "boom" }),
+    });
+
+    await advisorRequest("/api/internal/admin/dashboard");
+
+    expect(alertMocks.notifyWithCooldown).not.toHaveBeenCalled();
   });
 });
 

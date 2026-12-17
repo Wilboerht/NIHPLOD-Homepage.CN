@@ -18,6 +18,8 @@
 import { createSignedInternalRequestHeaders, canonicalizeQuery } from "@/lib/internal-api";
 import { getClientIP } from "@/lib/client-ip";
 import { apiConsole } from "@/lib/logger";
+import { notifyWithCooldown } from "@/lib/alert-notify";
+import { SITE_URL } from "@/lib/site-url";
 import type { AdvisorProductCardsPayload } from "@/lib/advisor-product-cards";
 
 /**
@@ -149,12 +151,31 @@ export async function advisorRequest<T>(
         (typeof structured?.message === "string" && structured.message) ||
         (typeof payload?.error === "string" && payload.error) ||
         "子站服务暂时不可用";
+      const code = structured?.code || (res.status === 401 ? "UNAUTHORIZED" : "UPSTREAM_ERROR");
+      if (code === "UNAUTHORIZED") {
+        notifyWithCooldown({
+          eventKey: "advisor.auth_failed",
+          ruleKey: "advisor-internal-auth-failed",
+          count: 1,
+          cooldownMs: 60 * 60 * 1000,
+          type: "admin",
+          title: "测肤子站内部鉴权失败",
+          lines: [
+            `- 接口：${path}`,
+            `- 状态：${res.status}`,
+            `- 详情：${message}`,
+            `- 时间：${new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}`,
+            "- 请检查主站 INTERNAL_API_KEYS advisor 密钥与测肤子站配置是否一致",
+            `- 管理端：${SITE_URL}/admin/subsites/advisor`,
+          ],
+        });
+      }
       return {
         ok: false,
         status: res.status,
         // 保留子站结构化错误码（如 403 ACCOUNT_DISABLED），供 BFF 透传；
         // 非结构化错误沿用原 UPSTREAM_ERROR/UNAUTHORIZED 分类。
-        code: structured?.code || (res.status === 401 ? "UNAUTHORIZED" : "UPSTREAM_ERROR"),
+        code,
         message,
       };
     }

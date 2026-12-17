@@ -71,6 +71,7 @@ cacheMode?: "redis" | "memory";
 ### 最近兜底报告
 
 `reportQuality.recentFallbacks` 返回最多 5 条 `{ sessionId, userId, createdAt, fallbackReason }`（不含姓名/手机）。
+
 - 主站 BFF 仅对同时具备 `users:read` + `advisor:report:read` 的管理员返回该字段；
 - 主站页面在分析摘要操作区以「最近兜底 N 条」计数入口折叠展示，展开后链接到 `/admin/subsites/advisor/reports/[sessionId]?userId=...`；
 - 报告详情复用现有 `/api/admin/users/[id]/advisor/reports/[sessionId]`（`advisor_report_view` 审计），页面规则为 `users:read + advisor:report:read`。
@@ -88,12 +89,14 @@ cacheMode?: "redis" | "memory";
 ## 3. 主站健康告警
 
 - cron 任务：`Advisor Health Alert`，`*/30 * * * *`；也可在「定时任务」页手动触发。
-- 扫描 dashboard + analytics（30 天），聚合以下问题后发送一条企业微信 `ops` 告警：
+- 扫描 dashboard + analytics（30 天），聚合以下问题后发送一条企业微信技术告警群告警：
   - health critical/warning、预算耗尽、日/月预算超阈值、熔断；
   - 规则兜底率超阈值、AI 成功率低于阈值；
   - 子站概览/分析接口不可用或返回结构异常（`NOT_CONFIGURED` 跳过，避免本地误报）。
 - 告警通过 `notifyWithCooldown` 去重，默认冷却 6 小时；`ADVISOR_ALERT_ENABLED=false` 可停用，`ADVISOR_ALERT_COOLDOWN_MINUTES` 可调。
 - 告警包含管理端链接：`{SITE_URL}/admin/subsites/advisor`。
+- 主站调用测肤内部接口返回 `UNAUTHORIZED` 时，立即向技术告警群发送「测肤子站内部鉴权失败」（1 小时冷却去重，包含接口与时排查提示）。
+- 产品同步（保存后后台同步、手动同步、每日脚本）失败时向技术告警群发送「测肤产品同步失败」（30 分钟冷却去重，包含触发来源、错误码与产品数量）；禁用、dry-run 与 `SYNC_IN_PROGRESS` 不告警。
 - 每次实际触发告警会 best-effort 写入审计日志 `admin_alert_sent`；「告警历史」页 `/admin/alerts`（`audit:read`）读取该记录，仪表盘系统告警仍展示当前未处理异常。
 
 ## 4. 页面行为
