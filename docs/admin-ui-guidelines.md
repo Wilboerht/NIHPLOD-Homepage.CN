@@ -144,7 +144,7 @@
 - 仪表盘按「概览 / 洞察 / 治理」三个视图组织（`/admin?tab=insights|governance`，默认概览）：概览只保留系统告警、业务待办、KPI 与近 7 日趋势，保证 1080p 一屏可见；分布与年度日历放在「洞察」，Owner 治理、安全监控与最近留言/SSO 放在「治理」。
 - 顺序固定为「系统告警 → 业务待办 → KPI 指标 → 近 7 日趋势 → Owner 治理/安全监控 → 最近留言/SSO」，行动优先于展示；次要模块首屏展示摘要，完整内容点击弹窗查看。
 - 系统异常同时使用页头 `SystemAlertIndicator` 与首屏 `SystemAlertsPanel`：前者用于全站常驻入口，后者在仪表盘展示逐项明细；不要混进业务待办。两者必须通过 `@/lib/system-alerts` 的 `buildSystemAlerts` 共用同一告警模型，禁止各页自行拼装。
-- 系统告警按处理权限显示：注销失败需 `users:read` + `users:security:write`（与注销队列页面一致），Webhook 需 `webhooks:read`，定时任务需 `cron:read`（计数为近 24 小时失败运行次数），邮件同步需 `email:read`，审批临期需 `approvals:review`。
+- 系统告警按处理权限显示：注销失败需 `users:read` + `users:security:write`（与注销队列页面一致），Webhook 需 `webhooks:read`，定时任务需 `cron:read`（计数为近 24 小时失败运行次数），邮件同步需 `email:read`（同一邮箱连续失败 3 次或持续失败 15 分钟后触发，单次失败仅在账号详情展示），审批临期需 `approvals:review`。
 - 「告警历史」(`/admin/alerts`) 默认展示「告警事件」（系统告警触发/恢复时间线，来自 `SystemAlertEvent`），第二标签「通知流水」展示企业微信通知发送审计（`GET /api/admin/alerts`，支持类型/投递状态/日期范围筛选）。两者概念不同，空态与文案必须区分；通知 `lines` 仅对具备 `audit:sensitive:read` 的管理员展示，无权限时显示隐藏提示。
 - 业务待办与系统告警各使用一张 `PanelCard`，内部用 `gap-px` 网格分隔线平铺，不再套小卡片；移动端单列，桌面端按队列数量自适应列数。按权限裁剪，只显示有积压的队列，并展示「最老 X 天」；积压 ≥24h 转琥珀色、≥72h 转红色；全部为 0 时不渲染待办队列，完成态由页头文案承担，不再额外放汇总卡。
 - 消费补录是用户站外消费申报/同步，仅代表会员运营数据，不是站内营收；金额文案使用「申报 ¥N」。

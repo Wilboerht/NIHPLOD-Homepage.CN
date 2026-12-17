@@ -8,6 +8,7 @@
 import { prisma } from "./prisma";
 import { apiConsole } from "./logger";
 import { APPROVAL_EXPIRING_SOON_MS } from "./admin-approval-policy";
+import { getEmailSyncAlertWhere } from "./email/sync-policy";
 import {
   SYSTEM_ALERT_DEFINITIONS,
   buildSystemAlerts,
@@ -73,7 +74,7 @@ export async function collectSystemAlertCounts(
     client.adminApprovalRequest.count({
       where: { status: "PENDING", expiresAt: { gt: now, lte: expiringBefore } },
     }),
-    client.emailAccount.count({ where: { isEnabled: true, lastSyncError: { not: null } } }),
+    client.emailAccount.count({ where: getEmailSyncAlertWhere(now) }),
   ]);
 
   return {

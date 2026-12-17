@@ -9,6 +9,7 @@ import { applySystemAlertDismissals, buildSystemAlerts } from "@/lib/system-aler
 import { listSystemAlertDismissals } from "@/lib/system-alert-state";
 import { APPROVAL_EXPIRING_SOON_MS } from "@/lib/admin-approval-policy";
 import { apiConsole } from "@/lib/logger";
+import { getEmailSyncAlertWhere } from "@/lib/email/sync-policy";
 
 export const dynamic = "force-dynamic";
 
@@ -134,7 +135,7 @@ export async function GET(request: NextRequest) {
         : 0,
       canReadEmail
         ? prisma.emailAccount.count({
-            where: { isEnabled: true, lastSyncError: { not: null }, ...emailAccountRoleScope },
+            where: { AND: [getEmailSyncAlertWhere(now), emailAccountRoleScope] },
           })
         : 0,
     ]);
@@ -156,10 +157,12 @@ export async function GET(request: NextRequest) {
         : [];
     const visibleSystemAlerts = applySystemAlertDismissals(systemAlerts, dismissals);
     const totalDismissed = systemAlerts.length - visibleSystemAlerts.length;
-    const dismissedByGlobal = systemAlerts.length - applySystemAlertDismissals(
-      systemAlerts,
-      dismissals.filter((item) => item.scope === "global")
-    ).length;
+    const dismissedByGlobal =
+      systemAlerts.length -
+      applySystemAlertDismissals(
+        systemAlerts,
+        dismissals.filter((item) => item.scope === "global")
+      ).length;
     // 个人恢复按钮只统计“仅因本人忽略而隐藏”的数量，避免与全员忽略重复计数。
     const dismissedBySelf = Math.max(0, totalDismissed - dismissedByGlobal);
 

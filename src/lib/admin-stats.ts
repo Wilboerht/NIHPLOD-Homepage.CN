@@ -27,6 +27,7 @@ import { collectAdminActivitySnapshot } from "./admin-stats-activity";
 import { collectAdminBaseSnapshot } from "./admin-stats-base";
 import { collectAdminInsightsSnapshot } from "./admin-stats-insights";
 import { APPROVAL_EXPIRING_SOON_MS } from "./admin-approval-policy";
+import { getEmailSyncAlertWhere } from "./email/sync-policy";
 
 export type { AdminStatsData, AdminStatsSnapshot, RecentMessageRecord } from "./admin-stats-data";
 
@@ -151,9 +152,10 @@ export async function getAdminBaseStats(
       canReadEmail
         ? prisma.emailAccount.count({
             where: {
-              isEnabled: true,
-              lastSyncError: { not: null },
-              ...(admin.role === "owner" ? {} : { allowedRoles: { has: admin.role } }),
+              AND: [
+                getEmailSyncAlertWhere(),
+                admin.role === "owner" ? {} : { allowedRoles: { has: admin.role } },
+              ],
             },
           })
         : Promise.resolve(undefined),

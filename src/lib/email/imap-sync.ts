@@ -16,6 +16,7 @@ import { formatMailError } from "@/lib/email/errors";
 import { runWithTimeout, TaskTimeoutError } from "@/lib/task-timeout";
 import { acquireCronLock, releaseCronLock } from "@/lib/cron-lock";
 import { SECONDARY_EMAIL_FOLDERS, type EmailFolder } from "@/lib/email/folders";
+import { recordEmailSyncOutcome } from "@/lib/email/sync-outcome";
 
 const globalForEmailSync = globalThis as unknown as {
   __emailActiveSyncs?: Set<string>;
@@ -729,16 +730,11 @@ async function syncAccount(accountId: string): Promise<EmailSyncAccountResult> {
         .join("; ")
         .slice(0, 1000) || null;
 
-    await prisma.emailAccount.update({
-      where: { id: accountId },
-      data: { lastSyncAt: new Date(), lastSyncError: combinedError ?? result.error ?? null },
-    });
+    await recordEmailSyncOutcome(accountId, combinedError ?? result.error ?? null);
   } catch (error) {
     const message = formatMailError(error);
     result.error = message;
-    await prisma.emailAccount
-      .update({ where: { id: accountId }, data: { lastSyncError: message } })
-      .catch(() => undefined);
+    await recordEmailSyncOutcome(accountId, message).catch(() => undefined);
     await prisma.emailSyncState
       .upsert({
         where: { accountId_folder: { accountId, folder: "INBOX" } },
@@ -810,9 +806,7 @@ export async function syncEmailAccountById(accountId: string): Promise<EmailSync
     if (error instanceof TaskTimeoutError) {
       const message = `同步超时（>${ACCOUNT_TIMEOUT_MS + 30000}ms），已强制结束本轮`;
       apiConsole.error(`[EmailSync] ${account?.address ?? accountId} ${message}`);
-      await prisma.emailAccount
-        .update({ where: { id: accountId }, data: { lastSyncError: message } })
-        .catch(() => undefined);
+      await recordEmailSyncOutcome(accountId, message).catch(() => undefined);
       return {
         accountId,
         address: account?.address ?? "",
@@ -861,9 +855,7 @@ export async function syncAllEmailAccounts(adminRole?: string): Promise<EmailSyn
     } catch (error) {
       const message = formatMailError(error, 400);
       apiConsole.error(`[EmailSync] ${account.address} 同步异常: ${message}`);
-      await prisma.emailAccount
-        .update({ where: { id: account.id }, data: { lastSyncError: message } })
-        .catch(() => undefined);
+      await recordEmailSyncOutcome(account.id, message).catch(() => undefined);
       results.push({
         accountId: account.id,
         address: account.address,

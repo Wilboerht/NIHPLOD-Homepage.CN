@@ -113,6 +113,8 @@ export function serializeEmailAccount(account: {
   allowedRoles: string[];
   lastSyncAt: Date | null;
   lastSyncError: string | null;
+  lastSyncErrorAt: Date | null;
+  syncFailureCount: number;
   createdAt: Date;
   updatedAt: Date;
 }) {
@@ -135,6 +137,8 @@ export function serializeEmailAccount(account: {
     allowedRoles: account.allowedRoles,
     lastSyncAt: account.lastSyncAt?.toISOString() ?? null,
     lastSyncError: account.lastSyncError,
+    lastSyncErrorAt: account.lastSyncErrorAt?.toISOString() ?? null,
+    syncFailureCount: account.syncFailureCount,
     createdAt: account.createdAt.toISOString(),
     updatedAt: account.updatedAt.toISOString(),
   };

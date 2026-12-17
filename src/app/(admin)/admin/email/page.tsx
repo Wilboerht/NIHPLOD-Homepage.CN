@@ -58,6 +58,7 @@ import { useTotpConfirm, isTotpRequired } from "@/hooks/useTotpConfirm";
 import { apiGet, apiPatch, apiPost, ApiError } from "@/lib/api-client";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { isEmailSyncAlertRelevant } from "@/lib/email/sync-policy";
 
 const PAGE_SIZE = 20;
 
@@ -166,7 +167,7 @@ function AdminEmailContent() {
   const defaultAccountId =
     accounts.find((account) => account.isEnabled && account.isDefaultSender)?.id ??
     accounts.find((account) => account.isEnabled)?.id;
-  const failedAccounts = accounts.filter((account) => account.isEnabled && account.lastSyncError);
+  const failedAccounts = accounts.filter((account) => isEmailSyncAlertRelevant(account));
   const showAccountBadge = accountId === "";
   const hasMore = items.length > 0 && loadedPages < Math.max(1, Math.ceil(total / PAGE_SIZE));
 
@@ -714,7 +715,7 @@ function AdminEmailContent() {
               <Alert
                 tone="warning"
                 density="sm"
-                title="邮箱同步异常"
+                title="邮箱持续同步异常"
                 action={
                   <Button size="sm" variant="outline" onClick={() => setAccountManagerOpen(true)}>
                     查看邮箱管理

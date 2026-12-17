@@ -2424,6 +2424,8 @@ model EmailAccount {
   allowedRoles     String[]  @default(["admin", "ops", "support"])
   lastSyncAt       DateTime?
   lastSyncError    String?   @db.Text
+  lastSyncErrorAt  DateTime?
+  syncFailureCount Int       @default(0)
   createdByAdminId String?
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @updatedAt

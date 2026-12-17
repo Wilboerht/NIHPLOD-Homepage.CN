@@ -667,7 +667,9 @@ export function AccountManager({
                       </div>
                       <p className="text-xs text-ink-muted">
                         最近同步：{formatTime(account.lastSyncAt)}
-                        {account.lastSyncError ? ` · 异常：${account.lastSyncError}` : ""}
+                        {account.lastSyncError
+                          ? ` · 异常（连续 ${account.syncFailureCount} 次）：${account.lastSyncError}`
+                          : ""}
                       </p>
                     </div>
                     {(canManage || canSync) && (

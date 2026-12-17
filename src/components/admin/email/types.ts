@@ -19,6 +19,8 @@ export interface EmailAccountSummary {
   allowedRoles: string[];
   lastSyncAt: string | null;
   lastSyncError: string | null;
+  lastSyncErrorAt: string | null;
+  syncFailureCount: number;
   createdAt: string;
   updatedAt: string;
 }

@@ -102,7 +102,7 @@ export const SYSTEM_ALERT_DEFINITIONS: readonly SystemAlertDefinition[] = [
   },
   {
     key: "email-sync",
-    label: "邮件同步异常",
+    label: "邮件持续同步异常",
     href: "/admin/email",
     severity: "warning",
   },

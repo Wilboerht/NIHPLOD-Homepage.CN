@@ -172,13 +172,25 @@ describe("GET /api/admin/nav-counts", () => {
     expect(body.data.systemAlerts).toEqual([
       {
         key: "email-sync",
-        label: "邮件同步异常",
+        label: "邮件持续同步异常",
         count: 2,
         href: "/admin/email",
         severity: "warning",
       },
     ]);
     expect(prismaMock.accountDeletionRequest.count).not.toHaveBeenCalled();
+    expect(prismaMock.emailAccount.count).toHaveBeenCalledWith({
+      where: {
+        AND: [
+          {
+            isEnabled: true,
+            lastSyncError: { not: null },
+            OR: [{ syncFailureCount: { gte: 3 } }, { lastSyncErrorAt: { lte: expect.any(Date) } }],
+          },
+          {},
+        ],
+      },
+    });
   });
 
   it("已忽略且计数未增长的告警不再返回，计数增长时恢复提醒", async () => {
