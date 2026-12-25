@@ -15,7 +15,14 @@ import { useMounted } from "@/hooks/useMounted";
 import { useRouter, useSearchParams } from "next/navigation";
 
 import { m, AnimatePresence, useReducedMotion } from "framer-motion";
-import { AlertTriangle, ArrowLeft, ChevronLeft, Clock, ShieldCheck } from "lucide-react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  ChevronDown,
+  ChevronLeft,
+  Clock,
+  ShieldCheck,
+} from "lucide-react";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiGet, apiPost, ApiError } from "@/lib/api-client";
@@ -280,6 +287,7 @@ function LoginPageContent() {
 
   const [consentAction, setConsentAction] = useState<"approve" | "deny" | null>(null);
   const [consentError, setConsentError] = useState("");
+  const [expandedScopeGroups, setExpandedScopeGroups] = useState<Record<string, boolean>>({});
   const consentLoading = consentAction !== null;
 
   // 内联错误提示（替代浮动 toast，同一时刻只有一个模式可见，故各模式共用）
@@ -419,6 +427,7 @@ function LoginPageContent() {
     setLoginCodeCountdown(0);
     setLoginCodeSending(false);
     setConsentError("");
+    setExpandedScopeGroups({});
     setShowPassword(false);
     setLoginPhone("");
     setLoginPassword("");
@@ -1326,6 +1335,8 @@ function LoginPageContent() {
       },
     ];
 
+    const visibleScopeCount = scopeGroups.reduce((sum, group) => sum + group.scopes.length, 0);
+
     return (
       <div>
         <div className="space-y-4">
@@ -1361,20 +1372,70 @@ function LoginPageContent() {
                 <strong className="font-medium">{clientName}</strong> 请求以下权限
               </p>
             </div>
-            <div className="mt-4 space-y-3.5">
-              {scopeGroups.map(
-                (group) =>
-                  group.scopes.length > 0 && (
-                    <section key={group.title} aria-label={group.title}>
-                      <h2
-                        className={`flex items-center gap-1.5 text-[11px] font-medium tracking-[0.04em] ${
-                          group.sensitive ? "text-amber-800" : "text-brand-charcoal/45"
+            <p className="mt-4 text-[11px] leading-5 text-brand-charcoal/40">
+              共 {visibleScopeCount} 项权限，点击分类查看详情
+            </p>
+            <div className="mt-2.5 space-y-2">
+              {scopeGroups.map((group, groupIndex) => {
+                if (group.scopes.length === 0) return null;
+                const groupId = `consent-scope-group-${groupIndex}`;
+                const isOpen = Boolean(expandedScopeGroups[group.title]);
+                return (
+                  <section
+                    key={group.title}
+                    aria-label={group.title}
+                    className={`overflow-hidden rounded-xl border ${
+                      group.sensitive
+                        ? "border-amber-200/70 bg-amber-50/40"
+                        : "border-brand-charcoal/10 bg-brand-charcoal/[0.02]"
+                    }`}
+                  >
+                    <button
+                      type="button"
+                      aria-expanded={isOpen}
+                      aria-controls={groupId}
+                      onClick={() =>
+                        setExpandedScopeGroups((prev) => ({
+                          ...prev,
+                          [group.title]: !prev[group.title],
+                        }))
+                      }
+                      className="flex min-h-11 w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-white/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/25"
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        {group.sensitive && (
+                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                        )}
+                        <span
+                          className={`truncate text-[12.5px] font-normal ${
+                            group.sensitive ? "text-amber-900" : "text-brand-charcoal/75"
+                          }`}
+                        >
+                          {group.title}
+                        </span>
+                        <span
+                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] ${
+                            group.sensitive
+                              ? "bg-amber-600/10 text-amber-800"
+                              : "bg-brand-charcoal/[0.05] text-brand-charcoal/45"
+                          }`}
+                        >
+                          {group.scopes.length} 项
+                        </span>
+                      </span>
+                      <ChevronDown
+                        aria-hidden="true"
+                        className={`h-4 w-4 shrink-0 text-brand-charcoal/40 transition-transform duration-200 ${
+                          isOpen ? "rotate-180" : ""
                         }`}
+                        strokeWidth={1.8}
+                      />
+                    </button>
+                    {isOpen && (
+                      <ul
+                        id={groupId}
+                        className="space-y-1.5 border-t border-brand-charcoal/[0.07] px-3.5 pb-3 pt-2.5"
                       >
-                        {group.sensitive && <AlertTriangle className="h-3.5 w-3.5" />}
-                        {group.title}
-                      </h2>
-                      <ul className="mt-1.5 space-y-1.5">
                         {group.scopes.map((scope) => (
                           <li
                             key={scope}
@@ -1391,9 +1452,10 @@ function LoginPageContent() {
                           </li>
                         ))}
                       </ul>
-                    </section>
-                  )
-              )}
+                    )}
+                  </section>
+                );
+              })}
             </div>
             <p className="mt-4 border-t border-brand-charcoal/10 pt-3 text-[11px] leading-[1.65] text-brand-charcoal/45">
               后续可在用户中心「安全中心 → 授权管理」随时撤销授权。

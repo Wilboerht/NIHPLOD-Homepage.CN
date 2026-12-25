@@ -250,9 +250,22 @@ describe("LoginPage", () => {
     );
     render(<LoginPage />);
 
-    expect(await screen.findByText("读取脱敏手机号")).toBeInTheDocument();
+    // 默认全部折叠，避免一次铺开大量权限说明
+    const basicButton = await screen.findByRole("button", { name: /基础登录/ });
+    const profileButton = screen.getByRole("button", { name: /账户资料与操作/ });
+    const sensitiveButton = screen.getByRole("button", { name: /高敏感权限/ });
+    expect(basicButton).toHaveAttribute("aria-expanded", "false");
+    expect(profileButton).toHaveAttribute("aria-expanded", "false");
+    expect(sensitiveButton).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByText("识别您的账号（用于登录）")).not.toBeInTheDocument();
+    expect(screen.queryByText(/查看安全记录/)).not.toBeInTheDocument();
+
+    fireEvent.click(basicButton);
+    fireEvent.click(profileButton);
+    fireEvent.click(sensitiveButton);
+
     expect(screen.getByText("识别您的账号（用于登录）")).toBeInTheDocument();
-    expect(screen.getByRole("heading", { name: "高敏感权限" })).toBeInTheDocument();
+    expect(screen.getByText("读取脱敏手机号")).toBeInTheDocument();
     expect(screen.getByText(/查看安全记录/)).toBeInTheDocument();
     expect(screen.getByText(/通过短信验证换绑手机号/)).toBeInTheDocument();
     expect(screen.getByText(/申请或撤回账号注销/)).toBeInTheDocument();
@@ -271,9 +284,11 @@ describe("LoginPage", () => {
     );
     render(<LoginPage />);
 
-    expect(screen.getByRole("heading", { name: "基础登录" })).toBeInTheDocument();
+    const basicButton = screen.getByRole("button", { name: /基础登录/ });
+    expect(basicButton).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(basicButton);
     expect(screen.getByText("识别您的账号（用于登录）")).toBeInTheDocument();
-    expect(screen.queryByRole("heading", { name: "高敏感权限" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /高敏感权限/ })).not.toBeInTheDocument();
   });
 
   it("第三方登录（微信/抖音）按钮不对用户展示（留待后续拓展）", async () => {
