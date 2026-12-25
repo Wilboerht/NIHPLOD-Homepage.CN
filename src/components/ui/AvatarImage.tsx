@@ -31,9 +31,9 @@ export function AvatarImage({ src, alt = "", className, sizes, priority }: Avata
       src={currentSrc}
       alt={alt}
       fill
-      unoptimized
+      unoptimized={currentSrc.startsWith("http://")}
       priority={priority}
-      sizes={sizes}
+      sizes={sizes ?? "96px"}
       className={cn("object-cover", className)}
       onError={() => setFailedSrc(resolved)}
     />

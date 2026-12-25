@@ -11,7 +11,8 @@ describe("UserAvatar", () => {
     const image = container.querySelector("img");
 
     expect(image).not.toBeNull();
-    expect(image?.getAttribute("src")).toContain("/uploads/avatars/a.webp");
+    expect(new URL(image!.src).searchParams.get("url")).toBe("/uploads/avatars/a.webp");
+    expect(image?.getAttribute("sizes")).toBe("32px");
   });
 
   it("无头像时回退昵称首字母", () => {

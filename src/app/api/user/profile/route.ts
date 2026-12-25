@@ -16,7 +16,7 @@ import {
   NICKNAME_INVALID_CHARS_MESSAGE,
 } from "@/lib/nickname-policy";
 import { auditNicknameBlocked, auditNicknameChange } from "@/lib/nickname-audit";
-import { processAndSaveAvatar, validateUploadServer, validateFileBuffer } from "@/lib/upload";
+import { processAndSaveAvatar, validateFileBuffer } from "@/lib/upload";
 import { rateLimit } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import {
@@ -414,15 +414,7 @@ export async function POST(request: NextRequest) {
         { status: 413 }
       );
     }
-    const validation = validateUploadServer(file.type, file.size);
-    if (!validation.valid) {
-      return NextResponse.json(
-        { success: false, error: { code: "INVALID_FILE", message: validation.error } },
-        { status: 400 }
-      );
-    }
-
-    // 6. 读取内容并处理
+    // 6. 读取内容并处理；客户端 MIME 仅作提示，真实类型以 magic bytes 为准
     const buffer = Buffer.from(await file.arrayBuffer());
 
     // 6.1 通过 magic bytes 检测真实文件类型

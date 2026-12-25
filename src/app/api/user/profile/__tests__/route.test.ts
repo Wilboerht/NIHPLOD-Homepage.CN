@@ -57,7 +57,6 @@ vi.mock("next/cache", () => ({
 
 vi.mock("@/lib/upload", () => ({
   processAndSaveAvatar: vi.fn(),
-  validateUploadServer: vi.fn(),
   validateFileBuffer: vi.fn(),
 }));
 
@@ -88,7 +87,7 @@ import { PUT, POST } from "@/app/api/user/profile/route";
 import { verifyUserAuth } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
 import { isSpentProofMultipartTooLarge } from "@/lib/spent-adjustment-files";
-import { processAndSaveAvatar, validateFileBuffer, validateUploadServer } from "@/lib/upload";
+import { processAndSaveAvatar, validateFileBuffer } from "@/lib/upload";
 
 const mockRevalidateTag = revalidateTag as ReturnType<typeof vi.fn>;
 const mockVerifyUserAuth = verifyUserAuth as ReturnType<typeof vi.fn>;
@@ -96,7 +95,6 @@ const mockRateLimit = rateLimit as ReturnType<typeof vi.fn>;
 const mockMultipartTooLarge = isSpentProofMultipartTooLarge as ReturnType<typeof vi.fn>;
 const mockProcessAndSaveAvatar = processAndSaveAvatar as ReturnType<typeof vi.fn>;
 const mockValidateFileBuffer = validateFileBuffer as ReturnType<typeof vi.fn>;
-const mockValidateUploadServer = validateUploadServer as ReturnType<typeof vi.fn>;
 
 function putRequest(body: unknown) {
   return new NextRequest(new URL("/api/user/profile", "http://localhost:3000"), {
@@ -164,6 +162,25 @@ describe("PUT /api/user/profile - profile_update webhook 触发条件", () => {
     expect(mockSendProfileUpdateWebhook).toHaveBeenCalledWith(
       "user-1",
       expect.objectContaining({ avatar: "https://nihplod.cn/new.png" })
+    );
+  });
+
+  it("清空头像可恢复默认，并将旧资产纳入替换清理", async () => {
+    mockUserFindUnique.mockResolvedValue({
+      ...OLD_USER,
+      avatar: "/uploads/avatars/old.webp",
+    });
+    mockUserUpdate.mockResolvedValue({ ...NEW_USER, avatar: null });
+
+    const res = await PUT(putRequest({ avatar: "" }));
+
+    expect(res.status).toBe(200);
+    expect(mockPrepareAvatarReplacement).toHaveBeenCalledWith(expect.anything(), {
+      userId: "user-1",
+      nextAvatar: null,
+    });
+    expect(mockUserUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ avatar: null }) })
     );
   });
 
@@ -297,7 +314,6 @@ describe("POST /api/user/profile - 头像上传加固", () => {
     mockVerifyUserAuth.mockResolvedValue({ id: "user-1" });
     mockRateLimit.mockResolvedValue({ success: true });
     mockMultipartTooLarge.mockReturnValue(false);
-    mockValidateUploadServer.mockReturnValue({ valid: true });
     mockValidateFileBuffer.mockResolvedValue({ valid: true, detectedType: "image/jpeg" });
     mockPrepareAvatarReplacement.mockResolvedValue({ previousAvatar: null });
     mockCleanupAvatarUpload.mockResolvedValue(true);
@@ -374,6 +390,21 @@ describe("POST /api/user/profile - 头像上传加固", () => {
         thumbnailUrl: "/uploads/avatars/thumbnail/new.webp",
       })
     );
+  });
+
+  it("客户端 MIME 为空时仍按真实图片内容接受上传", async () => {
+    const form = new FormData();
+    form.append("file", new File([new Uint8Array([1, 2, 3])], "avatar.jpg"));
+    const req = new NextRequest(new URL("/api/user/profile", "http://localhost:3000"), {
+      method: "POST",
+      body: form,
+    });
+
+    const res = await POST(req);
+
+    expect(res.status).toBe(200);
+    expect(mockValidateFileBuffer).toHaveBeenCalled();
+    expect(mockProcessAndSaveAvatar).toHaveBeenCalled();
   });
 
   it("超过 5MB 的头像直接返回 413，不进入处理管线", async () => {

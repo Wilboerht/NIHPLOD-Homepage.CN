@@ -21,12 +21,23 @@ describe("resolveSsoAvatar", () => {
     );
   });
 
-  it("其他 https 绝对地址原样返回（如自有 CDN）", () => {
+  it("自有 CDN 原样返回，任意第三方 HTTPS 地址回退默认头像", () => {
+    vi.stubEnv("NEXT_PUBLIC_AVATAR_OSS_HOST", "cdn.example.com");
     const url = "https://cdn.example.com/avatars/a.webp";
     expect(resolveSsoAvatar(url)).toBe(url);
+    expect(resolveSsoAvatar("https://evil.com/avatars/a.webp")).toBe(
+      `https://nihplod.cn${DEFAULT_AVATAR_PATH}`
+    );
   });
 
-  it("历史社交热链、http 与协议相对 URL 回退默认头像", () => {
+  it("开发环境保留配置站点的 HTTP 回环头像地址", () => {
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "http://localhost:3000");
+    expect(resolveSsoAvatar("http://localhost:3000/uploads/avatars/a.webp")).toBe(
+      "http://localhost:3000/uploads/avatars/a.webp"
+    );
+  });
+
+  it("历史社交热链、非回环 HTTP 与协议相对 URL 回退默认头像", () => {
     expect(resolveSsoAvatar("http://thirdwx.qlogo.cn/mmopen/a.png")).toBe(
       `https://nihplod.cn${DEFAULT_AVATAR_PATH}`
     );

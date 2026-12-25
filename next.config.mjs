@@ -6,11 +6,21 @@ const pkg = require("./package.json");
 const aliOssPublicDomain = process.env.ALI_OSS_PUBLIC_DOMAIN?.trim();
 const aliOssBucket = process.env.ALI_OSS_BUCKET?.trim();
 const aliOssRegion = process.env.ALI_OSS_REGION?.trim() || "oss-cn-hangzhou";
+const aliOssPublicHost = (() => {
+  if (!aliOssPublicDomain) return "";
+  try {
+    return new URL(aliOssPublicDomain).host;
+  } catch {
+    return "";
+  }
+})();
+const avatarOssHost =
+  aliOssPublicHost || (aliOssBucket ? `${aliOssBucket}.${aliOssRegion}.aliyuncs.com` : "");
 const allowedRemoteImageHosts = [
   "nihplod.cn",
   "www.nihplod.cn",
-  ...(aliOssPublicDomain ? [aliOssPublicDomain] : []),
-  ...(aliOssBucket ? [`${aliOssBucket}.${aliOssRegion}.aliyuncs.com`] : []),
+  "smart.nihplod.cn",
+  ...(avatarOssHost ? [new URL(`https://${avatarOssHost}`).hostname] : []),
   ...(process.env.NEXT_PUBLIC_APP_URL
     ? [
         (() => {
@@ -22,17 +32,14 @@ const allowedRemoteImageHosts = [
         })(),
       ]
     : []),
-  ...(process.env.NEXT_PUBLIC_WWW_URL
-    ? [
-        (() => {
-          try {
-            return new URL(process.env.NEXT_PUBLIC_WWW_URL).hostname;
-          } catch {
-            return "";
-          }
-        })(),
-      ]
-    : []),
+  ...[process.env.NEXT_PUBLIC_BASE_URL, process.env.NEXT_PUBLIC_WWW_URL].flatMap((raw) => {
+    if (!raw) return [];
+    try {
+      return [new URL(raw).hostname];
+    } catch {
+      return [];
+    }
+  }),
 ].filter((host, index, all) => Boolean(host) && all.indexOf(host) === index);
 
 // 安全头配置
@@ -76,6 +83,7 @@ const nextConfig = {
 
   env: {
     NEXT_PUBLIC_APP_VERSION: pkg.version,
+    NEXT_PUBLIC_AVATAR_OSS_HOST: avatarOssHost,
   },
 
   typescript: {

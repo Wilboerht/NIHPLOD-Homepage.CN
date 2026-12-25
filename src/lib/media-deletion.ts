@@ -103,7 +103,8 @@ export async function processMediaDeletionTasks(limit = 50): Promise<number> {
         await prisma.mediaDeletionTask.delete({ where: { id: task.id } });
         continue;
       }
-      await deleteUploadedFile(task.objectKey);
+      const deleted = await deleteUploadedFile(task.objectKey);
+      if (!deleted) throw new Error("media delete failed");
       await prisma.mediaDeletionTask.delete({ where: { id: task.id } });
       completed += 1;
     } catch (error) {

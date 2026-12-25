@@ -74,6 +74,7 @@ export async function GET(request: NextRequest) {
         status: true,
         membershipLevel: true,
         totalSpent: true,
+        createdAt: true,
         // 子站账户面板展示「密码：已设置/未设置」用（仅布尔语义，不暴露哈希）
         password: true,
       },
@@ -105,6 +106,8 @@ export async function GET(request: NextRequest) {
       response.gender = user.gender ?? null;
       // 是否已设置密码：子站（如测肤站）账户面板据此展示「已设置/未设置」并选择设置/修改表单
       response.has_password = Boolean(user.password);
+      // 主站账号创建时间（UTC ISO 8601）；子站据此展示注册/陪伴时长，不再使用子站本地首次同步时间
+      response.account_created_at = user.createdAt ? user.createdAt.toISOString() : null;
     }
 
     if (scopes.includes("phone")) {
@@ -359,6 +362,8 @@ async function handlePatch(request: NextRequest, method: "PATCH" | "PUT") {
       avatar: true,
       birthday: true,
       gender: true,
+      password: true,
+      createdAt: true,
     } as const;
     const user =
       avatar !== undefined
@@ -429,6 +434,8 @@ async function handlePatch(request: NextRequest, method: "PATCH" | "PUT") {
       // 与 GET 口径一致：未自定义头像时回退默认头像的绝对 URL
       response.avatar = resolveSsoAvatar(user.avatar);
       response.gender = user.gender ?? null;
+      response.has_password = Boolean(user.password);
+      response.account_created_at = user.createdAt ? user.createdAt.toISOString() : null;
     }
     if (scopes.includes("birthday")) {
       response.birthday = user.birthday ? user.birthday.toISOString() : null;

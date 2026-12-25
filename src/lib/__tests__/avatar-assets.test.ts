@@ -101,6 +101,17 @@ describe("头像上传对象", () => {
     });
   });
 
+  it("本地补偿删除返回 false 时也进入重试队列", async () => {
+    mockDeleteUploadedFile.mockResolvedValueOnce(false);
+
+    const ok = await cleanupAvatarUpload({ url: "/uploads/avatars/a.webp" });
+
+    expect(ok).toBe(false);
+    expect(mockMediaTaskCreateMany).toHaveBeenCalledWith({
+      data: [{ objectKey: "/uploads/avatars/a.webp" }],
+    });
+  });
+
   it("OAuth 未绑定上传登记主图、派生图，且不提前标记已绑定", async () => {
     await registerPendingAvatarUpload("user-1", {
       url: "/uploads/avatars/new.webp",
@@ -151,6 +162,25 @@ describe("头像替换", () => {
     expect(tx.avatarAsset.deleteMany).toHaveBeenCalledWith({
       where: { id: { in: ["old", "pending"] } },
     });
+  });
+
+  it("锁内条件不满足时保留当前头像，不登记或删除任何资产", async () => {
+    const tx = replacementTx("/uploads/avatars/custom.webp", [oldAsset]);
+
+    const result = await prepareAvatarReplacement(tx as never, {
+      userId: "user-1",
+      nextAvatar: "/uploads/avatars/mirrored.webp",
+      newUpload: { url: "/uploads/avatars/mirrored.webp" },
+      shouldApply: (current) => current === null,
+    });
+
+    expect(result).toEqual({
+      previousAvatar: "/uploads/avatars/custom.webp",
+      applied: false,
+    });
+    expect(tx.avatarAsset.create).not.toHaveBeenCalled();
+    expect(tx.avatarAsset.deleteMany).not.toHaveBeenCalled();
+    expect(mockEnqueueMediaDeletions).not.toHaveBeenCalled();
   });
 
   it("OAuth 本地相对路径与资料中的绝对 URL 视为同一头像，绑定后不删除", async () => {
@@ -284,6 +314,25 @@ describe("注销头像清理", () => {
     expect(mockDeleteUploadedFile).toHaveBeenCalledTimes(2);
     expect(mockAssetDeleteMany).toHaveBeenCalledWith({ where: { id: { in: ["asset-1"] } } });
     expect(mockMediaTaskCreateMany).not.toHaveBeenCalled();
+  });
+
+  it("删除返回 false 时保留登记并进入重试队列", async () => {
+    mockAssetFindMany.mockResolvedValue([
+      {
+        id: "asset-1",
+        objectKey: "/uploads/avatars/current.webp",
+        derivedUrls: [],
+      },
+    ]);
+    mockDeleteUploadedFile.mockResolvedValue(false);
+
+    const result = await purgeAvatarAssets("user-1");
+
+    expect(result).toEqual({ failed: 1 });
+    expect(mockAssetDeleteMany).not.toHaveBeenCalled();
+    expect(mockMediaTaskCreateMany).toHaveBeenCalledWith({
+      data: [{ objectKey: "/uploads/avatars/current.webp" }],
+    });
   });
 
   it("失败对象保留登记并进入重试队列，本地绝对 URL 转为可删除路径", async () => {

@@ -504,8 +504,9 @@ export async function deleteUploadedFile(url: string): Promise<boolean> {
 
       if (existsSync(filepath)) {
         unlinkSync(filepath);
-        return true;
       }
+      // 本地文件不存在视为幂等成功；路径非法、存储不受支持等 false 仍由调用方重试。
+      return true;
     }
 
     return false;

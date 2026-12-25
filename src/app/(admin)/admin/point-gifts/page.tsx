@@ -92,6 +92,7 @@ interface RedemptionItem {
   waybillNo: string | null;
   createdAt: string;
   fulfillableAt: string;
+  protectionDays?: number;
   protectionActive: boolean;
   fulfilledAt: string | null;
   completedAt: string | null;
@@ -1371,7 +1372,7 @@ function AdminPointGiftsContent() {
         description={
           fulfillTarget?.mode === "fulfill"
             ? fulfillTarget.redemption.protectionActive
-              ? `订单处于 7 天履约保护期，预计 ${formatDateTime(fulfillTarget.redemption.fulfillableAt)} 后可发货。`
+              ? `订单处于 ${fulfillTarget.redemption.protectionDays ?? 0} 天履约保护期，预计 ${formatDateTime(fulfillTarget.redemption.fulfillableAt)} 后可发货。`
               : "确认已发出该礼品？可选填顺丰运单号，填写后用户可查看物流轨迹。"
             : "填写或更新顺丰运单号（留空并保存可清除）。"
         }

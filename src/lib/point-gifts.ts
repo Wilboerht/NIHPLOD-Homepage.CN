@@ -22,7 +22,7 @@ import { beginAuditLog, finishAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { enqueueNotification } from "@/lib/notification-outbox";
 import { recordRedemptionEvent } from "@/lib/redemption-state-machine";
-import { getRedemptionFulfillableAt } from "@/lib/redemption-protection";
+import { getRedemptionFulfillableAt, getRedemptionProtectionDays } from "@/lib/redemption-protection";
 import { consumeDirectLimitTx } from "@/lib/admin-direct-limits";
 
 /** 可兑换产品（产品库标记 + 已发布），按产品排序；字段供列表卡片与产品详情抽屉共用 */
@@ -390,6 +390,7 @@ export async function fulfillRedemption(params: {
     | "FULFILL_PROTECTION_ACTIVE";
   available?: number;
   fulfillableAt?: string;
+  protectionDays?: number;
 }> {
   const { redemptionId, adminId, waybillNo } = params;
 
@@ -419,6 +420,7 @@ export async function fulfillRedemption(params: {
           ok: false,
           code: "FULFILL_PROTECTION_ACTIVE" as const,
           fulfillableAt: fulfillableAt.toISOString(),
+          protectionDays: getRedemptionProtectionDays(),
         };
       }
 

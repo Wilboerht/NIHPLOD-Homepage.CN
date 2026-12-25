@@ -414,7 +414,7 @@ code_challenge 通过 SHA-256 哈希计算。回调时 SDK 自动完成 verifier
 示例：商城项目 `"openid profile phone"`，论坛项目 `"openid profile"`。
 需要账户中心/安全中心能力的项目按需追加 `security:manage phone:write account:delete password:write`，不要直接复用 `profile:write`。
 
-> ⚠️ `profile` scope 的 userinfo 响应还包含 `gender`（未设置为 null）与 `has_password`（是否已设置密码的布尔值），`birthday` scope 返回 `birthday`。
+> ⚠️ `profile` scope 的 userinfo 响应还包含 `gender`（未设置为 null）、`has_password`（是否已设置密码的布尔值）与 `account_created_at`（主站账号创建时间，UTC ISO 8601 字符串），`birthday` scope 返回 `birthday`。`/api/oauth/membership` 同时返回 `accountCreatedAt`，两者同源。
 
 > ⚠️ userinfo 会同时返回两个手机号 claim：OIDC 标准的 `phone_number` 与兼容保留的 `phone`（两者内容一致，均**脱敏**，如 `138****8000`）。新接入的子项目请使用 `phone_number`；无法通过 SSO 获取明文手机号。id_token 中的手机号 claim 仍为 `phone`。
 

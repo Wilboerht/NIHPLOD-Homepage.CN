@@ -128,7 +128,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
             : result.code === "USER_INACTIVE"
               ? "用户账号已注销/冻结，不能履约"
               : result.code === "FULFILL_PROTECTION_ACTIVE"
-                ? `订单仍在 7 天履约保护期内，请于 ${result.fulfillableAt ? new Date(result.fulfillableAt).toLocaleString("zh-CN") : "期满后"} 再发货`
+                ? `订单仍在 ${result.protectionDays ?? 0} 天履约保护期内，请于 ${result.fulfillableAt ? new Date(result.fulfillableAt).toLocaleString("zh-CN") : "期满后"} 再发货`
                 : "兑换记录不存在";
       return NextResponse.json(
         { success: false, error: { code: result.code, message } },

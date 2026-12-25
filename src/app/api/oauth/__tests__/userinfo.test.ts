@@ -184,6 +184,35 @@ describe("GET /api/oauth/userinfo", () => {
     expect(body.birthday).toBeUndefined();
   });
 
+  it("scope 含 profile 时返回 has_password 与 account_created_at", async () => {
+    mockVerifyOAuthAccessToken.mockResolvedValue({
+      id: "user-1",
+      client_id: "test-client",
+      scope: "openid profile",
+    });
+    mockUserFindUnique.mockResolvedValue({
+      id: "user-1",
+      phone: "13812341234",
+      nickname: "测试用户",
+      avatar: null,
+      birthday: null,
+      gender: "female",
+      status: "ACTIVE",
+      membershipLevel: "GOLD",
+      password: "hashed-password",
+      createdAt: new Date("2024-03-01T08:00:00.000Z"),
+    });
+    const req = new Request("http://localhost/api/oauth/userinfo", {
+      headers: { Authorization: "Bearer valid-token" },
+    });
+    const res = await GET(req as unknown as NextRequest);
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.has_password).toBe(true);
+    expect(body.account_created_at).toBe("2024-03-01T08:00:00.000Z");
+    expect(body.gender).toBe("female");
+  });
+
   it("scope 含 birthday 时返回 ISO 8601 格式生日", async () => {
     mockVerifyOAuthAccessToken.mockResolvedValue({
       id: "user-1",

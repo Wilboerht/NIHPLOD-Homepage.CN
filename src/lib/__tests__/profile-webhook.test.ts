@@ -69,7 +69,7 @@ import {
 
 const PROFILE = {
   nickname: "新昵称",
-  avatar: "https://cdn.example.com/a.png",
+  avatar: "https://nihplod.cn/uploads/avatars/a.webp",
   birthday: null,
   gender: "female" as const,
 };

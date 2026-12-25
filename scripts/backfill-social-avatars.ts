@@ -28,7 +28,8 @@ async function main(): Promise<void> {
   const { prisma } = await import("@/lib/prisma");
   const { isSocialAvatarUrl } = await import("@/lib/avatar-url");
   const { cleanupAvatarUpload, prepareAvatarReplacement } = await import("@/lib/avatar-assets");
-  const { mirrorSocialAvatarForLogin } = await import("@/lib/social-avatar");
+  const { mirrorSocialAvatarForLogin, shouldAdoptMirroredAvatar } =
+    await import("@/lib/social-avatar");
 
   try {
     const candidates: { id: string; avatar: string }[] = [];
@@ -69,6 +70,7 @@ async function main(): Promise<void> {
     }
 
     let mirrored = 0;
+    let preserved = 0;
     let failed = 0;
     for (const user of candidates) {
       const upload = await mirrorSocialAvatarForLogin(user.avatar, user.avatar, "social");
@@ -77,15 +79,23 @@ async function main(): Promise<void> {
         continue;
       }
       try {
-        await prisma.$transaction(async (tx) => {
-          await prepareAvatarReplacement(tx, {
+        const applied = await prisma.$transaction(async (tx) => {
+          const replacement = await prepareAvatarReplacement(tx, {
             userId: user.id,
             nextAvatar: upload.url,
             newUpload: upload,
             allowInactive: true,
+            shouldApply: shouldAdoptMirroredAvatar,
           });
+          if (!replacement.applied) return false;
           await tx.user.update({ where: { id: user.id }, data: { avatar: upload.url } });
+          return true;
         });
+        if (!applied) {
+          await cleanupAvatarUpload(upload);
+          preserved += 1;
+          continue;
+        }
         mirrored += 1;
       } catch (error) {
         await cleanupAvatarUpload(upload);
@@ -96,7 +106,7 @@ async function main(): Promise<void> {
 
     console.log(
       JSON.stringify(
-        { mode: "apply", scanned, candidates: candidates.length, mirrored, failed },
+        { mode: "apply", scanned, candidates: candidates.length, mirrored, preserved, failed },
         null,
         2
       )

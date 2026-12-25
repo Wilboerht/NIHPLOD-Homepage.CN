@@ -77,7 +77,7 @@ export async function uploadToOSS(buffer: Buffer, objectName: string, type: stri
  * @param urls 文件的完整 URL 或 objectName 列表
  */
 export async function deleteOSSFiles(urls: string[]) {
-  if (!ossClient) return;
+  if (!ossClient) throw new Error("阿里云 OSS 未配置，无法删除文件");
 
   try {
     // 提取 objectName

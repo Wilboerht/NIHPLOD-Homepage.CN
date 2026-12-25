@@ -91,6 +91,19 @@ describe("媒体删除任务 - 头像引用保护", () => {
     expect(completed).toBe(1);
   });
 
+  it("删除返回 false 时保留任务并安排重试", async () => {
+    mocks.deleteFile.mockResolvedValue(false);
+
+    const completed = await processMediaDeletionTasks();
+
+    expect(mocks.taskDelete).not.toHaveBeenCalled();
+    expect(mocks.taskUpdate).toHaveBeenCalledWith({
+      where: { id: "task-1" },
+      data: expect.objectContaining({ attempts: 1, lastError: "media delete failed" }),
+    });
+    expect(completed).toBe(0);
+  });
+
   it("非头像对象不查询用户头像引用", async () => {
     mocks.taskFindMany.mockResolvedValue([
       {

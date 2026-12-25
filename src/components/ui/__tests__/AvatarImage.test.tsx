@@ -18,13 +18,14 @@ describe("AvatarImage", () => {
     expect(img?.getAttribute("src")).toMatch(/\/images\/default-avatar-warm\.svg$/);
   });
 
-  it("自有域名/站内路径正常渲染", () => {
-    expect(renderAvatar("/uploads/avatars/a.webp")?.getAttribute("src")).toMatch(
-      /\/uploads\/avatars\/a\.webp$/
-    );
-    expect(renderAvatar("https://nihplod.cn/uploads/a.webp")?.getAttribute("src")).toBe(
-      "https://nihplod.cn/uploads/a.webp"
-    );
+  it("自有域名/站内路径使用响应式优化，并限制头像展示尺寸", () => {
+    const local = renderAvatar("/uploads/avatars/a.webp");
+    expect(new URL(local!.src).searchParams.get("url")).toBe("/uploads/avatars/a.webp");
+    expect(local?.getAttribute("sizes")).toBe("96px");
+    expect(local?.getAttribute("srcset")).toContain("w=64");
+
+    const remote = renderAvatar("https://nihplod.cn/uploads/a.webp");
+    expect(new URL(remote!.src).searchParams.get("url")).toBe("https://nihplod.cn/uploads/a.webp");
   });
 
   it("无头像时渲染默认头像", () => {

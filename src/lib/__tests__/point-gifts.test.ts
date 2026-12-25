@@ -475,24 +475,23 @@ describe("fulfillRedemption 履约", () => {
     expect(mockUpdateMany).not.toHaveBeenCalled();
   });
 
-  it("兑换后未满 7 天：保护期内拒绝履约并返回可履约时间", async () => {
-    const createdAt = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+  it("刚兑换的订单可立即履约（无发货前保护期）", async () => {
     mockFindUnique.mockResolvedValue({
       id: "r1",
       status: "PENDING",
       userId: "user-1",
-      createdAt,
+      createdAt: new Date(Date.now() - 1000),
       user: { status: "ACTIVE" },
     });
+    mockUpdateMany.mockResolvedValue({ count: 1 });
 
     const result = await fulfillRedemption({ redemptionId: "r1", adminId: "admin-1" });
 
-    expect(result).toEqual({
-      ok: false,
-      code: "FULFILL_PROTECTION_ACTIVE",
-      fulfillableAt: new Date(createdAt.getTime() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    expect(result).toEqual({ ok: true });
+    expect(mockBalanceFind).toHaveBeenCalled();
+    expect(mockUpdateMany).toHaveBeenCalledWith({
+      where: { id: "r1", status: "PENDING" },
+      data: { status: "FULFILLED", fulfilledAt: expect.any(Date) },
     });
-    expect(mockUpdateMany).not.toHaveBeenCalled();
-    expect(mockBalanceFind).not.toHaveBeenCalled();
   });
 });

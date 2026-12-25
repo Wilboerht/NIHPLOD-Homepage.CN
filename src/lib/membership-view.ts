@@ -25,6 +25,7 @@ export async function getMembershipView(userId: string) {
       id: true,
       membershipLevel: true,
       totalSpent: true,
+      createdAt: true,
     },
   });
 
@@ -54,6 +55,7 @@ export async function getMembershipView(userId: string) {
     membershipLevel: user.membershipLevel,
     memberId: user.id.slice(0, 8).toUpperCase(),
     totalSpent: user.totalSpent,
+    accountCreatedAt: user.createdAt ? user.createdAt.toISOString() : null,
     currentLevel,
     nextLevel: nextLevel
       ? {

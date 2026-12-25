@@ -29,7 +29,11 @@ import {
 import { saveRefreshToken, extractDeviceInfo } from "@/lib/auth-security";
 import { findUserByIdentity, findUserByUnionId, upsertIdentity } from "@/lib/external-identity";
 import { prepareAvatarReplacement } from "@/lib/avatar-assets";
-import { discardMirroredAvatar, mirrorSocialAvatarForLogin } from "@/lib/social-avatar";
+import {
+  discardMirroredAvatar,
+  mirrorSocialAvatarForLogin,
+  shouldAdoptMirroredAvatar,
+} from "@/lib/social-avatar";
 import { apiConsole } from "@/lib/logger";
 import { logAuthEvent } from "@/lib/auth-logger";
 import { getClientIP } from "@/lib/client-ip";
@@ -182,16 +186,20 @@ export async function GET(request: NextRequest) {
         user.avatar,
         PROVIDER
       );
-      const nextAvatar = mirroredAvatar ? mirroredAvatar.url : user.avatar;
+      let nextAvatar = mirroredAvatar ? mirroredAvatar.url : user.avatar;
+      let mirroredAvatarUsed = false;
       try {
         await prisma.$transaction(async (tx) => {
           if (mirroredAvatar) {
-            await prepareAvatarReplacement(tx, {
+            const replacement = await prepareAvatarReplacement(tx, {
               userId: user!.id,
               nextAvatar: mirroredAvatar.url,
               newUpload: mirroredAvatar,
               allowInactive: true,
+              shouldApply: shouldAdoptMirroredAvatar,
             });
+            mirroredAvatarUsed = replacement.applied;
+            nextAvatar = replacement.applied ? mirroredAvatar.url : replacement.previousAvatar;
           }
           await tx.user.update({
             where: { id: user!.id },
@@ -212,6 +220,9 @@ export async function GET(request: NextRequest) {
       } catch (error) {
         await discardMirroredAvatar(mirroredAvatar);
         throw error;
+      }
+      if (mirroredAvatar && !mirroredAvatarUsed) {
+        await discardMirroredAvatar(mirroredAvatar);
       }
 
       // 签发双 Token（access 携带 jti，登出即失效自动生效）

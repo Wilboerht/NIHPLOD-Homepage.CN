@@ -7,12 +7,17 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";
 
+const mockTxUserUpdate = vi.hoisted(() => vi.fn());
+const mockPrepareAvatarReplacement = vi.hoisted(() => vi.fn());
+const mockMirrorSocialAvatar = vi.hoisted(() => vi.fn());
+const mockDiscardMirroredAvatar = vi.hoisted(() => vi.fn());
+
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     oAuthClient: { findMany: vi.fn() },
     user: { findFirst: vi.fn() },
     $transaction: vi.fn((cb: (tx: unknown) => unknown) =>
-      cb({ user: { update: vi.fn().mockResolvedValue({}) } })
+      cb({ user: { update: mockTxUserUpdate } })
     ),
   },
 }));
@@ -45,6 +50,19 @@ vi.mock("@/lib/auth-security", () => ({
 vi.mock("@/lib/external-identity", () => ({
   upsertIdentity: vi.fn().mockResolvedValue(undefined),
 }));
+
+vi.mock("@/lib/avatar-assets", () => ({
+  prepareAvatarReplacement: mockPrepareAvatarReplacement,
+}));
+
+vi.mock("@/lib/social-avatar", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/social-avatar")>();
+  return {
+    ...actual,
+    mirrorSocialAvatarForLogin: mockMirrorSocialAvatar,
+    discardMirroredAvatar: mockDiscardMirroredAvatar,
+  };
+});
 
 vi.mock("@/lib/auth", () => ({
   checkUserStatus: vi.fn().mockResolvedValue({ valid: true }),
@@ -101,6 +119,8 @@ function createRequest(callback: string = SUBSITE): NextRequest {
 describe("GET /api/auth/wechat/callback 子站 exchange token 重定向", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockTxUserUpdate.mockResolvedValue({});
+    mockDiscardMirroredAvatar.mockResolvedValue(undefined);
     // 子站域名在 OAuth client 白名单内（防开放重定向校验通过）
     mockOAuthClientFindMany.mockResolvedValue([{ redirectUris: [`${SUBSITE}/cb`] }]);
   });
@@ -146,6 +166,33 @@ describe("GET /api/auth/wechat/callback 子站 exchange token 重定向", () => 
     expect(hash.get("wechat_exchange_token")).toBe("exchange-token");
     // 关键断言：禁止通过 Referer 向子站第三方资源泄露含 token 的 URL
     expect(res.headers.get("referrer-policy")).toBe("no-referrer");
+  });
+
+  it("镜像期间出现自定义头像时保留新头像并丢弃镜像", async () => {
+    const customAvatar = "/uploads/avatars/custom.webp";
+    const mirrored = { url: "/uploads/avatars/mirrored.webp" };
+    mockUserFindFirst.mockResolvedValue({
+      id: "user-1",
+      phone: "13800138000",
+      wechatUnionId: "unionid-123",
+      nickname: "用户",
+      avatar: null,
+    });
+    mockMirrorSocialAvatar.mockResolvedValue(mirrored);
+    mockPrepareAvatarReplacement.mockImplementation(
+      async (_tx: unknown, params: { shouldApply: (current: string | null) => boolean }) => ({
+        previousAvatar: customAvatar,
+        applied: params.shouldApply(customAvatar),
+      })
+    );
+
+    const res = await GET(createRequest());
+
+    expect(res.status).toBe(302);
+    expect(mockTxUserUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ avatar: customAvatar }) })
+    );
+    expect(mockDiscardMirroredAvatar).toHaveBeenCalledWith(mirrored);
   });
 
   it("新用户需绑定：302 携带 exchange token，且带 Referrer-Policy: no-referrer", async () => {

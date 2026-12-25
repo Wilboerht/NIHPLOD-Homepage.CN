@@ -103,6 +103,7 @@ describe("GET /api/oauth/membership", () => {
       id: "cm1234567890abc",
       membershipLevel: "GOLD",
       totalSpent: 6800,
+      createdAt: new Date("2024-01-02T03:04:05.000Z"),
       status: "ACTIVE",
     });
 
@@ -114,6 +115,7 @@ describe("GET /api/oauth/membership", () => {
     expect(body.membershipLevel).toBe("GOLD");
     expect(body.memberId).toBe("CM123456");
     expect(body.totalSpent).toBe(6800);
+    expect(body.accountCreatedAt).toBe("2024-01-02T03:04:05.000Z");
     expect(body.currentLevel).toEqual(expect.objectContaining({ level: "GOLD", name: "金卡会员" }));
     expect(body.nextLevel).toEqual(
       expect.objectContaining({ level: "DIAMOND", spentNeeded: 3200 })

@@ -331,6 +331,22 @@ export function ProfilePanel() {
     }
   };
 
+  const handleResetAvatar = async () => {
+    setAvatarError("");
+    setUploadingAvatar(true);
+    try {
+      await apiPut("/api/user/profile", { avatar: "" });
+      await refreshUser();
+      showSuccess("已恢复默认头像");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "恢复默认头像失败，请稍后重试";
+      setAvatarError(message);
+      showError(message);
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
   /**
    * 头像上传：浏览器端先压缩（>1MB 时），再走服务端统一处理
    * （/api/user/profile → sharp 512px WebP），减少移动端上传流量与等待时间。
@@ -341,11 +357,6 @@ export function ProfilePanel() {
 
     // 重置 input 值，允许重复选同一文件
     e.target.value = "";
-
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      setAvatarError("仅支持 JPG、PNG、WebP 格式");
-      return;
-    }
 
     if (file.size > 5 * 1024 * 1024) {
       setAvatarError("图片大小不能超过 5MB");
@@ -416,6 +427,8 @@ export function ProfilePanel() {
               type="button"
               onClick={() => fileInputRef.current?.click()}
               disabled={uploadingAvatar}
+              aria-label="更换头像"
+              aria-busy={uploadingAvatar}
               className="absolute inset-0 flex cursor-pointer items-center justify-center rounded-full bg-black/0 transition-all disabled:cursor-wait group-hover:bg-black/30"
             >
               {uploadingAvatar ? (
@@ -439,19 +452,30 @@ export function ProfilePanel() {
             <p className="text-sm font-medium text-stone-800">
               {user.nickname || `用户${user.phone?.slice(-4)}`}
             </p>
-            <button
-              onClick={() => fileInputRef.current?.click()}
-              disabled={uploadingAvatar}
-              className="mt-1 text-xs text-stone-400 transition-colors hover:text-stone-800"
-            >
-              {uploadingAvatar ? "上传中..." : "点击更换头像"}
-            </button>
+            <div className="mt-1 flex items-center gap-3">
+              <button
+                onClick={() => fileInputRef.current?.click()}
+                disabled={uploadingAvatar}
+                className="text-xs text-stone-400 transition-colors hover:text-stone-800"
+              >
+                {uploadingAvatar ? "处理中..." : "点击更换头像"}
+              </button>
+              {user.avatar && (
+                <button
+                  onClick={() => void handleResetAvatar()}
+                  disabled={uploadingAvatar}
+                  className="text-xs text-stone-400 transition-colors hover:text-stone-800"
+                >
+                  恢复默认
+                </button>
+              )}
+            </div>
           </div>
         </div>
 
         {/* 头像上传错误提示 */}
         {avatarError && (
-          <p className="mb-6 border-l-2 border-red-200 pl-3 text-xs text-stone-500">
+          <p role="alert" className="mb-6 border-l-2 border-red-200 pl-3 text-xs text-stone-500">
             {avatarError}
           </p>
         )}

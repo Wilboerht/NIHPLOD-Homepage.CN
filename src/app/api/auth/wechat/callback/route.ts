@@ -29,7 +29,11 @@ import { saveRefreshToken, extractDeviceInfo } from "@/lib/auth-security";
 import { upsertIdentity } from "@/lib/external-identity";
 import { prepareAvatarReplacement } from "@/lib/avatar-assets";
 import { resolveSsoAvatar } from "@/lib/default-avatar";
-import { discardMirroredAvatar, mirrorSocialAvatarForLogin } from "@/lib/social-avatar";
+import {
+  discardMirroredAvatar,
+  mirrorSocialAvatarForLogin,
+  shouldAdoptMirroredAvatar,
+} from "@/lib/social-avatar";
 import { signWechatBindToken, signWechatExchangeToken } from "@/lib/jwt";
 import { apiConsole } from "@/lib/logger";
 import { logAuthEvent } from "@/lib/auth-logger";
@@ -359,16 +363,20 @@ export async function GET(request: NextRequest) {
         user.avatar,
         "wechat"
       );
-      const nextAvatar = mirroredAvatar ? mirroredAvatar.url : user.avatar;
+      let nextAvatar = mirroredAvatar ? mirroredAvatar.url : user.avatar;
+      let mirroredAvatarUsed = false;
       try {
         await prisma.$transaction(async (tx) => {
           if (mirroredAvatar) {
-            await prepareAvatarReplacement(tx, {
+            const replacement = await prepareAvatarReplacement(tx, {
               userId: user.id,
               nextAvatar: mirroredAvatar.url,
               newUpload: mirroredAvatar,
               allowInactive: true,
+              shouldApply: shouldAdoptMirroredAvatar,
             });
+            mirroredAvatarUsed = replacement.applied;
+            nextAvatar = replacement.applied ? mirroredAvatar.url : replacement.previousAvatar;
           }
           await tx.user.update({
             where: { id: user.id },
@@ -391,6 +399,9 @@ export async function GET(request: NextRequest) {
       } catch (error) {
         await discardMirroredAvatar(mirroredAvatar);
         throw error;
+      }
+      if (mirroredAvatar && !mirroredAvatarUsed) {
+        await discardMirroredAvatar(mirroredAvatar);
       }
 
       // 子站场景：通过 URL 传递一次性 exchange token，由子站完成本地 Cookie/session 写入

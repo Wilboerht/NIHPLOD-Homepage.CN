@@ -42,7 +42,8 @@ export function UserAvatar({ src, name, size = "sm", className }: UserAvatarProp
           width={dimension.px}
           height={dimension.px}
           className="h-full w-full object-cover"
-          unoptimized
+          sizes={`${dimension.px}px`}
+          unoptimized={src.startsWith("http://")}
           onError={() => setFailedSrc(src)}
         />
       ) : (

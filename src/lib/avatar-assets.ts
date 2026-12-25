@@ -46,8 +46,7 @@ export async function cleanupAvatarUpload(upload: AvatarUploadRefs): Promise<boo
   for (const objectKey of getAvatarObjectKeys(upload)) {
     try {
       const deleted = await deleteUploadedFile(objectKey);
-      if (!deleted && !objectKey.startsWith("/uploads/")) {
-        // OSS / 未知对象删除失败：进入重试队列，避免仅写日志后永久残留
+      if (!deleted) {
         failedKeys.push(objectKey);
       }
     } catch (error) {
@@ -87,9 +86,10 @@ export async function prepareAvatarReplacement(
     nextAvatar: string | null;
     newUpload?: AvatarUploadRefs;
     allowInactive?: boolean;
+    shouldApply?: (currentAvatar: string | null) => boolean;
   }
-): Promise<{ previousAvatar: string | null }> {
-  const { userId, nextAvatar, newUpload, allowInactive = false } = params;
+): Promise<{ previousAvatar: string | null; applied: boolean }> {
+  const { userId, nextAvatar, newUpload, allowInactive = false, shouldApply } = params;
   await tx.$queryRaw`SELECT id FROM "User" WHERE id = ${userId} FOR UPDATE`;
   const user = await tx.user.findUnique({
     where: { id: userId },
@@ -97,6 +97,9 @@ export async function prepareAvatarReplacement(
   });
   if (!user || (user.status !== "ACTIVE" && !(allowInactive && user.status !== "DELETED"))) {
     throw new Error("AVATAR_USER_NOT_ACTIVE");
+  }
+  if (shouldApply && !shouldApply(user.avatar)) {
+    return { previousAvatar: user.avatar, applied: false };
   }
 
   if (newUpload) {
@@ -139,7 +142,7 @@ export async function prepareAvatarReplacement(
     });
   }
 
-  return { previousAvatar: user.avatar };
+  return { previousAvatar: user.avatar, applied: true };
 }
 
 export async function purgeAvatarAssets(userId: string): Promise<{ failed: number }> {
@@ -155,7 +158,11 @@ export async function purgeAvatarAssets(userId: string): Promise<{ failed: numbe
 
   for (const objectKey of objectKeys) {
     try {
-      await deleteUploadedFile(normalizeLocalAvatarUrl(objectKey));
+      const deleted = await deleteUploadedFile(normalizeLocalAvatarUrl(objectKey));
+      if (!deleted) {
+        failedKeys.add(objectKey);
+        apiConsole.warn(`[AvatarAsset] 注销删除未完成: ${objectKey}`);
+      }
     } catch (error) {
       failedKeys.add(objectKey);
       apiConsole.warn(`[AvatarAsset] 注销删除失败: ${objectKey}`, error);

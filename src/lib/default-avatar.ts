@@ -8,7 +8,7 @@
  */
 import { getIssuer } from "./oauth-constants";
 import { DEFAULT_AVATAR_PATH } from "./avatar-constants";
-import { isInternalAvatarPath, isSocialAvatarUrl } from "./avatar-url";
+import { isAllowedAvatarUrl, isInternalAvatarPath, isSocialAvatarUrl } from "./avatar-url";
 
 export { DEFAULT_AVATAR_PATH };
 
@@ -16,20 +16,14 @@ export { DEFAULT_AVATAR_PATH };
  * SSO 对外输出头像 claim：
  * - 未设置 → 默认头像绝对 URL
  * - 站内相对路径 → 补全绝对 URL（子站跨域可直接加载）
- * - 历史社交热链 / http / 协议相对 URL → 回退默认头像（避免子站渲染不可信外链）
- * - 其他 https 绝对地址（如自有 CDN）原样透传
+ * - 历史社交热链、非白名单域 / 非法 URL → 回退默认头像
+ * - 自有 OSS/CDN 绝对地址原样透传；开发环境允许 HTTP 回环地址
  */
 export function resolveSsoAvatar(avatar: string | null): string {
   const issuer = getIssuer();
   const fallback = `${issuer}${DEFAULT_AVATAR_PATH}`;
   if (!avatar) return fallback;
   if (isInternalAvatarPath(avatar)) return `${issuer}${avatar}`;
-  try {
-    const url = new URL(avatar);
-    if (url.protocol !== "https:") return fallback;
-  } catch {
-    return fallback;
-  }
-  if (isSocialAvatarUrl(avatar)) return fallback;
+  if (isSocialAvatarUrl(avatar) || !isAllowedAvatarUrl(avatar)) return fallback;
   return avatar;
 }
