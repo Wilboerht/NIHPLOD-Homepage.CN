@@ -7,7 +7,7 @@ export const pcBtnClass =
 
 /** 移动端输入框通用样式 */
 export const mobileInputBase =
-  "bg-transparent border-0 border-b border-brand-charcoal/25 rounded-none py-3 px-0 text-base tracking-wide text-brand-charcoal placeholder:text-brand-charcoal/70 placeholder:text-sm placeholder:tracking-wider focus:outline-none focus:border-brand-primary focus-visible:ring-2 focus-visible:ring-brand-primary/15 focus-visible:ring-offset-4 transition-colors";
+  "bg-transparent border-0 border-b border-brand-charcoal/25 rounded-none py-2.5 px-0 text-base tracking-wide text-brand-charcoal placeholder:text-brand-charcoal/70 placeholder:text-sm placeholder:tracking-wider focus:outline-none focus:border-brand-primary focus-visible:ring-2 focus-visible:ring-brand-primary/15 focus-visible:ring-offset-4 transition-colors";
 
 export const mobileInputClass = `w-full ${mobileInputBase}`;
 export const mobileInputFlexClass = `flex-1 ${mobileInputBase}`;
@@ -21,7 +21,7 @@ export const pcInputErrorClass =
 
 /** 移动端输入框错误态（下划线变红） */
 export const mobileInputErrorBase =
-  "bg-transparent border-0 border-b border-red-400/70 rounded-none py-3 px-0 text-base tracking-wide text-brand-charcoal placeholder:text-brand-charcoal/70 placeholder:text-sm placeholder:tracking-wider focus:outline-none focus:border-red-500/70 transition-colors";
+  "bg-transparent border-0 border-b border-red-400/70 rounded-none py-2.5 px-0 text-base tracking-wide text-brand-charcoal placeholder:text-brand-charcoal/70 placeholder:text-sm placeholder:tracking-wider focus:outline-none focus:border-red-500/70 transition-colors";
 
 export const mobileInputErrorClass = `w-full ${mobileInputErrorBase}`;
 export const mobileInputErrorFlexClass = `flex-1 ${mobileInputErrorBase}`;

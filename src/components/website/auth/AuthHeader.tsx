@@ -12,7 +12,7 @@ export function AuthHeader({ variant, title, description, context }: AuthHeaderP
   const mobile = variant === "mobile";
 
   return (
-    <div className={cn("text-center", mobile ? "mb-6" : "mb-10")}>
+    <div className={cn("text-center", mobile ? "mb-4" : "mb-10")}>
       <div className="flex justify-center">
         <Image
           src="/images/NIHPLOD-logo.svg"
@@ -30,8 +30,8 @@ export function AuthHeader({ variant, title, description, context }: AuthHeaderP
       )}
       <h1
         className={cn(
-          "mt-5 font-light tracking-[0.15em] text-brand-charcoal",
-          mobile ? "text-2xl" : "text-[2rem]"
+          "font-light tracking-[0.15em] text-brand-charcoal",
+          mobile ? "mt-4 text-2xl" : "mt-5 text-[2rem]"
         )}
       >
         {title}

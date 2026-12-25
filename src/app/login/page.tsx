@@ -1541,7 +1541,7 @@ function LoginPageContent() {
               </div>
 
               <div className="auth-scroll flex flex-1 flex-col overflow-y-auto overscroll-contain">
-                <main className="flex min-h-full flex-col px-6 before:flex-[1_0_1rem] before:content-[''] after:flex-[1_0_0] after:content-['']">
+                <main className="flex min-h-full flex-col px-6 before:flex-[1_0_0] before:content-[''] after:flex-[1_0_0] after:content-['']">
                   <AnimatePresence mode="wait">
                     <m.div
                       key={authSuccess ? "auth-success" : mode}

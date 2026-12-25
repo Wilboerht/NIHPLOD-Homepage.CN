@@ -326,7 +326,7 @@ export function LoginForm({
   // Mobile layout
   return (
     <div className="flex flex-col gap-8">
-      <form id="mobile-login-form" onSubmit={onSubmit} className="w-full space-y-5">
+      <form id="mobile-login-form" onSubmit={onSubmit} className="w-full space-y-4">
         <AuthFormNotice message={notice} tone="success" />
         <div>
           <input

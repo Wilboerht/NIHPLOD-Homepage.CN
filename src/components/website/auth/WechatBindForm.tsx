@@ -171,7 +171,7 @@ export function WechatBindForm({
   // Mobile
   return (
     <div className="flex flex-col gap-8">
-      <form onSubmit={onSubmit} className="w-full space-y-5">
+      <form onSubmit={onSubmit} className="w-full space-y-4">
         <div>
           <input
             type="tel"

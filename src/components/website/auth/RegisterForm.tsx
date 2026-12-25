@@ -234,7 +234,7 @@ export function RegisterForm({
   // Mobile
   return (
     <div className="flex flex-col gap-8">
-      <form onSubmit={onSubmit} className="w-full space-y-5">
+      <form onSubmit={onSubmit} className="w-full space-y-4">
         <div>
           {/* 姓名后端为 optional，前端不强制必填（与后端对齐） */}
           <input

@@ -238,7 +238,7 @@ export function ForgotPasswordForm({
       transition={{ duration: 0.5, ease: [0.8, 0, 0.13, 1] }}
       className="flex flex-col"
     >
-      <div className="space-y-5">
+      <div className="space-y-4">
         {mobileForgotStep === "phone" && (
           <div className="space-y-6">
             <div>
