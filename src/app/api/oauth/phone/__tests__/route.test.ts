@@ -21,6 +21,7 @@ const mocks = vi.hoisted(() => ({
   smsUpdateMany: vi.fn(),
   smsCreate: vi.fn(),
   smsCount: vi.fn(),
+  smsDeleteMany: vi.fn(),
   verifySmsCodeWithLimit: vi.fn(),
   recordSmsCodeFailure: vi.fn(),
   sendLoginCode: vi.fn(),
@@ -53,6 +54,7 @@ vi.mock("@/lib/prisma", () => {
       create: mocks.smsCreate,
       updateMany: mocks.smsUpdateMany,
       count: mocks.smsCount,
+      deleteMany: mocks.smsDeleteMany,
     },
     $transaction: vi.fn(),
   };
@@ -131,7 +133,7 @@ describe("OAuth 换绑手机号", () => {
     mocks.smsFindFirst.mockResolvedValue(null);
     mocks.smsUpdateMany.mockResolvedValue({ count: 1 });
     mocks.smsCount.mockResolvedValue(0);
-    mocks.smsCreate.mockResolvedValue({});
+    mocks.smsCreate.mockResolvedValue({ id: "sms-new" });
     mocks.verifySmsCodeWithLimit.mockReturnValue(true);
     mocks.sendLoginCode.mockResolvedValue({ success: true });
     mocks.sendPhoneChangedNotification.mockResolvedValue(undefined);

@@ -6,25 +6,41 @@ interface AuthHeaderProps {
   title: string;
   description?: string;
   context?: React.ReactNode;
+  /** 移动端由顶部栏承载 Logo 时隐藏本组件内 Logo */
+  hideLogo?: boolean;
 }
 
-export function AuthHeader({ variant, title, description, context }: AuthHeaderProps) {
+export function AuthHeader({
+  variant,
+  title,
+  description,
+  context,
+  hideLogo = false,
+}: AuthHeaderProps) {
   const mobile = variant === "mobile";
 
   if (mobile) {
     return (
       <div className="mb-5 text-center">
-        <div className="flex justify-center">
-          <Image
-            src="/images/NIHPLOD-logo.svg"
-            alt="NIHPLOD"
-            width={96}
-            height={27}
-            className="h-[27px] w-auto object-contain"
-            priority
-          />
-        </div>
-        <h1 className="mt-4 text-[22px] font-light leading-tight tracking-[0.12em] text-brand-charcoal">
+        {!hideLogo && (
+          <div className="flex justify-center">
+            <Image
+              src="/images/NIHPLOD-logo.svg"
+              alt="NIHPLOD"
+              width={120}
+              height={30}
+              sizes="120px"
+              className="h-7 w-auto object-contain"
+              priority
+            />
+          </div>
+        )}
+        <h1
+          className={cn(
+            "text-[22px] font-light leading-tight tracking-[0.12em] text-brand-charcoal",
+            !hideLogo && "mt-4"
+          )}
+        >
           {title}
         </h1>
         {context && (
@@ -42,7 +58,7 @@ export function AuthHeader({ variant, title, description, context }: AuthHeaderP
   }
 
   return (
-    <div className={cn("text-center", "mb-10")}>
+    <div className="mb-10 text-center">
       <div className="flex justify-center">
         <Image
           src="/images/NIHPLOD-logo.svg"

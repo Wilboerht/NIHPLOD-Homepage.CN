@@ -42,6 +42,9 @@ vi.mock("@/lib/wecom-routing", () => ({
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
 
 import { dispatchNotificationOutbox } from "@/lib/notification-adapters";
+import { sendSMS } from "@/lib/sms";
+
+const mockSendSMS = sendSMS as ReturnType<typeof vi.fn>;
 
 function job(payload: Record<string, unknown>, eventType = "contact_message") {
   return {
@@ -157,5 +160,32 @@ describe("notification adapters WeCom", () => {
     expect(sendTargetMock).toHaveBeenCalledTimes(1);
     expect(sendTargetMock).toHaveBeenCalledWith("ba", "main");
     expect(sendAllMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("notification adapters SMS", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it("服务商永久拒绝时不再进行无效重试", async () => {
+    mockSendSMS.mockResolvedValue({
+      success: false,
+      error: "短信发送失败 (FailedOperation.PhoneNumberInBlacklist)",
+      errorCode: "FailedOperation.PhoneNumberInBlacklist",
+      retryable: false,
+    });
+
+    const result = await dispatchNotificationOutbox({
+      id: "outbox-sms-1",
+      channel: "SMS",
+      eventType: "password_changed",
+      userId: "user-1",
+      recipient: { phone: "13800138000" },
+      templateKey: "password_changed",
+      payload: { time: new Date().toISOString() },
+    });
+
+    expect(result).toMatchObject({ ok: false, skipped: true, retryable: false });
   });
 });

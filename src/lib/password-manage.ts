@@ -28,6 +28,7 @@ import { logAuthEvent } from "@/lib/auth-logger";
 import { getClientIP } from "@/lib/client-ip";
 import { checkAccountLockout, recordLoginAttempt, clearLoginAttempts } from "@/lib/auth-security";
 import { apiConsole } from "@/lib/logger";
+import { getSmsFailureDetails, recordSmsCodeAccepted } from "@/lib/sms-delivery";
 
 // 设置密码验证码有效期（分钟）/ 发送间隔（秒）/ 每小时上限（与 /api/auth/send-code 同口径）
 const CODE_EXPIRE_MINUTES = 5;
@@ -363,26 +364,27 @@ export async function sendPasswordSetCode(params: {
       data: { used: true },
     });
 
-    await prisma.smsCode.create({
+    const createdCode = await prisma.smsCode.create({
       data: { phone, codeHash, type: "reset", expiresAt, ipAddress: ip },
     });
 
     const smsResult = await sendLoginCode(phone, code);
     if (!smsResult.success) {
-      // 运营商发送失败（未交付）：删除已入库的行，释放 60s 冷却与小时配额
       apiConsole.error("[PasswordSetCode] 短信发送失败:", smsResult.error);
-      await prisma.smsCode.deleteMany({
-        where: { phone, type: "reset", used: false },
-      });
-      return fail(500, "SMS_FAILED", "验证码发送失败，请稍后重试");
+      await prisma.smsCode.deleteMany({ where: { id: createdCode.id } });
+      const failure = getSmsFailureDetails(smsResult);
+      return fail(failure.status, failure.code, failure.message);
     }
 
+    await recordSmsCodeAccepted(createdCode.id, smsResult);
     logAuthEvent("send_sms_code", {
       userId: user.id,
       identifier: phone,
       success: true,
       type: "reset",
       ip,
+      provider: smsResult.provider,
+      providerMessageId: smsResult.messageId,
       ...(params.clientId ? { clientId: params.clientId } : {}),
     });
 

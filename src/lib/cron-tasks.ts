@@ -50,6 +50,7 @@ import {
   reconcileStaleApprovedApprovals,
 } from "./admin-approval";
 import { cleanupNotificationOutbox, processNotificationOutbox } from "./notification-outbox";
+import { reconcileSmsDeliveryStatus } from "./sms-delivery";
 import { reapStalePendingAuditLogs } from "./audit";
 import {
   scanAuditAlerts,
@@ -1167,6 +1168,19 @@ const tasks: ScheduledTask[] = [
       if (stats.dead > 0) {
         apiConsole.error(`[Cron] 通知 Outbox 新增死信 ${stats.dead} 条，请到管理端处理`);
         notifyNotificationOutboxDead(stats.dead);
+      }
+    },
+  },
+  {
+    name: "Reconcile SMS Delivery",
+    cronExpression: "*/2 * * * *",
+    isCleanup: true,
+    handler: async () => {
+      const stats = await reconcileSmsDeliveryStatus({ limit: 20 });
+      if (stats.checked > 0) {
+        apiConsole.info(
+          `[Cron] 短信回执核对：checked=${stats.checked} delivered=${stats.delivered} failed=${stats.failed} pending=${stats.pending} unknown=${stats.unknown} errors=${stats.errors}`
+        );
       }
     },
   },

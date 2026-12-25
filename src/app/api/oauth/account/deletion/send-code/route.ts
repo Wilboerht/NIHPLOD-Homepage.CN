@@ -13,6 +13,7 @@ import { rateLimit } from "@/lib/ratelimit";
 import { generateVerifyCode, hashVerifyCode, sendLoginCode } from "@/lib/sms";
 import { maskPhone } from "@/lib/mask-phone";
 import { apiConsole } from "@/lib/logger";
+import { getSmsFailureDetails, recordSmsCodeAccepted } from "@/lib/sms-delivery";
 
 export const dynamic = "force-dynamic";
 
@@ -91,7 +92,7 @@ export async function POST(request: NextRequest) {
       where: { phone: user.phone, type: "deletion", used: false },
       data: { used: true },
     });
-    await prisma.smsCode.create({
+    const createdCode = await prisma.smsCode.create({
       data: {
         phone: user.phone,
         codeHash,
@@ -103,16 +104,18 @@ export async function POST(request: NextRequest) {
 
     const smsResult = await sendLoginCode(user.phone, code);
     if (!smsResult.success) {
-      await prisma.smsCode.deleteMany({
-        where: { phone: user.phone, type: "deletion", used: false },
-      });
+      await prisma.smsCode.deleteMany({ where: { id: createdCode.id } });
+      const failure = getSmsFailureDetails(smsResult);
       return resJson(
-        { success: false, error: { code: "SMS_FAILED", message: "验证码发送失败，请稍后重试" } },
-        500
+        { success: false, error: { code: failure.code, message: failure.message } },
+        failure.status
       );
     }
 
-    apiConsole.info(`[OAuth AccountDeletion] 已发送注销验证码 phone=${maskPhone(user.phone)}`);
+    await recordSmsCodeAccepted(createdCode.id, smsResult);
+    apiConsole.info(
+      `[OAuth AccountDeletion] 已发送注销验证码 phone=${maskPhone(user.phone)} provider=${smsResult.provider ?? "unknown"} messageId=${smsResult.messageId ?? "unknown"}`
+    );
     return resJson({ success: true, data: { expiresIn: CODE_EXPIRE_MINUTES * 60 } });
   } catch (error) {
     apiConsole.error("[OAuth AccountDeletion] 发送验证码异常:", error);

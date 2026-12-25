@@ -136,10 +136,21 @@ export interface SMSParams {
   params: Record<string, string>;
 }
 
+export type SMSProvider = "aliyun" | "tencent" | "mock";
+
 export interface SMSResult {
   success: boolean;
+  provider?: SMSProvider;
   messageId?: string;
   error?: string;
+  errorCode?: string;
+  retryable?: boolean;
+}
+
+function isPermanentProviderError(errorCode: string): boolean {
+  return /BLACK|MOBILE_NUMBER_ILLEGAL|MOBILE_NOT_ON_SERVICE|INVALID_NUMBER|IncorrectPhoneNumber|SIGN|TEMPLATE|SdkAppId|RAM_PERMISSION|OUT_OF_SERVICE|UNSUBSCRIBE|UN_SUBSCRIPT|AMOUNT_NOT_ENOUGH|InsufficientBalance|ServiceSuspend|ACCOUNT_NOT_EXISTS|InvalidTimeStamp|SignatureDoesNotMatch|CONFIG|PROVIDER_INVALID|UnauthorizedOperation/i.test(
+    errorCode
+  );
 }
 
 /**
@@ -152,19 +163,29 @@ export async function sendSMS(options: SMSParams): Promise<SMSResult> {
     if (process.env.NODE_ENV === "production") {
       apiConsole.error("[SMS] 生产环境 SMS_PROVIDER 未设置或为 mock，短信功能不可用");
       // 生产环境不能把未发送的消息标记为成功。
-      return { success: false, error: "SMS_PROVIDER_NOT_CONFIGURED" };
+      return {
+        success: false,
+        error: "SMS_PROVIDER_NOT_CONFIGURED",
+        errorCode: "SMS_PROVIDER_NOT_CONFIGURED",
+        retryable: false,
+      };
     }
-    return sendMockSMS(options);
+    return { ...(await sendMockSMS(options)), provider: "mock" };
   }
 
   switch (provider) {
     case "aliyun":
-      return sendAliyunSMS(options);
+      return { ...(await sendAliyunSMS(options)), provider: "aliyun" };
     case "tencent":
-      return sendTencentSMS(options);
+      return { ...(await sendTencentSMS(options)), provider: "tencent" };
     default:
       apiConsole.error(`[SMS] 未知的 SMS_PROVIDER: ${provider}，拒绝发送`);
-      return { success: false, error: "SMS_PROVIDER_INVALID" };
+      return {
+        success: false,
+        error: "SMS_PROVIDER_INVALID",
+        errorCode: "SMS_PROVIDER_INVALID",
+        retryable: false,
+      };
   }
 }
 
@@ -218,66 +239,95 @@ async function sendAliyunSMS(options: SMSParams): Promise<SMSResult> {
 
   if (!accessKeyId || !accessKeySecret || !signName) {
     apiConsole.error("[Aliyun SMS] 缺少配置");
-    return { success: false, error: "短信服务未配置" };
+    return {
+      success: false,
+      error: "短信服务未配置",
+      errorCode: "SMS_CONFIG_MISSING",
+      retryable: false,
+    };
   }
 
   // 获取模板ID
   const templateCode = getAliyunTemplateCode(options.template);
   if (!templateCode) {
-    return { success: false, error: "短信模板未配置" };
+    return {
+      success: false,
+      error: "短信模板未配置",
+      errorCode: "SMS_TEMPLATE_MISSING",
+      retryable: false,
+    };
   }
 
   try {
-    const endpoint = "https://dysmsapi.aliyuncs.com";
-
-    // 构建请求参数
-    const params: Record<string, string> = {
-      Action: "SendSms",
-      Version: "2017-05-25",
-      RegionId: "cn-hangzhou",
+    const result = await callAliyunSmsApi("SendSms", {
       PhoneNumbers: options.phone,
       SignName: signName,
       TemplateCode: templateCode,
       TemplateParam: JSON.stringify(options.params),
-      AccessKeyId: accessKeyId,
-      Format: "JSON",
-      SignatureMethod: "HMAC-SHA1",
-      SignatureVersion: "1.0",
-      SignatureNonce: crypto.randomUUID(),
-      Timestamp: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
-    };
-
-    // 生成签名（HTTP 方法参与签名，与下方 POST 请求保持一致）
-    const signature = generateAliyunSignature(params, accessKeySecret);
-    params.Signature = signature;
-
-    // 使用 POST + form-urlencoded body 提交参数：
-    // 避免明文验证码（TemplateParam）出现在 URL query 中，
-    // 防止经网关/CDN/访问日志等链路泄漏。签名逻辑与 GET 完全一致。
-    const body = Object.entries(params)
-      .map(([k, v]) => `${encodeURIComponent(k)}=${encodeURIComponent(v)}`)
-      .join("&");
-
-    const response = await fetchWithTimeout(endpoint, {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body,
     });
+    const errorCode = typeof result.Code === "string" ? result.Code : "UNKNOWN";
 
-    const result = await response.json();
-
-    if (result.Code === "OK") {
+    if (errorCode === "OK") {
       apiConsole.info("[Aliyun SMS] 发送成功:", result.BizId);
-      return { success: true, messageId: result.BizId };
-    } else {
-      apiConsole.error("[Aliyun SMS] 发送失败:", result);
-      // 保留厂商错误码：Outbox 据此区分永久性错误（签名/模板/黑名单）与临时故障
-      return { success: false, error: `短信发送失败 (${result.Code ?? "UNKNOWN"})` };
+      return {
+        success: true,
+        messageId: typeof result.BizId === "string" ? result.BizId : undefined,
+      };
     }
+
+    apiConsole.error("[Aliyun SMS] 发送失败:", result);
+    return {
+      success: false,
+      error: `短信发送失败 (${errorCode})`,
+      errorCode,
+      retryable: !isPermanentProviderError(errorCode),
+    };
   } catch (error) {
     apiConsole.error("[Aliyun SMS] 发送异常:", error);
-    return { success: false, error: "短信发送失败" };
+    return {
+      success: false,
+      error: "短信发送失败",
+      errorCode: "SMS_NETWORK_ERROR",
+      retryable: true,
+    };
   }
+}
+
+export async function callAliyunSmsApi(
+  action: "SendSms" | "QuerySendDetails",
+  requestParams: Record<string, string>
+): Promise<Record<string, unknown>> {
+  const accessKeyId = process.env.SMS_ACCESS_KEY_ID;
+  const accessKeySecret = process.env.SMS_ACCESS_KEY_SECRET;
+  if (!accessKeyId || !accessKeySecret) throw new Error("SMS_CONFIG_MISSING");
+
+  const params: Record<string, string> = {
+    ...requestParams,
+    Action: action,
+    Version: "2017-05-25",
+    RegionId: "cn-hangzhou",
+    AccessKeyId: accessKeyId,
+    Format: "JSON",
+    SignatureMethod: "HMAC-SHA1",
+    SignatureVersion: "1.0",
+    SignatureNonce: crypto.randomUUID(),
+    Timestamp: new Date().toISOString().replace(/\.\d{3}Z$/, "Z"),
+  };
+  params.Signature = generateAliyunSignature(params, accessKeySecret);
+
+  const body = Object.entries(params)
+    .map(([key, value]) => `${encodeURIComponent(key)}=${encodeURIComponent(value)}`)
+    .join("&");
+  const response = await fetchWithTimeout("https://dysmsapi.aliyuncs.com", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body,
+  });
+  const result: unknown = await response.json();
+  if (!result || typeof result !== "object" || Array.isArray(result)) {
+    throw new Error("SMS_INVALID_PROVIDER_RESPONSE");
+  }
+  return result as Record<string, unknown>;
 }
 
 /**
@@ -367,12 +417,22 @@ async function sendTencentSMS(options: SMSParams): Promise<SMSResult> {
 
   if (!secretId || !secretKey || !appId || !signName) {
     apiConsole.error("[Tencent SMS] 缺少配置");
-    return { success: false, error: "腾讯云短信服务未配置" };
+    return {
+      success: false,
+      error: "腾讯云短信服务未配置",
+      errorCode: "SMS_CONFIG_MISSING",
+      retryable: false,
+    };
   }
 
   const templateId = getTencentTemplateId(options.template);
   if (!templateId) {
-    return { success: false, error: "短信模板未配置" };
+    return {
+      success: false,
+      error: "短信模板未配置",
+      errorCode: "SMS_TEMPLATE_MISSING",
+      retryable: false,
+    };
   }
 
   try {
@@ -423,15 +483,22 @@ async function sendTencentSMS(options: SMSParams): Promise<SMSResult> {
         "[Tencent SMS] 发送失败:",
         failed ? { ...failed, PhoneNumber: maskPhone(failed.PhoneNumber ?? "") } : res
       );
+      const errorCode = failed?.Code ?? "UNKNOWN";
       return {
         success: false,
-        // 保留厂商错误码，供 Outbox 做永久/临时错误分类
-        error: `短信发送失败 (${failed?.Code ?? "UNKNOWN"})`,
+        error: `短信发送失败 (${errorCode})`,
+        errorCode,
+        retryable: !isPermanentProviderError(errorCode),
       };
     }
   } catch (error: unknown) {
     apiConsole.error("[Tencent SMS] 发送异常:", error);
-    return { success: false, error: "短信发送异常" };
+    return {
+      success: false,
+      error: "短信发送异常",
+      errorCode: "SMS_NETWORK_ERROR",
+      retryable: true,
+    };
   }
 }
 

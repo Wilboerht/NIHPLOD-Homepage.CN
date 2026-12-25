@@ -1287,15 +1287,22 @@ model WecomRouteOverride {
 }
 
 model SmsCode {
-  id        String   @id @default(cuid())
-  phone     String
-  codeHash  String // 验证码 SHA-256 哈希
-  type      String   @default("login") // login | bind | reset
-  used      Boolean  @default(false)
-  attempts  Int      @default(0) // 校验失败次数：达到上限（应用层 SMS_CODE_MAX_ATTEMPTS=5）即作废该码，防爆破
-  ipAddress String? // 发送时的客户端 IP（可选，用于 IP 绑定校验）
-  expiresAt DateTime
-  createdAt DateTime @default(now())
+  id                String    @id @default(cuid())
+  phone             String
+  codeHash          String // 验证码 SHA-256 哈希
+  type              String    @default("login") // login | bind | reset
+  used              Boolean   @default(false)
+  attempts          Int       @default(0) // 校验失败次数：达到上限（应用层 SMS_CODE_MAX_ATTEMPTS=5）即作废该码，防爆破
+  ipAddress         String? // 发送时的客户端 IP（可选，用于 IP 绑定校验）
+  provider          String?
+  providerMessageId String?
+  sentAt            DateTime?
+  deliveryStatus    String?
+  deliveryError     String?   @db.Text
+  deliveredAt       DateTime?
+  statusCheckedAt   DateTime?
+  expiresAt         DateTime
+  createdAt         DateTime  @default(now())
 
   // 注意：以下约束通过 raw SQL migration 实现（Prisma 不支持 partial unique index）：
   // migration 20260710100000_smscode_partial_unique_index
@@ -1305,6 +1312,7 @@ model SmsCode {
   @@index([expiresAt])
   @@index([phone, used, expiresAt])
   @@index([createdAt])
+  @@index([deliveryStatus, statusCheckedAt])
 }
 
 // PoW 人机验证挑战（自研，原理同 Cap.js：SHA-256 前导零工作量证明）

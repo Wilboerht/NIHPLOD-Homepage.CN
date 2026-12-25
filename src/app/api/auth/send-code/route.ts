@@ -17,6 +17,7 @@ import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { hasBrowserOrigin } from "@/lib/request-origin";
 import { verifyCaptchaToken } from "@/lib/captcha";
 import { SMS_CODE_REQUEST_ACCEPTED_MESSAGE, WECHAT_BIND_COOKIE_NAME } from "@/types/auth";
+import { getSmsFailureDetails, recordSmsCodeAccepted } from "@/lib/sms-delivery";
 
 // 请求参数验证
 const sendCodeSchema = z.object({
@@ -50,21 +51,6 @@ export async function POST(request: NextRequest) {
   // 1. 全局 IP 频率限制 (防止大规模短信轰炸)
   const ipLimit = await rateLimit(ip, "form"); // 使用 form 级别的限制 (1分钟10次)
   if (!ipLimit.success) {
-    return NextResponse.json(
-      {
-        success: false,
-        error: {
-          code: "TOO_MANY_REQUESTS",
-          message: "请求过于频繁，请稍后再试",
-        },
-      },
-      { status: 429 }
-    );
-  }
-
-  // 1b. IP 每日上限：分钟级限流之外的成本闸（防分布式轮换号码烧短信费）
-  const ipDailyLimit = await rateLimit(`sms-ip:${ip}`, "sms-daily-ip");
-  if (!ipDailyLimit.success) {
     return NextResponse.json(
       {
         success: false,
@@ -148,21 +134,6 @@ export async function POST(request: NextRequest) {
     }
 
     const { phone, type } = result.data;
-
-    // 手机号每日上限
-    const phoneDailyLimit = await rateLimit(`sms-phone:${phone}`, "sms-daily-phone");
-    if (!phoneDailyLimit.success) {
-      return NextResponse.json(
-        {
-          success: false,
-          error: {
-            code: "RATE_LIMITED",
-            message: "发送次数过多，请稍后再试",
-          },
-        },
-        { status: 429 }
-      );
-    }
 
     // 绑定必须验证手机号归属，bind 对已注册/未注册号码都可真实发码；
     // 请求需具备以下凭证之一，缺失或失效时明确提示重新授权：
@@ -291,6 +262,28 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // 只有通过参数、人机验证和业务准入的请求才消耗每日额度
+    const ipDailyLimit = await rateLimit(`sms-ip:${ip}`, "sms-daily-ip");
+    if (!ipDailyLimit.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "TOO_MANY_REQUESTS", message: "请求过于频繁，请稍后再试" },
+        },
+        { status: 429 }
+      );
+    }
+    const phoneDailyLimit = await rateLimit(`sms-phone:${phone}`, "sms-daily-phone");
+    if (!phoneDailyLimit.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "RATE_LIMITED", message: "发送次数过多，请稍后再试" },
+        },
+        { status: 429 }
+      );
+    }
+
     // 生成验证码
     const code = generateVerifyCode();
     if (process.env.NODE_ENV === "development") {
@@ -321,30 +314,24 @@ export async function POST(request: NextRequest) {
     const smsResult = await sendLoginCode(phone, code);
 
     if (!smsResult.success) {
-      // 运营商发送失败（未交付）：仅删除本次入库的行，释放 60s 冷却与小时配额——
-      // 否则运营商故障期间用户连试 5 次会一条短信没收到却被锁一小时。
-      // 必须按 id 精确删除：按 phone+used 全量删会误删并发请求刚创建且发送成功的验证码。
+      // 仅删除本次记录，释放冷却和小时配额；并发请求的记录不受影响。
       apiConsole.error("[SendCode] 短信发送失败:", smsResult.error);
-      await prisma.smsCode.deleteMany({
-        where: { id: createdCode.id },
-      });
+      await prisma.smsCode.deleteMany({ where: { id: createdCode.id } });
+      const failure = getSmsFailureDetails(smsResult);
       return NextResponse.json(
-        {
-          success: false,
-          error: {
-            code: "SMS_FAILED",
-            message: "验证码发送失败，请稍后重试",
-          },
-        },
-        { status: 500 }
+        { success: false, error: { code: failure.code, message: failure.message } },
+        { status: failure.status }
       );
     }
 
+    await recordSmsCodeAccepted(createdCode.id, smsResult);
     logAuthEvent("send_sms_code", {
       identifier: phone,
       success: true,
       type,
       ip,
+      provider: smsResult.provider,
+      providerMessageId: smsResult.messageId,
     });
 
     return NextResponse.json({

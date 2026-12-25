@@ -196,10 +196,11 @@ async function sendSmsJob(job: NotificationOutboxJob): Promise<NotificationSendR
   const result = await sendSMS({ phone, template, params });
   if (result.success) return { ok: true, providerMessageId: result.messageId };
   const error = result.error ?? "短信发送失败";
+  const retryable = result.retryable ?? !nonRetryable(error);
   return {
     ok: false,
-    skipped: nonRetryable(error),
-    retryable: !nonRetryable(error),
+    skipped: !retryable,
+    retryable,
     error,
   };
 }

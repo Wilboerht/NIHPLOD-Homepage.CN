@@ -13,7 +13,13 @@ const PAYLOAD = { id: "user-1" };
 
 vi.mock("@/lib/prisma", () => {
   const prisma = {
-    smsCode: { findFirst: vi.fn(), create: vi.fn(), updateMany: vi.fn(), count: vi.fn() },
+    smsCode: {
+      findFirst: vi.fn(),
+      create: vi.fn(),
+      updateMany: vi.fn(),
+      count: vi.fn(),
+      deleteMany: vi.fn(),
+    },
     user: { findUnique: vi.fn(), update: vi.fn() },
     $transaction: vi.fn(),
   };
@@ -87,6 +93,7 @@ const mockSmsFindFirst = prisma.smsCode.findFirst as ReturnType<typeof vi.fn>;
 const mockSmsUpdateMany = prisma.smsCode.updateMany as ReturnType<typeof vi.fn>;
 const mockSmsCreate = prisma.smsCode.create as ReturnType<typeof vi.fn>;
 const mockSmsCount = prisma.smsCode.count as ReturnType<typeof vi.fn>;
+const mockSmsDeleteMany = prisma.smsCode.deleteMany as ReturnType<typeof vi.fn>;
 const mockVerifyCode = verifySmsCodeWithLimit as ReturnType<typeof vi.fn>;
 const mockSendLoginCode = sendLoginCode as ReturnType<typeof vi.fn>;
 
@@ -110,7 +117,7 @@ describe("换绑手机号", () => {
     mockVerifyCode.mockReturnValue(true);
     mockSmsUpdateMany.mockResolvedValue({ count: 1 });
     mockSmsCount.mockResolvedValue(0);
-    mockSmsCreate.mockResolvedValue({});
+    mockSmsCreate.mockResolvedValue({ id: "sms-new" });
     mockSendLoginCode.mockResolvedValue({ success: true });
     mockUserUpdate.mockResolvedValue({});
   });
@@ -425,6 +432,22 @@ describe("换绑手机号", () => {
       expect(mockSmsCreate).toHaveBeenCalledWith({
         data: expect.objectContaining({ phone: "13900139000", type: "rebind-new" }),
       });
+    });
+
+    it("服务商拒绝时仅删除本次验证码并返回明确错误", async () => {
+      mockSendLoginCode.mockResolvedValue({
+        success: false,
+        errorCode: "FailedOperation.PhoneNumberInBlacklist",
+        error: "手机号在黑名单中",
+        retryable: false,
+      });
+
+      const res = await POST(createRequest("/api/user/phone/send-code", { target: "current" }));
+      const data = await res.json();
+
+      expect(res.status).toBe(403);
+      expect(data.error.code).toBe("SMS_PHONE_BLOCKED");
+      expect(mockSmsDeleteMany).toHaveBeenCalledWith({ where: { id: "sms-new" } });
     });
 
     it("发送间隔内重复发送应返回 TOO_FREQUENT", async () => {

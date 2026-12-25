@@ -10,6 +10,7 @@
  * - 移动端：全屏米色面板，从右侧滑入。
  */
 import { useState, useEffect, useRef, Suspense, useCallback } from "react";
+import Image from "next/image";
 import { useMounted } from "@/hooks/useMounted";
 import { useRouter, useSearchParams } from "next/navigation";
 
@@ -1042,6 +1043,7 @@ function LoginPageContent() {
         variant={variant}
         title={title}
         description={description}
+        hideLogo={variant === "mobile"}
         context={
           mode === "login" && isSsoLogin && clientNameParam ? (
             <>
@@ -1326,59 +1328,63 @@ function LoginPageContent() {
 
     return (
       <div>
-        <div className="space-y-6">
+        <div className="space-y-4">
           {/* 当前登录用户身份 + 切换账号 */}
           {consentUser && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-charcoal/10 bg-white/60 px-4 py-2">
-              <p className="min-w-0 break-words text-sm text-brand-charcoal/80">
-                当前账号：
-                <strong>{consentUser.nickname || maskPhone(consentUser.phone)}</strong>
+            <div className="flex items-center justify-between gap-2 rounded-2xl border border-brand-charcoal/10 bg-white/65 px-4 py-2.5">
+              <p className="min-w-0 flex-1 break-words text-sm text-brand-charcoal/70">
+                当前账号
+                <strong className="ml-1.5 font-normal text-brand-charcoal">
+                  {consentUser.nickname || maskPhone(consentUser.phone)}
+                </strong>
                 {consentUser.nickname && consentUser.phone && (
-                  <span className="ml-1 text-xs text-brand-charcoal/40">
+                  <span className="ml-1.5 text-xs text-brand-charcoal/40">
                     {maskPhone(consentUser.phone)}
                   </span>
                 )}
               </p>
               <button
                 onClick={handleSwitchAccount}
-                className="inline-flex min-h-10 items-center px-2 text-xs text-brand-charcoal/65 hover:text-brand-charcoal hover:underline"
+                className="inline-flex h-10 shrink-0 items-center rounded-full px-2.5 text-xs text-brand-charcoal/60 transition-colors hover:bg-white hover:text-brand-charcoal"
               >
                 切换账号
               </button>
             </div>
           )}
 
-          <div className="rounded-2xl border border-brand-charcoal/10 bg-white/65 p-4">
-            <div className="flex items-start gap-2.5">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand-charcoal/65" />
-              <p className="text-sm leading-6 text-brand-charcoal/85">
+          <div className="rounded-2xl border border-brand-charcoal/10 bg-white/70 p-4">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-primary/[0.06] text-brand-charcoal/70">
+                <ShieldCheck className="h-4 w-4" />
+              </span>
+              <p className="min-w-0 text-sm leading-5 text-brand-charcoal/85">
                 <strong className="font-medium">{clientName}</strong> 请求以下权限
               </p>
             </div>
-            <div className="mt-4 space-y-4">
+            <div className="mt-4 space-y-3.5">
               {scopeGroups.map(
                 (group) =>
                   group.scopes.length > 0 && (
                     <section key={group.title} aria-label={group.title}>
                       <h2
-                        className={`flex items-center gap-1.5 text-xs font-medium ${
-                          group.sensitive ? "text-amber-800" : "text-brand-charcoal/75"
+                        className={`flex items-center gap-1.5 text-[11px] font-medium tracking-[0.04em] ${
+                          group.sensitive ? "text-amber-800" : "text-brand-charcoal/45"
                         }`}
                       >
                         {group.sensitive && <AlertTriangle className="h-3.5 w-3.5" />}
                         {group.title}
                       </h2>
-                      <ul className="mt-2 space-y-1.5">
+                      <ul className="mt-1.5 space-y-1.5">
                         {group.scopes.map((scope) => (
                           <li
                             key={scope}
-                            className={`flex items-start gap-2 text-sm leading-5 ${
-                              group.sensitive ? "text-amber-900" : "text-brand-charcoal/70"
+                            className={`flex items-start gap-2 text-[13px] leading-[1.6] ${
+                              group.sensitive ? "text-amber-900" : "text-brand-charcoal/75"
                             }`}
                           >
                             <span
-                              className={`mt-2 h-1.5 w-1.5 shrink-0 rounded-full ${
-                                group.sensitive ? "bg-amber-600" : "bg-brand-charcoal/45"
+                              className={`mt-[7px] h-1 w-1 shrink-0 rounded-full ${
+                                group.sensitive ? "bg-amber-600" : "bg-brand-charcoal/35"
                               }`}
                             />
                             <span>{scopeDescriptions[scope].replace(/^高敏感：/, "")}</span>
@@ -1389,19 +1395,18 @@ function LoginPageContent() {
                   )
               )}
             </div>
-            <p className="mt-4 border-t border-brand-charcoal/10 pt-3 text-xs leading-5 text-brand-charcoal/60">
-              授权后此应用会记住您的选择，后续登录时可能需要再次确认；可在用户中心「安全中心 →
-              授权管理」撤销。
+            <p className="mt-4 border-t border-brand-charcoal/10 pt-3 text-[11px] leading-[1.65] text-brand-charcoal/45">
+              后续可在用户中心「安全中心 → 授权管理」随时撤销授权。
             </p>
           </div>
 
           {consentError && (
-            <div className="rounded-lg border border-red-100 bg-red-50 p-3 text-sm text-red-600">
+            <div className="rounded-xl border border-red-200/70 bg-red-50/60 p-3 text-[13px] leading-5 text-red-600">
               {consentError}
             </div>
           )}
 
-          <div className="flex gap-3">
+          <div className="flex gap-3 pt-1">
             <button
               onClick={() => handleConsent("deny")}
               disabled={consentLoading}
@@ -1507,40 +1512,51 @@ function LoginPageContent() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
-              className="fixed inset-0 z-[99999] flex flex-col bg-[#F8F7F3] pb-[env(safe-area-inset-bottom,0px)] pt-[calc(0.5rem+env(safe-area-inset-top,0px))] lg:hidden"
+              className="fixed inset-0 z-[99999] flex flex-col bg-[#F8F7F3] pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
             >
-              {/* Mobile top bar */}
-              <div className="relative flex h-11 w-full shrink-0 items-center justify-center px-2">
-                {/* consent 模式隐藏返回箭头（与 PC 对齐），避免误触抛弃授权流程；成功过渡期间同样隐藏 */}
-                {!authSuccess && mode !== "consent" && (
-                  <button
-                    type="button"
-                    aria-label={
-                      mode === "reset"
-                        ? "返回登录"
-                        : returnTo?.startsWith("/api/oauth/authorize")
-                          ? "取消登录"
-                          : "返回"
-                    }
-                    onClick={
-                      mode === "wechat-bind"
-                        ? handleClose
-                        : mode === "reset"
-                          ? () => {
-                              handleSwitchToLogin();
-                              setMobileForgotStep("phone");
-                            }
-                          : handleClose
-                    }
-                    className="absolute left-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-brand-charcoal/80 transition-colors hover:bg-brand-charcoal/[0.05] active:bg-brand-charcoal/[0.08]"
-                  >
-                    <ChevronLeft className="h-6 w-6" strokeWidth={1.8} />
-                  </button>
-                )}
+              {/* Mobile top bar：与测肤子站移动端顶部栏一致（64px + 居中 Logo h-7） */}
+              <div className="bg-brand-header relative shrink-0 pt-[env(safe-area-inset-top,0px)]">
+                <div className="relative flex h-16 w-full items-center justify-center">
+                  {/* consent 模式隐藏返回箭头（与 PC 对齐），避免误触抛弃授权流程；成功过渡期间同样隐藏 */}
+                  {!authSuccess && mode !== "consent" && (
+                    <button
+                      type="button"
+                      aria-label={
+                        mode === "reset"
+                          ? "返回登录"
+                          : returnTo?.startsWith("/api/oauth/authorize")
+                            ? "取消登录"
+                            : "返回"
+                      }
+                      onClick={
+                        mode === "wechat-bind"
+                          ? handleClose
+                          : mode === "reset"
+                            ? () => {
+                                handleSwitchToLogin();
+                                setMobileForgotStep("phone");
+                              }
+                            : handleClose
+                      }
+                      className="absolute left-0 top-0 flex h-16 w-14 items-center justify-center text-brand-charcoal/75 transition-colors hover:bg-brand-charcoal/[0.04] hover:text-brand-charcoal active:bg-brand-charcoal/[0.06]"
+                    >
+                      <ChevronLeft className="h-6 w-6" strokeWidth={1.8} />
+                    </button>
+                  )}
+                  <Image
+                    src="/images/NIHPLOD-logo.svg"
+                    alt="NIHPLOD"
+                    width={120}
+                    height={30}
+                    sizes="120px"
+                    className="h-7 w-auto object-contain"
+                    priority
+                  />
+                </div>
               </div>
 
               <div className="auth-scroll flex flex-1 flex-col overflow-y-auto overscroll-contain">
-                <main className="flex w-full flex-1 flex-col px-5 pb-7 pt-1">
+                <main className="flex w-full flex-1 flex-col px-5 pb-7 pt-5">
                   <AnimatePresence mode="wait">
                     <m.div
                       key={authSuccess ? "auth-success" : mode}

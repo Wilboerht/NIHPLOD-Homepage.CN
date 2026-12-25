@@ -19,6 +19,7 @@ const mocks = vi.hoisted(() => ({
   smsUpdateMany: vi.fn(),
   smsCreate: vi.fn(),
   smsCount: vi.fn(),
+  smsDeleteMany: vi.fn(),
   verifySmsCodeWithLimit: vi.fn(),
   recordSmsCodeFailure: vi.fn(),
   sendLoginCode: vi.fn(),
@@ -61,6 +62,7 @@ vi.mock("@/lib/prisma", () => ({
       create: mocks.smsCreate,
       updateMany: mocks.smsUpdateMany,
       count: mocks.smsCount,
+      deleteMany: mocks.smsDeleteMany,
     },
   },
 }));
@@ -152,7 +154,7 @@ describe("OAuth 密码管理", () => {
     mocks.smsFindFirst.mockResolvedValue(null);
     mocks.smsUpdateMany.mockResolvedValue({ count: 1 });
     mocks.smsCount.mockResolvedValue(0);
-    mocks.smsCreate.mockResolvedValue({});
+    mocks.smsCreate.mockResolvedValue({ id: "sms-new" });
     mocks.verifySmsCodeWithLimit.mockReturnValue(true);
     mocks.sendLoginCode.mockResolvedValue({ success: true });
     mocks.sendPasswordChangedNotification.mockResolvedValue(undefined);
@@ -274,6 +276,22 @@ describe("OAuth 密码管理", () => {
         "POST",
         expect.objectContaining({ scope: "password:write" })
       );
+    });
+
+    it("服务商拒绝时仅删除本次验证码并返回明确错误", async () => {
+      mocks.findUnique.mockResolvedValue({ id: "user-1", phone: "13800138000" });
+      mocks.sendLoginCode.mockResolvedValue({
+        success: false,
+        errorCode: "LimitExceeded.PhoneNumberDailyLimit",
+        error: "手机号日发送次数超限",
+      });
+
+      const res = await SEND_CODE(createRequest("/api/oauth/user/password/send-code", {}));
+      const body = await res.json();
+
+      expect(res.status).toBe(429);
+      expect(body.error.code).toBe("SMS_PROVIDER_RATE_LIMITED");
+      expect(mocks.smsDeleteMany).toHaveBeenCalledWith({ where: { id: "sms-new" } });
     });
 
     it("微信占位手机号应返回 PHONE_NOT_BOUND", async () => {

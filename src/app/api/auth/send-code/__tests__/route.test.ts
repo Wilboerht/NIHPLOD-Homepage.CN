@@ -263,6 +263,11 @@ describe("POST /api/auth/send-code type=bind", () => {
   it("有效绑定凭证真实发码后返回明确成功提示", async () => {
     mockPrisma.user.findUnique.mockResolvedValue({ id: "user-1" });
     mockVerifyBindToken.mockResolvedValue({ openid: "o1", jti: "j1" });
+    mockSendLoginCode.mockResolvedValue({
+      success: true,
+      provider: "tencent",
+      messageId: "serial-1",
+    });
 
     const res = await POST(
       createRequest({ phone: "13800138000", type: "bind", bindToken: "signed-token" })
@@ -275,6 +280,14 @@ describe("POST /api/auth/send-code type=bind", () => {
       data: { expiresIn: 300, message: SMS_CODE_REQUEST_ACCEPTED_MESSAGE },
     });
     expect(mockSendLoginCode).toHaveBeenCalledWith("13800138000", "123456");
+    expect(mockPrisma.smsCode.updateMany).toHaveBeenCalledWith({
+      where: { id: "sms-1" },
+      data: expect.objectContaining({
+        provider: "tencent",
+        providerMessageId: "serial-1",
+        deliveryStatus: "SUBMITTED",
+      }),
+    });
   });
 
   it("type=register 手机号已注册时返回 409，不发送注册验证码", async () => {
@@ -523,6 +536,8 @@ describe("POST /api/auth/send-code 真实发送与限流回归", () => {
     expect(mockPrisma.smsCode.create).not.toHaveBeenCalled();
     expect(mockSendLoginCode).not.toHaveBeenCalled();
     expect(mockLogAuthEvent).not.toHaveBeenCalled();
+    expect(mockRateLimit).not.toHaveBeenCalledWith("sms-phone:13900139000", "sms-daily-phone");
+    expect(mockRateLimit).not.toHaveBeenCalledWith("sms-ip:127.0.0.1", "sms-daily-ip");
   });
 
   it("子站代理凭证有效：限流键与 SmsCode.ipAddress 均使用透传的客户端 IP", async () => {
@@ -555,7 +570,7 @@ describe("POST /api/auth/send-code 真实发送与限流回归", () => {
     expect(res.status).toBe(401);
     expect((await res.json()).error.code).toBe("BIND_AUTH_REQUIRED");
     expect(mockRateLimit).toHaveBeenCalledWith("127.0.0.1", "form");
-    expect(mockRateLimit).toHaveBeenCalledWith("sms-ip:127.0.0.1", "sms-daily-ip");
+    expect(mockRateLimit).not.toHaveBeenCalledWith("sms-ip:127.0.0.1", "sms-daily-ip");
     expect(mockPrisma.smsCode.create).not.toHaveBeenCalled();
     expect(mockSendLoginCode).not.toHaveBeenCalled();
   });
@@ -572,7 +587,7 @@ describe("POST /api/auth/send-code 真实发送与限流回归", () => {
     const res1 = await POST(createRequest(bindBody, proxyHeaders));
     const data1 = await res1.json();
 
-    expect(res1.status).toBe(500);
+    expect(res1.status).toBe(503);
     expect(data1.error.code).toBe("SMS_FAILED");
     // 只删本次创建的行，避免误删并发请求已发送成功的验证码
     expect(mockPrisma.smsCode.deleteMany).toHaveBeenCalledWith({
@@ -589,8 +604,9 @@ describe("POST /api/auth/send-code 真实发送与限流回归", () => {
     mockRateLimit.mockImplementation(async (_key: string, preset: string) =>
       preset === "sms-daily-phone" ? { success: false } : { success: true }
     );
+    mockVerifyBindToken.mockResolvedValue({ openid: "o1", jti: "j1" });
 
-    const res = await POST(createRequest(bindBody));
+    const res = await POST(createRequest({ ...bindBody, bindToken: "signed-token" }));
     const data = await res.json();
 
     expect(res.status).toBe(429);

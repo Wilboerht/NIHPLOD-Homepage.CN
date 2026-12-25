@@ -28,6 +28,7 @@ import { invalidateProfileCache } from "@/lib/points";
 import { logAuthEvent } from "@/lib/auth-logger";
 import { revokeOtherSessionsAfterCredentialChange } from "@/lib/session-revocation";
 import { apiConsole } from "@/lib/logger";
+import { getSmsFailureDetails, recordSmsCodeAccepted } from "@/lib/sms-delivery";
 
 // 验证码有效期（分钟）/ 发送间隔（秒）/ 每小时上限
 const CODE_EXPIRE_MINUTES = 5;
@@ -203,7 +204,7 @@ export async function sendPhoneRebindCode(params: {
       data: { used: true },
     });
 
-    await prisma.smsCode.create({
+    const createdCode = await prisma.smsCode.create({
       data: {
         phone: targetPhone,
         codeHash,
@@ -215,20 +216,21 @@ export async function sendPhoneRebindCode(params: {
 
     const smsResult = await sendLoginCode(targetPhone, code);
     if (!smsResult.success) {
-      // 运营商发送失败（未交付）：删除已入库的行，释放 60s 冷却与小时配额
       apiConsole.error("[PhoneRebind] 短信发送失败:", smsResult.error);
-      await prisma.smsCode.deleteMany({
-        where: { phone: targetPhone, type, used: false },
-      });
-      return fail(500, "SMS_FAILED", "验证码发送失败，请稍后重试");
+      await prisma.smsCode.deleteMany({ where: { id: createdCode.id } });
+      const failure = getSmsFailureDetails(smsResult);
+      return fail(failure.status, failure.code, failure.message);
     }
 
+    await recordSmsCodeAccepted(createdCode.id, smsResult);
     logAuthEvent("send_sms_code", {
       userId: user.id,
       identifier: targetPhone,
       success: true,
       type,
       ip,
+      provider: smsResult.provider,
+      providerMessageId: smsResult.messageId,
       ...(params.clientId ? { clientId: params.clientId } : {}),
     });
 
