@@ -1,7 +1,7 @@
 "use client";
 
 import { m, useReducedMotion } from "framer-motion";
-import { Eye, EyeOff, ArrowLeftRight, MessageCircle, Music2 } from "lucide-react";
+import { Eye, EyeOff, ArrowLeftRight } from "lucide-react";
 import {
   pcInputClass,
   pcInputErrorClass,
@@ -55,8 +55,6 @@ export interface LoginFormProps {
   onSendLoginCode: () => void;
   onSwitchToRegister: () => void;
   onForgotPassword: () => void;
-  onWechatLogin?: () => void;
-  onDouyinLogin?: () => void;
 }
 
 /** 协议勾选组件（PC + 移动端共用；登录/绑定页复用） */
@@ -148,8 +146,6 @@ export function LoginForm({
   onSendLoginCode,
   onSwitchToRegister,
   onForgotPassword,
-  onWechatLogin,
-  onDouyinLogin,
 }: LoginFormProps) {
   const agreed = mobileAgreed;
 
@@ -302,26 +298,6 @@ export function LoginForm({
           >
             还没有账号？立即注册
           </button>
-          {onWechatLogin && (
-            <button
-              type="button"
-              onClick={onWechatLogin}
-              className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
-            >
-              <MessageCircle className="h-3.5 w-3.5" />
-              微信登录
-            </button>
-          )}
-          {onDouyinLogin && (
-            <button
-              type="button"
-              onClick={onDouyinLogin}
-              className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
-            >
-              <Music2 className="h-3.5 w-3.5" />
-              抖音登录
-            </button>
-          )}
         </div>
       </>
     );
@@ -481,26 +457,6 @@ export function LoginForm({
           还没有账号？
           <span className="ml-1 font-normal text-brand-charcoal">立即注册</span>
         </button>
-        {onWechatLogin && (
-          <button
-            type="button"
-            onClick={onWechatLogin}
-            className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
-          >
-            <MessageCircle className="h-3.5 w-3.5" />
-            微信登录
-          </button>
-        )}
-        {onDouyinLogin && (
-          <button
-            type="button"
-            onClick={onDouyinLogin}
-            className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
-          >
-            <Music2 className="h-3.5 w-3.5" />
-            抖音登录
-          </button>
-        )}
       </div>
     </div>
   );

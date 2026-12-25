@@ -1111,7 +1111,6 @@ function LoginPageContent() {
             onSendLoginCode={handleSendLoginCode}
             onSwitchToRegister={handleSwitchToRegister}
             onForgotPassword={handleForgotPassword}
-            // 第三方登录（微信/抖音）按钮暂不对用户开放，后端 OAuth 通道保留，留待后续拓展（传 onWechatLogin/onDouyinLogin 即可恢复）
           />
         );
       case "register":
