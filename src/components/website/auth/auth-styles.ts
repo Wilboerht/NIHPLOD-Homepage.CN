@@ -1,27 +1,35 @@
-/** PC 端输入框通用样式 */
+/** PC 端表单通用样式 */
 export const pcInputClass =
   "w-full bg-transparent border-0 border-b border-brand-charcoal/20 rounded-none py-4 px-0 text-base tracking-wide text-brand-charcoal placeholder:text-brand-charcoal/70 placeholder:text-sm placeholder:tracking-wider placeholder:uppercase focus:outline-none focus:border-brand-primary focus-visible:ring-2 focus-visible:ring-brand-primary/15 focus-visible:ring-offset-4 transition-colors";
 
 export const pcBtnClass =
   "w-full py-4 text-sm font-light tracking-[0.15em] text-brand-charcoal border border-brand-charcoal/25 hover:bg-brand-charcoal/[0.03] active:scale-[0.98] transition-all disabled:opacity-40 flex items-center justify-center gap-2";
 
-/** 移动端输入框通用样式 */
+/** 移动端表单通用样式：柔和填充输入框 + 清晰主按钮 */
 export const mobileInputBase =
-  "bg-transparent border-0 border-b border-brand-charcoal/25 rounded-none py-2.5 px-0 text-base tracking-wide text-brand-charcoal placeholder:text-brand-charcoal/70 placeholder:text-sm placeholder:tracking-wider focus:outline-none focus:border-brand-primary focus-visible:ring-2 focus-visible:ring-brand-primary/15 focus-visible:ring-offset-4 transition-colors";
+  "h-12 min-w-0 rounded-xl border border-brand-charcoal/12 bg-white/75 px-4 text-[16px] leading-6 text-brand-charcoal placeholder:text-[14px] placeholder:tracking-normal placeholder:text-brand-charcoal/40 shadow-[inset_0_1px_2px_rgba(0,38,62,0.03)] transition-[border-color,box-shadow,background-color] focus:border-brand-primary/55 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-primary/[0.07]";
 
 export const mobileInputClass = `w-full ${mobileInputBase}`;
 export const mobileInputFlexClass = `flex-1 ${mobileInputBase}`;
 
-export const mobileBtnClass =
-  "w-full py-3.5 text-sm font-light tracking-[0.15em] text-brand-charcoal border border-brand-charcoal/25 hover:bg-brand-charcoal/[0.03] active:scale-[0.98] transition-all disabled:opacity-40";
-
-/** PC 端输入框错误态（下划线变红） */
-export const pcInputErrorClass =
-  "w-full bg-transparent border-0 border-b border-red-400/70 rounded-none py-4 px-0 text-base tracking-wide text-brand-charcoal placeholder:text-brand-charcoal/70 placeholder:text-sm placeholder:tracking-wider placeholder:uppercase focus:outline-none focus:border-red-500/70 focus-visible:ring-2 focus-visible:ring-red-500/15 focus-visible:ring-offset-4 transition-colors";
-
-/** 移动端输入框错误态（下划线变红） */
 export const mobileInputErrorBase =
-  "bg-transparent border-0 border-b border-red-400/70 rounded-none py-2.5 px-0 text-base tracking-wide text-brand-charcoal placeholder:text-brand-charcoal/70 placeholder:text-sm placeholder:tracking-wider focus:outline-none focus:border-red-500/70 focus-visible:ring-2 focus-visible:ring-red-500/15 focus-visible:ring-offset-4 transition-colors";
+  "h-12 min-w-0 rounded-xl border border-red-400/70 bg-red-50/35 px-4 text-[16px] leading-6 text-brand-charcoal placeholder:text-[14px] placeholder:tracking-normal placeholder:text-brand-charcoal/40 transition-[border-color,box-shadow,background-color] focus:border-red-500/80 focus:bg-white focus:outline-none focus:ring-4 focus:ring-red-500/10";
 
 export const mobileInputErrorClass = `w-full ${mobileInputErrorBase}`;
 export const mobileInputErrorFlexClass = `flex-1 ${mobileInputErrorBase}`;
+
+export const mobileBtnClass =
+  "flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-normal tracking-[0.08em] text-white transition-all hover:bg-brand-primary-dark active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45";
+
+export const mobileSecondaryBtnClass =
+  "flex h-12 items-center justify-center rounded-xl border border-brand-charcoal/15 bg-white/65 px-4 text-sm font-normal tracking-[0.06em] text-brand-charcoal/75 transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40";
+
+export const mobileCodeBtnClass =
+  "inline-flex h-12 shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-brand-charcoal/12 bg-white/70 px-3.5 text-xs font-normal tracking-[0.02em] text-brand-charcoal/75 transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40";
+
+export const mobilePasswordToggleClass =
+  "absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-brand-charcoal/55 transition-colors hover:bg-brand-charcoal/[0.05] hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30";
+
+/** PC 端输入错误态（下划线变红） */
+export const pcInputErrorClass =
+  "w-full bg-transparent border-0 border-b border-red-400/70 rounded-none py-4 px-0 text-base tracking-wide text-brand-charcoal placeholder:text-brand-charcoal/70 placeholder:text-sm placeholder:tracking-wider placeholder:uppercase focus:outline-none focus:border-red-500/70 focus-visible:ring-2 focus-visible:ring-red-500/15 focus-visible:ring-offset-4 transition-colors";

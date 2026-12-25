@@ -11,6 +11,9 @@ import {
   mobileInputErrorClass,
   mobileInputErrorFlexClass,
   mobileBtnClass,
+  mobileSecondaryBtnClass,
+  mobileCodeBtnClass,
+  mobilePasswordToggleClass,
 } from "./auth-styles";
 import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from "./auth-utils";
 import { PasswordRulesChecklist } from "@/components/ui/PasswordRulesChecklist";
@@ -239,8 +242,8 @@ export function RegisterForm({
 
   // Mobile
   return (
-    <div className="flex flex-col gap-6">
-      <div className="flex items-center justify-between text-xs text-brand-charcoal/55">
+    <div className="flex flex-col gap-5">
+      <div className="flex items-center justify-between text-[11px] tracking-wide text-brand-charcoal/45">
         <span>第 {mobileStep === "contact" ? "1" : "2"} 步 / 共 2 步</span>
         <span>{mobileStep === "contact" ? "验证手机号" : "设置登录密码"}</span>
       </div>
@@ -251,7 +254,7 @@ export function RegisterForm({
             event.preventDefault();
             if (mobileContactComplete) setMobileStep("password");
           }}
-          className="w-full space-y-5"
+          className="w-full space-y-4"
         >
           <div>
             {/* 姓名后端为 optional，前端不强制必填（与后端对齐） */}
@@ -284,10 +287,12 @@ export function RegisterForm({
             <AuthFieldError id="auth-phone-error" message={errors?.phone} />
           </div>
           <div>
-            <div className="relative flex gap-2">
+            <div className="flex gap-2">
               <input
                 type="text"
                 required
+                inputMode="numeric"
+                pattern="[0-9]*"
                 maxLength={6}
                 value={regCode}
                 onChange={(e) => onRegCodeChange(e.target.value.replace(/\D/g, "").slice(0, 6))}
@@ -304,14 +309,14 @@ export function RegisterForm({
                 disabled={
                   regCodeSending || regCountdown > 0 || regPhone.length !== 11 || captchaSolving
                 }
-                className="mb-2 inline-flex h-12 shrink-0 items-center justify-center self-end border border-brand-charcoal/25 px-3 text-xs font-light tracking-[0.12em] text-brand-charcoal/80 transition-all disabled:opacity-30"
+                className={mobileCodeBtnClass}
               >
                 {captchaSolving ? "核验中…" : regCountdown > 0 ? `${regCountdown}s` : "获取验证码"}
               </button>
             </div>
             <AuthFieldError id="auth-code-error" message={errors?.code} />
             {!errors?.code && regCountdown > 0 && (
-              <p className="mt-1.5 text-xs tracking-wide text-brand-charcoal/70">
+              <p className="mt-1.5 text-[12px] leading-5 text-brand-charcoal/55">
                 {SMS_CODE_REQUEST_ACCEPTED_MESSAGE}
               </p>
             )}
@@ -322,7 +327,7 @@ export function RegisterForm({
         </form>
       ) : (
         <form onSubmit={onSubmit} className="w-full space-y-4">
-          <div className="flex items-center justify-between rounded-lg border border-brand-charcoal/10 px-3 py-2 text-sm">
+          <div className="flex items-center justify-between rounded-xl border border-brand-charcoal/10 bg-white/60 px-3.5 py-1.5 text-sm">
             <p className="text-brand-charcoal/65">
               注册手机号
               <span className="ml-2 font-medium text-brand-charcoal">
@@ -352,14 +357,14 @@ export function RegisterForm({
                 aria-describedby={errors?.password ? "auth-password-error" : undefined}
                 maxLength={PASSWORD_MAX_LENGTH}
                 autoComplete="new-password"
-                className={`${errors?.password ? mobileInputErrorClass : mobileInputClass} pr-10`}
+                className={`${errors?.password ? mobileInputErrorClass : mobileInputClass} pr-11`}
               />
               <button
                 type="button"
                 onClick={onShowPasswordToggle}
                 aria-label={showPassword ? "隐藏密码" : "显示密码"}
                 aria-pressed={showPassword}
-                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
+                className={mobilePasswordToggleClass}
               >
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
@@ -383,14 +388,14 @@ export function RegisterForm({
                 }
                 maxLength={PASSWORD_MAX_LENGTH}
                 autoComplete="new-password"
-                className={`${errors?.confirmPassword ? mobileInputErrorClass : mobileInputClass} pr-10`}
+                className={`${errors?.confirmPassword ? mobileInputErrorClass : mobileInputClass} pr-11`}
               />
               <button
                 type="button"
                 onClick={onShowPasswordToggle}
                 aria-label={showPassword ? "隐藏密码" : "显示密码"}
                 aria-pressed={showPassword}
-                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
+                className={mobilePasswordToggleClass}
               >
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
@@ -399,35 +404,34 @@ export function RegisterForm({
           </div>
           {agreementCheckbox}
           <AuthFormNotice message={formError} />
-          <div className="flex gap-3 pt-2">
+          <div className="flex gap-3">
             <button
               type="button"
               onClick={() => setMobileStep("contact")}
               disabled={loading}
-              className="min-h-12 flex-1 border border-brand-charcoal/25 py-3.5 text-sm font-light tracking-[0.12em] text-brand-charcoal/70 transition-all hover:bg-brand-charcoal/[0.03] disabled:opacity-40"
+              className={`${mobileSecondaryBtnClass} flex-1`}
             >
               上一步
             </button>
             <button type="submit" disabled={loading} className={`${mobileBtnClass} flex-1`}>
-              <span className="relative z-10 flex items-center justify-center gap-2">
-                {loading ? (
-                  <div className="h-5 w-5 animate-spin rounded-full border-2 border-brand-charcoal/20 border-t-brand-charcoal" />
-                ) : (
-                  "立即注册"
-                )}
-              </span>
+              {loading ? (
+                <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+              ) : (
+                "立即注册"
+              )}
             </button>
           </div>
         </form>
       )}
 
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-0.5">
         <button
           type="button"
           onClick={onSwitchToLogin}
-          className="inline-flex h-11 min-h-11 items-center justify-center text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/90"
+          className="inline-flex h-10 min-h-10 items-center justify-center text-[13px] text-brand-charcoal/55 transition-colors hover:text-brand-charcoal"
         >
-          已有账户？返回登录
+          已有账号？
+          <span className="ml-1 font-normal text-brand-charcoal">返回登录</span>
         </button>
       </div>
     </div>

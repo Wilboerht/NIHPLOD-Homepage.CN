@@ -12,6 +12,8 @@ import {
   mobileInputErrorClass,
   mobileInputErrorFlexClass,
   mobileBtnClass,
+  mobileSecondaryBtnClass,
+  mobilePasswordToggleClass,
 } from "./auth-styles";
 import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from "./auth-utils";
 import { PasswordRulesChecklist } from "@/components/ui/PasswordRulesChecklist";
@@ -241,7 +243,7 @@ export function ForgotPasswordForm({
     >
       <div className="space-y-4">
         {mobileForgotStep === "phone" && (
-          <div className="space-y-6">
+          <div className="space-y-5">
             <div>
               <input
                 type="tel"
@@ -275,8 +277,8 @@ export function ForgotPasswordForm({
         )}
 
         {mobileForgotStep === "code" && (
-          <div className="space-y-6">
-            <p className="text-center text-sm text-brand-charcoal/80">
+          <div className="space-y-5">
+            <p className="rounded-xl border border-emerald-200/60 bg-emerald-50/60 px-4 py-3 text-center text-[13px] leading-5 text-emerald-700">
               {SMS_CODE_REQUEST_ACCEPTED_MESSAGE}
             </p>
             <div>
@@ -305,7 +307,7 @@ export function ForgotPasswordForm({
               <button
                 type="button"
                 onClick={() => onMobileForgotStepChange("phone")}
-                className="flex-1 border border-brand-charcoal/25 py-3 text-xs font-light tracking-[0.15em] text-brand-charcoal/70 transition-all hover:bg-brand-charcoal/[0.03] active:scale-[0.98]"
+                className={`${mobileSecondaryBtnClass} flex-1`}
               >
                 修改手机号
               </button>
@@ -320,12 +322,12 @@ export function ForgotPasswordForm({
                   onMobileForgotStepChange("password");
                 }}
                 disabled={resetCode.length !== 6}
-                className="flex-1 border border-brand-charcoal/25 py-3 text-xs font-light tracking-[0.15em] text-brand-charcoal transition-all hover:bg-brand-charcoal/[0.03] active:scale-[0.98] disabled:opacity-40"
+                className={`${mobileBtnClass} flex-1`}
               >
                 下一步
               </button>
             </div>
-            <p className="text-center text-xs font-light text-brand-charcoal/70">
+            <p className="text-center text-xs font-light text-brand-charcoal/55">
               {captchaSolving ? (
                 "核验中…"
               ) : resetCountdown > 0 ? (
@@ -344,7 +346,7 @@ export function ForgotPasswordForm({
         )}
 
         {mobileForgotStep === "password" && (
-          <form onSubmit={onMobileResetPassword} className="space-y-6">
+          <form onSubmit={onMobileResetPassword} className="space-y-4">
             <div>
               <div className="relative">
                 <input
@@ -358,12 +360,12 @@ export function ForgotPasswordForm({
                   aria-invalid={Boolean(errors?.password)}
                   aria-describedby={errors?.password ? "auth-password-error" : undefined}
                   maxLength={PASSWORD_MAX_LENGTH}
-                  className={`${errors?.password ? mobileInputErrorClass : mobileInputClass} pr-10`}
+                  className={`${errors?.password ? mobileInputErrorClass : mobileInputClass} pr-11`}
                 />
                 <button
                   type="button"
                   onClick={onShowPasswordToggle}
-                  className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
+                  className={mobilePasswordToggleClass}
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -386,12 +388,12 @@ export function ForgotPasswordForm({
                     errors?.confirmPassword ? "auth-confirm-password-error" : undefined
                   }
                   maxLength={PASSWORD_MAX_LENGTH}
-                  className={`${errors?.confirmPassword ? mobileInputErrorClass : mobileInputClass} pr-10`}
+                  className={`${errors?.confirmPassword ? mobileInputErrorClass : mobileInputClass} pr-11`}
                 />
                 <button
                   type="button"
                   onClick={onShowPasswordToggle}
-                  className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
+                  className={mobilePasswordToggleClass}
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
@@ -403,12 +405,12 @@ export function ForgotPasswordForm({
               <button
                 type="button"
                 onClick={() => onMobileForgotStepChange("code")}
-                className="flex-1 border border-brand-charcoal/25 py-3 text-xs font-light tracking-[0.15em] text-brand-charcoal/70 transition-all hover:bg-brand-charcoal/[0.03] active:scale-[0.98]"
+                className={`${mobileSecondaryBtnClass} flex-1`}
               >
                 返回上一步
               </button>
               <button type="submit" disabled={loading} className={`${mobileBtnClass} flex-1`}>
-                {loading ? "重置中..." : "重置密码"}
+                {loading ? "提交中..." : "重新设置"}
               </button>
             </div>
           </form>

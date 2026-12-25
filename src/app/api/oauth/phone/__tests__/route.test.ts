@@ -297,7 +297,7 @@ describe("OAuth 换绑手机号", () => {
       });
     });
 
-    it("新手机号已被注册应假发送：返回成功并写限流占位记录，不发真实短信（防枚举）", async () => {
+    it("新手机号已被注册时明确返回 PHONE_IN_USE，不发送短信", async () => {
       mocks.findUnique.mockImplementation(async (args: { where: Record<string, unknown> }) =>
         "id" in args.where ? { id: "user-1", phone: "13800138000" } : { id: "user-2" }
       );
@@ -306,17 +306,9 @@ describe("OAuth 换绑手机号", () => {
       );
       const body = await res.json();
 
-      // 与真实发送相同的响应（不返回 PHONE_IN_USE，避免 OAuth 通道成为注册状态探测通道）
-      expect(res.status).toBe(200);
-      expect(body.success).toBe(true);
-      expect(body.data.expiresIn).toBe(300);
-      // 写 used=true 限流占位记录（冷却/小时计数口径一致），但不发真实短信
-      expect(mocks.recordFakeSmsThrottleEntry).toHaveBeenCalledWith(
-        "13900139000",
-        "rebind-new",
-        "127.0.0.1",
-        5
-      );
+      expect(res.status).toBe(400);
+      expect(body.error.code).toBe("PHONE_IN_USE");
+      expect(body.error.message).toContain("请更换手机号");
       expect(mocks.sendLoginCode).not.toHaveBeenCalled();
       expect(mockSmsCreate).not.toHaveBeenCalled();
     });

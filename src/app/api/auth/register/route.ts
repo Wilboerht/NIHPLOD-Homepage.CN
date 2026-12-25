@@ -168,7 +168,7 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // 反枚举："无可用码"与"码不匹配"统一返回同一错误码（配合 send-code 假发送）
+    // 无可用码与码不匹配统一返回 CODE_INVALID，避免泄露验证码状态
     // 验证码类失败不计入账户锁定池：否则攻击者无需任何验证码即可锁住任意手机号。
     // 防爆破由单码失败计数承担：码不匹配时递增 attempts，达到上限自动作废该验证码。
     if (!smsCode) {
@@ -214,11 +214,8 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 手机号查重（防御性）：必须在验证码校验通过之后。
-    // 若放在验证码之前，攻击者无需有效验证码即可通过 409 PHONE_EXISTS vs 400 CODE_INVALID
-    // 判定手机号注册状态，架空 send-code 的假发送防枚举。
-    // 已注册号码在 send-code 层走假发送、用户收不到真实验证码，正常流程下此分支不可达；
-    // 事务内 findUnique + P2002 兜底仍保留，防并发双注册。
+    // 手机号查重（防御性）：send-code 已拦截已注册号码；
+    // 此处与事务内 findUnique + P2002 共同兜底发码后的并发双注册。
     const existingUser = await prisma.user.findUnique({
       where: { phone },
       select: { id: true },

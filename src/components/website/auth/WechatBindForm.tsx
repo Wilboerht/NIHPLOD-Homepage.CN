@@ -10,6 +10,8 @@ import {
   mobileInputErrorClass,
   mobileInputErrorFlexClass,
   mobileBtnClass,
+  mobileCodeBtnClass,
+  mobilePasswordToggleClass,
 } from "./auth-styles";
 import { PASSWORD_MAX_LENGTH } from "./auth-utils";
 import { PasswordRulesChecklist } from "@/components/ui/PasswordRulesChecklist";
@@ -171,7 +173,7 @@ export function WechatBindForm({
 
   // Mobile
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-5">
       <form onSubmit={onSubmit} className="w-full space-y-4">
         <div>
           <input
@@ -192,10 +194,12 @@ export function WechatBindForm({
           <AuthFieldError id="auth-phone-error" message={errors?.phone} />
         </div>
         <div>
-          <div className="relative flex gap-2">
+          <div className="flex gap-2">
             <input
               type="text"
               required
+              inputMode="numeric"
+              pattern="[0-9]*"
               maxLength={6}
               value={regCode}
               onChange={(e) => onRegCodeChange(e.target.value.replace(/\D/g, "").slice(0, 6))}
@@ -211,14 +215,14 @@ export function WechatBindForm({
               disabled={
                 regCodeSending || regCountdown > 0 || regPhone.length !== 11 || captchaSolving
               }
-              className="mb-2 inline-flex h-12 shrink-0 items-center justify-center self-end border border-brand-charcoal/25 px-3 text-xs font-light tracking-[0.12em] text-brand-charcoal/80 transition-all disabled:opacity-30"
+              className={mobileCodeBtnClass}
             >
               {captchaSolving ? "核验中…" : regCountdown > 0 ? `${regCountdown}s` : "获取验证码"}
             </button>
           </div>
           <AuthFieldError id="auth-code-error" message={errors?.code} />
           {!errors?.code && regCountdown > 0 && (
-            <p className="mt-1.5 text-xs tracking-wide text-brand-charcoal/70">
+            <p className="mt-1.5 text-[12px] leading-5 text-brand-charcoal/55">
               {SMS_CODE_REQUEST_ACCEPTED_MESSAGE}
             </p>
           )}
@@ -235,12 +239,14 @@ export function WechatBindForm({
               aria-describedby={errors?.password ? "auth-password-error" : undefined}
               maxLength={PASSWORD_MAX_LENGTH}
               autoComplete="new-password"
-              className={`${errors?.password ? mobileInputErrorClass : mobileInputClass} pr-10`}
+              className={`${errors?.password ? mobileInputErrorClass : mobileInputClass} pr-11`}
             />
             <button
               type="button"
               onClick={onShowPasswordToggle}
-              className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
+              aria-label={showPassword ? "隐藏密码" : "显示密码"}
+              aria-pressed={showPassword}
+              className={mobilePasswordToggleClass}
             >
               {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
@@ -257,21 +263,17 @@ export function WechatBindForm({
           error={errors?.agreement}
         />
         <AuthFormNotice message={formError} />
-        <div className="pt-2">
-          <button type="submit" disabled={loading} className={mobileBtnClass}>
-            <span className="relative z-10 flex items-center justify-center gap-2">
-              {loading ? (
-                <div className="h-5 w-5 animate-spin rounded-full border-2 border-brand-charcoal/20 border-t-brand-charcoal" />
-              ) : (
-                <>绑定手机号</>
-              )}
-            </span>
-          </button>
-        </div>
+        <button type="submit" disabled={loading} className={mobileBtnClass}>
+          {loading ? (
+            <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+          ) : (
+            "绑定手机"
+          )}
+        </button>
       </form>
-      <p className="text-center text-xs text-brand-charcoal/70">
-        授权已过期或绑定失败？
-        <a href="/api/auth/wechat" className="text-blue-600 hover:underline">
+      <p className="text-center text-xs text-brand-charcoal/55">
+        授权已过期或失败？
+        <a href="/api/auth/wechat" className="ml-0.5 font-normal text-brand-charcoal underline underline-offset-2">
           重新扫码授权
         </a>
       </p>

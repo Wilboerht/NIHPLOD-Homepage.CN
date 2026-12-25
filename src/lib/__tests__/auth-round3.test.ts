@@ -147,7 +147,7 @@ describe("POST /api/auth/register（第三轮修复）", () => {
   });
 
   it("手机号已注册且验证码有效时，查重兜底返回 PHONE_EXISTS", async () => {
-    // 验证码通过 + 核销成功后才执行查重（防御性分支，正常流程被 send-code 假发送拦截）
+    // 验证码通过 + 核销成功后才执行查重，兜底发码后的并发抢注
     mockSmsFindFirst.mockResolvedValueOnce({ id: "sms-1", codeHash: "hash" });
     mockSmsUpdateMany.mockResolvedValueOnce({ count: 1 });
     mockUserFindUnique.mockResolvedValueOnce({ id: "user-existing" });

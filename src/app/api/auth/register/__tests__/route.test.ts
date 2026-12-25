@@ -1,8 +1,7 @@
 /**
- * POST /api/auth/register 路由测试（注册枚举 oracle 修复）
- * 覆盖：手机号查重移至验证码校验之后 —— 无有效验证码时已注册号码同样返回
- *       CODE_INVALID（而非 409 PHONE_EXISTS），与 send-code 假发送防枚举口径一致；
- *       验证码通过后查重仍兜底返回 PHONE_EXISTS；新号码正常注册
+ * POST /api/auth/register 路由测试
+ * 覆盖：无有效验证码返回 CODE_INVALID；验证码通过后查重兜底返回 PHONE_EXISTS；
+ *       新号码正常注册
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { NextRequest } from "next/server";

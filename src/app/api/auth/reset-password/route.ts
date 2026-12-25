@@ -100,7 +100,7 @@ export async function POST(request: NextRequest) {
       // 验证码类失败不计入账户锁定池（与 register 口径一致）：否则攻击者无需任何验证码，
       // 对受害者手机号连发错误验证码即可触发锁号 DoS。防爆破由单码失败计数承担
       // （recordSmsCodeFailure 递增 attempts，达上限自动作废该验证码）。
-      // 反枚举：与"码不匹配"统一错误码（配合 send-code 假发送）
+      // 无可用码与码不匹配统一返回 CODE_INVALID，避免泄露验证码状态
       return NextResponse.json(
         {
           success: false,

@@ -73,11 +73,10 @@ describe("移动端分步注册", () => {
     expect(screen.queryByPlaceholderText("确认密码")).not.toBeInTheDocument();
   });
 
-  it("发码请求受理后展示中性提示而非已发送", () => {
+  it("真实发码成功后显示已发送提示", () => {
     render(<RegisterForm {...createProps({ regCountdown: 60 })} />);
 
     expect(screen.getByText(SMS_CODE_REQUEST_ACCEPTED_MESSAGE)).toBeInTheDocument();
-    expect(screen.queryByText(/验证码已发送/)).not.toBeInTheDocument();
   });
 
   it("桌面端仍在同一页展示完整注册表单", () => {

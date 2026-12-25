@@ -108,7 +108,7 @@ function SessionExpiredNotice() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
       role="alert"
-      className="mb-8 flex items-start gap-2.5 rounded-lg border border-amber-200/70 bg-amber-50/60 p-3"
+      className="mb-5 flex items-start gap-2.5 rounded-xl border border-amber-200/70 bg-amber-50/60 p-3"
     >
       <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
       <div>
@@ -1046,7 +1046,7 @@ function LoginPageContent() {
           mode === "login" && isSsoLogin && clientNameParam ? (
             <>
               <p>
-                登录以继续使用{" "}
+                登录后继续使用{" "}
                 <strong className="font-medium text-brand-charcoal">{clientName}</strong>
               </p>
               {reauth && (
@@ -1330,7 +1330,7 @@ function LoginPageContent() {
         <div className="space-y-6">
           {/* 当前登录用户身份 + 切换账号 */}
           {consentUser && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-brand-charcoal/10 px-4 py-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-brand-charcoal/10 bg-white/60 px-4 py-2">
               <p className="min-w-0 break-words text-sm text-brand-charcoal/80">
                 当前账号：
                 <strong>{consentUser.nickname || maskPhone(consentUser.phone)}</strong>
@@ -1342,16 +1342,16 @@ function LoginPageContent() {
               </p>
               <button
                 onClick={handleSwitchAccount}
-                className="inline-flex min-h-11 items-center px-2 text-xs text-brand-charcoal/70 hover:text-brand-charcoal hover:underline"
+                className="inline-flex min-h-10 items-center px-2 text-xs text-brand-charcoal/65 hover:text-brand-charcoal hover:underline"
               >
                 切换账号
               </button>
             </div>
           )}
 
-          <div className="rounded-xl border border-brand-charcoal/10 bg-brand-charcoal/[0.025] p-4">
+          <div className="rounded-2xl border border-brand-charcoal/10 bg-white/65 p-4">
             <div className="flex items-start gap-2.5">
-              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand-charcoal/70" />
+              <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-brand-charcoal/65" />
               <p className="text-sm leading-6 text-brand-charcoal/85">
                 <strong className="font-medium">{clientName}</strong> 请求以下权限
               </p>
@@ -1407,7 +1407,7 @@ function LoginPageContent() {
               onClick={() => handleConsent("deny")}
               disabled={consentLoading}
               aria-busy={consentAction === "deny"}
-              className="flex-1 border border-brand-charcoal/25 py-3 text-sm font-light tracking-[0.12em] text-brand-charcoal transition-all hover:bg-brand-charcoal/[0.03] disabled:opacity-40"
+              className="flex h-12 flex-1 items-center justify-center rounded-xl border border-brand-charcoal/15 bg-white/65 text-sm font-normal tracking-[0.06em] text-brand-charcoal/75 transition-colors hover:bg-white disabled:opacity-40"
             >
               {consentAction === "deny" ? "处理中…" : "拒绝"}
             </button>
@@ -1415,7 +1415,7 @@ function LoginPageContent() {
               onClick={() => handleConsent("approve")}
               disabled={consentLoading}
               aria-busy={consentAction === "approve"}
-              className="flex-1 bg-brand-charcoal py-3 text-sm font-light tracking-[0.12em] text-white transition-all hover:bg-brand-charcoal/90 disabled:opacity-40"
+              className="flex h-12 flex-1 items-center justify-center rounded-xl bg-brand-primary text-sm font-normal tracking-[0.06em] text-white transition-colors hover:bg-brand-primary-dark disabled:opacity-45"
             >
               {consentAction === "approve" ? "处理中…" : "授权登录"}
             </button>
@@ -1508,10 +1508,10 @@ function LoginPageContent() {
               animate={{ y: 0 }}
               exit={{ y: "100%" }}
               transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
-              className="fixed inset-0 z-[99999] flex flex-col bg-[#F8F7F3] pb-[calc(1rem+env(safe-area-inset-bottom,0px))] pl-4 pr-4 pt-[calc(1rem+env(safe-area-inset-top,0px))] lg:hidden"
+              className="fixed inset-0 z-[99999] flex flex-col bg-[#F8F7F3] pb-[env(safe-area-inset-bottom,0px)] pt-[calc(0.5rem+env(safe-area-inset-top,0px))] lg:hidden"
             >
               {/* Mobile top bar */}
-              <div className="relative flex h-12 w-full flex-shrink-0 items-center justify-center">
+              <div className="relative flex h-11 w-full shrink-0 items-center justify-center px-2">
                 {/* consent 模式隐藏返回箭头（与 PC 对齐），避免误触抛弃授权流程；成功过渡期间同样隐藏 */}
                 {!authSuccess && mode !== "consent" && (
                   <button
@@ -1533,15 +1533,15 @@ function LoginPageContent() {
                             }
                           : handleClose
                     }
-                    className="absolute bottom-0 left-0 top-0 flex items-center justify-center px-4 py-[10px]"
+                    className="absolute left-2 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-brand-charcoal/80 transition-colors hover:bg-brand-charcoal/[0.05] active:bg-brand-charcoal/[0.08]"
                   >
-                    <ChevronLeft className="h-6 w-6 text-brand-charcoal" />
+                    <ChevronLeft className="h-6 w-6" strokeWidth={1.8} />
                   </button>
                 )}
               </div>
 
               <div className="auth-scroll flex flex-1 flex-col overflow-y-auto overscroll-contain">
-                <main className="flex min-h-full flex-col px-6 before:flex-[1_0_0] before:content-[''] after:flex-[1_0_0] after:content-['']">
+                <main className="flex w-full flex-1 flex-col px-5 pb-7 pt-1">
                   <AnimatePresence mode="wait">
                     <m.div
                       key={authSuccess ? "auth-success" : mode}
@@ -1549,6 +1549,7 @@ function LoginPageContent() {
                       animate={{ opacity: 1 }}
                       exit={{ opacity: 0 }}
                       transition={{ duration: 0.12 }}
+                      className="w-full"
                     >
                       {authSuccess ? (
                         <AuthSuccessView
@@ -1568,8 +1569,8 @@ function LoginPageContent() {
               </div>
 
               {/* Mobile footer */}
-              <div className="mx-6 flex-shrink-0 pb-4 pt-4 text-center [@media(max-height:740px)]:hidden">
-                <p className="text-[11px] font-medium uppercase tracking-[0.12em] text-brand-charcoal/50">
+              <div className="shrink-0 px-5 pb-3 pt-1 text-center [@media(max-height:700px)]:hidden">
+                <p className="text-[10px] font-normal tracking-[0.08em] text-brand-charcoal/35">
                   &copy; {new Date().getFullYear()} NIHPLOD. All Rights Reserved.
                 </p>
               </div>

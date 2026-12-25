@@ -10,6 +10,9 @@ import {
   mobileInputFlexClass,
   mobileInputErrorClass,
   mobileInputErrorFlexClass,
+  mobileBtnClass,
+  mobileCodeBtnClass,
+  mobilePasswordToggleClass,
 } from "./auth-styles";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { AuthFieldError, type AuthFieldErrors } from "./AuthFieldError";
@@ -326,7 +329,7 @@ export function LoginForm({
 
   // Mobile layout
   return (
-    <div className="flex flex-col gap-8">
+    <div className="flex flex-col gap-5">
       <form id="mobile-login-form" onSubmit={onSubmit} className="w-full space-y-4">
         <AuthFormNotice message={notice} tone="success" />
         <div>
@@ -350,7 +353,7 @@ export function LoginForm({
 
         {loginMethod === "code" && (
           <div className="animate-fade-scale-in">
-            <div className="relative flex gap-2">
+            <div className="flex gap-2">
               <input
                 type="text"
                 required
@@ -365,29 +368,27 @@ export function LoginForm({
                 aria-describedby={errors?.code ? "auth-code-error" : undefined}
                 className={errors?.code ? mobileInputErrorFlexClass : mobileInputFlexClass}
               />
-              <div className="flex flex-col gap-1">
-                <button
-                  type="button"
-                  onClick={onSendLoginCode}
-                  disabled={
-                    loginCodeCountdown > 0 ||
-                    loginPhone.length !== 11 ||
-                    loginCodeSending ||
-                    codeVerifying
-                  }
-                  className="inline-flex h-12 min-h-0 items-center justify-center border border-brand-charcoal/25 px-4 text-xs font-light tracking-[0.12em] text-brand-charcoal/80 transition-all disabled:opacity-30"
-                >
-                  {codeVerifying
-                    ? "核验中…"
-                    : loginCodeCountdown > 0
-                      ? `${loginCodeCountdown}s`
-                      : "获取验证码"}
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={onSendLoginCode}
+                disabled={
+                  loginCodeCountdown > 0 ||
+                  loginPhone.length !== 11 ||
+                  loginCodeSending ||
+                  codeVerifying
+                }
+                className={mobileCodeBtnClass}
+              >
+                {codeVerifying
+                  ? "核验中…"
+                  : loginCodeCountdown > 0
+                    ? `${loginCodeCountdown}s`
+                    : "获取验证码"}
+              </button>
             </div>
             <AuthFieldError id="auth-code-error" message={errors?.code} />
             {!errors?.code && loginCodeCountdown > 0 && (
-              <p className="mt-1.5 text-xs tracking-wide text-brand-charcoal/70">
+              <p className="mt-1.5 text-[12px] leading-5 text-brand-charcoal/55">
                 {SMS_CODE_REQUEST_ACCEPTED_MESSAGE}
               </p>
             )}
@@ -406,7 +407,7 @@ export function LoginForm({
                 aria-label="密码"
                 aria-invalid={Boolean(errors?.password)}
                 aria-describedby={errors?.password ? "auth-password-error" : undefined}
-                className={`${errors?.password ? mobileInputErrorClass : mobileInputClass} pr-10`}
+                className={`${errors?.password ? mobileInputErrorClass : mobileInputClass} pr-11`}
                 maxLength={128}
               />
               <button
@@ -414,7 +415,7 @@ export function LoginForm({
                 onClick={onShowPasswordToggle}
                 aria-label={showPassword ? "隐藏密码" : "显示密码"}
                 aria-pressed={showPassword}
-                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
+                className={mobilePasswordToggleClass}
               >
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
@@ -423,14 +424,14 @@ export function LoginForm({
           </div>
         )}
 
-        <div className="flex items-center justify-between">
+        <div className="-mt-2 flex items-center justify-between">
           <button
             type="button"
             onClick={onLoginMethodToggle}
-            className={`inline-flex h-11 min-h-11 items-center gap-1.5 text-xs tracking-wider transition-colors ${
+            className={`inline-flex h-11 min-h-11 items-center gap-1.5 text-[12px] transition-colors ${
               loginMethod === "code"
                 ? "text-brand-charcoal"
-                : "text-brand-charcoal/70 hover:text-brand-charcoal"
+                : "text-brand-charcoal/60 hover:text-brand-charcoal"
             }`}
           >
             <ArrowLeftRight className="h-3 w-3" strokeWidth={2} />
@@ -440,7 +441,7 @@ export function LoginForm({
             <button
               type="button"
               onClick={onForgotPassword}
-              className="inline-flex h-11 min-h-11 items-center text-xs tracking-wider text-brand-charcoal/70 transition-colors hover:text-brand-charcoal"
+              className="inline-flex h-11 min-h-11 items-center text-[12px] text-brand-charcoal/60 transition-colors hover:text-brand-charcoal"
             >
               找回密码
             </button>
@@ -456,34 +457,29 @@ export function LoginForm({
         <AuthFormNotice message={formError} />
       </form>
 
-      <div className="flex flex-col gap-6">
-        <div className="pt-2">
-          <button
-            type="submit"
-            form="mobile-login-form"
-            disabled={loading || submitVerifying}
-            className="min-h-12 w-full border border-brand-charcoal/25 py-3.5 text-sm font-light tracking-[0.15em] text-brand-charcoal transition-all hover:bg-brand-charcoal/[0.03] active:scale-[0.98] disabled:opacity-40"
-          >
-            <span className="relative z-10 flex items-center justify-center gap-2">
-              {submitVerifying ? (
-                "核验中…"
-              ) : loading ? (
-                <div className="h-5 w-5 animate-spin rounded-full border-2 border-brand-charcoal/20 border-t-brand-charcoal" />
-              ) : (
-                "立即登录"
-              )}
-            </span>
-          </button>
-        </div>
-      </div>
+      <button
+        type="submit"
+        form="mobile-login-form"
+        disabled={loading || submitVerifying}
+        className={mobileBtnClass}
+      >
+        {submitVerifying ? (
+          "核验中…"
+        ) : loading ? (
+          <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+        ) : (
+          "立即登录"
+        )}
+      </button>
 
-      <div className="flex flex-col gap-1">
+      <div className="flex flex-col gap-0.5">
         <button
           type="button"
           onClick={onSwitchToRegister}
-          className="inline-flex h-11 min-h-11 items-center justify-center text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/90"
+          className="inline-flex h-10 min-h-10 items-center justify-center text-[13px] text-brand-charcoal/55 transition-colors hover:text-brand-charcoal"
         >
-          还没有账户？立即注册
+          还没有账号？
+          <span className="ml-1 font-normal text-brand-charcoal">立即注册</span>
         </button>
         {onWechatLogin && (
           <button

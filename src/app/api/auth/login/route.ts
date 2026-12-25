@@ -109,7 +109,7 @@ export async function POST(request: NextRequest) {
       // 验证码类失败不计入账户锁定池（与 register 口径一致）：否则攻击者无需任何验证码，
       // 对受害者手机号连发错误验证码即可触发锁号 DoS。防爆破由单码失败计数承担
       // （recordSmsCodeFailure 递增 attempts，达上限自动作废该验证码）。
-      // 反枚举：与"码不匹配"统一错误码（配合 send-code 假发送）
+      // 无可用码与码不匹配统一返回 CODE_INVALID，避免泄露验证码状态
       return NextResponse.json(
         {
           success: false,
@@ -160,9 +160,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 原子核销验证码（updateMany + used:false 防止并发重用）。
-    // 刻意的顺序：核销先于用户存在性/状态检查——有效验证码本身已隐含号码已注册
-    //（未注册号码在 send-code 走假发送，拿不到真实码），先核销不存在枚举泄露；
-    // 反向排序反而会让攻击者用无效码探测账号状态
+    // 核销先于用户存在性/状态检查，避免无效验证码触发账号状态查询
     const consumeResult = await prisma.smsCode.updateMany({
       where: { id: smsCode.id, used: false },
       data: { used: true },

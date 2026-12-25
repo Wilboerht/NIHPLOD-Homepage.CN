@@ -168,10 +168,14 @@ describe("POST /api/auth/send-code type=bind", () => {
   });
 
   it("type=bind 携带 servicewechat.com Referer 视为原生小程序请求并豁免 CSRF", async () => {
+    mockVerifyBindToken.mockResolvedValue({ openid: "o1", jti: "j1" });
     const res = await POST(
-      createRequest(bindBody, {
-        Referer: "https://servicewechat.com/wx9fb8f3d1c719c4ed/12/page-frame.html",
-      })
+      createRequest(
+        { ...bindBody, bindToken: "signed-token" },
+        {
+          Referer: "https://servicewechat.com/wx9fb8f3d1c719c4ed/12/page-frame.html",
+        }
+      )
     );
     const data = await res.json();
 
@@ -353,8 +357,9 @@ describe("POST /api/auth/send-code type=bind", () => {
 
   it("豁免通道（小程序 bind 无 Origin）不触发人机验证", async () => {
     mockPrisma.user.findUnique.mockResolvedValue({ id: "user-1" });
+    mockVerifyBindToken.mockResolvedValue({ openid: "o1", jti: "j1" });
 
-    const res = await POST(createRequest(bindBody));
+    const res = await POST(createRequest({ ...bindBody, bindToken: "signed-token" }));
 
     expect(res.status).toBe(200);
     expect(mockVerifyCaptchaToken).not.toHaveBeenCalled();
