@@ -248,7 +248,7 @@ export function LoginForm({
             <button
               type="button"
               onClick={onLoginMethodToggle}
-              className="inline-flex items-center gap-1.5 text-xs tracking-wider text-brand-charcoal/70 transition-colors hover:text-brand-charcoal"
+              className="inline-flex min-h-11 items-center gap-1.5 text-xs tracking-wider text-brand-charcoal/70 transition-colors hover:text-brand-charcoal"
             >
               <ArrowLeftRight className="h-3 w-3" strokeWidth={2} />
               {loginMethod === "password" ? "验证码登录" : "密码登录"}

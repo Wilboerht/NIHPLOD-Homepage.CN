@@ -236,10 +236,29 @@ describe("LoginPage", () => {
     render(<LoginPage />);
 
     expect(await screen.findByText("读取脱敏手机号")).toBeInTheDocument();
-    expect(screen.getByText(/高敏感：查看安全记录/)).toBeInTheDocument();
-    expect(screen.getByText(/高敏感：通过短信验证换绑手机号/)).toBeInTheDocument();
+    expect(screen.getByText("识别您的账号（用于登录）")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "高敏感权限" })).toBeInTheDocument();
+    expect(screen.getByText(/查看安全记录/)).toBeInTheDocument();
+    expect(screen.getByText(/通过短信验证换绑手机号/)).toBeInTheDocument();
     expect(screen.getByText(/申请或撤回账号注销/)).toBeInTheDocument();
     expect(screen.getByText(/修改、设置登录密码/)).toBeInTheDocument();
+  });
+
+  it("仅请求 openid 时仍展示基础登录权限", () => {
+    const oauthParams = new URLSearchParams({
+      client_id: "client-1",
+      redirect_uri: "https://app.example.com/callback",
+      scope: "openid",
+      state: "a".repeat(32),
+    }).toString();
+    mockUseSearchParams.mockReturnValue(
+      new URLSearchParams({ mode: "consent", oauth_params: oauthParams })
+    );
+    render(<LoginPage />);
+
+    expect(screen.getByRole("heading", { name: "基础登录" })).toBeInTheDocument();
+    expect(screen.getByText("识别您的账号（用于登录）")).toBeInTheDocument();
+    expect(screen.queryByRole("heading", { name: "高敏感权限" })).not.toBeInTheDocument();
   });
 
   it("第三方登录（微信/抖音）按钮不对用户展示（留待后续拓展）", async () => {

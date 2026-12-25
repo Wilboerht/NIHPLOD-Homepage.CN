@@ -34,7 +34,7 @@ beforeEach(() => {
 });
 
 describe("KineticBackground 便当盒", () => {
-  it("白名单页面渲染 7 张卡（含 ≤1024px 专用、PC 端 CSS 隐藏的卡）", () => {
+  it("白名单页面渲染 7 张卡（含被断点 CSS 隐藏的卡）", () => {
     const { container } = render(<KineticBackground />);
     expect(container.querySelectorAll(".kinetic-cell")).toHaveLength(7);
   });

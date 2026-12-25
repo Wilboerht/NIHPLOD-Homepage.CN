@@ -17,11 +17,11 @@ export const mobileBtnClass =
 
 /** PC 端输入框错误态（下划线变红） */
 export const pcInputErrorClass =
-  "w-full bg-transparent border-0 border-b border-red-400/70 rounded-none py-4 px-0 text-base tracking-wide text-brand-charcoal placeholder:text-brand-charcoal/70 placeholder:text-sm placeholder:tracking-wider placeholder:uppercase focus:outline-none focus:border-red-500/70 transition-colors";
+  "w-full bg-transparent border-0 border-b border-red-400/70 rounded-none py-4 px-0 text-base tracking-wide text-brand-charcoal placeholder:text-brand-charcoal/70 placeholder:text-sm placeholder:tracking-wider placeholder:uppercase focus:outline-none focus:border-red-500/70 focus-visible:ring-2 focus-visible:ring-red-500/15 focus-visible:ring-offset-4 transition-colors";
 
 /** 移动端输入框错误态（下划线变红） */
 export const mobileInputErrorBase =
-  "bg-transparent border-0 border-b border-red-400/70 rounded-none py-2.5 px-0 text-base tracking-wide text-brand-charcoal placeholder:text-brand-charcoal/70 placeholder:text-sm placeholder:tracking-wider focus:outline-none focus:border-red-500/70 transition-colors";
+  "bg-transparent border-0 border-b border-red-400/70 rounded-none py-2.5 px-0 text-base tracking-wide text-brand-charcoal placeholder:text-brand-charcoal/70 placeholder:text-sm placeholder:tracking-wider focus:outline-none focus:border-red-500/70 focus-visible:ring-2 focus-visible:ring-red-500/15 focus-visible:ring-offset-4 transition-colors";
 
 export const mobileInputErrorClass = `w-full ${mobileInputErrorBase}`;
 export const mobileInputErrorFlexClass = `flex-1 ${mobileInputErrorBase}`;

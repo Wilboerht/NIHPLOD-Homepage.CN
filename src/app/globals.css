@@ -1467,7 +1467,7 @@
   align-items: center;
 }
 
-@media (max-width: 819px) {
+@media (max-width: 1024px) {
   .kinetic-watermark {
     position: absolute;
     inset: 0;
@@ -1706,104 +1706,60 @@
 
 /* ========== 响应式布局 ========== */
 
-/* 移动端与平板端 (iPad) - 采用精简布局 */
+/* 小屏（≤1024px）：不再提供平板布局，统一使用手机端精简 4 卡布局 */
 @media (max-width: 1024px) {
   .kinetic-container {
     grid-template-columns: repeat(2, 1fr);
     grid-template-rows: auto;
     height: auto;
-    /* 移除 max-height 限制，通过宽度控制整体高度 */
-    /* 治本方案：由于平板端是 2列x4行 结构，总高度约为宽度的 2 倍 */
-    /* 我们将宽度限制在视口高度的 32% (32vh)，则总高度约为 64vh， */
-    /* 这能完美避开顶部 15vh 和底部 15vh 的 UI 遮挡区域，实现全设备自适应。 */
-    width: min(80vw, 28vh);
+    /* 收紧为悬浮展台比例：总高约 56vh，上下留出呼吸空间，左右边距更从容 */
+    width: min(82vw, 36vh);
     max-width: 420px;
-    gap: min(12px, 1.5vw);
-    top: 50%;
+    gap: 12px;
+    top: 52.5%;
   }
 
-  /* iPad Air (820px), Pro (834px+) 恢复展示 PC 的全量卡片 */
-  @media (min-width: 820px) {
+  .kinetic-cell-steps,
+  .kinetic-cell-reverse {
+    display: none !important;
+  }
+
+  .kinetic-cell-less {
+    order: 1;
+    grid-column: span 2;
+  }
+
+  .kinetic-cell-boxes {
+    order: 3;
+    grid-column: span 1;
+  }
+
+  .kinetic-cell-login {
+    order: 4;
+    grid-column: span 1;
+  }
+
+  .kinetic-cell-skin {
+    order: 5;
+    grid-column: span 2;
+  }
+
+  /* 触控反馈：按压轻微收缩 + 阴影收敛（对齐全站 active 规范） */
+  .kinetic-cell:active {
+    transform: scale(0.98) !important;
+    box-shadow: 0 4px 12px -6px rgba(120, 90, 50, 0.1) !important;
+  }
+
+  /* 低矮设备容错（折叠屏半开/矮屏）：收紧定位与间距，避开底部 Dock */
+  @media (max-height: 600px) {
     .kinetic-container {
-      top: 52.5%;
-    }
-
-    .kinetic-cell-steps,
-    .kinetic-cell-reverse {
-      display: flex !important;
-    }
-
-    .kinetic-cell-boxes,
-    .kinetic-cell-reverse {
-      order: 1;
-    }
-
-    .kinetic-cell-less {
-      order: 2;
-    }
-
-    .kinetic-cell-steps,
-    .kinetic-cell-login {
-      order: 3;
-    }
-
-    .kinetic-cell-skin {
-      order: 4;
+      width: min(86vw, 32vh);
+      top: 50%;
+      gap: 10px;
     }
   }
 
-  /* 只有 iPad mini (768px) 及手机保持极简 4 卡片 */
-  @media (max-width: 819px) {
-    .kinetic-container {
-      /* 收紧为悬浮展台比例：总高约 56vh，上下留出呼吸空间，左右边距更从容 */
-      width: min(82vw, 36vh);
-      max-width: 420px;
-      gap: 12px;
-      top: 52.5%;
-    }
-
-    .kinetic-cell-steps,
-    .kinetic-cell-reverse {
-      display: none !important;
-    }
-
-    .kinetic-cell-less {
-      order: 1;
-      grid-column: span 2;
-    }
-
-    .kinetic-cell-boxes {
-      order: 3;
-      grid-column: span 1;
-    }
-
-    .kinetic-cell-login {
-      order: 4;
-      grid-column: span 1;
-    }
-
-    .kinetic-cell-skin {
-      order: 5;
-      grid-column: span 2;
-    }
-
-    /* 触控反馈：按压轻微收缩 + 阴影收敛（对齐全站 active 规范，仅手机端生效） */
-    .kinetic-cell:active {
-      transform: scale(0.98) !important;
-      box-shadow: 0 4px 12px -6px rgba(120, 90, 50, 0.1) !important;
-    }
-
-    /* 低矮设备容错（折叠屏半开/矮屏）：收紧定位与间距，避开底部 Dock */
-    @media (max-height: 600px) {
-      .kinetic-container {
-        width: min(86vw, 32vh);
-        top: 50%;
-        gap: 10px;
-      }
-    }
-  }
-
-  /* 横屏设备：放弃 vh 基准宽度，改用 vw 基准，避免便当盒在 iPad/手机横屏时过窄 */
+  /* 横屏设备：放弃 vh 基准宽度，改用 vw 基准，避免便当盒在手机横屏时过窄 */
   @media (max-height: 700px) {
     .kinetic-container {
       width: min(60vw, 440px);
@@ -1815,35 +1771,6 @@
     padding: 16px;
     border-radius: 16px;
     box-shadow: 0 10px 25px -5px rgba(120, 90, 50, 0.08) !important;
-  }
-
-  /* 适配 iPad 的大文字与圆角 */
-  @media (min-width: 601px) {
-    .kinetic-cell {
-      padding: 24px;
-      border-radius: 20px;
-    }
-
-    /* 针对文字卡片的字号微调 */
-    .kinetic-text-cell .kinetic-title-sm {
-      font-size: 1.45rem;
-      line-height: 1.25;
-    }
-
-    .kinetic-desc,
-    .kinetic-body-sm {
-      font-size: 0.85rem !important;
-      color: #ffffff !important;
-      opacity: 0.8;
-      letter-spacing: 0.05em;
-      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
-    }
-
-    .kinetic-cell-yellow .kinetic-desc,
-    .kinetic-cell-yellow .kinetic-body-sm {
-      color: #4a6272 !important;
-      text-shadow: none;
-    }
   }
 
   .kinetic-cell-skin {
@@ -1874,12 +1801,6 @@
 
   .kinetic-login-cell {
     padding: 12px 14px;
-  }
-
-  @media (min-width: 601px) {
-    .kinetic-login-cell {
-      padding: 24px;
-    }
   }
 
   /* 矮屏下登录卡进一步紧缩，防止按钮被 overflow 裁切 */
