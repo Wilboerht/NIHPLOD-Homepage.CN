@@ -4,13 +4,7 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
-import {
-  sendLoginCode,
-  generateVerifyCode,
-  hashVerifyCode,
-  simulateSmsSendLatency,
-  recordFakeSmsThrottleEntry,
-} from "@/lib/sms";
+import { sendLoginCode, generateVerifyCode, hashVerifyCode } from "@/lib/sms";
 import { z } from "zod";
 import { rateLimit, getClientIP as getClientIPFromRateLimit } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
@@ -41,36 +35,6 @@ const CODE_EXPIRE_MINUTES = 5;
 const SEND_INTERVAL_SECONDS = 60;
 // 每小时最多发送次数
 const MAX_SEND_PER_HOUR = 5;
-
-/**
- * 假发送（防枚举）响应：与真实发送路径返回完全相同的响应体，
- * 避免攻击者通过响应内容区分手机号是否已注册。
- */
-function fakeSendResponse() {
-  return NextResponse.json(
-    {
-      success: true,
-      data: {
-        expiresIn: CODE_EXPIRE_MINUTES * 60, // 秒，与真实发送路径一致
-        message: SMS_CODE_REQUEST_ACCEPTED_MESSAGE,
-      },
-    },
-    { status: 200 }
-  );
-}
-
-async function completeFakeSend(phone: string, type: string, ip: string, reason: string) {
-  await recordFakeSmsThrottleEntry(phone, type, ip, CODE_EXPIRE_MINUTES);
-  await simulateSmsSendLatency();
-  logAuthEvent("send_sms_code", {
-    identifier: phone,
-    success: false,
-    type,
-    ip,
-    reason,
-  });
-  return fakeSendResponse();
-}
 
 // 强制动态渲染，禁止静态预渲染
 export const dynamic = "force-dynamic";
@@ -185,7 +149,7 @@ export async function POST(request: NextRequest) {
 
     const { phone, type } = result.data;
 
-    // 手机号每日上限（真实/假发送同口径消耗，保持限流层不泄露注册状态）
+    // 手机号每日上限
     const phoneDailyLimit = await rateLimit(`sms-phone:${phone}`, "sms-daily-phone");
     if (!phoneDailyLimit.success) {
       return NextResponse.json(
@@ -200,12 +164,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 绑定通道真实发码准入（防枚举）：
-    // 绑定必须验证手机号归属，故 bind 对已注册/未注册号码都需真实发码；
-    // 但为避免借用该通道探测号码是否注册/向任意号码发短信，要求具备以下凭证之一：
+    // 绑定必须验证手机号归属，bind 对已注册/未注册号码都可真实发码；
+    // 请求需具备以下凭证之一，缺失或失效时明确提示重新授权：
     //   1) 有效 bindToken（官网绑定页 Cookie / 小程序 body）—— 已完成微信授权
     //   2) Bearer 用户 token 且目标手机号即 token 所有者本人（子站 BFF/小程序代理发码）
-    // 两者都不满足时维持假发送（响应与真实发送一致）。
     let bindHasAuthContext = false;
     if (type === "bind") {
       const bindToken =
@@ -220,8 +182,7 @@ export async function POST(request: NextRequest) {
 
     // 生产环境短信通道必须为真实 provider：SMS_PROVIDER 为 mock/未设置/未知值时短信
     // 实际发不出去，若返回成功会让前端谎称"验证码已发送"，用户永远等不到验证码。
-    // 统一在手机号存在性判断之前短路返回 503：已注册与未注册号码得到完全相同的响应，
-    // 因此假发送防枚举口径不受影响（两种存在性仍不可区分）；开发环境 mock 行为不变。
+    // 在生成验证码和写入发送记录之前短路返回 503；开发环境 mock 行为不变。
     const smsProvider = process.env.SMS_PROVIDER;
     if (
       process.env.NODE_ENV === "production" &&
@@ -292,30 +253,42 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // 手机号业务规则校验（防止短信滥用）
     const userExists = await prisma.user.findUnique({
       where: { phone },
       select: { id: true },
     });
 
     if (type === "register" && userExists) {
-      return completeFakeSend(phone, type, ip, "FAKE_SEND_USER_EXISTS");
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "PHONE_EXISTS", message: "该手机号已注册，请直接登录" },
+        },
+        { status: 409 }
+      );
     }
 
-    if (type === "login" && !userExists) {
-      return completeFakeSend(phone, type, ip, "FAKE_SEND_USER_NOT_FOUND");
+    if ((type === "login" || type === "reset") && !userExists) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "PHONE_NOT_REGISTERED", message: "该手机号未注册，请先完成注册" },
+        },
+        { status: 404 }
+      );
     }
 
-    if (type === "reset" && !userExists) {
-      return completeFakeSend(phone, type, ip, "FAKE_SEND_USER_NOT_FOUND");
-    }
-
-    // 绑定场景：有授权凭证时真实发码（含未注册号码，绑定流程需验证号码归属）；
-    // 无凭证且号码未注册时假发送，保持防枚举口径；无凭证且已注册维持历史行为
-    // 无有效绑定凭证时一律假发送（无论号码是否已注册），防止脚本无 PoW
-    // 向任意已注册手机号真实发送短信。
     if (type === "bind" && !bindHasAuthContext) {
-      return completeFakeSend(phone, type, ip, "FAKE_SEND_NO_AUTH_CONTEXT");
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "BIND_AUTH_REQUIRED",
+            message: "绑定授权已失效，请重新完成微信授权或登录本人账号后重试",
+          },
+        },
+        { status: 401 }
+      );
     }
 
     // 生成验证码

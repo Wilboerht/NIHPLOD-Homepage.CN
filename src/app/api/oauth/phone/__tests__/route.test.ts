@@ -25,8 +25,6 @@ const mocks = vi.hoisted(() => ({
   recordSmsCodeFailure: vi.fn(),
   sendLoginCode: vi.fn(),
   sendPhoneChangedNotification: vi.fn(),
-  simulateSmsSendLatency: vi.fn(),
-  recordFakeSmsThrottleEntry: vi.fn(),
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), log: vi.fn(), debug: vi.fn() },
 }));
 
@@ -69,8 +67,6 @@ vi.mock("@/lib/sms", () => ({
   recordSmsCodeFailure: mocks.recordSmsCodeFailure,
   sendLoginCode: mocks.sendLoginCode,
   sendPhoneChangedNotification: mocks.sendPhoneChangedNotification,
-  simulateSmsSendLatency: mocks.simulateSmsSendLatency,
-  recordFakeSmsThrottleEntry: mocks.recordFakeSmsThrottleEntry,
   generateVerifyCode: vi.fn().mockReturnValue("123456"),
   hashVerifyCode: vi.fn().mockReturnValue("hashed-code"),
   SMS_CODE_MAX_ATTEMPTS: 5,
@@ -139,8 +135,6 @@ describe("OAuth 换绑手机号", () => {
     mocks.verifySmsCodeWithLimit.mockReturnValue(true);
     mocks.sendLoginCode.mockResolvedValue({ success: true });
     mocks.sendPhoneChangedNotification.mockResolvedValue(undefined);
-    mocks.simulateSmsSendLatency.mockResolvedValue(undefined);
-    mocks.recordFakeSmsThrottleEntry.mockResolvedValue(undefined);
     mockUserUpdate.mockResolvedValue({});
   });
 

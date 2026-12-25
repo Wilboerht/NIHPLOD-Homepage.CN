@@ -21,8 +21,6 @@ import {
   sendLoginCode,
   generateVerifyCode,
   hashVerifyCode,
-  simulateSmsSendLatency,
-  recordFakeSmsThrottleEntry,
 } from "@/lib/sms";
 import { enqueueSecuritySmsNotification } from "@/lib/security-notify";
 import { maskPhone } from "@/lib/mask-phone";
@@ -99,8 +97,8 @@ function codeInvalidError() {
 /**
  * 发送换绑验证码（第一步）
  * - target=current：向当前登录手机号发码（验证身份，type=rebind-current）
- * - target=new：向新手机号发码（验证新号码所有权，type=rebind-new），
- *   新号码已注册时走假发送（与 send-code 反枚举口径一致，不返回 PHONE_IN_USE）
+ * - target=new：向新手机号发码（验证新号码所有权，type=rebind-new）；
+ *   新号码已注册时直接返回 PHONE_IN_USE，避免用户等待不存在的验证码
  *
  * @param ip 用于写入验证码记录的来源 IP（可选 IP 绑定校验在换绑时核对）
  */
@@ -155,9 +153,7 @@ export async function sendPhoneRebindCode(params: {
       if (newPhone === user.phone) {
         return fail(400, "SAME_PHONE", "新手机号不能与当前手机号相同");
       }
-      // 注意：新号码是否已注册的检查推迟到冷却/小时限流之后（见下方），
-      // 且对已注册号码走假发送——与 /api/auth/send-code 的反枚举口径一致，
-      // 避免已登录接口成为"号码是否注册"的探测通道
+      // 新号码占用检查在冷却/小时限流之后执行；已占用时直接返回明确错误
       targetPhone = newPhone;
       type = "rebind-new";
     }
@@ -184,33 +180,13 @@ export async function sendPhoneRebindCode(params: {
       return fail(429, "RATE_LIMITED", "发送次数过多，请稍后再试");
     }
 
-    // target=new 的新号码占用检查（推迟到限流之后）：已注册 → 假发送
-    //（写限流占位记录 + 模拟耗时 + 与真实发送相同的响应），不泄露注册状态；
-    // 用户若无有效验证码，换绑第二步会以统一文案拒绝
     if (target === "new") {
       const existing = await prisma.user.findUnique({
         where: { phone: targetPhone },
         select: { id: true },
       });
       if (existing) {
-        await recordFakeSmsThrottleEntry(targetPhone, type, ip, CODE_EXPIRE_MINUTES);
-        await simulateSmsSendLatency();
-        logAuthEvent("send_sms_code", {
-          userId: user.id,
-          identifier: targetPhone,
-          success: false,
-          type,
-          ip,
-          reason: "FAKE_SEND_PHONE_IN_USE",
-          ...(params.clientId ? { clientId: params.clientId } : {}),
-        });
-        return {
-          ok: true,
-          data: {
-            expiresIn: CODE_EXPIRE_MINUTES * 60,
-            message: SMS_CODE_REQUEST_ACCEPTED_MESSAGE,
-          },
-        };
+        return fail(400, "PHONE_IN_USE", "该手机号已被其他账号使用，请更换手机号");
       }
     }
 
@@ -359,8 +335,8 @@ export async function changeUserPhone(params: {
       return codeInvalidError();
     }
 
-    // 新手机号占用检查放在双码校验之后：未持有效验证码的调用不应探测号码注册状态
-    //（与 send-code 假发送口径一致；事务内 P2002 兜底并发抢注）
+    // 双码校验后再次检查占用，处理发码后号码被其他账号注册的竞态；
+    // 事务内 P2002 兜底并发抢注
     const existing = await prisma.user.findUnique({
       where: { phone: newPhone },
       select: { id: true },

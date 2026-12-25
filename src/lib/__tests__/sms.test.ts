@@ -5,7 +5,6 @@
  * - hashVerifyCode：HMAC-SHA256(phone:code:type)、确定性、密钥缺失抛错
  * - verifyCode：timingSafeEqual 比对、哈希不匹配/空哈希返回 false
  * - recordSmsCodeFailure：原子递增 attempts，达到上限（5 次）作废验证码
- * - recordFakeSmsThrottleEntry：假发送限流占位记录（used=true 哑码行）
  * - 腾讯云失败日志脱敏：SendStatusSet 中的 PhoneNumber 以掩码落日志
  * - mock 通道生产守卫：生产环境下 SMS_DEBUG_LOG_CODE 被忽略（不打印明文码）
  */
@@ -25,7 +24,7 @@ vi.mock("tencentcloud-sdk-nodejs/tencentcloud/services/sms/v20210111/index.js", 
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
-    smsCode: { updateMany: vi.fn(), create: vi.fn() },
+    smsCode: { updateMany: vi.fn() },
     $queryRaw: vi.fn(),
   },
 }));
@@ -43,13 +42,11 @@ import {
   verifyCode,
   verifySmsCodeWithLimit,
   recordSmsCodeFailure,
-  recordFakeSmsThrottleEntry,
   sendSMS,
   SMS_CODE_MAX_ATTEMPTS,
 } from "@/lib/sms";
 
 const mockUpdateMany = prisma.smsCode.updateMany as ReturnType<typeof vi.fn>;
-const mockCreate = prisma.smsCode.create as ReturnType<typeof vi.fn>;
 const mockWarn = apiConsole.warn as ReturnType<typeof vi.fn>;
 const mockError = apiConsole.error as ReturnType<typeof vi.fn>;
 
@@ -232,37 +229,6 @@ describe("verifySmsCodeWithLimit（原子尝试上限）", () => {
     ];
     expect(strings.join("?")).not.toContain("NOW()");
     expect(values.some((value) => value instanceof Date)).toBe(true);
-  });
-});
-
-describe("recordFakeSmsThrottleEntry（假发送限流占位记录）", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-    mockCreate.mockResolvedValue({ id: "sms-fake-1" });
-  });
-
-  it("应写入 used=true 的哑码记录（与真实发码同口径消耗冷却/小时配额）", async () => {
-    await recordFakeSmsThrottleEntry(TEST_PHONE, TEST_TYPE, "1.2.3.4", 5);
-
-    expect(mockCreate).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        phone: TEST_PHONE,
-        type: TEST_TYPE,
-        used: true,
-        ipAddress: "1.2.3.4",
-        codeHash: expect.any(String),
-        expiresAt: expect.any(Date),
-      }),
-    });
-  });
-
-  it("哑码 codeHash 为随机码哈希：任何校验路径都无法核销", async () => {
-    await recordFakeSmsThrottleEntry(TEST_PHONE, TEST_TYPE, "1.2.3.4", 5);
-
-    const codeHash = mockCreate.mock.calls[0][0].data.codeHash as string;
-    // 占位码是随机生成的未交付验证码：常见猜测码无法通过哈希校验
-    expect(verifyCode(TEST_PHONE, "123456", TEST_TYPE, codeHash)).toBe(false);
-    expect(verifyCode(TEST_PHONE, "000000", TEST_TYPE, codeHash)).toBe(false);
   });
 });
 

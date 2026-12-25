@@ -49,8 +49,6 @@ vi.mock("@/lib/sms", () => ({
   sendLoginCode: vi.fn().mockResolvedValue({ success: true }),
   generateVerifyCode: vi.fn().mockReturnValue("123456"),
   hashVerifyCode: vi.fn().mockReturnValue("hashed-code"),
-  simulateSmsSendLatency: vi.fn().mockResolvedValue(undefined),
-  recordFakeSmsThrottleEntry: vi.fn().mockResolvedValue(undefined),
   SMS_CODE_MAX_ATTEMPTS: 5,
 }));
 
@@ -72,17 +70,15 @@ vi.mock("@/lib/logger", () => ({
 
 import { prisma } from "@/lib/prisma";
 import { rateLimit } from "@/lib/ratelimit";
-import { verifySmsCodeWithLimit, sendLoginCode, recordFakeSmsThrottleEntry } from "@/lib/sms";
+import { verifySmsCodeWithLimit, sendLoginCode } from "@/lib/sms";
 import { enqueueSecuritySmsNotification } from "@/lib/security-notify";
 import { invalidateProfileCache } from "@/lib/points";
 import { logAuthEvent } from "@/lib/auth-logger";
-import { SMS_CODE_REQUEST_ACCEPTED_MESSAGE } from "@/types/auth";
 import { PUT } from "@/app/api/user/phone/route";
 import { POST } from "@/app/api/user/phone/send-code/route";
 
 const mockRateLimit = rateLimit as ReturnType<typeof vi.fn>;
 const mockEnqueueSecuritySms = enqueueSecuritySmsNotification as ReturnType<typeof vi.fn>;
-const mockRecordFakeSmsThrottleEntry = recordFakeSmsThrottleEntry as ReturnType<typeof vi.fn>;
 const mockLogAuthEvent = logAuthEvent as ReturnType<typeof vi.fn>;
 
 const mockUserFindUnique = prisma.user.findUnique as ReturnType<typeof vi.fn>;
@@ -376,7 +372,7 @@ describe("换绑手机号", () => {
       expect((await res.json()).error.code).toBe("SAME_PHONE");
     });
 
-    it("新手机号已被注册应假发送：返回成功并写限流占位记录，不发真实短信（防枚举）", async () => {
+    it("新手机号已被注册时明确返回 PHONE_IN_USE，不发送短信", async () => {
       mockUserFindUnique.mockImplementation(async (args: { where: Record<string, unknown> }) =>
         "id" in args.where
           ? { id: "user-1", phone: "13800138000" }
@@ -387,25 +383,9 @@ describe("换绑手机号", () => {
       );
       const data = await res.json();
 
-      // 与真实发送相同的响应（不返回 PHONE_IN_USE，避免已登录接口成为注册状态探测通道）
-      expect(res.status).toBe(200);
-      expect(data.success).toBe(true);
-      expect(data.data).toEqual({ expiresIn: 300, message: SMS_CODE_REQUEST_ACCEPTED_MESSAGE });
-      expect(mockLogAuthEvent).toHaveBeenCalledWith("send_sms_code", {
-        userId: "user-1",
-        identifier: "13900139000",
-        success: false,
-        type: "rebind-new",
-        ip: "127.0.0.1",
-        reason: "FAKE_SEND_PHONE_IN_USE",
-      });
-      // 写 used=true 限流占位记录（冷却/小时计数口径一致），但不发真实短信
-      expect(mockRecordFakeSmsThrottleEntry).toHaveBeenCalledWith(
-        "13900139000",
-        "rebind-new",
-        "127.0.0.1",
-        5
-      );
+      expect(res.status).toBe(400);
+      expect(data.error.code).toBe("PHONE_IN_USE");
+      expect(data.error.message).toContain("请更换手机号");
       expect(mockSendLoginCode).not.toHaveBeenCalled();
       expect(mockSmsCreate).not.toHaveBeenCalled();
     });

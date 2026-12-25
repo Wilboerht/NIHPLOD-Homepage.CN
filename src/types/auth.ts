@@ -117,8 +117,7 @@ export const WECHAT_BIND_COOKIE_OPTIONS = {
 // C端用户认证（官网用户）
 // ============================================
 
-export const SMS_CODE_REQUEST_ACCEPTED_MESSAGE =
-  "如果手机号符合当前操作条件，验证码将发送至您的手机，请注意查收";
+export const SMS_CODE_REQUEST_ACCEPTED_MESSAGE = "验证码已发送，请注意查收";
 
 /**
  * C端用户信息
