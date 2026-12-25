@@ -14,6 +14,7 @@ import {
 import { Checkbox } from "@/components/ui/Checkbox";
 import { AuthFieldError, type AuthFieldErrors } from "./AuthFieldError";
 import { AuthFormNotice } from "./AuthFormNotice";
+import { SMS_CODE_REQUEST_ACCEPTED_MESSAGE } from "@/types/auth";
 
 export interface LoginFormProps {
   /** "pc" | "mobile" — 渲染桌面端或移动端布局 */
@@ -208,7 +209,7 @@ export function LoginForm({
               <AuthFieldError id="auth-code-error" message={errors?.code} />
               {!errors?.code && loginCodeCountdown > 0 && (
                 <p className="mt-1.5 text-xs tracking-wide text-brand-charcoal/70">
-                  验证码已发送，请注意查收
+                  {SMS_CODE_REQUEST_ACCEPTED_MESSAGE}
                 </p>
               )}
             </div>
@@ -387,7 +388,7 @@ export function LoginForm({
             <AuthFieldError id="auth-code-error" message={errors?.code} />
             {!errors?.code && loginCodeCountdown > 0 && (
               <p className="mt-1.5 text-xs tracking-wide text-brand-charcoal/70">
-                验证码已发送，请注意查收
+                {SMS_CODE_REQUEST_ACCEPTED_MESSAGE}
               </p>
             )}
           </div>

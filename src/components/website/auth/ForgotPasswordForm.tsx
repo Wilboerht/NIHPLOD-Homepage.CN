@@ -17,6 +17,7 @@ import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from "./auth-utils";
 import { PasswordRulesChecklist } from "@/components/ui/PasswordRulesChecklist";
 import { AuthFieldError, type AuthFieldErrors } from "./AuthFieldError";
 import { AuthFormNotice } from "./AuthFormNotice";
+import { SMS_CODE_REQUEST_ACCEPTED_MESSAGE } from "@/types/auth";
 
 export interface ForgotPasswordFormProps {
   variant: "pc" | "mobile";
@@ -89,7 +90,7 @@ export function ForgotPasswordForm({
         {forgotSubmitted ? (
           <form onSubmit={onResetPassword} className="space-y-8">
             <p className="text-center text-sm tracking-wide text-brand-charcoal/80">
-              验证码已发送至 {forgotPhone.slice(0, 3)}****{forgotPhone.slice(-4)}
+              {SMS_CODE_REQUEST_ACCEPTED_MESSAGE}
             </p>
             <div>
               <input
@@ -276,7 +277,7 @@ export function ForgotPasswordForm({
         {mobileForgotStep === "code" && (
           <div className="space-y-6">
             <p className="text-center text-sm text-brand-charcoal/80">
-              验证码已发送至 {forgotPhone.slice(0, 3)}****{forgotPhone.slice(-4)}
+              {SMS_CODE_REQUEST_ACCEPTED_MESSAGE}
             </p>
             <div>
               <div className="relative flex gap-2">

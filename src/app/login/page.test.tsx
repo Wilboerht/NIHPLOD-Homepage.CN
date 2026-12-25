@@ -43,6 +43,7 @@ import LoginPage from "./page";
 import { useSearchParams } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
 import { apiPost, ApiError } from "@/lib/api-client";
+import { SMS_CODE_REQUEST_ACCEPTED_MESSAGE } from "@/types/auth";
 
 const mockApiPost = apiPost as unknown as ReturnType<typeof vi.fn>;
 const mockUseSearchParams = useSearchParams as unknown as ReturnType<typeof vi.fn>;
@@ -78,19 +79,20 @@ describe("LoginPage", () => {
 
     // 内联字段错误（验证码框下方），不得谎称"已发送"，也不得开始重发倒计时
     expect(await screen.findByText(SMS_UNAVAILABLE_HINT)).toBeInTheDocument();
-    expect(screen.queryByText("验证码已发送，请注意查收")).not.toBeInTheDocument();
+    expect(screen.queryByText(SMS_CODE_REQUEST_ACCEPTED_MESSAGE)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "获取验证码" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^\d+s$/ })).not.toBeInTheDocument();
   });
 
-  it("验证码发送成功时内联提示已发送并开始 60s 倒计时", async () => {
+  it("发码请求受理后展示中性提示并开始 60s 倒计时", async () => {
     mockApiPost.mockResolvedValue({});
     render(<LoginPage />);
 
     switchToCodeLogin();
     fireEvent.click(screen.getByRole("button", { name: "获取验证码" }));
 
-    expect(await screen.findByText("验证码已发送，请注意查收")).toBeInTheDocument();
+    expect(await screen.findByText(SMS_CODE_REQUEST_ACCEPTED_MESSAGE)).toBeInTheDocument();
+    expect(screen.queryByText(/验证码已发送/)).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "60s" })).toBeInTheDocument();
   });
 

@@ -4,6 +4,7 @@ import type { FormEvent } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import { RegisterForm, type RegisterFormProps } from "../RegisterForm";
+import { SMS_CODE_REQUEST_ACCEPTED_MESSAGE } from "@/types/auth";
 
 function createProps(overrides: Partial<RegisterFormProps> = {}): RegisterFormProps {
   return {
@@ -70,6 +71,13 @@ describe("移动端分步注册", () => {
     expect(screen.getByDisplayValue("13800138000")).toBeInTheDocument();
     expect(screen.getByDisplayValue("123456")).toBeInTheDocument();
     expect(screen.queryByPlaceholderText("确认密码")).not.toBeInTheDocument();
+  });
+
+  it("发码请求受理后展示中性提示而非已发送", () => {
+    render(<RegisterForm {...createProps({ regCountdown: 60 })} />);
+
+    expect(screen.getByText(SMS_CODE_REQUEST_ACCEPTED_MESSAGE)).toBeInTheDocument();
+    expect(screen.queryByText(/验证码已发送/)).not.toBeInTheDocument();
   });
 
   it("桌面端仍在同一页展示完整注册表单", () => {

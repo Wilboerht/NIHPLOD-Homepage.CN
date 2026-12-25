@@ -35,6 +35,7 @@ vi.mock("@/lib/captcha-client", () => ({
 }));
 
 import { SecurityPanel } from "@/components/website/user-center/panels/SecurityPanel";
+import { SMS_CODE_REQUEST_ACCEPTED_MESSAGE } from "@/types/auth";
 
 function jsonResponse(body: unknown) {
   return { status: 200, json: async () => body } as unknown as Response;
@@ -131,6 +132,7 @@ describe("SecurityPanel", () => {
         "/api/auth/send-code",
         expect.objectContaining({ method: "POST" })
       );
+      expect(mockShowSuccess).toHaveBeenCalledWith(SMS_CODE_REQUEST_ACCEPTED_MESSAGE);
     });
 
     fireEvent.change(screen.getByLabelText("短信验证码"), { target: { value: "123456" } });

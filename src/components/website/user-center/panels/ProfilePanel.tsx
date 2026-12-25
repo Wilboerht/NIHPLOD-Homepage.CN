@@ -27,6 +27,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { LogoutConfirmDialog } from "@/components/ui/LogoutConfirmDialog";
 import { AvatarImage } from "@/components/ui/AvatarImage";
 import { deferInEffect } from "@/hooks/deferInEffect";
+import { SMS_CODE_REQUEST_ACCEPTED_MESSAGE } from "@/types/auth";
 
 const phoneInputClass =
   "w-full rounded-xl border border-stone-200 bg-white/60 px-4 py-3 text-base text-stone-800 outline-none transition-colors placeholder:text-stone-300 focus:border-stone-400 md:text-sm";
@@ -277,7 +278,7 @@ export function ProfilePanel() {
       const data = await res.json();
       if (data.success) {
         setPhoneCountdowns((c) => ({ ...c, [target]: 60 }));
-        showSuccess("验证码已发送");
+        showSuccess(data.data?.message || SMS_CODE_REQUEST_ACCEPTED_MESSAGE);
       } else {
         showError(data.error?.message || "验证码发送失败");
       }

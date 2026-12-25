@@ -14,6 +14,7 @@
  */
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
+import { SMS_CODE_REQUEST_ACCEPTED_MESSAGE } from "@/types/auth";
 import {
   verifySmsCodeWithLimit,
   SMS_CODE_MAX_ATTEMPTS,
@@ -110,7 +111,7 @@ export async function sendPhoneRebindCode(params: {
   newPhone?: string;
   /** 来源 OAuth 客户端（子站 BFF 通道）：仅用于审计留痕 */
   clientId?: string;
-}): Promise<PhoneRebindResult<{ expiresIn: number }>> {
+}): Promise<PhoneRebindResult<{ expiresIn: number; message: string }>> {
   const { userId, ip, target } = params;
 
   // 生产环境短信通道必须为真实 provider（与 /api/auth/send-code 同口径）
@@ -194,7 +195,22 @@ export async function sendPhoneRebindCode(params: {
       if (existing) {
         await recordFakeSmsThrottleEntry(targetPhone, type, ip, CODE_EXPIRE_MINUTES);
         await simulateSmsSendLatency();
-        return { ok: true, data: { expiresIn: CODE_EXPIRE_MINUTES * 60 } };
+        logAuthEvent("send_sms_code", {
+          userId: user.id,
+          identifier: targetPhone,
+          success: false,
+          type,
+          ip,
+          reason: "FAKE_SEND_PHONE_IN_USE",
+          ...(params.clientId ? { clientId: params.clientId } : {}),
+        });
+        return {
+          ok: true,
+          data: {
+            expiresIn: CODE_EXPIRE_MINUTES * 60,
+            message: SMS_CODE_REQUEST_ACCEPTED_MESSAGE,
+          },
+        };
       }
     }
 
@@ -240,7 +256,13 @@ export async function sendPhoneRebindCode(params: {
       ...(params.clientId ? { clientId: params.clientId } : {}),
     });
 
-    return { ok: true, data: { expiresIn: CODE_EXPIRE_MINUTES * 60 } };
+    return {
+      ok: true,
+      data: {
+        expiresIn: CODE_EXPIRE_MINUTES * 60,
+        message: SMS_CODE_REQUEST_ACCEPTED_MESSAGE,
+      },
+    };
   } catch (error) {
     // partial unique index 冲突：并发发送兜底
     if (

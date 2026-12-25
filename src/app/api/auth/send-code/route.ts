@@ -22,7 +22,7 @@ import { verifyUserToken, verifyWechatBindToken } from "@/lib/jwt";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { hasBrowserOrigin } from "@/lib/request-origin";
 import { verifyCaptchaToken } from "@/lib/captcha";
-import { WECHAT_BIND_COOKIE_NAME } from "@/types/auth";
+import { SMS_CODE_REQUEST_ACCEPTED_MESSAGE, WECHAT_BIND_COOKIE_NAME } from "@/types/auth";
 
 // 请求参数验证
 const sendCodeSchema = z.object({
@@ -52,10 +52,24 @@ function fakeSendResponse() {
       success: true,
       data: {
         expiresIn: CODE_EXPIRE_MINUTES * 60, // 秒，与真实发送路径一致
+        message: SMS_CODE_REQUEST_ACCEPTED_MESSAGE,
       },
     },
     { status: 200 }
   );
+}
+
+async function completeFakeSend(phone: string, type: string, ip: string, reason: string) {
+  await recordFakeSmsThrottleEntry(phone, type, ip, CODE_EXPIRE_MINUTES);
+  await simulateSmsSendLatency();
+  logAuthEvent("send_sms_code", {
+    identifier: phone,
+    success: false,
+    type,
+    ip,
+    reason,
+  });
+  return fakeSendResponse();
 }
 
 // 强制动态渲染，禁止静态预渲染
@@ -285,24 +299,15 @@ export async function POST(request: NextRequest) {
     });
 
     if (type === "register" && userExists) {
-      // 假发送也写限流占位记录：冷却/小时计数对注册与未注册号码表现一致，
-      // 否则限流层本身成为枚举预言机（已注册第二次 429，未注册永远 200）
-      await recordFakeSmsThrottleEntry(phone, type, ip, CODE_EXPIRE_MINUTES);
-      // 模拟短信发送耗时，防止时序泄露用户存在性
-      await simulateSmsSendLatency();
-      return fakeSendResponse();
+      return completeFakeSend(phone, type, ip, "FAKE_SEND_USER_EXISTS");
     }
 
     if (type === "login" && !userExists) {
-      await recordFakeSmsThrottleEntry(phone, type, ip, CODE_EXPIRE_MINUTES);
-      await simulateSmsSendLatency();
-      return fakeSendResponse();
+      return completeFakeSend(phone, type, ip, "FAKE_SEND_USER_NOT_FOUND");
     }
 
     if (type === "reset" && !userExists) {
-      await recordFakeSmsThrottleEntry(phone, type, ip, CODE_EXPIRE_MINUTES);
-      await simulateSmsSendLatency();
-      return fakeSendResponse();
+      return completeFakeSend(phone, type, ip, "FAKE_SEND_USER_NOT_FOUND");
     }
 
     // 绑定场景：有授权凭证时真实发码（含未注册号码，绑定流程需验证号码归属）；
@@ -310,9 +315,7 @@ export async function POST(request: NextRequest) {
     // 无有效绑定凭证时一律假发送（无论号码是否已注册），防止脚本无 PoW
     // 向任意已注册手机号真实发送短信。
     if (type === "bind" && !bindHasAuthContext) {
-      await recordFakeSmsThrottleEntry(phone, type, ip, CODE_EXPIRE_MINUTES);
-      await simulateSmsSendLatency();
-      return fakeSendResponse();
+      return completeFakeSend(phone, type, ip, "FAKE_SEND_NO_AUTH_CONTEXT");
     }
 
     // 生成验证码
@@ -375,6 +378,7 @@ export async function POST(request: NextRequest) {
       success: true,
       data: {
         expiresIn: CODE_EXPIRE_MINUTES * 60, // 秒
+        message: SMS_CODE_REQUEST_ACCEPTED_MESSAGE,
       },
     });
   } catch (error) {

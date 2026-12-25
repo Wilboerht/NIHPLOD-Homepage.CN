@@ -740,7 +740,7 @@ function LoginPageContent() {
       const captchaToken = await runWithCaptcha("reg");
       setRegCodeSending(true);
       await apiPost("/api/auth/send-code", { phone: regPhone, type: "register", captchaToken });
-      // 发送成功由倒计时与验证码框下方的"已发送"提示表达
+      // 请求受理后开始倒计时，并以中性文案提示，避免假发送被误解为已投递
       setRegCountdown(60);
     } catch (error) {
       // SMS_UNAVAILABLE：生产环境 mock 短信，未真实发送，不能提示"已发送"也不进倒计时
@@ -756,8 +756,8 @@ function LoginPageContent() {
   };
 
   /**
-   * 微信绑定页专用发码：type=bind 对已注册/未注册号码都真实发送
-   * （绑定必须验证手机号归属；服务端以 bindToken/登录态做防枚举准入）。
+   * 微信绑定页专用发码：有效 bindToken/登录态下真实发送；
+   * 授权失效时服务端以防枚举假发送处理，前端统一展示中性提示。
    */
   const handleSendBindCode = async () => {
     if (!/^1[3-9]\d{9}$/.test(regPhone)) {
@@ -789,7 +789,7 @@ function LoginPageContent() {
       const captchaToken = await runWithCaptcha("reset");
       setLoading(true);
       await apiPost("/api/auth/send-code", { phone: forgotPhone, type: "reset", captchaToken });
-      // 发送成功由下一步"验证码已发送至 138****xxxx"表达
+      // 请求受理后进入下一步，页面以中性文案说明验证码的投递条件
       setForgotSubmitted(true);
       setResetCountdown(60);
     } catch (error) {

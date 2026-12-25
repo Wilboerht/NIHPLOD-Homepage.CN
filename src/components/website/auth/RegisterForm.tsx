@@ -17,6 +17,7 @@ import { PasswordRulesChecklist } from "@/components/ui/PasswordRulesChecklist";
 import { AgreementCheckbox } from "./LoginForm";
 import { AuthFieldError, type AuthFieldErrors } from "./AuthFieldError";
 import { AuthFormNotice } from "./AuthFormNotice";
+import { SMS_CODE_REQUEST_ACCEPTED_MESSAGE } from "@/types/auth";
 
 export interface RegisterFormProps {
   variant: "pc" | "mobile";
@@ -149,7 +150,7 @@ export function RegisterForm({
             <AuthFieldError id="auth-code-error" message={errors?.code} />
             {!errors?.code && regCountdown > 0 && (
               <p className="mt-1.5 text-xs tracking-wide text-brand-charcoal/70">
-                验证码已发送，请注意查收
+                {SMS_CODE_REQUEST_ACCEPTED_MESSAGE}
               </p>
             )}
           </div>
@@ -311,7 +312,7 @@ export function RegisterForm({
             <AuthFieldError id="auth-code-error" message={errors?.code} />
             {!errors?.code && regCountdown > 0 && (
               <p className="mt-1.5 text-xs tracking-wide text-brand-charcoal/70">
-                验证码已发送，请注意查收
+                {SMS_CODE_REQUEST_ACCEPTED_MESSAGE}
               </p>
             )}
           </div>

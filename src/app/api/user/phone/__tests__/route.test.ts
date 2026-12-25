@@ -76,6 +76,7 @@ import { verifySmsCodeWithLimit, sendLoginCode, recordFakeSmsThrottleEntry } fro
 import { enqueueSecuritySmsNotification } from "@/lib/security-notify";
 import { invalidateProfileCache } from "@/lib/points";
 import { logAuthEvent } from "@/lib/auth-logger";
+import { SMS_CODE_REQUEST_ACCEPTED_MESSAGE } from "@/types/auth";
 import { PUT } from "@/app/api/user/phone/route";
 import { POST } from "@/app/api/user/phone/send-code/route";
 
@@ -389,7 +390,15 @@ describe("换绑手机号", () => {
       // 与真实发送相同的响应（不返回 PHONE_IN_USE，避免已登录接口成为注册状态探测通道）
       expect(res.status).toBe(200);
       expect(data.success).toBe(true);
-      expect(data.data.expiresIn).toBe(300);
+      expect(data.data).toEqual({ expiresIn: 300, message: SMS_CODE_REQUEST_ACCEPTED_MESSAGE });
+      expect(mockLogAuthEvent).toHaveBeenCalledWith("send_sms_code", {
+        userId: "user-1",
+        identifier: "13900139000",
+        success: false,
+        type: "rebind-new",
+        ip: "127.0.0.1",
+        reason: "FAKE_SEND_PHONE_IN_USE",
+      });
       // 写 used=true 限流占位记录（冷却/小时计数口径一致），但不发真实短信
       expect(mockRecordFakeSmsThrottleEntry).toHaveBeenCalledWith(
         "13900139000",
