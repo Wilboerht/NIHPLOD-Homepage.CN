@@ -273,7 +273,10 @@ export function WechatBindForm({
       </form>
       <p className="text-center text-xs text-brand-charcoal/55">
         授权已过期或失败？
-        <a href="/api/auth/wechat" className="ml-0.5 font-normal text-brand-charcoal underline underline-offset-2">
+        <a
+          href="/api/auth/wechat"
+          className="ml-0.5 font-normal text-brand-charcoal underline underline-offset-2"
+        >
           重新扫码授权
         </a>
       </p>
