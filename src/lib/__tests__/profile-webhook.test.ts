@@ -268,7 +268,12 @@ describe("profile-webhook", () => {
         data: expect.objectContaining({
           userId: "user-1",
           clientId: "client-a",
-          payload: { event: "profile_update", profile: PROFILE },
+          targetUrl: "https://a.example.com/webhook",
+          payload: {
+            event: "profile_update",
+            profile: PROFILE,
+            lastError: "http_500_after_retry",
+          },
           nextRetryAt: expect.any(Date),
         }),
       })
@@ -334,7 +339,12 @@ describe("profile-webhook", () => {
     expect(mockFailureCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          payload: { event: "profile_update", profile: PROFILE, membership },
+          payload: {
+            event: "profile_update",
+            profile: PROFILE,
+            membership,
+            lastError: "http_500_after_retry",
+          },
         }),
       })
     );
@@ -357,7 +367,11 @@ describe("profile-webhook", () => {
     expect(mockFailureCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          payload: { event: "profile_update", profile: PROFILE },
+          payload: {
+            event: "profile_update",
+            profile: PROFILE,
+            lastError: "http_500_after_retry",
+          },
         }),
       })
     );

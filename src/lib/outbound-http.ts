@@ -75,9 +75,12 @@ export function normalizeOutboundHostname(hostname: string): string {
     .toLowerCase();
 }
 
-async function resolvePublicHostname(
-  hostname: string
-): Promise<{ address: string; family: 4 | 6 }> {
+interface PinnedAddress {
+  address: string;
+  family: 4 | 6;
+}
+
+async function resolvePublicHostname(hostname: string): Promise<PinnedAddress> {
   const normalized = normalizeOutboundHostname(hostname);
   if (!normalized) throw new Error("OUTBOUND_EMPTY_HOST");
 
@@ -92,6 +95,53 @@ async function resolvePublicHostname(
     address: preferred.address,
     family: preferred.family === 6 ? 6 : 4,
   };
+}
+
+export function createPinnedLookup(pinned: PinnedAddress) {
+  return (
+    _hostname: string,
+    options: { all?: boolean } | undefined,
+    callback: (
+      err: NodeJS.ErrnoException | null,
+      address: string | PinnedAddress[],
+      family?: number
+    ) => void
+  ) => {
+    if (options?.all) {
+      callback(null, [{ address: pinned.address, family: pinned.family }]);
+      return;
+    }
+    callback(null, pinned.address, pinned.family);
+  };
+}
+
+function createPinnedAgent(pinned: PinnedAddress): Agent {
+  return new Agent({
+    connect: {
+      lookup: createPinnedLookup(pinned) as never,
+    },
+  });
+}
+
+export function describeOutboundError(error: unknown): string {
+  if (!(error instanceof Error)) return String(error);
+  const parts: string[] = [error.message || error.name];
+  const cause = (error as Error & { cause?: unknown }).cause;
+  if (cause && typeof cause === "object") {
+    const { code, message, address, port } = cause as {
+      code?: unknown;
+      message?: unknown;
+      address?: unknown;
+      port?: unknown;
+    };
+    if (typeof code === "string" && code) parts.push(`[${code}]`);
+    if (typeof message === "string" && message && message !== error.message) {
+      parts.push(message);
+    } else if (typeof address === "string" && address) {
+      parts.push(`${address}${typeof port === "number" ? `:${port}` : ""}`);
+    }
+  }
+  return parts.join(" ");
 }
 
 export interface FetchPublicHttpsOptions {
@@ -127,21 +177,19 @@ export async function fetchPublicHttps(
     }
 
     const pinned = await resolvePublicHostname(current.hostname);
-    const dispatcher = new Agent({
-      connect: {
-        lookup: (_hostname, _options, callback) => {
-          callback(null, pinned.address, pinned.family);
-        },
-      },
-    });
+    const dispatcher = createPinnedAgent(pinned);
     let response: Response;
     try {
-      response = await fetch(current, {
-        ...init,
-        redirect: "manual",
-        dispatcher,
-        signal: init.signal ?? AbortSignal.timeout(options.timeoutMs ?? 10000),
-      } as RequestInit);
+      try {
+        response = await fetch(current, {
+          ...init,
+          redirect: "manual",
+          dispatcher,
+          signal: init.signal ?? AbortSignal.timeout(options.timeoutMs ?? 10000),
+        } as RequestInit);
+      } catch (error) {
+        throw new Error(`OUTBOUND_FETCH_FAILED: ${describeOutboundError(error)}`, { cause: error });
+      }
     } finally {
       await dispatcher.close().catch(() => {});
     }
@@ -209,20 +257,19 @@ export async function postPublicHttps(rawUrl: string, init: RequestInit): Promis
   if (url.username || url.password) throw new Error("OUTBOUND_CREDENTIALS_FORBIDDEN");
 
   const pinned = await resolvePublicHostname(url.hostname);
-  const dispatcher = new Agent({
-    connect: {
-      lookup: (_hostname, _options, callback) => {
-        callback(null, pinned.address, pinned.family);
-      },
-    },
-  });
+  const dispatcher = createPinnedAgent(pinned);
 
   try {
-    const response = await fetch(url, {
-      ...init,
-      redirect: "manual",
-      dispatcher,
-    } as RequestInit);
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        ...init,
+        redirect: "manual",
+        dispatcher,
+      } as RequestInit);
+    } catch (error) {
+      throw new Error(`OUTBOUND_FETCH_FAILED: ${describeOutboundError(error)}`, { cause: error });
+    }
 
     const contentLength = Number(response.headers.get("content-length") || 0);
     if (contentLength > MAX_RESPONSE_BYTES) {

@@ -1,7 +1,6 @@
 "use client";
 
-import Image from "next/image";
-import { m } from "framer-motion";
+import { m, useReducedMotion } from "framer-motion";
 import { Eye, EyeOff, ArrowLeftRight, MessageCircle, Music2 } from "lucide-react";
 import {
   pcInputClass,
@@ -58,33 +57,39 @@ export interface LoginFormProps {
 
 /** 协议勾选组件（PC + 移动端共用；登录/绑定页复用） */
 export function AgreementCheckbox({
+  id = "login-agreement",
   checked,
   onChange,
   agreementShake,
   disabled = false,
   error,
 }: {
+  id?: string;
   checked: boolean;
   onChange: (v: boolean) => void;
   agreementShake: number;
   disabled?: boolean;
   error?: string;
 }) {
+  const reduceMotion = useReducedMotion();
+
   return (
     <div>
       <m.div
         key={agreementShake}
         initial={{ x: 0 }}
-        animate={{ x: [-5, 5, -5, 5, -3, 3, 0] }}
+        animate={reduceMotion ? { x: 0 } : { x: [-5, 5, -5, 5, -3, 3, 0] }}
         transition={{ duration: 0.4 }}
       >
         <Checkbox
-          id="login-agreement"
+          id={id}
           checked={checked}
           onChange={onChange}
           disabled={disabled}
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? `${id}-error` : undefined}
           label={
-            <span className="text-xs tracking-wide text-brand-charcoal/70">
+            <span className="text-xs leading-5 tracking-wide text-brand-charcoal/70">
               我已阅读并同意
               <a
                 href="/terms"
@@ -107,7 +112,7 @@ export function AgreementCheckbox({
           }
         />
       </m.div>
-      <AuthFieldError message={error} />
+      <AuthFieldError id={`${id}-error`} message={error} />
     </div>
   );
 }
@@ -147,10 +152,7 @@ export function LoginForm({
   if (variant === "pc") {
     return (
       <>
-        <h1 className="mb-14 text-center text-[2rem] font-light tracking-[0.15em] text-brand-charcoal">
-          登录
-        </h1>
-        <form id="pc-login-form" onSubmit={onSubmit} className="space-y-10">
+        <form id="pc-login-form" onSubmit={onSubmit} className="space-y-8">
           <AuthFormNotice message={notice} tone="success" />
           <div>
             <input
@@ -163,8 +165,10 @@ export function LoginForm({
               autoComplete="tel"
               placeholder="手机号"
               aria-label="手机号"
+              aria-invalid={Boolean(errors?.phone)}
+              aria-describedby={errors?.phone ? "auth-phone-error" : undefined}
             />
-            <AuthFieldError message={errors?.phone} />
+            <AuthFieldError id="auth-phone-error" message={errors?.phone} />
           </div>
 
           {loginMethod === "code" && (
@@ -180,6 +184,8 @@ export function LoginForm({
                   autoComplete="one-time-code"
                   placeholder="验证码"
                   aria-label="验证码"
+                  aria-invalid={Boolean(errors?.code)}
+                  aria-describedby={errors?.code ? "auth-code-error" : undefined}
                 />
                 <button
                   type="button"
@@ -199,7 +205,7 @@ export function LoginForm({
                       : "获取验证码"}
                 </button>
               </div>
-              <AuthFieldError message={errors?.code} />
+              <AuthFieldError id="auth-code-error" message={errors?.code} />
               {!errors?.code && loginCodeCountdown > 0 && (
                 <p className="mt-1.5 text-xs tracking-wide text-brand-charcoal/70">
                   验证码已发送，请注意查收
@@ -221,18 +227,20 @@ export function LoginForm({
                   autoComplete="current-password"
                   placeholder="密码"
                   aria-label="密码"
+                  aria-invalid={Boolean(errors?.password)}
+                  aria-describedby={errors?.password ? "auth-password-error" : undefined}
                 />
                 <button
                   type="button"
                   onClick={onShowPasswordToggle}
                   aria-label={showPassword ? "隐藏密码" : "显示密码"}
                   aria-pressed={showPassword}
-                  className="absolute right-0 top-1/2 -translate-y-1/2 text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
+                  className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-              <AuthFieldError message={errors?.password} />
+              <AuthFieldError id="auth-password-error" message={errors?.password} />
             </div>
           )}
 
@@ -249,7 +257,7 @@ export function LoginForm({
               <button
                 type="button"
                 onClick={onForgotPassword}
-                className="text-xs tracking-wider text-brand-charcoal/70 transition-colors hover:text-brand-charcoal"
+                className="inline-flex min-h-11 items-center text-xs tracking-wider text-brand-charcoal/70 transition-colors hover:text-brand-charcoal"
               >
                 忘记密码？
               </button>
@@ -270,7 +278,7 @@ export function LoginForm({
             type="submit"
             form="pc-login-form"
             disabled={loading || submitVerifying}
-            className={`${pcBtnClass} ${!agreed && !loading && !submitVerifying ? "cursor-not-allowed opacity-40" : ""}`}
+            className={pcBtnClass}
           >
             {submitVerifying ? (
               "核验中…"
@@ -286,7 +294,7 @@ export function LoginForm({
           <button
             type="button"
             onClick={onSwitchToRegister}
-            className="inline-flex items-center justify-center border border-brand-charcoal/25 px-6 py-2 text-xs font-light tracking-[0.12em] text-brand-charcoal/80 transition-all hover:bg-brand-charcoal/[0.03] hover:text-brand-charcoal"
+            className="inline-flex min-h-11 items-center justify-center border border-brand-charcoal/25 px-6 py-2 text-xs font-light tracking-[0.12em] text-brand-charcoal/80 transition-all hover:bg-brand-charcoal/[0.03] hover:text-brand-charcoal"
           >
             还没有账号？立即注册
           </button>
@@ -294,7 +302,7 @@ export function LoginForm({
             <button
               type="button"
               onClick={onWechatLogin}
-              className="inline-flex h-7 min-h-0 items-center justify-center gap-1.5 text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
+              className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
             >
               <MessageCircle className="h-3.5 w-3.5" />
               微信登录
@@ -304,7 +312,7 @@ export function LoginForm({
             <button
               type="button"
               onClick={onDouyinLogin}
-              className="inline-flex h-7 min-h-0 items-center justify-center gap-1.5 text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
+              className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
             >
               <Music2 className="h-3.5 w-3.5" />
               抖音登录
@@ -317,18 +325,8 @@ export function LoginForm({
 
   // Mobile layout
   return (
-    <div className="flex flex-col gap-14">
-      <div className="flex justify-center">
-        <Image
-          src="/images/NIHPLOD-logo.svg"
-          alt="NIHPLOD Logo"
-          width={140}
-          height={56}
-          className="h-auto w-[140px] object-contain"
-          priority
-        />
-      </div>
-      <form id="mobile-login-form" onSubmit={onSubmit} className="w-full space-y-6">
+    <div className="flex flex-col gap-8">
+      <form id="mobile-login-form" onSubmit={onSubmit} className="w-full space-y-5">
         <AuthFormNotice message={notice} tone="success" />
         <div>
           <input
@@ -342,9 +340,11 @@ export function LoginForm({
             maxLength={11}
             placeholder="手机号"
             aria-label="手机号"
+            aria-invalid={Boolean(errors?.phone)}
+            aria-describedby={errors?.phone ? "auth-phone-error" : undefined}
             className={errors?.phone ? mobileInputErrorClass : mobileInputClass}
           />
-          <AuthFieldError message={errors?.phone} />
+          <AuthFieldError id="auth-phone-error" message={errors?.phone} />
         </div>
 
         {loginMethod === "code" && (
@@ -360,6 +360,8 @@ export function LoginForm({
                 onChange={(e) => onLoginCodeChange(e.target.value.replace(/\D/g, "").slice(0, 6))}
                 placeholder="验证码"
                 aria-label="验证码"
+                aria-invalid={Boolean(errors?.code)}
+                aria-describedby={errors?.code ? "auth-code-error" : undefined}
                 className={errors?.code ? mobileInputErrorFlexClass : mobileInputFlexClass}
               />
               <div className="flex flex-col gap-1">
@@ -382,7 +384,7 @@ export function LoginForm({
                 </button>
               </div>
             </div>
-            <AuthFieldError message={errors?.code} />
+            <AuthFieldError id="auth-code-error" message={errors?.code} />
             {!errors?.code && loginCodeCountdown > 0 && (
               <p className="mt-1.5 text-xs tracking-wide text-brand-charcoal/70">
                 验证码已发送，请注意查收
@@ -401,6 +403,8 @@ export function LoginForm({
                 onChange={(e) => onLoginPasswordChange(e.target.value)}
                 placeholder="密码"
                 aria-label="密码"
+                aria-invalid={Boolean(errors?.password)}
+                aria-describedby={errors?.password ? "auth-password-error" : undefined}
                 className={`${errors?.password ? mobileInputErrorClass : mobileInputClass} pr-10`}
                 maxLength={128}
               />
@@ -409,12 +413,12 @@ export function LoginForm({
                 onClick={onShowPasswordToggle}
                 aria-label={showPassword ? "隐藏密码" : "显示密码"}
                 aria-pressed={showPassword}
-                className="absolute right-0 top-1/2 -translate-y-1/2 text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
+                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
               >
                 {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
               </button>
             </div>
-            <AuthFieldError message={errors?.password} />
+            <AuthFieldError id="auth-password-error" message={errors?.password} />
           </div>
         )}
 
@@ -422,7 +426,7 @@ export function LoginForm({
           <button
             type="button"
             onClick={onLoginMethodToggle}
-            className={`inline-flex h-7 min-h-0 items-center gap-1.5 text-xs tracking-wider transition-colors ${
+            className={`inline-flex h-11 min-h-11 items-center gap-1.5 text-xs tracking-wider transition-colors ${
               loginMethod === "code"
                 ? "text-brand-charcoal"
                 : "text-brand-charcoal/70 hover:text-brand-charcoal"
@@ -435,7 +439,7 @@ export function LoginForm({
             <button
               type="button"
               onClick={onForgotPassword}
-              className="inline-flex h-7 min-h-0 items-center text-xs tracking-wider text-brand-charcoal/70 transition-colors hover:text-brand-charcoal"
+              className="inline-flex h-11 min-h-11 items-center text-xs tracking-wider text-brand-charcoal/70 transition-colors hover:text-brand-charcoal"
             >
               找回密码
             </button>
@@ -457,7 +461,7 @@ export function LoginForm({
             type="submit"
             form="mobile-login-form"
             disabled={loading || submitVerifying}
-            className={`min-h-12 w-full border border-brand-charcoal/25 py-3.5 text-sm font-light tracking-[0.15em] text-brand-charcoal transition-all hover:bg-brand-charcoal/[0.03] active:scale-[0.98] disabled:opacity-40 ${!agreed && !loading && !submitVerifying ? "cursor-not-allowed opacity-40" : ""}`}
+            className="min-h-12 w-full border border-brand-charcoal/25 py-3.5 text-sm font-light tracking-[0.15em] text-brand-charcoal transition-all hover:bg-brand-charcoal/[0.03] active:scale-[0.98] disabled:opacity-40"
           >
             <span className="relative z-10 flex items-center justify-center gap-2">
               {submitVerifying ? (
@@ -476,7 +480,7 @@ export function LoginForm({
         <button
           type="button"
           onClick={onSwitchToRegister}
-          className="inline-flex h-7 min-h-0 items-center justify-center text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/90"
+          className="inline-flex h-11 min-h-11 items-center justify-center text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/90"
         >
           还没有账户？立即注册
         </button>
@@ -484,7 +488,7 @@ export function LoginForm({
           <button
             type="button"
             onClick={onWechatLogin}
-            className="inline-flex h-7 min-h-0 items-center justify-center gap-1.5 text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
+            className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
           >
             <MessageCircle className="h-3.5 w-3.5" />
             微信登录
@@ -494,7 +498,7 @@ export function LoginForm({
           <button
             type="button"
             onClick={onDouyinLogin}
-            className="inline-flex h-7 min-h-0 items-center justify-center gap-1.5 text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
+            className="inline-flex h-11 min-h-11 items-center justify-center gap-1.5 text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
           >
             <Music2 className="h-3.5 w-3.5" />
             抖音登录

@@ -163,14 +163,14 @@ export default function TOTPRecoveryPage() {
               <p className="mb-2 text-xs font-medium text-ink-secondary">
                 备用码（仅显示一次，请逐个保存）
               </p>
-              <div className="grid grid-cols-2 gap-1.5 rounded-control bg-surface-muted p-3 text-xs">
+              <div className="grid grid-cols-1 gap-1.5 rounded-control bg-surface-muted p-3 text-xs min-[420px]:grid-cols-2">
                 {setupData.backupCodes.map((code) => (
                   <button
                     key={code}
                     type="button"
                     onClick={() => copyText(code, `backup-${code}`)}
                     aria-label={`复制备用码 ${code}`}
-                    className="flex min-h-[32px] cursor-pointer items-center justify-between gap-1 rounded px-2 py-1 font-mono transition-colors hover:bg-surface-active"
+                    className="flex min-h-11 cursor-pointer items-center justify-between gap-1 rounded px-2 py-1 font-mono transition-colors hover:bg-surface-active"
                   >
                     <span>{code}</span>
                     {copied === `backup-${code}` ? (

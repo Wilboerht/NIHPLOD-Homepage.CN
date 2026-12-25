@@ -1,6 +1,5 @@
 "use client";
 
-import { m } from "framer-motion";
 import { Eye, EyeOff } from "lucide-react";
 import {
   pcInputClass,
@@ -13,8 +12,8 @@ import {
   mobileBtnClass,
 } from "./auth-styles";
 import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from "./auth-utils";
-import { Checkbox } from "@/components/ui/Checkbox";
 import { PasswordRulesChecklist } from "@/components/ui/PasswordRulesChecklist";
+import { AgreementCheckbox } from "./LoginForm";
 import { AuthFieldError, type AuthFieldErrors } from "./AuthFieldError";
 import { AuthFormNotice } from "./AuthFormNotice";
 
@@ -77,52 +76,19 @@ export function RegisterForm({
   onSwitchToLogin,
 }: RegisterFormProps) {
   const agreementCheckbox = (
-    <div>
-      <m.div
-        key={agreementShake}
-        initial={{ x: 0 }}
-        animate={{ x: [-5, 5, -5, 5, -3, 3, 0] }}
-        transition={{ duration: 0.4 }}
-      >
-        <Checkbox
-          id="register-agreement"
-          checked={mobileAgreed}
-          onChange={onMobileAgreedChange}
-          label={
-            <span className="text-xs tracking-wide text-brand-charcoal/70">
-              我已阅读并同意
-              <a
-                href="/terms"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline decoration-brand-charcoal/20 underline-offset-2 transition-colors hover:text-brand-charcoal"
-              >
-                《服务条款》
-              </a>
-              和
-              <a
-                href="/privacy"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="underline decoration-brand-charcoal/20 underline-offset-2 transition-colors hover:text-brand-charcoal"
-              >
-                《隐私政策》
-              </a>
-            </span>
-          }
-        />
-      </m.div>
-      <AuthFieldError message={errors?.agreement} />
-    </div>
+    <AgreementCheckbox
+      id="register-agreement"
+      checked={mobileAgreed}
+      onChange={onMobileAgreedChange}
+      agreementShake={agreementShake}
+      error={errors?.agreement}
+    />
   );
 
   if (variant === "pc") {
     return (
       <>
-        <h1 className="mb-14 text-center text-[2rem] font-light tracking-[0.15em] text-brand-charcoal">
-          注册会员
-        </h1>
-        <form onSubmit={onSubmit} className="space-y-10">
+        <form onSubmit={onSubmit} className="space-y-8">
           {/* 姓名后端为 optional，前端不强制必填（与后端对齐） */}
           <input
             type="text"
@@ -130,8 +96,8 @@ export function RegisterForm({
             onChange={(e) => onRegNameChange(e.target.value)}
             className={pcInputClass}
             autoComplete="name"
-            placeholder="昵称或名字"
-            aria-label="昵称或名字"
+            placeholder="昵称或名字（选填）"
+            aria-label="昵称或名字（选填）"
           />
           <div>
             <input
@@ -144,8 +110,10 @@ export function RegisterForm({
               autoComplete="tel"
               placeholder="手机号"
               aria-label="手机号"
+              aria-invalid={Boolean(errors?.phone)}
+              aria-describedby={errors?.phone ? "auth-phone-error" : undefined}
             />
-            <AuthFieldError message={errors?.phone} />
+            <AuthFieldError id="auth-phone-error" message={errors?.phone} />
           </div>
           <div>
             <div className="relative flex gap-3">
@@ -159,6 +127,8 @@ export function RegisterForm({
                 autoComplete="one-time-code"
                 placeholder="验证码"
                 aria-label="验证码"
+                aria-invalid={Boolean(errors?.code)}
+                aria-describedby={errors?.code ? "auth-code-error" : undefined}
               />
               <button
                 type="button"
@@ -171,7 +141,7 @@ export function RegisterForm({
                 {captchaSolving ? "核验中…" : regCountdown > 0 ? `${regCountdown}s` : "获取"}
               </button>
             </div>
-            <AuthFieldError message={errors?.code} />
+            <AuthFieldError id="auth-code-error" message={errors?.code} />
             {!errors?.code && regCountdown > 0 && (
               <p className="mt-1.5 text-xs tracking-wide text-brand-charcoal/70">
                 验证码已发送，请注意查收
@@ -191,18 +161,20 @@ export function RegisterForm({
                 autoComplete="new-password"
                 placeholder="密码（8-32位，含大小写字母和数字）"
                 aria-label="密码（8-32位，含大小写字母和数字）"
+                aria-invalid={Boolean(errors?.password)}
+                aria-describedby={errors?.password ? "auth-password-error" : undefined}
               />
               <button
                 type="button"
                 onClick={onShowPasswordToggle}
                 aria-label={showPassword ? "隐藏密码" : "显示密码"}
                 aria-pressed={showPassword}
-                className="absolute right-0 top-1/2 -translate-y-1/2 text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
+                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
               >
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
-            <AuthFieldError message={errors?.password} />
+            <AuthFieldError id="auth-password-error" message={errors?.password} />
             <PasswordRulesChecklist password={regPassword} className="mt-1.5" />
           </div>
           <div>
@@ -218,22 +190,26 @@ export function RegisterForm({
                 autoComplete="new-password"
                 placeholder="确认密码"
                 aria-label="确认密码"
+                aria-invalid={Boolean(errors?.confirmPassword)}
+                aria-describedby={
+                  errors?.confirmPassword ? "auth-confirm-password-error" : undefined
+                }
               />
               <button
                 type="button"
                 onClick={onShowPasswordToggle}
                 aria-label={showPassword ? "隐藏密码" : "显示密码"}
                 aria-pressed={showPassword}
-                className="absolute right-0 top-1/2 -translate-y-1/2 text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
+                className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
               >
                 {showPassword ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
             </div>
-            <AuthFieldError message={errors?.confirmPassword} />
+            <AuthFieldError id="auth-confirm-password-error" message={errors?.confirmPassword} />
           </div>
           {agreementCheckbox}
           <AuthFormNotice message={formError} />
-          <div className="pt-4">
+          <div>
             <button type="submit" disabled={loading} className={pcBtnClass}>
               {loading ? (
                 <div className="h-5 w-5 animate-spin rounded-full border-2 border-brand-charcoal/20 border-t-brand-charcoal" />
@@ -246,7 +222,7 @@ export function RegisterForm({
         <div className="mt-6 text-center">
           <button
             onClick={onSwitchToLogin}
-            className="text-xs tracking-wider text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/90"
+            className="inline-flex min-h-11 items-center text-xs tracking-wider text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/90"
           >
             已有账号？返回登录
           </button>
@@ -257,20 +233,16 @@ export function RegisterForm({
 
   // Mobile
   return (
-    <div className="flex flex-col gap-10">
-      <div className="pb-4 pt-[6px] text-center">
-        <h2 className="text-[24px] font-light tracking-[0.15em] text-brand-charcoal">注册会员</h2>
-        <div className="mx-auto mt-2 w-[70px] border-b border-brand-charcoal" />
-      </div>
-      <form onSubmit={onSubmit} className="w-full space-y-6">
+    <div className="flex flex-col gap-8">
+      <form onSubmit={onSubmit} className="w-full space-y-5">
         <div>
           {/* 姓名后端为 optional，前端不强制必填（与后端对齐） */}
           <input
             type="text"
             value={regName}
             onChange={(e) => onRegNameChange(e.target.value)}
-            placeholder="昵称或名字"
-            aria-label="昵称或名字"
+            placeholder="昵称或名字（选填）"
+            aria-label="昵称或名字（选填）"
             className={mobileInputClass}
           />
         </div>
@@ -286,9 +258,11 @@ export function RegisterForm({
             maxLength={11}
             placeholder="手机号"
             aria-label="手机号"
+            aria-invalid={Boolean(errors?.phone)}
+            aria-describedby={errors?.phone ? "auth-phone-error" : undefined}
             className={errors?.phone ? mobileInputErrorClass : mobileInputClass}
           />
-          <AuthFieldError message={errors?.phone} />
+          <AuthFieldError id="auth-phone-error" message={errors?.phone} />
         </div>
         <div>
           <div className="relative flex gap-2">
@@ -300,6 +274,8 @@ export function RegisterForm({
               onChange={(e) => onRegCodeChange(e.target.value.replace(/\D/g, "").slice(0, 6))}
               placeholder="验证码"
               aria-label="验证码"
+              aria-invalid={Boolean(errors?.code)}
+              aria-describedby={errors?.code ? "auth-code-error" : undefined}
               autoComplete="one-time-code"
               className={errors?.code ? mobileInputErrorFlexClass : mobileInputFlexClass}
             />
@@ -314,7 +290,7 @@ export function RegisterForm({
               {captchaSolving ? "核验中…" : regCountdown > 0 ? `${regCountdown}s` : "获取验证码"}
             </button>
           </div>
-          <AuthFieldError message={errors?.code} />
+          <AuthFieldError id="auth-code-error" message={errors?.code} />
           {!errors?.code && regCountdown > 0 && (
             <p className="mt-1.5 text-xs tracking-wide text-brand-charcoal/70">
               验证码已发送，请注意查收
@@ -331,6 +307,8 @@ export function RegisterForm({
               onChange={(e) => onRegPasswordChange(e.target.value)}
               placeholder="密码（8-32位，含大小写字母和数字）"
               aria-label="密码（8-32位，含大小写字母和数字）"
+              aria-invalid={Boolean(errors?.password)}
+              aria-describedby={errors?.password ? "auth-password-error" : undefined}
               maxLength={PASSWORD_MAX_LENGTH}
               className={`${errors?.password ? mobileInputErrorClass : mobileInputClass} pr-10`}
             />
@@ -339,12 +317,12 @@ export function RegisterForm({
               onClick={onShowPasswordToggle}
               aria-label={showPassword ? "隐藏密码" : "显示密码"}
               aria-pressed={showPassword}
-              className="absolute right-0 top-1/2 -translate-y-1/2 text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
+              className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
             >
               {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
           </div>
-          <AuthFieldError message={errors?.password} />
+          <AuthFieldError id="auth-password-error" message={errors?.password} />
           <PasswordRulesChecklist password={regPassword} className="mt-1.5" />
         </div>
         <div>
@@ -357,6 +335,8 @@ export function RegisterForm({
               onChange={(e) => onRegConfirmPasswordChange(e.target.value)}
               placeholder="确认密码"
               aria-label="确认密码"
+              aria-invalid={Boolean(errors?.confirmPassword)}
+              aria-describedby={errors?.confirmPassword ? "auth-confirm-password-error" : undefined}
               maxLength={PASSWORD_MAX_LENGTH}
               className={`${errors?.confirmPassword ? mobileInputErrorClass : mobileInputClass} pr-10`}
             />
@@ -365,12 +345,12 @@ export function RegisterForm({
               onClick={onShowPasswordToggle}
               aria-label={showPassword ? "隐藏密码" : "显示密码"}
               aria-pressed={showPassword}
-              className="absolute right-0 top-1/2 -translate-y-1/2 text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
+              className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
             >
               {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
             </button>
           </div>
-          <AuthFieldError message={errors?.confirmPassword} />
+          <AuthFieldError id="auth-confirm-password-error" message={errors?.confirmPassword} />
         </div>
         {agreementCheckbox}
         <AuthFormNotice message={formError} />
@@ -390,7 +370,7 @@ export function RegisterForm({
         <button
           type="button"
           onClick={onSwitchToLogin}
-          className="inline-flex h-7 min-h-0 items-center justify-center text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/90"
+          className="inline-flex h-11 min-h-11 items-center justify-center text-xs tracking-wide text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/90"
         >
           已有账户？返回登录
         </button>

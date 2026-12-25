@@ -16,6 +16,8 @@
 import { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { hasUnsafeUrlChars, isSafeRelativePath } from "@/lib/url-safety";
+import { AuthHeader } from "@/components/website/auth/AuthHeader";
+import { Checkbox } from "@/components/ui/Checkbox";
 
 function getCsrfTokenFromCookie(): string | null {
   if (typeof document === "undefined") return null;
@@ -268,10 +270,9 @@ function LogoutContent() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50 p-4">
-      <div className="w-full max-w-md rounded-2xl bg-white p-8 text-center shadow-lg">
-        <h1 className="mb-2 text-2xl font-bold text-gray-900">退出登录</h1>
-        <p className="mb-6 text-gray-500">确定要退出当前设备的登录吗？</p>
+    <div className="flex min-h-dvh items-center justify-center bg-[#F8F7F3] p-4">
+      <main className="w-full max-w-md rounded-xl border border-brand-charcoal/10 bg-white p-6 sm:p-8">
+        <AuthHeader variant="mobile" title="退出登录" description="确定要退出当前设备的登录吗？" />
 
         {error && (
           <div className="mb-4 rounded-lg border border-red-200 bg-red-50 p-3">
@@ -287,45 +288,46 @@ function LogoutContent() {
           </div>
         )}
 
-        <label
-          className={`mb-6 flex cursor-pointer items-start gap-2.5 rounded-lg border p-3 text-left transition-colors ${
+        <div
+          className={`mb-6 rounded-lg border p-3 text-left transition-colors ${
             allDevices
               ? "border-red-300 bg-red-50/60"
-              : "border-gray-200 bg-gray-50 hover:border-gray-300"
+              : "border-brand-charcoal/10 bg-brand-charcoal/[0.02] hover:border-brand-charcoal/20"
           }`}
         >
-          <input
-            type="checkbox"
+          <Checkbox
+            id="logout-all-devices"
             checked={allDevices}
-            onChange={(e) => setAllDevices(e.target.checked)}
+            onChange={setAllDevices}
             disabled={loading}
-            className="mt-0.5 h-4 w-4 shrink-0 accent-red-600"
+            label={
+              <span className="text-sm font-normal leading-6 text-brand-charcoal/75">
+                同时退出所有设备和已授权的平台
+                <span className="mt-1 block text-xs leading-5 text-brand-charcoal/55">
+                  勾选后将退出所有设备上的登录，并通知所有已授权的平台同步退出
+                </span>
+              </span>
+            }
           />
-          <span className="text-sm leading-snug text-gray-700">
-            同时退出所有设备和已授权的平台
-            <span className="mt-1 block text-xs leading-relaxed text-gray-400">
-              勾选后将退出所有设备上的登录，并通知所有已授权的平台同步退出
-            </span>
-          </span>
-        </label>
+        </div>
 
         <div className="flex justify-center gap-3">
           <button
             onClick={goBack}
             disabled={loading}
-            className="rounded-lg border border-gray-300 px-6 py-3 text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+            className="min-h-11 border border-brand-charcoal/25 px-6 py-3 text-sm text-brand-charcoal/75 transition-colors hover:bg-brand-charcoal/[0.03] disabled:opacity-50"
           >
             取消
           </button>
           <button
             onClick={handleLogout}
             disabled={loading || !trustCheckDone}
-            className="rounded-lg bg-red-600 px-6 py-3 text-white hover:bg-red-700 disabled:opacity-50"
+            className="min-h-11 bg-red-600 px-6 py-3 text-sm text-white transition-colors hover:bg-red-700 disabled:opacity-50"
           >
             {!trustCheckDone ? "验证中..." : loading ? "处理中..." : "确认退出"}
           </button>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

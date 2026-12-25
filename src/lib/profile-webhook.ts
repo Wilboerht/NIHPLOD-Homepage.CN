@@ -159,7 +159,8 @@ export async function sendProfileUpdateWebhook(
             // RP 返回非 2xx：视为投递失败，进入重试
             failureReason = `http_${res.status}_after_retry`;
             if (attempt < 1) await new Promise((r) => setTimeout(r, 2000));
-          } catch {
+          } catch (err) {
+            failureReason = (err instanceof Error ? err.message : String(err)).slice(0, 500);
             if (attempt < 1) await new Promise((r) => setTimeout(r, 2000));
           }
         }
@@ -181,9 +182,10 @@ export async function sendProfileUpdateWebhook(
               data: {
                 userId,
                 clientId: client.clientId,
+                targetUrl: client.webhookUri,
                 payload: {
                   event: "profile_update",
-                  // 仅落库该 client scope 覆盖后的快照（重投时按原裁剪快照重新签发）
+                  // 按该 client scope 裁剪后再落目标载荷，重投时还原签名
                   profile: {
                     nickname: profileForEvent.nickname,
                     avatar: profileForEvent.avatar,
@@ -191,6 +193,7 @@ export async function sendProfileUpdateWebhook(
                     gender: profileForEvent.gender,
                   },
                   ...(includeMembership && { membership }),
+                  lastError: failureReason,
                 },
                 nextRetryAt: new Date(Date.now() + REDELIVERY_BASE_DELAY_MS),
               },

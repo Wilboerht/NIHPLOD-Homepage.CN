@@ -13,7 +13,7 @@ import {
   mobileInputErrorFlexClass,
   mobileBtnClass,
 } from "./auth-styles";
-import { PASSWORD_MIN_LENGTH } from "./auth-utils";
+import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from "./auth-utils";
 import { PasswordRulesChecklist } from "@/components/ui/PasswordRulesChecklist";
 import { AuthFieldError, type AuthFieldErrors } from "./AuthFieldError";
 import { AuthFormNotice } from "./AuthFormNotice";
@@ -86,11 +86,8 @@ export function ForgotPasswordForm({
         animate={{ x: 0, opacity: 1 }}
         transition={{ duration: 0.5, ease: [0.8, 0, 0.13, 1] }}
       >
-        <h1 className="mb-14 text-center text-[2rem] font-light tracking-[0.15em] text-brand-charcoal">
-          {forgotSubmitted ? "重置密码" : "找回密码"}
-        </h1>
         {forgotSubmitted ? (
-          <form onSubmit={onResetPassword} className="space-y-10">
+          <form onSubmit={onResetPassword} className="space-y-8">
             <p className="text-center text-sm tracking-wide text-brand-charcoal/80">
               验证码已发送至 {forgotPhone.slice(0, 3)}****{forgotPhone.slice(-4)}
             </p>
@@ -104,8 +101,10 @@ export function ForgotPasswordForm({
                 className={errors?.code ? pcInputErrorClass : pcInputClass}
                 placeholder="6位验证码"
                 aria-label="6位验证码"
+                aria-invalid={Boolean(errors?.code || codeStepError)}
+                aria-describedby={errors?.code || codeStepError ? "auth-code-error" : undefined}
               />
-              <AuthFieldError message={errors?.code} />
+              <AuthFieldError id="auth-code-error" message={errors?.code} />
             </div>
             <div>
               <div className="relative">
@@ -116,20 +115,22 @@ export function ForgotPasswordForm({
                   value={resetNewPassword}
                   onChange={(e) => onResetNewPasswordChange(e.target.value)}
                   className={`${errors?.password ? pcInputErrorClass : pcInputClass} pr-10`}
-                  maxLength={64}
+                  maxLength={PASSWORD_MAX_LENGTH}
                   autoComplete="new-password"
                   placeholder="新密码（8位且含大写/小写/数字）"
                   aria-label="新密码（8位且含大写/小写/数字）"
+                  aria-invalid={Boolean(errors?.password)}
+                  aria-describedby={errors?.password ? "auth-password-error" : undefined}
                 />
                 <button
                   type="button"
                   onClick={onShowPasswordToggle}
-                  className="absolute right-0 top-1/2 -translate-y-1/2 text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
+                  className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-              <AuthFieldError message={errors?.password} />
+              <AuthFieldError id="auth-password-error" message={errors?.password} />
               <PasswordRulesChecklist password={resetNewPassword} className="mt-1.5" />
             </div>
             <div>
@@ -141,19 +142,23 @@ export function ForgotPasswordForm({
                   value={resetConfirmPassword}
                   onChange={(e) => onResetConfirmPasswordChange(e.target.value)}
                   className={`${errors?.confirmPassword ? pcInputErrorClass : pcInputClass} pr-10`}
-                  maxLength={64}
+                  maxLength={PASSWORD_MAX_LENGTH}
                   placeholder="确认密码"
                   aria-label="确认密码"
+                  aria-invalid={Boolean(errors?.confirmPassword)}
+                  aria-describedby={
+                    errors?.confirmPassword ? "auth-confirm-password-error" : undefined
+                  }
                 />
                 <button
                   type="button"
                   onClick={onShowPasswordToggle}
-                  className="absolute right-0 top-1/2 -translate-y-1/2 text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
+                  className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-              <AuthFieldError message={errors?.confirmPassword} />
+              <AuthFieldError id="auth-confirm-password-error" message={errors?.confirmPassword} />
             </div>
             <AuthFormNotice message={formError} />
             <button type="submit" disabled={loading} className={pcBtnClass}>
@@ -195,9 +200,11 @@ export function ForgotPasswordForm({
                   maxLength={11}
                   placeholder="手机号"
                   aria-label="手机号"
+                  aria-invalid={Boolean(errors?.phone)}
+                  aria-describedby={errors?.phone ? "auth-phone-error" : undefined}
                 />
               </div>
-              <AuthFieldError message={errors?.phone} />
+              <AuthFieldError id="auth-phone-error" message={errors?.phone} />
             </div>
             <AuthFormNotice message={formError} />
             <button type="submit" disabled={loading || captchaSolving} className={pcBtnClass}>
@@ -229,13 +236,9 @@ export function ForgotPasswordForm({
       initial={{ x: 40, opacity: 0 }}
       animate={{ x: 0, opacity: 1 }}
       transition={{ duration: 0.5, ease: [0.8, 0, 0.13, 1] }}
-      className="flex flex-col gap-14"
+      className="flex flex-col"
     >
-      <div className="pb-4 pt-[6px] text-center">
-        <h2 className="text-[24px] font-light tracking-[0.15em] text-brand-charcoal">找回密码</h2>
-        <div className="mx-auto mt-2 w-[70px] border-b border-brand-charcoal" />
-      </div>
-      <div className="space-y-6">
+      <div className="space-y-5">
         {mobileForgotStep === "phone" && (
           <div className="space-y-6">
             <div>
@@ -252,9 +255,11 @@ export function ForgotPasswordForm({
                 maxLength={11}
                 placeholder="手机号"
                 aria-label="手机号"
+                aria-invalid={Boolean(errors?.phone)}
+                aria-describedby={errors?.phone ? "auth-phone-error" : undefined}
                 className={errors?.phone ? mobileInputErrorClass : mobileInputClass}
               />
-              <AuthFieldError message={errors?.phone} />
+              <AuthFieldError id="auth-phone-error" message={errors?.phone} />
             </div>
             <AuthFormNotice message={formError} />
             <button
@@ -286,12 +291,14 @@ export function ForgotPasswordForm({
                   }}
                   placeholder="6位验证码"
                   aria-label="6位验证码"
+                  aria-invalid={Boolean(errors?.code || codeStepError)}
+                  aria-describedby={errors?.code || codeStepError ? "auth-code-error" : undefined}
                   className={
                     errors?.code || codeStepError ? mobileInputErrorFlexClass : mobileInputFlexClass
                   }
                 />
               </div>
-              <AuthFieldError message={errors?.code || codeStepError} />
+              <AuthFieldError id="auth-code-error" message={errors?.code || codeStepError} />
             </div>
             <div className="flex gap-3">
               <button
@@ -347,18 +354,20 @@ export function ForgotPasswordForm({
                   onChange={(e) => onResetNewPasswordChange(e.target.value)}
                   placeholder="新密码（8位且含大写/小写/数字）"
                   aria-label="新密码（8位且含大写/小写/数字）"
-                  maxLength={64}
+                  aria-invalid={Boolean(errors?.password)}
+                  aria-describedby={errors?.password ? "auth-password-error" : undefined}
+                  maxLength={PASSWORD_MAX_LENGTH}
                   className={`${errors?.password ? mobileInputErrorClass : mobileInputClass} pr-10`}
                 />
                 <button
                   type="button"
                   onClick={onShowPasswordToggle}
-                  className="absolute right-0 top-1/2 -translate-y-1/2 text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
+                  className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-              <AuthFieldError message={errors?.password} />
+              <AuthFieldError id="auth-password-error" message={errors?.password} />
               <PasswordRulesChecklist password={resetNewPassword} className="mt-1.5" />
             </div>
             <div>
@@ -371,18 +380,22 @@ export function ForgotPasswordForm({
                   onChange={(e) => onResetConfirmPasswordChange(e.target.value)}
                   placeholder="确认密码"
                   aria-label="确认密码"
-                  maxLength={64}
+                  aria-invalid={Boolean(errors?.confirmPassword)}
+                  aria-describedby={
+                    errors?.confirmPassword ? "auth-confirm-password-error" : undefined
+                  }
+                  maxLength={PASSWORD_MAX_LENGTH}
                   className={`${errors?.confirmPassword ? mobileInputErrorClass : mobileInputClass} pr-10`}
                 />
                 <button
                   type="button"
                   onClick={onShowPasswordToggle}
-                  className="absolute right-0 top-1/2 -translate-y-1/2 text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/70"
+                  className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-brand-charcoal/70 transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30"
                 >
                   {showPassword ? <EyeOff size={18} /> : <Eye size={18} />}
                 </button>
               </div>
-              <AuthFieldError message={errors?.confirmPassword} />
+              <AuthFieldError id="auth-confirm-password-error" message={errors?.confirmPassword} />
             </div>
             <AuthFormNotice message={formError} />
             <div className="flex gap-3">

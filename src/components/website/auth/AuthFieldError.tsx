@@ -12,12 +12,13 @@ export interface AuthFieldErrors {
 }
 
 /** 字段级内联错误：输入框下方的小字提示，随校验结果淡入淡出 */
-export function AuthFieldError({ message }: { message?: string }) {
+export function AuthFieldError({ id, message }: { id?: string; message?: string }) {
   const reduceMotion = useReducedMotion();
   return (
     <AnimatePresence initial={false}>
       {message && (
         <m.p
+          id={id}
           role="alert"
           initial={reduceMotion ? false : { opacity: 0, y: -4 }}
           animate={{ opacity: 1, y: 0 }}

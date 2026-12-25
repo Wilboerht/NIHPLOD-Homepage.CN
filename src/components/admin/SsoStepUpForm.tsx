@@ -1,11 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useRef, useState } from "react";
 import Link from "next/link";
 import { ShieldCheck } from "lucide-react";
 import { apiPost, ApiError, getApiErrorMessage } from "@/lib/api-client";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { OtpInput } from "@/components/ui/OtpInput";
 import { Alert } from "./Alert";
 
 interface Props {
@@ -37,12 +38,19 @@ export function SsoStepUpForm({
   resourceId,
 }: Props) {
   const [totpCode, setTotpCode] = useState("");
+  const [totpMode, setTotpMode] = useState<"otp" | "backup">("otp");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const backupInputRef = useRef<HTMLInputElement>(null);
 
-  const submit = async () => {
-    if (!totpCode.trim()) {
+  const submit = async (codeOverride?: string) => {
+    const code = (codeOverride ?? totpCode).trim();
+    if (totpMode === "otp" && !/^\d{6}$/.test(code)) {
       setError("请输入身份验证器中的 6 位验证码");
+      return;
+    }
+    if (totpMode === "backup" && code.length < 6) {
+      setError("请输入备用码或恢复码");
       return;
     }
     setLoading(true);
@@ -54,7 +62,7 @@ export function SsoStepUpForm({
         state,
         action,
         resourceId,
-        totpCode: totpCode.trim(),
+        totpCode: code,
       });
       const form = document.createElement("form");
       form.method = "POST";
@@ -79,6 +87,13 @@ export function SsoStepUpForm({
       }
       setLoading(false);
     }
+  };
+
+  const switchMode = () => {
+    setTotpMode((mode) => (mode === "otp" ? "backup" : "otp"));
+    setTotpCode("");
+    setError(null);
+    if (totpMode === "otp") requestAnimationFrame(() => backupInputRef.current?.focus());
   };
 
   return (
@@ -107,25 +122,58 @@ export function SsoStepUpForm({
           </code>
         </div>
 
-        <label htmlFor="sso-step-up-code" className="mt-5 block text-sm font-medium text-ink">
-          身份验证器验证码
-        </label>
-        <Input
-          id="sso-step-up-code"
-          className="mt-2"
-          inputMode="numeric"
-          autoComplete="one-time-code"
-          maxLength={20}
-          placeholder="6 位验证码或备份码"
-          value={totpCode}
-          onChange={(event) => setTotpCode(event.target.value)}
-          disabled={loading}
-          onKeyDown={(event) => {
-            if (event.key === "Enter") void submit();
-          }}
-        />
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+          {totpMode === "backup" ? (
+            <label htmlFor="sso-step-up-code" className="text-sm font-medium text-ink">
+              备用码 / 恢复码
+            </label>
+          ) : (
+            <span className="text-sm font-medium text-ink">身份验证器验证码</span>
+          )}
+          <button
+            type="button"
+            onClick={switchMode}
+            disabled={loading}
+            className="inline-flex min-h-11 items-center text-xs text-brand-primary underline-offset-2 hover:underline disabled:opacity-50"
+          >
+            {totpMode === "otp" ? "使用备用码 / 恢复码" : "使用动态验证码"}
+          </button>
+        </div>
+        {totpMode === "otp" ? (
+          <OtpInput
+            className="mt-2"
+            value={totpCode}
+            onChange={(value) => {
+              setTotpCode(value);
+              setError(null);
+            }}
+            onComplete={(code) => void submit(code)}
+            disabled={loading}
+            autoFocus
+            ariaLabel="6 位身份验证器验证码"
+          />
+        ) : (
+          <Input
+            id="sso-step-up-code"
+            ref={backupInputRef}
+            className="mt-2"
+            autoComplete="one-time-code"
+            maxLength={64}
+            placeholder="请输入备用码或恢复码"
+            value={totpCode}
+            onChange={(event) => {
+              setTotpCode(event.target.value.replace(/[^0-9A-Za-z]/g, ""));
+              setError(null);
+            }}
+            disabled={loading}
+            error={error ?? undefined}
+            onKeyDown={(event) => {
+              if (event.key === "Enter") void submit();
+            }}
+          />
+        )}
 
-        {error && (
+        {error && totpMode === "otp" && (
           <p role="alert" className="mt-3 text-sm text-status-danger-fg">
             {error}
           </p>

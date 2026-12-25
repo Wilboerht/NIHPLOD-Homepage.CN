@@ -1,5 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { isPublicAddress, postPublicHttps } from "@/lib/outbound-http";
+import {
+  createPinnedLookup,
+  describeOutboundError,
+  isPublicAddress,
+  postPublicHttps,
+} from "@/lib/outbound-http";
 
 const { lookup } = vi.hoisted(() => ({ lookup: vi.fn() }));
 
@@ -51,5 +56,34 @@ describe("postPublicHttps", () => {
     await expect(postPublicHttps("https://user:pass@example.com", {})).rejects.toThrow(
       "OUTBOUND_CREDENTIALS_FORBIDDEN"
     );
+  });
+
+  it("支持 undici autoSelectFamily 的 all=true lookup 回调", () => {
+    const pinned = { address: "93.184.216.34", family: 4 as const };
+    const lookupFn = createPinnedLookup(pinned);
+    const calls: unknown[][] = [];
+    lookupFn(
+      "example.com",
+      { all: true },
+      (...args: unknown[]) => calls.push(args)
+    );
+    lookupFn(
+      "example.com",
+      { all: false },
+      (...args: unknown[]) => calls.push(args)
+    );
+    expect(calls[0]).toEqual([null, [pinned]]);
+    expect(calls[1]).toEqual([null, pinned.address, pinned.family]);
+  });
+
+  it("网络错误包含底层 cause 便于排查", () => {
+    const error = new TypeError("fetch failed", {
+      cause: Object.assign(new Error("Invalid IP address: undefined"), {
+        code: "ERR_INVALID_IP_ADDRESS",
+      }),
+    });
+    expect(describeOutboundError(error)).toContain("fetch failed");
+    expect(describeOutboundError(error)).toContain("ERR_INVALID_IP_ADDRESS");
+    expect(describeOutboundError(error)).toContain("Invalid IP address");
   });
 });

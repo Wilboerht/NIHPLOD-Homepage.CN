@@ -98,7 +98,7 @@ function LogoutConfirmContent() {
   };
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-white">
+    <main className="flex min-h-dvh flex-col items-center justify-center bg-[#F8F7F3] px-6 text-center">
       {/* 打勾动画：圆圈描边 → 对勾描边依次绘制，CSS keyframes 一次性播放 */}
       <style>{`
         @keyframes logout-draw { to { stroke-dashoffset: 0; } }
@@ -118,32 +118,32 @@ function LogoutConfirmContent() {
           cx="28"
           cy="28"
           r="26"
-          stroke="#10b981"
+          stroke="#00263e"
           strokeWidth="2.5"
         />
         <path
           className="logout-check-mark"
           d="M17 29l8 8 15-16"
-          stroke="#10b981"
+          stroke="#00263e"
           strokeWidth="3"
           strokeLinecap="round"
           strokeLinejoin="round"
         />
       </svg>
 
-      <h1 className="logout-fade-in mt-5 text-lg font-medium text-gray-900">已退出登录</h1>
-      <p className="logout-fade-in mt-1 text-sm text-gray-400">
+      <h1 className="logout-fade-in mt-5 text-lg font-medium text-brand-charcoal">已退出登录</h1>
+      <p className="logout-fade-in mt-1 text-sm text-brand-charcoal/60">
         {done ? "正在返回..." : "即将返回..."}
       </p>
 
       {/* 兜底：自动跳转失败时用户可手动返回；平时仅作不起眼的文字链接 */}
       <button
         onClick={handleManualRedirect}
-        className="logout-fade-in mt-6 text-sm text-gray-400 underline decoration-gray-300 underline-offset-4 transition-colors hover:text-gray-600"
+        className="logout-fade-in mt-4 inline-flex min-h-11 items-center text-sm text-brand-charcoal/60 underline decoration-brand-charcoal/20 underline-offset-4 transition-colors hover:text-brand-charcoal"
       >
         没有自动跳转？点击返回
       </button>
-    </div>
+    </main>
   );
 }
 

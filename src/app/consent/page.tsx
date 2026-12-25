@@ -6,6 +6,8 @@ import { apiGet, apiPost, ApiError, getApiErrorMessage } from "@/lib/api-client"
 import { Checkbox } from "@/components/ui/Checkbox";
 import { useAuth } from "@/contexts/AuthContext";
 import { isSafeRelativePath, isSafeSameOriginUrlOrPath } from "@/lib/url-safety";
+import { AuthHeader } from "@/components/website/auth/AuthHeader";
+import { AuthFormNotice } from "@/components/website/auth/AuthFormNotice";
 
 export const dynamic = "force-dynamic";
 
@@ -104,73 +106,73 @@ export default function ConsentPage() {
   }
 
   return (
-    <main className="mx-auto flex min-h-[70vh] max-w-2xl flex-col justify-center px-6 py-16">
-      <h1 className="text-center text-2xl font-light tracking-[0.12em] text-brand-charcoal">
-        隐私政策与服务条款更新
-      </h1>
-      <p className="mt-6 text-sm leading-7 text-brand-charcoal/70">
-        我们更新了隐私政策与服务条款。为继续使用账户相关功能，请阅读并确认以下内容。
-        您可以随时在账户设置中撤回营销同意。
-      </p>
+    <main className="flex min-h-dvh items-center justify-center bg-[#F8F7F3] px-4 py-8">
+      <div className="w-full max-w-xl rounded-xl border border-brand-charcoal/10 bg-white p-6 sm:p-8">
+        <AuthHeader variant="mobile" title="隐私政策与服务条款更新" />
+        <p className="text-sm leading-7 text-brand-charcoal/70">
+          我们更新了隐私政策与服务条款。为继续使用账户相关功能，请阅读并确认以下内容。
+          您可以随时在账户设置中撤回营销同意。
+        </p>
 
-      <form onSubmit={handleSubmit} className="mt-8 space-y-5">
-        <Checkbox
-          id="consent-privacy"
-          checked={privacy}
-          onChange={setPrivacy}
-          label={
-            <span className="text-sm leading-6 text-brand-charcoal/80">
-              我已阅读并同意
-              <a
-                href="/privacy"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mx-1 underline underline-offset-2"
-              >
-                《隐私政策》
-              </a>
-            </span>
-          }
-        />
-        <Checkbox
-          id="consent-terms"
-          checked={terms}
-          onChange={setTerms}
-          label={
-            <span className="text-sm leading-6 text-brand-charcoal/80">
-              我已阅读并同意
-              <a
-                href="/terms"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mx-1 underline underline-offset-2"
-              >
-                《服务条款》
-              </a>
-            </span>
-          }
-        />
-        <Checkbox
-          id="consent-marketing"
-          checked={marketing}
-          onChange={setMarketing}
-          label={
-            <span className="text-sm leading-6 text-brand-charcoal/80">
-              我同意接收产品资讯、活动与生日礼遇等营销信息（可选，可随时撤回）
-            </span>
-          }
-        />
+        <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+          <Checkbox
+            id="consent-privacy"
+            checked={privacy}
+            onChange={setPrivacy}
+            label={
+              <span className="text-sm leading-6 text-brand-charcoal/80">
+                我已阅读并同意
+                <a
+                  href="/privacy"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mx-1 underline underline-offset-2"
+                >
+                  《隐私政策》
+                </a>
+              </span>
+            }
+          />
+          <Checkbox
+            id="consent-terms"
+            checked={terms}
+            onChange={setTerms}
+            label={
+              <span className="text-sm leading-6 text-brand-charcoal/80">
+                我已阅读并同意
+                <a
+                  href="/terms"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mx-1 underline underline-offset-2"
+                >
+                  《服务条款》
+                </a>
+              </span>
+            }
+          />
+          <Checkbox
+            id="consent-marketing"
+            checked={marketing}
+            onChange={setMarketing}
+            label={
+              <span className="text-sm leading-6 text-brand-charcoal/80">
+                我同意接收产品资讯、活动与生日礼遇等营销信息（可选，可随时撤回）
+              </span>
+            }
+          />
 
-        {error && <p className="text-sm text-red-600">{error}</p>}
+          <AuthFormNotice message={error} />
 
-        <button
-          type="submit"
-          disabled={submitting}
-          className="w-full border border-brand-charcoal bg-brand-charcoal px-6 py-3 text-sm tracking-[0.12em] text-white transition-opacity disabled:opacity-50"
-        >
-          {submitting ? "保存中…" : "确认并继续"}
-        </button>
-      </form>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="min-h-11 w-full border border-brand-charcoal bg-brand-charcoal px-6 py-3 text-sm tracking-[0.12em] text-white transition-opacity disabled:opacity-50"
+          >
+            {submitting ? "保存中…" : "确认并继续"}
+          </button>
+        </form>
+      </div>
     </main>
   );
 }
