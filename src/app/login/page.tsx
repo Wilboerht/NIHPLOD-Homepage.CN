@@ -22,6 +22,8 @@ import {
   ChevronLeft,
   Clock,
   ShieldCheck,
+  UserRound,
+  X,
 } from "lucide-react";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useAuth } from "@/contexts/AuthContext";
@@ -287,7 +289,7 @@ function LoginPageContent() {
 
   const [consentAction, setConsentAction] = useState<"approve" | "deny" | null>(null);
   const [consentError, setConsentError] = useState("");
-  const [expandedScopeGroups, setExpandedScopeGroups] = useState<Record<string, boolean>>({});
+  const [expandedScopeGroup, setExpandedScopeGroup] = useState<string | null>(null);
   const consentLoading = consentAction !== null;
 
   // 内联错误提示（替代浮动 toast，同一时刻只有一个模式可见，故各模式共用）
@@ -427,7 +429,7 @@ function LoginPageContent() {
     setLoginCodeCountdown(0);
     setLoginCodeSending(false);
     setConsentError("");
-    setExpandedScopeGroups({});
+    setExpandedScopeGroup(null);
     setShowPassword(false);
     setLoginPhone("");
     setLoginPassword("");
@@ -1045,6 +1047,21 @@ function LoginPageContent() {
       description = "微信授权成功，请绑定手机号以完成登录。";
     } else if (mode === "consent") {
       title = "授权登录";
+      let clientHost = "";
+      if (oauthParams) {
+        try {
+          const redirectUri = new URLSearchParams(oauthParams).get("redirect_uri");
+          if (redirectUri) {
+            const parsed = new URL(redirectUri);
+            if (parsed.protocol === "https:" || parsed.protocol === "http:") {
+              clientHost = parsed.host;
+            }
+          }
+        } catch {
+          clientHost = "";
+        }
+      }
+      description = `授权 ${clientName} 访问您的 NIHPLOD 账号${clientHost ? ` · ${clientHost}` : ""}`;
     }
 
     return (
@@ -1238,11 +1255,12 @@ function LoginPageContent() {
     // 直接访问 /login?mode=consent（无 oauth_id / oauth_params）：参数缺失，显示错误态而非假 consent 页
     if (!oauthId && !oauthParams) {
       return (
-        <div className="flex flex-col items-center justify-center gap-4 py-20">
-          <p className="text-sm text-red-500">授权链接无效，请返回应用重新发起授权</p>
+        <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-brand-charcoal/10 bg-white/70 px-4 py-10 text-center">
+          <p className="text-[13px] leading-5 text-red-600">授权链接无效，请返回应用重新发起授权</p>
           <button
+            type="button"
             onClick={() => router.push("/")}
-            className="border border-brand-charcoal/25 px-6 py-2 text-sm font-light tracking-[0.12em] text-brand-charcoal transition-all hover:bg-brand-charcoal/[0.03]"
+            className="inline-flex h-11 min-w-[160px] items-center justify-center rounded-xl border border-brand-charcoal/15 bg-white/70 px-5 text-sm text-brand-charcoal/75 transition-colors hover:bg-white"
           >
             返回首页
           </button>
@@ -1255,8 +1273,8 @@ function LoginPageContent() {
       if (oauthParamsError) {
         const isSessionExpired = oauthParamsError === "session";
         return (
-          <div className="flex flex-col items-center justify-center gap-4 py-20">
-            <p className="text-sm text-red-500">
+          <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-brand-charcoal/10 bg-white/70 px-4 py-10 text-center">
+            <p className="text-[13px] leading-5 text-brand-charcoal/70">
               {isSessionExpired
                 ? "登录状态已过期，请重新登录后继续授权"
                 : "授权参数已过期或不存在，请返回应用重新发起授权"}
@@ -1264,29 +1282,32 @@ function LoginPageContent() {
             <div className="flex w-full max-w-[280px] flex-col gap-3">
               {isSessionExpired && (
                 <button
+                  type="button"
                   onClick={() => {
                     // 重新登录后回到本授权页（oauth_id 仍在有效期内时可直接继续授权）
                     const consentPath = window.location.pathname + window.location.search;
                     router.push(`/login?return_to=${encodeURIComponent(consentPath)}`);
                   }}
-                  className="bg-brand-charcoal py-3 text-sm font-light tracking-[0.12em] text-white transition-all hover:bg-brand-charcoal/90"
+                  className="flex h-12 w-full items-center justify-center rounded-xl bg-brand-primary text-sm font-normal text-white transition-colors hover:bg-brand-primary-dark"
                 >
                   重新登录
                 </button>
               )}
               <button
+                type="button"
                 onClick={handleCancelExpired}
                 className={
                   isSessionExpired
-                    ? "border border-brand-charcoal/25 py-3 text-sm font-light tracking-[0.12em] text-brand-charcoal transition-all hover:bg-brand-charcoal/[0.03]"
-                    : "bg-brand-charcoal py-3 text-sm font-light tracking-[0.12em] text-white transition-all hover:bg-brand-charcoal/90"
+                    ? "flex h-12 w-full items-center justify-center rounded-xl border border-brand-charcoal/15 bg-white/75 text-sm font-normal text-brand-charcoal/75 transition-colors hover:bg-white"
+                    : "flex h-12 w-full items-center justify-center rounded-xl bg-brand-primary text-sm font-normal text-white transition-colors hover:bg-brand-primary-dark"
                 }
               >
                 取消并返回应用
               </button>
               <button
+                type="button"
                 onClick={() => router.push("/")}
-                className="border border-brand-charcoal/25 py-3 text-sm font-light tracking-[0.12em] text-brand-charcoal transition-all hover:bg-brand-charcoal/[0.03]"
+                className="flex h-12 w-full items-center justify-center rounded-xl border border-brand-charcoal/15 bg-white/75 text-sm font-normal text-brand-charcoal/75 transition-colors hover:bg-white"
               >
                 返回首页
               </button>
@@ -1295,14 +1316,9 @@ function LoginPageContent() {
         );
       }
       return (
-        <div
-          className={
-            variant === "mobile"
-              ? "flex flex-col items-center justify-center py-20"
-              : "flex items-center justify-center py-20"
-          }
-        >
-          <p className="text-gray-400">正在加载授权信息...</p>
+        <div className="flex flex-col items-center justify-center gap-3 py-14">
+          <span className="h-5 w-5 animate-spin rounded-full border-2 border-brand-charcoal/15 border-t-brand-charcoal/55" />
+          <p className="text-[13px] text-brand-charcoal/55">正在加载授权信息...</p>
         </div>
       );
     }
@@ -1342,21 +1358,25 @@ function LoginPageContent() {
         <div className="space-y-4">
           {/* 当前登录用户身份 + 切换账号 */}
           {consentUser && (
-            <div className="flex items-center justify-between gap-2 rounded-2xl border border-brand-charcoal/10 bg-white/65 px-4 py-2.5">
-              <p className="min-w-0 flex-1 break-words text-sm text-brand-charcoal/70">
-                当前账号
-                <strong className="ml-1.5 font-normal text-brand-charcoal">
+            <div className="flex items-center gap-3 rounded-2xl border border-brand-charcoal/10 bg-white/65 px-4 py-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-charcoal/[0.05] text-brand-charcoal/60">
+                <UserRound className="h-4 w-4" strokeWidth={1.7} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] leading-4 text-brand-charcoal/45">当前账号</p>
+                <p className="mt-0.5 truncate text-[13px] font-medium leading-5 text-brand-charcoal">
                   {consentUser.nickname || maskPhone(consentUser.phone)}
-                </strong>
-                {consentUser.nickname && consentUser.phone && (
-                  <span className="ml-1.5 text-xs text-brand-charcoal/40">
-                    {maskPhone(consentUser.phone)}
-                  </span>
-                )}
-              </p>
+                  {consentUser.nickname && consentUser.phone && (
+                    <span className="ml-1.5 text-[11px] font-normal text-brand-charcoal/45">
+                      {maskPhone(consentUser.phone)}
+                    </span>
+                  )}
+                </p>
+              </div>
               <button
+                type="button"
                 onClick={handleSwitchAccount}
-                className="inline-flex h-10 shrink-0 items-center rounded-full px-2.5 text-xs text-brand-charcoal/60 transition-colors hover:bg-white hover:text-brand-charcoal"
+                className="inline-flex h-10 shrink-0 items-center rounded-full px-2.5 text-xs text-brand-charcoal/55 transition-colors hover:bg-white hover:text-brand-charcoal"
               >
                 切换账号
               </button>
@@ -1364,22 +1384,22 @@ function LoginPageContent() {
           )}
 
           <div className="rounded-2xl border border-brand-charcoal/10 bg-white/70 p-4">
-            <div className="flex items-center gap-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-primary/[0.06] text-brand-charcoal/70">
-                <ShieldCheck className="h-4 w-4" />
-              </span>
-              <p className="min-w-0 text-sm leading-5 text-brand-charcoal/85">
-                <strong className="font-medium">{clientName}</strong> 请求以下权限
+            <div className="flex items-center justify-between gap-2">
+              <p className="flex items-center gap-1.5 text-[12px] leading-5 text-brand-charcoal/65">
+                <ShieldCheck className="h-3.5 w-3.5" />
+                请求以下权限
+                <span className="text-brand-charcoal/40">共 {visibleScopeCount} 项</span>
               </p>
+              <span className="shrink-0 text-[11px] text-brand-charcoal/40">点击展开</span>
             </div>
-            <p className="mt-4 text-[11px] leading-5 text-brand-charcoal/40">
-              共 {visibleScopeCount} 项权限，点击分类查看详情
-            </p>
-            <div className="mt-2.5 space-y-2">
+            <div className="mt-3 space-y-2">
               {scopeGroups.map((group, groupIndex) => {
                 if (group.scopes.length === 0) return null;
                 const groupId = `consent-scope-group-${groupIndex}`;
-                const isOpen = Boolean(expandedScopeGroups[group.title]);
+                const isOpen = expandedScopeGroup === group.title;
+                const groupSummary = group.scopes
+                  .map((scope) => scopeDescriptions[scope]?.replace(/^高敏感：/, "") ?? scope)
+                  .join("、");
                 return (
                   <section
                     key={group.title}
@@ -1395,37 +1415,45 @@ function LoginPageContent() {
                       aria-expanded={isOpen}
                       aria-controls={groupId}
                       onClick={() =>
-                        setExpandedScopeGroups((prev) => ({
-                          ...prev,
-                          [group.title]: !prev[group.title],
-                        }))
+                        setExpandedScopeGroup((prev) => (prev === group.title ? null : group.title))
                       }
-                      className="flex min-h-11 w-full items-center justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-white/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/25"
+                      className="flex min-h-11 w-full items-start justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-white/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/25"
                     >
-                      <span className="flex min-w-0 items-center gap-2">
-                        {group.sensitive && (
-                          <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                      <span className="min-w-0 flex-1">
+                        <span className="flex min-w-0 items-center gap-2">
+                          {group.sensitive && (
+                            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                          )}
+                          <span
+                            className={`truncate text-[13px] font-normal ${
+                              group.sensitive ? "text-amber-900" : "text-brand-charcoal/75"
+                            }`}
+                          >
+                            {group.title}
+                          </span>
+                          <span
+                            className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] leading-4 ${
+                              group.sensitive
+                                ? "bg-amber-600/10 text-amber-800"
+                                : "bg-brand-charcoal/[0.05] text-brand-charcoal/50"
+                            }`}
+                          >
+                            {group.scopes.length} 项
+                          </span>
+                        </span>
+                        {!isOpen && (
+                          <span
+                            className={`mt-0.5 block truncate text-[11px] font-light leading-4 ${
+                              group.sensitive ? "text-amber-800/70" : "text-brand-charcoal/45"
+                            }`}
+                          >
+                            {groupSummary}
+                          </span>
                         )}
-                        <span
-                          className={`truncate text-[12.5px] font-normal ${
-                            group.sensitive ? "text-amber-900" : "text-brand-charcoal/75"
-                          }`}
-                        >
-                          {group.title}
-                        </span>
-                        <span
-                          className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] ${
-                            group.sensitive
-                              ? "bg-amber-600/10 text-amber-800"
-                              : "bg-brand-charcoal/[0.05] text-brand-charcoal/45"
-                          }`}
-                        >
-                          {group.scopes.length} 项
-                        </span>
                       </span>
                       <ChevronDown
                         aria-hidden="true"
-                        className={`h-4 w-4 shrink-0 text-brand-charcoal/40 transition-transform duration-200 ${
+                        className={`mt-1 h-4 w-4 shrink-0 text-brand-charcoal/40 transition-transform duration-200 ${
                           isOpen ? "rotate-180" : ""
                         }`}
                         strokeWidth={1.8}
@@ -1434,7 +1462,7 @@ function LoginPageContent() {
                     {isOpen && (
                       <ul
                         id={groupId}
-                        className="space-y-1.5 border-t border-brand-charcoal/[0.07] px-3.5 pb-3 pt-2.5"
+                        className="animate-fade-scale-in space-y-1.5 border-t border-brand-charcoal/[0.07] px-3.5 pb-3 pt-2.5"
                       >
                         {group.scopes.map((scope) => (
                           <li
@@ -1457,7 +1485,7 @@ function LoginPageContent() {
                 );
               })}
             </div>
-            <p className="mt-4 border-t border-brand-charcoal/10 pt-3 text-[11px] leading-[1.65] text-brand-charcoal/45">
+            <p className="mt-4 border-t border-brand-charcoal/10 pt-3 text-[11.5px] leading-[1.65] text-brand-charcoal/50">
               后续可在用户中心「安全中心 → 授权管理」随时撤销授权。
             </p>
           </div>
@@ -1468,22 +1496,30 @@ function LoginPageContent() {
             </div>
           )}
 
-          <div className="flex gap-3 pt-1">
+          <div
+            className={
+              variant === "mobile"
+                ? "sticky bottom-0 z-10 -mx-5 mt-1 flex gap-3 border-t border-brand-charcoal/[0.07] bg-[#F8F7F3]/95 px-5 pb-1 pt-3 shadow-[0_-10px_22px_-20px_rgba(0,38,62,0.28)] backdrop-blur-sm"
+                : "flex gap-3 pt-1"
+            }
+          >
             <button
+              type="button"
               onClick={() => handleConsent("deny")}
               disabled={consentLoading}
               aria-busy={consentAction === "deny"}
-              className="flex h-12 flex-1 items-center justify-center rounded-xl border border-brand-charcoal/15 bg-white/65 text-sm font-normal tracking-[0.06em] text-brand-charcoal/75 transition-colors hover:bg-white disabled:opacity-40"
+              className="flex h-12 flex-1 items-center justify-center rounded-xl border border-brand-charcoal/15 bg-white/75 text-sm font-normal tracking-[0.04em] text-brand-charcoal/75 transition-colors hover:bg-white disabled:opacity-40"
             >
-              {consentAction === "deny" ? "处理中…" : "拒绝"}
+              {consentAction === "deny" ? "处理中…" : "取消授权"}
             </button>
             <button
+              type="button"
               onClick={() => handleConsent("approve")}
               disabled={consentLoading}
               aria-busy={consentAction === "approve"}
-              className="flex h-12 flex-1 items-center justify-center rounded-xl bg-brand-primary text-sm font-normal tracking-[0.06em] text-white transition-colors hover:bg-brand-primary-dark disabled:opacity-45"
+              className="flex h-12 flex-1 items-center justify-center rounded-xl bg-brand-primary text-sm font-normal tracking-[0.04em] text-white transition-colors hover:bg-brand-primary-dark disabled:opacity-45"
             >
-              {consentAction === "approve" ? "处理中…" : "授权登录"}
+              {consentAction === "approve" ? "处理中…" : "同意并继续"}
             </button>
           </div>
         </div>
@@ -1579,7 +1615,20 @@ function LoginPageContent() {
               {/* Mobile top bar：与测肤子站移动端顶部栏一致（64px + 居中 Logo h-7） */}
               <div className="bg-brand-header relative shrink-0 pt-[env(safe-area-inset-top,0px)]">
                 <div className="relative flex h-16 w-full items-center justify-center">
-                  {/* consent 模式隐藏返回箭头（与 PC 对齐），避免误触抛弃授权流程；成功过渡期间同样隐藏 */}
+                  {/* consent 模式使用右上/左上取消入口，避免只能滚到底部拒绝；成功过渡期间隐藏 */}
+                  {!authSuccess && mode === "consent" && oauthParams && (
+                    <button
+                      type="button"
+                      aria-label="取消授权"
+                      onClick={() => {
+                        if (!consentLoading) void handleConsent("deny");
+                      }}
+                      disabled={consentLoading}
+                      className="absolute left-0 top-0 flex h-16 w-14 items-center justify-center text-brand-charcoal/60 transition-colors hover:bg-brand-charcoal/[0.04] hover:text-brand-charcoal active:bg-brand-charcoal/[0.06] disabled:opacity-40"
+                    >
+                      <X className="h-5 w-5" strokeWidth={1.8} />
+                    </button>
+                  )}
                   {!authSuccess && mode !== "consent" && (
                     <button
                       type="button"
@@ -1618,7 +1667,7 @@ function LoginPageContent() {
               </div>
 
               <div className="auth-scroll flex flex-1 flex-col overflow-y-auto overscroll-contain">
-                <main className="flex w-full flex-1 flex-col px-5 pb-7 pt-5">
+                <main className="mx-auto flex w-full max-w-[480px] flex-1 flex-col px-5 pb-3 pt-5">
                   <AnimatePresence mode="wait">
                     <m.div
                       key={authSuccess ? "auth-success" : mode}
@@ -1647,7 +1696,7 @@ function LoginPageContent() {
 
               {/* Mobile footer */}
               <div className="shrink-0 px-5 pb-3 pt-1 text-center [@media(max-height:700px)]:hidden">
-                <p className="text-[10px] font-normal tracking-[0.08em] text-brand-charcoal/35">
+                <p className="text-[10px] font-normal tracking-[0.08em] text-brand-charcoal/45">
                   &copy; {new Date().getFullYear()} NIHPLOD. All Rights Reserved.
                 </p>
               </div>

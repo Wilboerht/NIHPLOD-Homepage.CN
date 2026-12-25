@@ -99,22 +99,25 @@ export default function ConsentPage() {
 
   if (loading) {
     return (
-      <main className="flex min-h-[60vh] items-center justify-center px-6">
-        <p className="text-sm text-brand-charcoal/60">正在加载…</p>
+      <main className="flex min-h-dvh items-center justify-center bg-[#F8F7F3] px-6">
+        <div className="flex flex-col items-center gap-3">
+          <span className="h-5 w-5 animate-spin rounded-full border-2 border-brand-charcoal/15 border-t-brand-charcoal/55" />
+          <p className="text-[13px] text-brand-charcoal/55">加载中…</p>
+        </div>
       </main>
     );
   }
 
   return (
-    <main className="flex min-h-dvh items-center justify-center bg-[#F8F7F3] px-4 py-8">
-      <div className="w-full max-w-xl rounded-xl border border-brand-charcoal/10 bg-white p-6 sm:p-8">
-        <AuthHeader variant="mobile" title="隐私政策与服务条款更新" />
-        <p className="text-sm leading-7 text-brand-charcoal/70">
-          我们更新了隐私政策与服务条款。为继续使用账户相关功能，请阅读并确认以下内容。
-          您可以随时在账户设置中撤回营销同意。
+    <main className="flex min-h-dvh items-center justify-center bg-[#F8F7F3] px-4 py-6 sm:py-10">
+      <div className="w-full max-w-xl rounded-2xl border border-brand-charcoal/10 bg-white/80 p-5 sm:p-8">
+        <AuthHeader variant="mobile" title="隐私政策与条款确认" />
+        <p className="text-[13px] leading-6 text-brand-charcoal/65">
+          我们更新了隐私政策与服务条款。为了继续使用账户相关功能，请阅读并确认以下内容。
+          勾选同意时，账户将按需进行营销类同意；后续可随时撤回营销同意。
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-8 space-y-5">
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
           <Checkbox
             id="consent-privacy"
             checked={privacy}
@@ -167,9 +170,9 @@ export default function ConsentPage() {
           <button
             type="submit"
             disabled={submitting}
-            className="min-h-11 w-full border border-brand-charcoal bg-brand-charcoal px-6 py-3 text-sm tracking-[0.12em] text-white transition-opacity disabled:opacity-50"
+            className="flex h-12 w-full items-center justify-center rounded-xl bg-brand-primary px-6 text-sm font-normal tracking-[0.04em] text-white transition-colors hover:bg-brand-primary-dark disabled:opacity-45"
           >
-            {submitting ? "保存中…" : "确认并继续"}
+            {submitting ? "提交中…" : "确认并继续"}
           </button>
         </form>
       </div>

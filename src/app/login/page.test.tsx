@@ -257,19 +257,38 @@ describe("LoginPage", () => {
     expect(basicButton).toHaveAttribute("aria-expanded", "false");
     expect(profileButton).toHaveAttribute("aria-expanded", "false");
     expect(sensitiveButton).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByText("识别您的账号（用于登录）")).not.toBeInTheDocument();
-    expect(screen.queryByText(/查看安全记录/)).not.toBeInTheDocument();
+    // 折叠摘要仍可见，但明细列表未挂载
+    expect(screen.getAllByText(/识别您的账号（用于登录）/).length).toBeGreaterThan(0);
+    expect(document.getElementById("consent-scope-group-0")).toBeNull();
+    expect(document.getElementById("consent-scope-group-1")).toBeNull();
+    expect(document.getElementById("consent-scope-group-2")).toBeNull();
 
     fireEvent.click(basicButton);
-    fireEvent.click(profileButton);
-    fireEvent.click(sensitiveButton);
-
+    expect(basicButton).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById("consent-scope-group-0")).not.toBeNull();
     expect(screen.getByText("识别您的账号（用于登录）")).toBeInTheDocument();
+
+    // 单开模式：打开账户资料组时自动收起基础登录组
+    fireEvent.click(profileButton);
+    expect(basicButton).toHaveAttribute("aria-expanded", "false");
+    expect(profileButton).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById("consent-scope-group-0")).toBeNull();
+    expect(document.getElementById("consent-scope-group-1")).not.toBeNull();
     expect(screen.getByText("读取脱敏手机号")).toBeInTheDocument();
+
+    fireEvent.click(sensitiveButton);
+    expect(profileButton).toHaveAttribute("aria-expanded", "false");
+    expect(sensitiveButton).toHaveAttribute("aria-expanded", "true");
+    expect(document.getElementById("consent-scope-group-1")).toBeNull();
+    expect(document.getElementById("consent-scope-group-2")).not.toBeNull();
     expect(screen.getByText(/查看安全记录/)).toBeInTheDocument();
     expect(screen.getByText(/通过短信验证换绑手机号/)).toBeInTheDocument();
     expect(screen.getByText(/申请或撤回账号注销/)).toBeInTheDocument();
     expect(screen.getByText(/修改、设置登录密码/)).toBeInTheDocument();
+
+    fireEvent.click(sensitiveButton);
+    expect(sensitiveButton).toHaveAttribute("aria-expanded", "false");
+    expect(document.getElementById("consent-scope-group-2")).toBeNull();
   });
 
   it("仅请求 openid 时仍展示基础登录权限", () => {
@@ -286,7 +305,9 @@ describe("LoginPage", () => {
 
     const basicButton = screen.getByRole("button", { name: /基础登录/ });
     expect(basicButton).toHaveAttribute("aria-expanded", "false");
+    expect(document.getElementById("consent-scope-group-0")).toBeNull();
     fireEvent.click(basicButton);
+    expect(document.getElementById("consent-scope-group-0")).not.toBeNull();
     expect(screen.getByText("识别您的账号（用于登录）")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /高敏感权限/ })).not.toBeInTheDocument();
   });
