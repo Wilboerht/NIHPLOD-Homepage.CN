@@ -167,9 +167,13 @@ export async function executeAccountDeletion(
     // 已 tombstone 的重试仍按原状态发送 deleted webhook 会得到 deleted→deleted；
     // 这里对外统一为 active→deleted（真正状态以本次删除申请为准）。
     const originalStatus = alreadyTombstoned ? "ACTIVE" : user.status;
-    // 已匿名化的用户再次重试时，phone 已是占位值：沿用原占位值，
-    // 避免二次哈希改变墓碑手机号或把占位值当作真实手机号发给子站/短信。
-    const placeholderPhone = alreadyTombstoned
+    // 判断手机号是否仍为真实手机号：首次失败重试时 status 已 DELETED 但最终匿名化事务尚未执行，
+    // phone 仍是真实号。若此时沿用占位逻辑会把真实手机号写回 User/SpentImportRow 并跳过子站历史账号清理。
+    const hasRealPhone = /^1[3-9]\d{9}$/.test(originalPhone);
+    const alreadyAnonymized = originalPhone.startsWith("deleted_");
+    // 匿名化与“是否可向子站传真实手机号”解耦：占位号/历史非大陆号在最终事务中也必须替换为
+    // deleted_<hash>，否则 wx_... 等原值会残留在 User/SpentImportRow。
+    const placeholderPhone = alreadyAnonymized
       ? originalPhone
       : anonymizedPhone(originalPhone, userId);
 
@@ -218,7 +222,7 @@ export async function executeAccountDeletion(
       select: { id: true },
     });
     const purge = await purgeUserFromSubsites(userId, {
-      phone: alreadyTombstoned || phoneReusedBeforePurge ? undefined : originalPhone,
+      phone: !hasRealPhone || phoneReusedBeforePurge ? undefined : originalPhone,
     });
     if (!purge.ok) {
       throw new Error(`subsite_purge_failed:${purge.target}:${purge.code}:${purge.message}`);
@@ -332,6 +336,7 @@ export async function executeAccountDeletion(
         },
       });
       // 当前状态表随账号注销删除；历史证据已转入 ConsentEvent
+      await tx.userConsentState.deleteMany({ where: { userId } });
       await tx.privacyConsent.deleteMany({ where: { userId } });
       // 顾问会话图片：在最终事务内删 DB 行并生成 media deletion task，文件异步删除。
       await enqueueSupportChatAttachmentsForUser(tx, userId);
@@ -456,11 +461,28 @@ export async function executeAccountDeletion(
         where: { userId },
         data: { phone: placeholderPhone, note: null },
       });
-      await tx.spentImportRow.updateMany({
-        where: { userId: null, phone: originalPhone },
-        data: { phone: placeholderPhone, note: null },
-      });
+      // 仅当原手机号尚未被新用户占用时才按原手机号匿名化无主历史行；
+      // 否则可能误改新主人仍在使用、尚未绑定 userId 的消费导入行。
+      if (!alreadyAnonymized && !phoneReusedBeforePurge) {
+        await tx.spentImportRow.updateMany({
+          where: { userId: null, phone: originalPhone },
+          data: { phone: placeholderPhone, note: null },
+        });
+      }
       await tx.backchannelLogoutFailure.deleteMany({ where: { userId } });
+      // 清理主站→子站法律同意同步失败队列（SharedCacheEntry，含 userId）
+      try {
+        const sharedCache = (tx as unknown as {
+          sharedCacheEntry?: { deleteMany?: (args: unknown) => Promise<unknown> };
+        }).sharedCacheEntry;
+        if (sharedCache?.deleteMany) {
+          await sharedCache.deleteMany({
+            where: { key: `subsite_consent_sync_pending:${userId}` },
+          });
+        }
+      } catch {
+        // 清理失败不阻断注销事务
+      }
       await tx.membershipLevelChange.updateMany({
         where: { userId },
         data: { note: null },
@@ -528,6 +550,7 @@ export async function executeAccountDeletion(
             oldStatus: toWebhookStatus(originalStatus),
             newStatus: "deleted",
             source: options.source ?? "self_service",
+            eventId: requestId,
           },
           getStatusChangeWebhookTargets()
         ),

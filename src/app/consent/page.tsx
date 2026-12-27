@@ -30,6 +30,7 @@ export default function ConsentPage() {
   const [privacy, setPrivacy] = useState(false);
   const [terms, setTerms] = useState(false);
   const [marketing, setMarketing] = useState(false);
+  const [marketingTouched, setMarketingTouched] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
@@ -52,9 +53,8 @@ export default function ConsentPage() {
         const message = getApiErrorMessage(err, "请先登录");
         setError(message);
         if (err instanceof ApiError && err.status === 401) {
-          router.replace(
-            `/login?return_to=${encodeURIComponent(`/consent?return_to=${returnTo}`)}`
-          );
+          const nested = `/consent?return_to=${encodeURIComponent(returnTo)}`;
+          router.replace(`/login?return_to=${encodeURIComponent(nested)}`);
         }
       } finally {
         if (!cancelled) setLoading(false);
@@ -77,7 +77,8 @@ export default function ConsentPage() {
       await apiPost("/api/user/consent", {
         privacy: true,
         terms: true,
-        marketing,
+        // 仅用户主动操作营销选项时才更新，避免重签法律文件时默认未勾选而静默撤回历史营销同意
+        ...(marketingTouched || marketing ? { marketing } : {}),
         idempotencyKey,
       });
       await refreshUser(true).catch(() => undefined);
@@ -102,7 +103,7 @@ export default function ConsentPage() {
       <main className="flex min-h-dvh items-center justify-center bg-[#F8F7F3] px-6">
         <div className="flex flex-col items-center gap-3">
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-brand-charcoal/15 border-t-brand-charcoal/55" />
-          <p className="text-[13px] text-brand-charcoal/55">加载中…</p>
+          <p className="text-[13px] text-brand-charcoal-light">加载中…</p>
         </div>
       </main>
     );
@@ -114,7 +115,7 @@ export default function ConsentPage() {
         <AuthHeader variant="mobile" title="隐私政策与条款确认" />
         <p className="text-[13px] leading-6 text-brand-charcoal/65">
           我们更新了隐私政策与服务条款。为了继续使用账户相关功能，请阅读并确认以下内容。
-          勾选同意时，账户将按需进行营销类同意；后续可随时撤回营销同意。
+          营销同意为独立可选项，仅在你主动勾选或取消时更新；后续可随时撤回。
         </p>
 
         <form onSubmit={handleSubmit} className="mt-6 space-y-4">
@@ -157,7 +158,10 @@ export default function ConsentPage() {
           <Checkbox
             id="consent-marketing"
             checked={marketing}
-            onChange={setMarketing}
+            onChange={(checked) => {
+              setMarketing(checked);
+              setMarketingTouched(true);
+            }}
             label={
               <span className="text-sm leading-6 text-brand-charcoal/80">
                 我同意接收产品资讯、活动与生日礼遇等营销信息（可选，可随时撤回）

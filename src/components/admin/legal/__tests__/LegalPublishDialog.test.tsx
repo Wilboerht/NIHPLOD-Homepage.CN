@@ -41,6 +41,7 @@ describe("LegalPublishDialog", () => {
     fireEvent.change(noteInput, { target: { value: "法务更新" } });
     expect(confirmButton).toBeEnabled();
     fireEvent.click(confirmButton);
-    expect(onConfirm).toHaveBeenCalledWith(expect.any(String), "NON_MATERIAL");
+    // 条款属于必需同意文档，内容变更默认按重大变更处理
+    expect(onConfirm).toHaveBeenCalledWith(expect.any(String), "MATERIAL");
   });
 });

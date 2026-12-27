@@ -71,7 +71,18 @@ describe("advisor product cards", () => {
       },
       { allowedProductIds: ["p1"], catalogVersion: "abc123" }
     );
-    expect(result).toBeNull();
+    // 图片非法时丢弃图片字段但保留产品信息（缺图由前端占位展示），危险购买链接被剥离
+    expect(result?.items[0]).not.toHaveProperty("image");
+    expect(result?.items[0].purchaseLinks ?? []).toEqual([]);
+  });
+
+  it("允许缺图产品卡（前端用占位图展示）", () => {
+    const result = sanitizeAdvisorProductCards(
+      { ...payload, items: [{ ...card, image: undefined }] },
+      { allowedProductIds: ["p1"], catalogVersion: "abc123" }
+    );
+    expect(result?.items[0]).toMatchObject({ id: "p1", name: card.name });
+    expect(result?.items[0]).not.toHaveProperty("image");
   });
 
   it("序列化历史 metadata 时只输出白名单 DTO", () => {

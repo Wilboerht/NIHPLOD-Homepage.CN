@@ -147,6 +147,7 @@ function sanitizeSsoRow(
     requestId: null,
     tenantId: row.tenantId ? maskIdentifier(String(row.tenantId)) : null,
     clientName: row.clientName ? maskAuditText(String(row.clientName)) : null,
+    clientId: row.clientId ? maskAuditText(String(row.clientId)) : null,
     ip: row.ip ? maskIp(String(row.ip)) : null,
     userAgent: null,
     detail: maskAuditDetail(row.detail),
@@ -221,9 +222,9 @@ async function writeAuditCsv(
           row.riskLevel,
           row.category,
           AUDIT_TARGET_TYPE_LABELS[row.targetType] ?? row.targetType,
-          row.targetId,
+          safe.targetId,
           safe.targetLabel,
-          row.requestId,
+          safe.requestId,
           row.authMethod,
           safe.ipAddress,
           JSON.stringify(safe.detail ?? null),
@@ -361,11 +362,11 @@ async function writeSsoFile(
             row.createdAt.toISOString(),
             row.event,
             row.success ? "SUCCESS" : "FAILURE",
-            safe.userId,
-            row.clientName || row.clientId,
+            safe.userId ?? "",
+            safe.clientName ?? safe.clientId ?? "",
             safe.ip,
             safe.userAgent,
-            row.requestId,
+            safe.requestId,
             JSON.stringify(safe.detail ?? null),
           ]);
           if (!out.write(`${line}\n`)) await once(out, "drain");
@@ -418,11 +419,11 @@ async function processOneJob(jobId: string): Promise<void> {
       requester && requester.status === "ACTIVE" && requester.deletedAt === null;
     canViewSensitive = Boolean(
       requesterActive &&
-        requester &&
-        hasAdminPermission(
-          { role: requester.role, permissionOverrides: requester.permissions },
-          "audit:sensitive:read"
-        )
+      requester &&
+      hasAdminPermission(
+        { role: requester.role, permissionOverrides: requester.permissions },
+        "audit:sensitive:read"
+      )
     );
   }
   const format = (job.format === "jsonl" ? "jsonl" : "csv") as ExportFormat;

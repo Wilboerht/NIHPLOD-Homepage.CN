@@ -202,12 +202,12 @@ describe("advisor messages POST", () => {
     prismaMock.supportConversation.findUnique.mockResolvedValue({ status: "AI_ACTIVE" });
     prismaMock.advisorProfile.findUnique.mockResolvedValue(null);
     prismaMock.advisorProfile.upsert.mockResolvedValue({});
-    mockAdvisorRequest.mockImplementation(async (_path: string, opts?: { query?: { sessionId?: string } }) => ({
+    mockAdvisorRequest.mockImplementation(async (_path: string, opts?: { query?: { userId?: string; sessionId?: string } }) => ({
       ok: true,
       status: 200,
       data: {
-        found: true,
-        userId: "user-1",
+        owned: true,
+        disabled: false,
         sessionId: opts?.query?.sessionId,
       },
     }));
@@ -256,6 +256,26 @@ describe("advisor messages POST", () => {
     expect(body.error.code).toBe("ADVISOR_AI_CONSENT_REQUIRED");
     expect(prismaMock.supportMessage.create).not.toHaveBeenCalled();
     expect(mockRequestAdvisorChat).not.toHaveBeenCalled();
+  });
+
+  it("消息长度上限 4000：2001 字通过校验，4001 字拒绝", async () => {
+    mockGetConversation.mockResolvedValue({
+      id: "c1",
+      status: "AI_ACTIVE",
+      userUnreadCount: 0,
+    });
+
+    const tooLong = await POST(
+      request({ content: "a".repeat(4001), clientMessageId: "c_1234567890" })
+    );
+    expect(tooLong.status).toBe(400);
+    expect((await tooLong.json()).error.code).toBe("INVALID_CONTENT");
+
+    const longAccepted = await POST(
+      request({ content: "a".repeat(2001), clientMessageId: "c_1234567890" })
+    );
+    expect(longAccepted.status).toBe(403);
+    expect((await longAccepted.json()).error.code).toBe("ADVISOR_AI_CONSENT_REQUIRED");
   });
 
   it("非钻石卡请求人工被拒绝且不落用户消息", async () => {
@@ -358,7 +378,7 @@ describe("advisor messages POST", () => {
         }),
         serverTime: expect.any(String),
       }),
-      expect.objectContaining({ timeoutMs: 90000 })
+      expect.objectContaining({ timeoutMs: 115000 })
     );
     expect(prismaMock.supportChatAttachment.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -249,6 +249,7 @@ export type AuditAction =
   | "legal_document_version_restored"
   | "legal_document_seeded"
   | "email_send"
+  | "email_send_persistence_repair"
   | "email_account_create"
   | "email_account_update"
   | "email_account_disable"
@@ -533,6 +534,7 @@ export const AUDIT_ACTIONS = [
   "legal_document_version_restored",
   "legal_document_seeded",
   "email_send",
+  "email_send_persistence_repair",
   "email_account_create",
   "email_account_update",
   "email_account_disable",
@@ -729,7 +731,32 @@ async function createWithChain(
   tx: Prisma.TransactionClient,
   input: AuditLogInput
 ): Promise<{ id: string }> {
-  const data = buildAuditEnvelope(input);
+  // 统一补齐 actor 快照：很多路由只传 adminId，缺失 email/name/role 会让治理监控
+  // 无法识别操作人；在落库前从 Admin 表补齐（不覆盖调用方显式传入的值）。
+  let enrichedInput = input;
+  if (
+    input.adminId &&
+    (!input.actorEmail || !input.actorName || !input.actorRole) &&
+    typeof tx.admin?.findUnique === "function"
+  ) {
+    try {
+      const actor = await tx.admin.findUnique({
+        where: { id: input.adminId },
+        select: { email: true, name: true, role: true },
+      });
+      if (actor) {
+        enrichedInput = {
+          ...input,
+          actorEmail: input.actorEmail ?? actor.email,
+          actorName: input.actorName ?? actor.name,
+          actorRole: input.actorRole ?? actor.role,
+        };
+      }
+    } catch {
+      // 补齐失败不阻断审计写入，仍保留原始 adminId
+    }
+  }
+  const data = buildAuditEnvelope(enrichedInput);
   const chain = await prepareAuditChain(tx, {
     id: String(data.id),
     createdAt: data.createdAt as Date,

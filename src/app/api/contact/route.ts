@@ -9,6 +9,10 @@ import { isBodyTooLargeError, payloadTooLargeResponse, readJsonBody } from "@/li
 import { apiConsole } from "@/lib/logger";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { resolveAuthenticatedUserIdForPhone } from "@/lib/record-account-links";
+import { hashIdentifier } from "@/lib/auth-security";
+import { getDocumentVersion } from "@/lib/consent-constants";
+import { getConsentPolicyForDocument, getConsentPolicySnapshotFresh } from "@/lib/consent-policy";
+import type { Prisma } from "@/generated/prisma/client";
 
 // 表单验证 schema（type 与前端保持一致：必选）
 const ContactFormSchema = z.object({
@@ -99,16 +103,69 @@ export async function POST(request: NextRequest) {
     const readableType = typeMap[type] || type;
 
     const userId = await resolveAuthenticatedUserIdForPhone(request, phone);
-    const record = await prisma.contactMessage.create({
-      data: {
-        name,
-        phone,
-        userId,
-        type, // 保存原始英文枚举值到 DB
-        content,
-        location: location || null, // trim 后的空白字符串视为未填写
-      },
-    });
+    const consentOccurredAt = new Date();
+    const policyVersion = getDocumentVersion("PRIVACY") ?? "unknown";
+    const writeContactWithConsent = async (db: typeof prisma | Prisma.TransactionClient) => {
+      const created = await db.contactMessage.create({
+        data: {
+          name,
+          phone,
+          userId,
+          type, // 保存原始英文枚举值到 DB
+          content,
+          location: location || null, // trim 后的空白字符串视为未填写
+        },
+      });
+      // 记录隐私政策同意证据（独立留言表单无账号时也保留最小化证据，供合规审计）
+      if (typeof db.consentEvent?.create === "function") {
+        let documentVersion: number | null = null;
+        let legalDocumentVersionId: string | null = null;
+        let contentHash: string | null = null;
+        if (
+          typeof db.legalDocument?.findMany === "function" &&
+          typeof db.legalDocumentVersion?.findMany === "function"
+        ) {
+          const policy = await getConsentPolicySnapshotFresh(
+            db as Pick<typeof prisma, "legalDocument" | "legalDocumentVersion">
+          );
+          const documentPolicy = getConsentPolicyForDocument(policy, "PRIVACY");
+          documentVersion = documentPolicy.publishedVersion;
+          legalDocumentVersionId = documentPolicy.publishedVersionId;
+          contentHash = documentPolicy.publishedContentHash;
+        }
+        await db.consentEvent.create({
+          data: {
+            userId: userId ?? null,
+            subjectType: userId ? "USER" : "CONTACT",
+            subjectHash: hashIdentifier(userId ?? phone),
+            project: "MAIN",
+            document: "PRIVACY",
+            version: policyVersion,
+            documentVersion,
+            legalDocumentVersionId,
+            contentHash,
+            action: "GRANTED",
+            channel: "contact",
+            idempotencyKey: `contact:${created.id}`,
+            occurredAt: consentOccurredAt,
+            ipHash: hashIdentifier(ip),
+            userAgent: request.headers.get("user-agent")?.slice(0, 500) ?? null,
+            evidence: {
+              source: "contact_form",
+              formType: type,
+              consent: true,
+              location: location || null,
+            },
+          },
+        });
+      }
+      return created;
+    };
+    // 留言与同意证据同事务写入：证据失败不能返回成功却无合规记录
+    const record =
+      typeof prisma.$transaction === "function"
+        ? await prisma.$transaction((tx) => writeContactWithConsent(tx))
+        : await writeContactWithConsent(prisma);
     if (process.env.NODE_ENV === "development")
       apiConsole.debug("✅ [Contact API] DB record created");
 

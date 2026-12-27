@@ -18,6 +18,7 @@ import { Edit, Eye, EyeOff, MapPin, Plus, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Input } from "@/components/ui/Input";
 import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
 import { SegmentedControl } from "@/components/admin/SegmentedControl";
 import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
@@ -112,8 +113,10 @@ function AdminJobsContent() {
   );
   // 删除确认
   const [deleteTarget, setDeleteTarget] = useState<Job | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [showBatchDeleteConfirm, setShowBatchDeleteConfirm] = useState(false);
+  const [batchDeleteReason, setBatchDeleteReason] = useState("");
   const [batchActionLoading, setBatchActionLoading] = useState<string | null>(null);
   // 行内发布/下架防抖：进行中禁用按钮，避免连点发出多个 PATCH
   const [publishLoadingId, setPublishLoadingId] = useState<string | null>(null);
@@ -163,10 +166,15 @@ function AdminJobsContent() {
   // 删除职位
   const handleDelete = async () => {
     if (!deleteTarget) return;
+    const reason = deleteReason.trim();
+    if (reason.length < 2) {
+      showError("请填写删除原因或工单号");
+      return;
+    }
 
     setDeleting(true);
     try {
-      const runDelete = () => apiDelete(`/api/admin/jobs/${deleteTarget.id}`);
+      const runDelete = () => apiDelete(`/api/admin/jobs/${deleteTarget.id}`, { reason });
       try {
         await runDelete();
       } catch (err) {
@@ -177,6 +185,7 @@ function AdminJobsContent() {
       }
       success("职位已删除");
       setDeleteTarget(null);
+      setDeleteReason("");
       // 删光当前页最后一条时回退一页
       if (jobs.length === 1 && page > 1) {
         updateParams({ page: String(page - 1) });
@@ -195,6 +204,11 @@ function AdminJobsContent() {
     action: "publish" | "unpublish" | "delete"
   ): Promise<boolean> => {
     if (selection.selectedCount === 0) return false;
+    const reason = action === "delete" ? batchDeleteReason.trim() : "";
+    if (action === "delete" && reason.length < 2) {
+      showError("请填写批量删除原因或工单号");
+      return false;
+    }
     setBatchActionLoading(action);
 
     try {
@@ -202,6 +216,7 @@ function AdminJobsContent() {
         apiPost<{ message: string }>("/api/admin/jobs/batch", {
           ids: Array.from(selection.selectedIds),
           action,
+          ...(reason ? { reason } : {}),
         });
 
       let data: { message: string };
@@ -215,6 +230,7 @@ function AdminJobsContent() {
       }
 
       success(data.message);
+      if (action === "delete") setBatchDeleteReason("");
       // 批量删光当前页时回退一页
       const deletesWholePage =
         action === "delete" &&
@@ -597,7 +613,10 @@ function AdminJobsContent() {
         {/* 删除确认（有申请时提示删除会被 API 拒绝，与后端行为一致） */}
         <ConfirmDialog
           open={!!deleteTarget}
-          onClose={() => setDeleteTarget(null)}
+          onClose={() => {
+            setDeleteTarget(null);
+            setDeleteReason("");
+          }}
           onConfirm={handleDelete}
           title="确认删除"
           description={
@@ -608,13 +627,27 @@ function AdminJobsContent() {
           confirmText="删除"
           loading={deleting}
           type="danger"
-          confirmDisabled={!!deleteTarget && deleteTarget._count.applications > 0}
-        />
+          confirmDisabled={
+            (!!deleteTarget && deleteTarget._count.applications > 0) ||
+            deleteReason.trim().length < 2
+          }
+        >
+          <Input
+            label="删除原因 / 工单号（必填）"
+            value={deleteReason}
+            onChange={(event) => setDeleteReason(event.target.value)}
+            maxLength={200}
+            placeholder="例如：岗位取消招聘 / HR-20261227-01"
+          />
+        </ConfirmDialog>
 
         {/* 批量删除确认（失败时保持弹窗打开） */}
         <ConfirmDialog
           open={showBatchDeleteConfirm}
-          onClose={() => setShowBatchDeleteConfirm(false)}
+          onClose={() => {
+            setShowBatchDeleteConfirm(false);
+            setBatchDeleteReason("");
+          }}
           onConfirm={async () => {
             const ok = await handleBatchAction("delete");
             if (ok) setShowBatchDeleteConfirm(false);
@@ -624,7 +657,16 @@ function AdminJobsContent() {
           confirmText="确定删除"
           loading={batchActionLoading === "delete"}
           type="danger"
-        />
+          confirmDisabled={batchDeleteReason.trim().length < 2}
+        >
+          <Input
+            label="批量删除原因 / 工单号（必填）"
+            value={batchDeleteReason}
+            onChange={(event) => setBatchDeleteReason(event.target.value)}
+            maxLength={200}
+            placeholder="例如：岗位批量下线 / HR-20261227-01"
+          />
+        </ConfirmDialog>
         {totpModal}
       </PageStack>
     </RequirePermission>

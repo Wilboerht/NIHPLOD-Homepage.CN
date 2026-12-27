@@ -43,10 +43,7 @@ function isCuid(value: string | undefined): value is string {
   return !!value && validateCUID(value);
 }
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   try {
     const admin = await verifyAuth(request);
     if (!admin) {
@@ -127,10 +124,7 @@ export async function GET(
     if (conversation.assignedAdminId && !adminIds.includes(conversation.assignedAdminId)) {
       adminIds.push(conversation.assignedAdminId);
     }
-    if (
-      conversation.lastClosedByAdminId &&
-      !adminIds.includes(conversation.lastClosedByAdminId)
-    ) {
+    if (conversation.lastClosedByAdminId && !adminIds.includes(conversation.lastClosedByAdminId)) {
       adminIds.push(conversation.lastClosedByAdminId);
     }
     const admins = adminIds.length
@@ -141,7 +135,7 @@ export async function GET(
       : [];
     const adminNameById = new Map(admins.map((row) => [row.id, row.name || row.email]));
     const assignedAdminName = conversation.assignedAdminId
-      ? adminNameById.get(conversation.assignedAdminId) ?? null
+      ? (adminNameById.get(conversation.assignedAdminId) ?? null)
       : null;
     const latestCsat = await prisma.supportCsat.findFirst({
       where: { conversationId: conversation.id },
@@ -182,14 +176,18 @@ export async function GET(
 
     const now = Date.now();
     const aiGenerating =
-      !!conversation.aiGeneratingAt &&
-      now - conversation.aiGeneratingAt.getTime() < 120000;
+      !!conversation.aiGeneratingAt && now - conversation.aiGeneratingAt.getTime() < 120000;
 
     const canWrite = hasAdminPermission(admin, "support:conversations:write");
     const canHumanReply = canWrite && hasAdvisorHumanAccess(conversation.user.membershipLevel);
     const isHumanStatus =
       conversation.status === SUPPORT_STATUS.HUMAN_REQUESTED ||
       conversation.status === SUPPORT_STATUS.HUMAN_ACTIVE;
+    // 与 PATCH/回复接口的归属校验保持一致：非 owner 不能操作他人接待中的会话
+    const canOperateConversation =
+      !conversation.assignedAdminId ||
+      conversation.assignedAdminId === admin.id ||
+      admin.role === "owner";
     const canRelease =
       canWrite &&
       conversation.status === SUPPORT_STATUS.HUMAN_ACTIVE &&
@@ -226,9 +224,7 @@ export async function GET(
         },
         messages: page.messages.map((message) => ({
           ...serializeSupportMessageForAdmin(message),
-          adminName: message.adminId
-            ? adminNameById.get(message.adminId) ?? null
-            : null,
+          adminName: message.adminId ? (adminNameById.get(message.adminId) ?? null) : null,
         })),
         history: {
           hasMore: page.hasMore,
@@ -245,17 +241,17 @@ export async function GET(
             }
           : null,
         actions: {
-          canReply: canHumanReply,
+          // 回复必须由当前接待人发出（owner 可查看/关闭/转接，但不能直接抢占他人会话回复）
+          canReply:
+            canHumanReply &&
+            (!conversation.assignedAdminId || conversation.assignedAdminId === admin.id),
           canClaim: canWrite && conversation.status === SUPPORT_STATUS.HUMAN_REQUESTED,
           canRelease,
-          canTransfer:
-            canWrite &&
-            isHumanStatus &&
-            (!conversation.assignedAdminId ||
-              conversation.assignedAdminId === admin.id ||
-              admin.role === "owner"),
-          canClose: canWrite && conversation.status !== SUPPORT_STATUS.CLOSED,
-          canResumeAi: canWrite && conversation.status !== SUPPORT_STATUS.AI_ACTIVE,
+          canTransfer: canWrite && isHumanStatus && canOperateConversation,
+          canClose:
+            canWrite && canOperateConversation && conversation.status !== SUPPORT_STATUS.CLOSED,
+          canResumeAi:
+            canWrite && canOperateConversation && conversation.status !== SUPPORT_STATUS.AI_ACTIVE,
         },
       },
     });
@@ -268,10 +264,7 @@ export async function GET(
   }
 }
 
-export async function PATCH(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function PATCH(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   if (!validateCSRFToken(request)) return csrfForbiddenResponse();
   try {
     const admin = await verifyAuth(request);
@@ -384,18 +377,28 @@ export async function PATCH(
           conversationId: conversation.id,
           toStatus: nextStatus,
           fromStatuses: closing
-            ? [SUPPORT_STATUS.AI_ACTIVE, SUPPORT_STATUS.HUMAN_REQUESTED, SUPPORT_STATUS.HUMAN_ACTIVE]
+            ? [
+                SUPPORT_STATUS.AI_ACTIVE,
+                SUPPORT_STATUS.HUMAN_REQUESTED,
+                SUPPORT_STATUS.HUMAN_ACTIVE,
+              ]
             : [SUPPORT_STATUS.HUMAN_REQUESTED, SUPPORT_STATUS.HUMAN_ACTIVE, SUPPORT_STATUS.CLOSED],
           expectedStateVersion: conversation.stateVersion,
           data: {
             closedAt: closing ? now : null,
             handoffRequestedAt: null,
             lastMessageAt: systemMessage.createdAt,
-            userUnreadCount: { increment: 1 },
+            // userUnreadCount 只统计未读客服 ADMIN 消息；SYSTEM 系统提示不增加未读
             aiGeneratingAt: null,
-            // 关闭时记录本轮结束时间与归因客服，供用户端 CSAT 与 KPI 统计；
-            // 恢复 AI 不清空历史 lastClosedAt（上一轮评价周期仍保留）。
-            ...(closing ? { lastClosedAt: now, lastClosedByAdminId: admin.id } : {}),
+            // 关闭时记录本轮结束时间；仅实际人工接待中的会话归属到该客服，
+            // 避免管理员关闭 AI-only 会话后被错误计入人工客服 KPI。
+            ...(closing
+              ? {
+                  lastClosedAt: now,
+                  lastClosedByAdminId:
+                    conversation.status === SUPPORT_STATUS.HUMAN_ACTIVE ? admin.id : null,
+                }
+              : {}),
             // 关闭/恢复 AI 后释放接待归属，避免“接待人”残留和旧 lease 阻塞新客服。
             assignedAdminId: null,
             assignedAdminAt: null,

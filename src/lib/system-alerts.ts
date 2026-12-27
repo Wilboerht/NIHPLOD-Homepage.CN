@@ -9,7 +9,13 @@ import type { AdminPermission } from "./admin-permissions";
 export type SystemAlertSeverity = "warning" | "danger";
 
 export type SystemAlertKey =
-  "account-deletions" | "webhooks" | "cron" | "approvals-expiring" | "email-sync";
+  | "account-deletions"
+  | "notification-outbox"
+  | "webhooks"
+  | "cron"
+  | "approvals-expiring"
+  | "email-send"
+  | "email-sync";
 
 export interface SystemAlertDefinition {
   key: SystemAlertKey;
@@ -30,12 +36,16 @@ export interface SystemAlert {
 export interface SystemAlertCounts {
   /** 注销执行失败（users:read + users:security:write） */
   failedAccountDeletions?: number;
+  /** 事务通知死信与超过 30 分钟未完成的通知（notifications:read） */
+  notificationFailures?: number;
   /** 资料/状态 Webhook 与 Backchannel 失败队列（webhooks:read） */
   webhookFailures?: number;
   /** 近 24 小时定时任务失败运行次数（cron:read） */
   cronFailures24h?: number;
   /** 临近过期（APPROVAL_EXPIRING_SOON_MS 窗口）且待处理的审批（approvals:review） */
   pendingApprovalsExpiringSoon?: number;
+  /** 邮件最终失败或部分送达（email:read） */
+  emailSendFailures?: number;
   /** 已启用邮箱账号的同步异常（email:read） */
   emailSyncFailures?: number;
 }
@@ -53,9 +63,11 @@ export interface SystemAlertAccessRule {
  */
 export const SYSTEM_ALERT_ACCESS: Record<SystemAlertKey, SystemAlertAccessRule> = {
   "account-deletions": { allOf: ["users:read", "users:security:write"] },
+  "notification-outbox": { anyOf: ["notifications:read"] },
   webhooks: { anyOf: ["webhooks:read"] },
   cron: { anyOf: ["cron:read"] },
   "approvals-expiring": { anyOf: ["approvals:review"] },
+  "email-send": { anyOf: ["email:read"] },
   "email-sync": { anyOf: ["email:read"] },
 };
 
@@ -72,7 +84,7 @@ export function canAccessSystemAlert(
 }
 
 /**
- * 固定顺序：注销失败 → 通知投递失败 → 定时任务 → 审批临期 → 邮件同步。
+ * 固定顺序：注销/事务通知/Webhook 失败 → 定时任务 → 审批临期 → 邮件发送/同步。
  * danger 级排在前两位，前端无需再次排序。
  */
 export const SYSTEM_ALERT_DEFINITIONS: readonly SystemAlertDefinition[] = [
@@ -80,6 +92,12 @@ export const SYSTEM_ALERT_DEFINITIONS: readonly SystemAlertDefinition[] = [
     key: "account-deletions",
     label: "注销执行失败",
     href: "/admin/account-deletions",
+    severity: "danger",
+  },
+  {
+    key: "notification-outbox",
+    label: "事务通知死信或积压",
+    href: "/admin/notification-outbox",
     severity: "danger",
   },
   {
@@ -98,6 +116,12 @@ export const SYSTEM_ALERT_DEFINITIONS: readonly SystemAlertDefinition[] = [
     key: "approvals-expiring",
     label: "审批即将过期",
     href: "/admin/approvals?status=PENDING&expiring=1",
+    severity: "warning",
+  },
+  {
+    key: "email-send",
+    label: "邮件发送失败或部分送达",
+    href: "/admin/email",
     severity: "warning",
   },
   {
@@ -129,12 +153,16 @@ function countForDefinition(counts: SystemAlertCounts, key: SystemAlertKey): num
   switch (key) {
     case "account-deletions":
       return counts.failedAccountDeletions;
+    case "notification-outbox":
+      return counts.notificationFailures;
     case "webhooks":
       return counts.webhookFailures;
     case "cron":
       return counts.cronFailures24h;
     case "approvals-expiring":
       return counts.pendingApprovalsExpiringSoon;
+    case "email-send":
+      return counts.emailSendFailures;
     case "email-sync":
       return counts.emailSyncFailures;
     default:
@@ -172,7 +200,15 @@ export function applySystemAlertDismissals(
   dismissals: readonly SystemAlertDismissalSnapshot[]
 ): SystemAlert[] {
   if (dismissals.length === 0) return [...alerts];
-  const dismissedCountByKey = new Map(dismissals.map((item) => [item.alertKey, item.count]));
+  // 个人与全局忽略可能同时存在：同一 alertKey 取最大 count 快照，避免记录顺序导致旧快照覆盖新快照
+  const dismissedCountByKey = new Map<string, number>();
+  for (const item of dismissals) {
+    const previous = dismissedCountByKey.get(item.alertKey);
+    dismissedCountByKey.set(
+      item.alertKey,
+      previous === undefined ? item.count : Math.max(previous, item.count)
+    );
+  }
   return alerts.filter((alert) => {
     const dismissedCount = dismissedCountByKey.get(alert.key);
     return dismissedCount === undefined || alert.count > dismissedCount;

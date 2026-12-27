@@ -831,6 +831,7 @@ function CertificatesContent() {
             <Input
               label="手机号"
               value={draft.phone ?? ""}
+              placeholder={editingId ? "留空则保留原手机号" : undefined}
               onChange={(event) => updateDraft("phone", event.target.value)}
             />
             <div className="grid grid-cols-2 gap-3">

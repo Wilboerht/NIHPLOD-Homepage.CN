@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => {
     getClientIP: vi.fn(),
     findDuplicate: vi.fn(),
     createMessage: vi.fn(),
+    createConsentEvent: vi.fn(),
     formatContactToWecom: vi.fn(),
     sendWithFallback: vi.fn(),
     validateCSRFToken: vi.fn(),
@@ -29,6 +30,7 @@ vi.mock("next/server", async (importOriginal) => {
 vi.mock("@/lib/prisma", () => ({
   default: {
     contactMessage: { findFirst: mocks.findDuplicate, create: mocks.createMessage },
+    consentEvent: { create: mocks.createConsentEvent },
   },
 }));
 vi.mock("@/lib/wecom", () => ({
@@ -82,6 +84,7 @@ describe("POST /api/contact", () => {
     mocks.resolveUserId.mockResolvedValue(null);
     mocks.findDuplicate.mockResolvedValue(null);
     mocks.createMessage.mockResolvedValue({ id: "msg-1" });
+    mocks.createConsentEvent.mockResolvedValue({ id: "consent-1" });
     mocks.formatContactToWecom.mockReturnValue("msg");
     mocks.sendWithFallback.mockResolvedValue(undefined);
   });
@@ -141,6 +144,16 @@ describe("POST /api/contact", () => {
       }),
     });
     expect(mocks.sendWithFallback).not.toHaveBeenCalled();
+    expect(mocks.createConsentEvent).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        subjectType: "CONTACT",
+        document: "PRIVACY",
+        action: "GRANTED",
+        channel: "contact",
+        idempotencyKey: "contact:msg-1",
+        evidence: expect.objectContaining({ source: "contact_form", consent: true }),
+      }),
+    });
 
     expect(mocks.afterCallbacks).toHaveLength(1);
     await mocks.afterCallbacks[0]();

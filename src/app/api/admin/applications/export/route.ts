@@ -106,7 +106,7 @@ export async function GET(request: NextRequest) {
   const rows = await prisma.jobApplication.findMany({
     where,
     orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-    take: 5000,
+    take: 5001,
     select: {
       name: true,
       phone: true,
@@ -121,6 +121,19 @@ export async function GET(request: NextRequest) {
       folder: { select: { name: true } },
     },
   });
+
+  if (rows.length > 5000) {
+    return NextResponse.json(
+      {
+        success: false,
+        error: {
+          code: "EXPORT_TOO_LARGE",
+          message: "筛选结果超过 5000 条，请缩小筛选范围后分批导出",
+        },
+      },
+      { status: 409 }
+    );
+  }
 
   const searchTerm = parsed.data.search?.trim();
   await createAuditLogStrict({

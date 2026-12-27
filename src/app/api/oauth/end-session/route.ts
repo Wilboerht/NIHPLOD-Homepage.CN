@@ -72,6 +72,9 @@ export async function GET(request: NextRequest) {
     const postLogoutRedirectUri = searchParams.get("post_logout_redirect_uri");
     const state = searchParams.get("state");
     const explicitClientId = searchParams.get("client_id");
+    // 全设备登出请求（子站“退出所有平台”会携带）：不走仅撤销 RP 会话的静默快路径，统一进入 /logout 确认页
+    const allDevices =
+      searchParams.get("all_devices") === "1" || searchParams.get("all_devices") === "true";
     let clientId = explicitClientId;
 
     // 未显式传 client_id 时从 id_token_hint 的 aud 解析；解析出的 client 必须是
@@ -95,7 +98,7 @@ export async function GET(request: NextRequest) {
     //（OP 可不再询问用户）。攻击者无法伪造"签名有效 + aud 匹配 + sub 匹配当前会话"
     // 的组合；无 client_id / hint 过期 / 不匹配则回落确认页。
     // 收益：跳过 /logout 确认页与 /logout/confirm 成功页的两次整页加载与全部客户端 fetch。
-    if (idTokenHint && clientId) {
+    if (!allDevices && idTokenHint && clientId) {
       try {
         // 快速通道是无确认的敏感操作（GET + SameSite=Lax cookie，跨站顶级导航可触发），
         // hint 必须未过期：仅保留 30s 时钟偏移宽限。过期 hint 回落到下方确认页流程，
@@ -178,6 +181,9 @@ export async function GET(request: NextRequest) {
     }
     if (state) {
       logoutUrl.searchParams.set("state", state);
+    }
+    if (allDevices) {
+      logoutUrl.searchParams.set("all_devices", "1");
     }
     if (idTokenHint) {
       // id_token 是凭证，放 query 会进入浏览器历史与服务器日志；

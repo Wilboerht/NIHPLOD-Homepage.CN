@@ -1,5 +1,6 @@
 /**
- * 小程序订阅消息（积分小程序：发货/审核通知；测肤小程序：报告完成通知）
+ * 积分小程序订阅消息常量与旧版直发辅助函数。
+ * 测肤报告完成/复测提醒统一由 skin-notify 写入 NotificationOutbox。
  *
  * 尽力而为（fail-soft）：模板未配置、小程序凭证缺失、用户无小程序身份、
  * 用户未订阅（43101）、微信接口异常等一律静默跳过（仅日志），不阻断业务主流程。
@@ -28,7 +29,7 @@ function truncate(value: string, max: number): string {
   return trimmed.length > max ? `${trimmed.slice(0, max - 1)}…` : trimmed;
 }
 
-/** 微信订阅消息时间格式：yyyy-MM-dd HH:mm（time 类型；固定按 Asia/Shanghai；h23 避免部分 ICU 输出 24:xx） */
+/** 微信订阅消息时间格式：yyyy-MM-dd HH:mm（固定按 Asia/Shanghai） */
 function formatWxTime(date: Date): string {
   const parts = new Intl.DateTimeFormat("zh-CN", {
     timeZone: "Asia/Shanghai",
@@ -188,7 +189,8 @@ export async function notifyPointsSpentSubmitted(params: { userId: string }): Pr
 }
 
 /**
- * 测肤报告完成通知（测肤子站 analyze 完成后经内部 API 转发触发）。
+ * 测肤报告完成通知旧版直发入口。
+ * @deprecated 新代码使用 skin-notify 的 Outbox 投递；保留导出仅用于兼容旧调用方。
  *
  * 模板：公共模板库「检测报告生成提醒」（美妆类目）→ 选用关键词（按此顺序）：
  *   服务名称(thing1) / 温馨提示(thing2) / 完结时间(time3)
@@ -227,8 +229,11 @@ export async function notifySkinReportReady(params: {
 }
 
 /**
- * 测肤复测提醒（官网 cron 每日扫描「上次测肤完成满 30 天」的用户触发，
- * 见 src/lib/retest-reminder.ts；30 天 ≈ 皮肤代谢周期）。
+ * 测肤复测提醒旧版直发入口。
+ * @deprecated 新代码使用 skin-notify 的 Outbox 投递；保留导出仅用于兼容旧调用方。
+ *
+ * 原触发场景：官网 cron 每日扫描「上次测肤完成满 28 天」的用户，
+ * 见 src/lib/retest-reminder.ts。
  *
  * 模板：公共模板库「打卡提醒」（美妆类目）→ 选用关键词（按此顺序）：
  *   活动名称(thing1) / 温馨提示(thing2) / 提醒时间(time3)
@@ -248,7 +253,7 @@ export async function notifySkinRetestReminder(params: { userId: string }): Prom
       context: "复测提醒订阅消息",
       data: {
         thing1: { value: "AI 肤质复测提醒" }, // 活动名称
-        thing2: { value: "距上次测肤已30天，建议复测了解现状" }, // 温馨提示
+        thing2: { value: "距上次测肤已28天，建议复测了解现状" }, // 温馨提示
         time3: { value: formatWxTime(new Date()) }, // 提醒时间（发送时点）
       },
     });

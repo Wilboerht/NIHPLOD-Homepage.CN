@@ -159,7 +159,7 @@ describe("POST /api/admin/login TOTP recovery", () => {
     expect(body.data.totpSetupRequired).toBe(true);
     const cookie = res.headers.get("set-cookie") || "";
     expect(cookie).toContain("__Host-admin_totp_setup=setup-token");
-    expect(cookie).not.toContain("__Host-admin_token=");
+    expect(cookie).not.toMatch(/__Host-admin_token=[^;]+/);
     expect(mocks.consumeRecovery).toHaveBeenCalledWith("admin-1", "a".repeat(32));
     expect(mocks.revokeStepUp).toHaveBeenCalledWith("admin-1");
   });
@@ -257,6 +257,6 @@ describe("POST /api/admin/login TOTP recovery", () => {
     );
     const cookie = res.headers.get("set-cookie") || "";
     expect(cookie).toContain("__Host-admin_totp_setup=setup-token");
-    expect(cookie).not.toContain("__Host-admin_token=");
+    expect(cookie).not.toMatch(/__Host-admin_token=[^;]+/);
   });
 });

@@ -83,10 +83,37 @@ const APPLICATION = {
   status: "pending",
   notes: "内部备注",
   folderId: null,
+  rating: 4,
+  tags: ["沟通优秀"],
+  source: "官网",
+  rejectionReason: null,
+  lastContactedAt: null,
   createdAt: new Date("2026-10-01T00:00:00.000Z"),
   updatedAt: new Date("2026-10-01T00:00:00.000Z"),
   job: { id: "job-1", title: "前端工程师", titleEn: "FE", location: "上海", type: "fulltime" },
   folder: null,
+  interviews: [
+    {
+      id: "interview-1",
+      scheduledAt: new Date("2026-10-05T02:00:00.000Z"),
+      durationMinutes: 30,
+      mode: "VIDEO",
+      locationOrLink: "腾讯会议",
+      interviewer: "Hank",
+      note: null,
+      result: "PENDING",
+    },
+  ],
+  events: [
+    {
+      id: "event-1",
+      type: "STATUS_CHANGED",
+      fromStatus: null,
+      toStatus: "pending",
+      note: null,
+      createdAt: new Date("2026-10-01T00:00:00.000Z"),
+    },
+  ],
 };
 
 function listRequest(folderId?: string, jobId?: string) {
@@ -169,6 +196,16 @@ describe("管理端简历列表/详情/更新", () => {
     expect(body.data.resumePath).toBeUndefined();
     expect(body.data.phone).toBe("138****8000");
     expect(body.data.canViewSensitive).toBe(true);
+    // 详情必须返回评价与面试/时间线数据，避免前端打开后保存把真实评价覆盖为空
+    expect(body.data.rating).toBe(4);
+    expect(body.data.tags).toEqual(["沟通优秀"]);
+    expect(body.data.source).toBe("官网");
+    expect(body.data.interviews).toHaveLength(1);
+    expect(body.data.events).toHaveLength(1);
+    const detailSelect = mocks.findUnique.mock.calls[0][0].select;
+    expect(detailSelect.rating).toBe(true);
+    expect(detailSelect.interviews).toBeDefined();
+    expect(detailSelect.events).toBeDefined();
     expect(mocks.createAuditLogStrict).toHaveBeenCalledWith(
       expect.objectContaining({
         action: "application_detail_view",

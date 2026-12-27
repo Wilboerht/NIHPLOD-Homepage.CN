@@ -7,7 +7,7 @@ import { Clock } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { useToast } from "@/components/ui/Toast";
 import { formatRelativeTime } from "@/lib/format";
-import { apiPatch } from "@/lib/api-client";
+import { apiPatch, ApiError } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 
 export interface RecentMessageItem {
@@ -107,6 +107,8 @@ export function RecentMessagesList({ messages }: RecentMessagesListProps) {
         router.refresh();
       })
       .catch((error) => {
+        // 只有留言查看权限、没有写权限的管理员：允许只读展开，不提示无意义的 403 错误
+        if (error instanceof ApiError && error.status === 403) return;
         setReadIds((prev) => {
           const next = new Set(prev);
           next.delete(message.id);

@@ -75,7 +75,9 @@ function LogoutContent() {
   const [error, setError] = useState("");
   // 分层退出：默认仅退出当前设备；勾选后升级为全设备登出
   // （撤销所有 refresh token 并 backchannel 通知全部已授权平台）
-  const [allDevices, setAllDevices] = useState(false);
+  const [allDevices, setAllDevices] = useState(
+    () => searchParams.get("all_devices") === "1" || searchParams.get("all_devices") === "true"
+  );
   const [trustedUri, setTrustedUri] = useState<string | null>(null);
   const [trustCheckDone, setTrustCheckDone] = useState(false);
   // id_token_hint 验签通过但其 sub 与当前 SSO 会话用户不一致时给出提示

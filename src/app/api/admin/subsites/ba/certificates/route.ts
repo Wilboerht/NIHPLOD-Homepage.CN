@@ -51,7 +51,12 @@ export async function GET(request: NextRequest) {
     }
   );
   if (!result.ok) return mapBaError(result);
-  return NextResponse.json({ success: true, data: result.data }, { headers: NO_STORE });
+  const listData = result.data;
+  const safeListData = {
+    ...listData,
+    items: listData.items.map((item) => ({ ...item, phone: null })),
+  };
+  return NextResponse.json({ success: true, data: safeListData }, { headers: NO_STORE });
 }
 
 export async function POST(request: NextRequest) {
@@ -122,7 +127,10 @@ export async function POST(request: NextRequest) {
   });
   if (!auditId) {
     return NextResponse.json(
-      { success: false, error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝执行" } },
+      {
+        success: false,
+        error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝执行" },
+      },
       { status: 503, headers: NO_STORE }
     );
   }
@@ -163,5 +171,9 @@ export async function POST(request: NextRequest) {
     }
   }
 
-  return NextResponse.json({ success: true, data: result.data }, { headers: NO_STORE });
+  const safeData =
+    result.data && typeof result.data === "object"
+      ? { ...(result.data as Record<string, unknown>), phone: null }
+      : result.data;
+  return NextResponse.json({ success: true, data: safeData }, { headers: NO_STORE });
 }

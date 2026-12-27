@@ -28,7 +28,7 @@ import {
   hashRequestBody,
 } from "@/lib/internal-api";
 import { getPointBalanceView } from "@/lib/points-ledger";
-import { POINT_REDEEM_RATES } from "@/lib/membership";
+import { normalizeMembershipLevel, POINT_REDEEM_RATES } from "@/lib/membership";
 import { z } from "zod";
 import { apiConsole } from "@/lib/logger";
 
@@ -161,8 +161,9 @@ export async function GET(request: NextRequest) {
         available: balance.available,
         frozen: balance.frozen,
         nextReleaseAt: balance.nextReleaseAt?.toISOString() ?? null,
-        redeemRate: POINT_REDEEM_RATES[user.membershipLevel],
-        membershipLevel: user.membershipLevel,
+        redeemRate:
+          POINT_REDEEM_RATES[normalizeMembershipLevel(user.membershipLevel) ?? "REGULAR"],
+        membershipLevel: normalizeMembershipLevel(user.membershipLevel) ?? "REGULAR",
         totalSpent: user.totalSpent,
       },
     });

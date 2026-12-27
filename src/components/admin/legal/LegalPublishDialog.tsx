@@ -59,8 +59,9 @@ export function LegalPublishDialog({
     !baseContent ||
     JSON.stringify({ ...content, lastUpdated: baseContent.lastUpdated }) !==
       JSON.stringify(baseContent);
+  const isRequiredConsentDocument = slug === "privacy" || slug === "terms";
   const defaultMateriality: LegalMateriality =
-    slug === "privacy" && (contentChanged || changedSections > 0 || orderChanged)
+    isRequiredConsentDocument && (contentChanged || changedSections > 0 || orderChanged)
       ? "MATERIAL"
       : "NON_MATERIAL";
   const [materiality, setMateriality] = useState<LegalMateriality>(defaultMateriality);

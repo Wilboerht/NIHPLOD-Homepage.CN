@@ -34,17 +34,24 @@ interface DevicesPanelProps {
 export function DevicesPanel({ embedded }: DevicesPanelProps) {
   const [devices, setDevices] = useState<Device[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
+  const [loggingOutId, setLoggingOutId] = useState<string | null>(null);
   const { success: showSuccess, error: showError } = useToast();
 
   const fetchDevices = useCallback(async () => {
+    setLoading(true);
+    setLoadError(false);
     try {
       const res = await fetchWithAuth("/api/user/devices");
       const data = await res.json();
       if (data.success) {
         setDevices(data.data);
+      } else {
+        setLoadError(true);
       }
     } catch (e) {
       if (e instanceof UnauthorizedError) return;
+      setLoadError(true);
       showError("加载设备列表失败");
     } finally {
       setLoading(false);
@@ -57,7 +64,9 @@ export function DevicesPanel({ embedded }: DevicesPanelProps) {
 
   /** 强制下线指定设备（撤销对应会话，不允许撤销当前设备） */
   const handleForceLogout = async (deviceId: string) => {
-    if (!window.confirm("确定要将该设备强制下线吗？")) return;
+    if (loggingOutId) return;
+    if (!window.confirm("确定要强制下线该设备吗？")) return;
+    setLoggingOutId(deviceId);
     try {
       const res = await fetchWithAuth(`/api/user/devices/${deviceId}`, { method: "DELETE" });
       const data = await res.json();
@@ -70,6 +79,8 @@ export function DevicesPanel({ embedded }: DevicesPanelProps) {
     } catch (e) {
       if (e instanceof UnauthorizedError) return;
       showError("网络错误");
+    } finally {
+      setLoggingOutId(null);
     }
   };
 
@@ -79,6 +90,17 @@ export function DevicesPanel({ embedded }: DevicesPanelProps) {
       {loading ? (
         <div className="flex justify-center py-10">
           <Loader2 className="h-5 w-5 animate-spin text-stone-300" />
+        </div>
+      ) : loadError ? (
+        <div className="py-10 text-center text-sm text-stone-400">
+          <p>加载设备列表失败，请稍后重试</p>
+          <button
+            type="button"
+            onClick={() => void fetchDevices()}
+            className="mt-3 rounded-full border border-stone-300 px-4 py-1.5 text-xs text-stone-600 hover:bg-white/60"
+          >
+            重试
+          </button>
         </div>
       ) : devices.length === 0 ? (
         <p className="py-10 text-center text-sm text-stone-400">暂无设备记录</p>
@@ -110,9 +132,10 @@ export function DevicesPanel({ embedded }: DevicesPanelProps) {
               ) : (
                 <button
                   onClick={() => handleForceLogout(d.id)}
-                  className="shrink-0 rounded-full border border-red-200 px-4 py-1.5 text-xs text-red-500 transition-colors hover:bg-red-50"
+                  disabled={loggingOutId === d.id}
+                  className="shrink-0 rounded-full border border-red-200 px-4 py-1.5 text-xs text-red-500 transition-colors hover:bg-red-50 disabled:opacity-50"
                 >
-                  强制下线
+                  {loggingOutId === d.id ? "下线中..." : "强制下线"}
                 </button>
               )}
             </div>

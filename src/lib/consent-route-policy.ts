@@ -36,6 +36,8 @@ const OAUTH_EXEMPT_PATTERNS = [
   "/api/oauth/user/password",
   "/api/oauth/user/password/send-code",
   "/api/oauth/user/password/set",
+  "/api/oauth/phone",
+  "/api/oauth/phone/send-code",
 ] as const;
 
 function matchesPattern(pathname: string, pattern: string): boolean {

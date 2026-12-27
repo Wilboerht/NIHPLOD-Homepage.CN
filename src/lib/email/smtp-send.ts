@@ -66,6 +66,148 @@ function asJson(value: unknown): Prisma.InputJsonValue {
   return value as Prisma.InputJsonValue;
 }
 
+export async function persistSentEmailCopy(params: {
+  input: SendEmailInput;
+  body: { text: string; html: string | null };
+  threading: { inReplyTo: string | null; references: string | null };
+  internetMessageId: string;
+  raw: Buffer | null;
+  rejectedRecipients: string[];
+  appendToSent?: boolean;
+}): Promise<SendEmailResult> {
+  const { input, body, threading, internetMessageId, raw, rejectedRecipients } = params;
+  let message: { id: string } | null = null;
+  try {
+    message = await prisma.emailMessage.create({
+      data: {
+        accountId: input.account.id,
+        folder: "SENT",
+        uid: null,
+        messageId: internetMessageId,
+        inReplyTo: threading.inReplyTo,
+        references: threading.references,
+        subject: input.subject.slice(0, 2000),
+        fromName: input.account.displayName,
+        fromAddress: input.account.address,
+        toAddresses: asJson(input.to.map((address) => ({ name: null, address }))),
+        ccAddresses:
+          input.cc.length > 0
+            ? asJson(input.cc.map((address) => ({ name: null, address })))
+            : undefined,
+        bccAddresses:
+          input.bcc.length > 0
+            ? asJson(input.bcc.map((address) => ({ name: null, address })))
+            : undefined,
+        textBody: body.text,
+        htmlBody: body.html,
+        snippet: buildEmailSnippet(body.text, body.html),
+        receivedAt: new Date(),
+        isRead: true,
+        isOutbound: true,
+        sizeBytes: raw?.length ?? null,
+      },
+      select: { id: true },
+    });
+  } catch (error) {
+    apiConsole.error(
+      "[EmailSend] 邮件已发送但本地已发送记录写入失败（不会重试发送）:",
+      formatMailError(error)
+    );
+    return {
+      messageId: "",
+      internetMessageId,
+      persisted: false,
+      ...(rejectedRecipients.length > 0 ? { rejectedRecipients } : {}),
+    };
+  }
+
+  for (const attachment of input.attachments) {
+    try {
+      const stored = await storeEmailAttachmentWithRetry({
+        accountId: input.account.id,
+        messageKey: message.id,
+        filename: attachment.filename,
+        contentType: attachment.contentType,
+        buffer: attachment.content,
+      });
+      await prisma.emailAttachment.create({
+        data: {
+          messageId: message.id,
+          filename: attachment.filename.slice(0, 200),
+          contentType: (attachment.contentType || "application/octet-stream").slice(0, 200),
+          isDangerous: isDangerousEmailAttachment(attachment.filename, attachment.contentType),
+          sizeBytes: attachment.content.length,
+          storageKey: stored.storageKey,
+        },
+      });
+    } catch (error) {
+      apiConsole.error("[EmailSend] 发件附件留档失败:", formatMailError(error));
+    }
+  }
+
+  if (raw && params.appendToSent !== false) {
+    void appendToSentFolder(input.account, raw).catch((error) => {
+      apiConsole.warn("[EmailSend] 已发送文件夹回写异常:", error);
+    });
+  }
+
+  return {
+    messageId: message.id,
+    internetMessageId,
+    persisted: true,
+    ...(rejectedRecipients.length > 0 ? { rejectedRecipients } : {}),
+  };
+}
+
+export async function repairSentEmailPersistence(
+  input: SendEmailInput,
+  internetMessageId: string
+): Promise<SendEmailResult> {
+  const settings = await getEmailSettings();
+  const body = buildSignedEmailBody({
+    text: input.text,
+    html: input.html,
+    addSignature: input.addSignature,
+    config: emailSignatureConfigFromSettings(settings),
+    logoUrl: `${SITE_URL}${EMAIL_SIGNATURE_LOGO_PATH}`,
+  });
+  const threading = await resolveThreading(input.inReplyToId, input.account.id);
+  const mailOptions: SendMailOptions = {
+    from: input.account.displayName
+      ? `${input.account.displayName.replace(/[\r\n]+/g, " ").trim()} <${input.account.address}>`
+      : input.account.address,
+    messageId: internetMessageId,
+    to: input.to,
+    cc: input.cc.length > 0 ? input.cc : undefined,
+    bcc: input.bcc.length > 0 ? input.bcc : undefined,
+    subject: input.subject,
+    text: body.text,
+    html: body.html ?? undefined,
+    inReplyTo: threading.inReplyTo ?? undefined,
+    references: threading.references ?? undefined,
+    attachments: input.attachments.map((attachment) => ({
+      filename: attachment.filename,
+      content: attachment.content,
+      contentType: attachment.contentType,
+    })),
+  };
+  let raw: Buffer | null = null;
+  try {
+    raw = await new MailComposer(mailOptions).compile().build();
+  } catch (error) {
+    apiConsole.warn("[EmailSend] 修复留档时生成邮件副本失败:", formatMailError(error));
+  }
+  return persistSentEmailCopy({
+    input,
+    body,
+    threading,
+    internetMessageId,
+    raw,
+    rejectedRecipients: [],
+    appendToSent: false,
+  });
+}
+
 async function resolveThreading(inReplyToId: string | null | undefined, accountId: string) {
   if (!inReplyToId) return { inReplyTo: null as string | null, references: null as string | null };
   const original = await prisma.emailMessage.findFirst({

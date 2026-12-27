@@ -7,6 +7,9 @@
 import { getOSSPublicDomain } from "@/lib/ali-oss";
 import { prisma } from "@/lib/prisma";
 
+/** 产品图片可能被历史订单/测肤报告快照引用，删除/替换后延迟 365 天清理 */
+export const PRODUCT_IMAGE_MEDIA_DELETION_DELAY_MS = 365 * 24 * 60 * 60 * 1000;
+
 // /images/ 为站点静态产品图（不会被 deleteUploadedFile 删除），保留兼容
 const LOCAL_PRODUCT_PREFIXES = ["/uploads/products/", "/uploads/images/", "/images/"];
 const REMOTE_PRODUCT_PREFIXES = ["/products/", "/images/"];

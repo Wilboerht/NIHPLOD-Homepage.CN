@@ -54,6 +54,7 @@ const DELETION_CONSEQUENCES = {
 };
 
 interface PendingRequest {
+  status?: string;
   scheduledAt: string;
   remainingDays: number;
 }
@@ -93,6 +94,7 @@ export function AccountDeletionPanel({ embedded }: AccountDeletionPanelProps) {
       const data = await res.json();
       if (data.success) {
         setPending(data.data?.request ?? null);
+        setWarnings(Array.isArray(data.data?.warnings) ? data.data.warnings : []);
       }
     } catch (e) {
       if (e instanceof UnauthorizedError) return;
@@ -157,7 +159,8 @@ export function AccountDeletionPanel({ embedded }: AccountDeletionPanelProps) {
         setWarnings([]);
         showSuccess("注销申请已撤回，账号恢复正常");
       } else {
-        showError("撤回失败，请稍后再试");
+        showError("撤回失败：注销可能已开始执行或已完成，请刷新查看最新状态");
+        void fetchStatus();
       }
     } finally {
       setCancelling(false);
@@ -189,11 +192,14 @@ export function AccountDeletionPanel({ embedded }: AccountDeletionPanelProps) {
               <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0" />
               <div>
                 <p className="font-medium">
-                  注销处理中，将于 {formatScheduledAt(pending.scheduledAt)}（{pending.remainingDays}{" "}
-                  天后）生效
+                  {pending.status === "RUNNING"
+                    ? "注销正在执行中，已不可撤回"
+                    : `注销处理中，将于 ${formatScheduledAt(pending.scheduledAt)}（${pending.remainingDays} 天后）生效`}
                 </p>
                 <p className="mt-1 text-xs text-amber-700">
-                  冷静期内账号可正常使用；生效后账号不可恢复，所有子站将退出登录。
+                  {pending.status === "RUNNING"
+                    ? "系统正在执行账号匿名化清理，请稍后刷新查看结果。"
+                    : "冷静期内账号可正常使用；生效后账号不可恢复，所有子站将退出登录。"}
                 </p>
               </div>
             </div>
@@ -205,13 +211,24 @@ export function AccountDeletionPanel({ embedded }: AccountDeletionPanelProps) {
               ))}
             </ul>
           )}
-          <button
-            onClick={handleCancel}
-            disabled={cancelling}
-            className="rounded-full border border-stone-300 px-6 py-2.5 text-sm text-stone-700 transition-colors hover:bg-white/60 disabled:opacity-50"
-          >
-            {cancelling ? "撤回中..." : "撤回注销申请"}
-          </button>
+          {pending.status === "RUNNING" ? (
+            <button
+              type="button"
+              onClick={() => void fetchStatus()}
+              disabled={cancelling}
+              className="rounded-full border border-stone-300 px-6 py-2.5 text-sm text-stone-700 transition-colors hover:bg-white/60 disabled:opacity-50"
+            >
+              刷新状态
+            </button>
+          ) : (
+            <button
+              onClick={handleCancel}
+              disabled={cancelling}
+              className="rounded-full border border-stone-300 px-6 py-2.5 text-sm text-stone-700 transition-colors hover:bg-white/60 disabled:opacity-50"
+            >
+              {cancelling ? "撤回中..." : "撤回注销申请"}
+            </button>
+          )}
         </div>
       ) : user && user.hasPassword === false ? (
         /* 未设置密码：无法完成身份验证，引导先设密码 */

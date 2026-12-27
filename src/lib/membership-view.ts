@@ -10,7 +10,7 @@
  * 不能在其内引入 Prisma，故本函数独立成文件。
  */
 import { prisma } from "@/lib/prisma";
-import { LEVEL_DEFAULT_BENEFITS } from "@/lib/membership";
+import { LEVEL_DEFAULT_BENEFITS, normalizeMembershipLevel } from "@/lib/membership";
 
 /**
  * 组装用户会员视图：等级、累计消费、当前/下一等级与全部等级权益。
@@ -42,17 +42,22 @@ export async function getMembershipView(userId: string) {
     colorClass: defaults.colorClass,
   }));
 
-  // 当前等级信息
-  const currentLevel = levels.find((l) => l.level === user.membershipLevel) ?? levels[0];
+  // 历史等级 ADVANCED 等价 GOLD，避免落入默认 REGULAR 档
+  const normalizedLevel = normalizeMembershipLevel(user.membershipLevel) ?? "REGULAR";
 
-  // 下一等级（按消费门槛）
-  const nextLevel = levels.find((l) => l.minSpent > user.totalSpent) ?? null;
+  // 当前等级信息
+  const currentLevel = levels.find((l) => l.level === normalizedLevel) ?? levels[0];
+
+  // 下一等级按当前归一化等级顺延（历史 ADVANCED/降档等不依赖 totalSpent 反推）
+  const currentLevelIndex = levels.findIndex((l) => l.level === normalizedLevel);
+  const nextLevel =
+    currentLevelIndex >= 0 ? levels[currentLevelIndex + 1] ?? null : null;
 
   // 距离下一等级还需要消费多少
   const spentToNextLevel = nextLevel ? Math.max(0, nextLevel.minSpent - user.totalSpent) : 0;
 
   return {
-    membershipLevel: user.membershipLevel,
+    membershipLevel: normalizedLevel,
     memberId: user.id.slice(0, 8).toUpperCase(),
     totalSpent: user.totalSpent,
     accountCreatedAt: user.createdAt ? user.createdAt.toISOString() : null,

@@ -163,26 +163,22 @@ describe("简历管理页面", () => {
     );
   });
 
-  it("看板打开待处理详情并自动初筛后刷新看板", async () => {
+  it("看板打开待处理详情只查看，不自动改成初筛通过", async () => {
     mockSearchParams = new URLSearchParams("view=board");
     detailResponse = { ...detail, status: "pending" };
-    apiPatchMock.mockResolvedValue({
-      ...detailResponse,
-      status: "reviewed",
-      updatedAt: "2026-12-17T00:00:00.000Z",
-    });
 
     renderAdminPage(<ApplicationsPage />);
 
     const candidate = await screen.findByText("梅先生");
     candidate.closest("button")?.click();
 
-    await waitFor(() => expect(apiPatchMock).toHaveBeenCalled());
+    expect(await screen.findByText("简历详情")).toBeInTheDocument();
     await waitFor(() => {
-      const boardRequests = apiGetMock.mock.calls.filter(
-        ([url]) => url === "/api/admin/applications/board"
+      const detailRequests = apiGetMock.mock.calls.filter(
+        ([url]) => url === "/api/admin/applications/app-1"
       );
-      expect(boardRequests.length).toBeGreaterThanOrEqual(2);
+      expect(detailRequests.length).toBeGreaterThanOrEqual(1);
     });
+    expect(apiPatchMock).not.toHaveBeenCalled();
   });
 });

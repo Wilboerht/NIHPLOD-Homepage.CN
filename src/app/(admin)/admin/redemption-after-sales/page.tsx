@@ -181,6 +181,7 @@ function AfterSalesContent() {
   const canRefund = can("redemptions:cancel");
   const canRequestApproval = can("approvals:request");
   const isOwner = role === "owner";
+  const [cumulativeRefundIds, setCumulativeRefundIds] = useState<Set<string>>(() => new Set());
   const { requireTotp, totpModal } = useTotpConfirm();
   const tabParam = get("status", "AFTER_SALES_REQUESTED");
   const tab: Status = TABS.some((item) => item.key === tabParam)
@@ -265,6 +266,13 @@ function AfterSalesContent() {
       window.dispatchEvent(new Event("admin:nav-counts-refresh"));
       return true;
     } catch (error) {
+      if (
+        error instanceof ApiError &&
+        error.code === "APPROVAL_REQUIRED" &&
+        endpoint === "refund"
+      ) {
+        setCumulativeRefundIds((prev) => new Set(prev).add(id));
+      }
       toast.error(error instanceof ApiError ? error.message : "操作失败");
       return false;
     } finally {
@@ -330,7 +338,7 @@ function AfterSalesContent() {
           onClick: () => openAction("receive", item),
         });
       }
-      if (item.status === "RETURNED" && canDirectRefund) {
+      if (item.status === "RETURNED" && canDirectRefund && !cumulativeRefundIds.has(item.id)) {
         items.push({
           label: "退款",
           disabled: actingId === item.id,
@@ -350,9 +358,10 @@ function AfterSalesContent() {
     const needsRefundApproval =
       canReview &&
       item.status === "RETURNED" &&
-      !canDirectRefund &&
-      item.points >= APPROVAL_THRESHOLDS.redemptionRefund &&
-      canRequestApproval;
+      canRequestApproval &&
+      !isOwner &&
+      (cumulativeRefundIds.has(item.id) ||
+        (!canDirectRefund && item.points >= APPROVAL_THRESHOLDS.redemptionRefund));
 
     return (
       <div className="flex flex-wrap items-center justify-end gap-1">

@@ -289,7 +289,7 @@ export async function requestAdvisorChat(
       ...(payload.imageDataUrl ? { image: payload.imageDataUrl } : {}),
     },
     signQuery: true,
-    timeoutMs: options.timeoutMs ?? 60000,
+    timeoutMs: options.timeoutMs ?? 110000,
   });
 }
 
@@ -381,9 +381,9 @@ export async function purgeUserFromSubsites(
   for (const target of getSubsitePurgeTargets()) {
     const result = await advisorRequest(target.purgePath, {
       method: "POST",
-      // phone 用于兼容 SSO 前的本地历史账号（id 与主站 SSO sub 不一致）。
-      // 仅通过签名请求传给子站，不写日志。
-      query: { userId, ...(options.phone ? { phone: options.phone } : {}) },
+      // userId 通过签名 query 绑定防篡改；phone 属于 PII，放签名 body，避免进入访问日志/代理日志
+      query: { userId },
+      ...(options.phone ? { body: { phone: options.phone } } : {}),
       baseUrl: target.baseUrl,
       project: target.project ?? target.name,
       signQuery: true,

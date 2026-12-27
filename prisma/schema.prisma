@@ -1175,6 +1175,7 @@ model SsoAuditEvent {
  */
 model BackchannelLogoutFailure {
   id          String   @id @default(cuid())
+  eventKey    String?  @unique
   userId      String
   clientId    String
   payload     Json // 重投所需数据（如 logout_token 的 sid）
@@ -1193,6 +1194,7 @@ model BackchannelLogoutFailure {
  */
 model WebhookDeliveryFailure {
   id          String   @id @default(cuid())
+  eventKey    String?  @unique
   userId      String
   clientId    String
   targetUrl   String? // 状态 webhook 重投目标；null 时回退按 clientId 查 OAuthClient.webhookUri
@@ -1272,6 +1274,20 @@ model NotificationOutbox {
 /**
  * 企业微信事件路由覆盖：默认值在 wecom-events.ts，表中只存事件/目标覆盖。
  */
+/// 通知投递状态的长期投影；Outbox 清理后仍可供历史查询，不保存通知正文或收件人。
+model NotificationDeliveryProjection {
+  idempotencyKey String              @id
+  groupKey       String
+  channel        NotificationChannel
+  eventType      String
+  status         NotificationStatus
+  lastError      String?             @db.Text
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+
+  @@index([groupKey, status])
+}
+
 model WecomRouteOverride {
   id             String    @id @default(cuid())
   eventKey       String
@@ -2524,30 +2540,34 @@ model EmailAttachment {
 
 /// 异步发信队列：附件邮件先落库，由 cron 后台发送，避免请求超时
 model EmailSendJob {
-  id                String    @id @default(cuid())
-  accountId         String
-  adminId           String?
-  adminEmail        String?
-  adminName         String?
-  status            String    @default("PENDING") // PENDING | PROCESSING | SENT | FAILED
-  toAddresses       Json
-  ccAddresses       Json?
-  bccAddresses      Json?
-  subject           String    @db.Text
-  textBody          String?   @db.Text
-  htmlBody          String?   @db.Text
-  addSignature      Boolean   @default(true)
-  inReplyToId       String?
-  attempts          Int       @default(0)
-  maxAttempts       Int       @default(3)
-  lastError         String?   @db.Text
-  nextAttemptAt     DateTime  @default(now())
-  messageId         String?
-  internetMessageId String?
-  startedAt         DateTime?
-  finishedAt        DateTime?
-  createdAt         DateTime  @default(now())
-  updatedAt         DateTime  @updatedAt
+  id                   String    @id @default(cuid())
+  accountId            String
+  adminId              String?
+  adminEmail           String?
+  adminName            String?
+  status               String    @default("PENDING") // PENDING | PROCESSING | SENT | PARTIAL | SENT_UNPERSISTED | FAILED
+  toAddresses          Json
+  ccAddresses          Json?
+  bccAddresses         Json?
+  originalToAddresses  Json?
+  originalCcAddresses  Json?
+  originalBccAddresses Json?
+  subject              String    @db.Text
+  textBody             String?   @db.Text
+  htmlBody             String?   @db.Text
+  addSignature         Boolean   @default(true)
+  inReplyToId          String?
+  attempts             Int       @default(0)
+  maxAttempts          Int       @default(3)
+  lastError            String?   @db.Text
+  rejectedRecipients   Json?
+  nextAttemptAt        DateTime  @default(now())
+  messageId            String?
+  internetMessageId    String?
+  startedAt            DateTime?
+  finishedAt           DateTime?
+  createdAt            DateTime  @default(now())
+  updatedAt            DateTime  @updatedAt
 
   account     EmailAccount             @relation(fields: [accountId], references: [id], onDelete: Cascade)
   attachments EmailSendJobAttachment[]
@@ -2556,7 +2576,7 @@ model EmailSendJob {
   @@index([createdAt])
 }
 
-/// 队列附件：私有存储，发送完成或最终失败后删除
+/// 队列附件：私有存储，成功发送后删除；部分送达保留供补发，留档失败保留供修复
 model EmailSendJobAttachment {
   id          String   @id @default(cuid())
   jobId       String

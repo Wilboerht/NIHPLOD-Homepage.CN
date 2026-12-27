@@ -44,6 +44,20 @@ export async function GET(request: NextRequest) {
       ];
     }
 
+    const coverCandidates = await prisma.articleCollection.findMany({
+      where: { coverImage: { not: null } },
+      select: { coverImage: true },
+    });
+    const coverUrls = Array.from(
+      new Set(
+        coverCandidates.map((row) => row.coverImage).filter((url): url is string => Boolean(url))
+      )
+    );
+    if (unusedOnly && coverUrls.length > 0) {
+      // 任一 URL/derivedUrl 命中专题封面都不算“未使用”
+      where.NOT = [{ url: { in: coverUrls } }, { derivedUrls: { hasSome: coverUrls } }];
+    }
+
     const [total, items] = await Promise.all([
       prisma.articleMediaAsset.count({ where }),
       prisma.articleMediaAsset.findMany({
@@ -54,6 +68,7 @@ export async function GET(request: NextRequest) {
         select: {
           id: true,
           url: true,
+          derivedUrls: true,
           filename: true,
           contentType: true,
           sizeBytes: true,
@@ -68,12 +83,20 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({
       success: true,
       data: {
-        items: items.map((item) => ({
-          ...item,
-          createdAt: item.createdAt.toISOString(),
-          usageCount: item._count.usages,
-          _count: undefined,
-        })),
+        items: items.map((item) => {
+          const coverCount = [item.url, ...(item.derivedUrls ?? [])].some((url) =>
+            coverUrls.includes(url)
+          )
+            ? 1
+            : 0;
+          const { derivedUrls, _count, ...rest } = item;
+          void derivedUrls;
+          return {
+            ...rest,
+            createdAt: item.createdAt.toISOString(),
+            usageCount: _count.usages + coverCount,
+          };
+        }),
         pagination: { page, pageSize, total, totalPages: Math.ceil(total / pageSize) },
       },
     });

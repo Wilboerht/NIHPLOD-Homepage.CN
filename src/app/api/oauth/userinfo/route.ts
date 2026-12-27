@@ -18,7 +18,7 @@ import { prisma } from "@/lib/prisma";
 import { getOAuthCorsHeaders } from "@/lib/oauth-cors";
 import { scheduleSsoEvent } from "@/lib/sso-audit";
 import { maskPhone } from "@/lib/mask-phone";
-import { POINT_REDEEM_RATES } from "@/lib/membership";
+import { normalizeMembershipLevel, POINT_REDEEM_RATES } from "@/lib/membership";
 import { authenticateOAuthResourceRequest, isM2mPayload } from "@/lib/oauth-resource-auth";
 import { isAllowedAvatarUrl, updateProfileSchema } from "@/lib/profile-schema";
 import {
@@ -119,12 +119,13 @@ export async function GET(request: NextRequest) {
     }
 
     if (scopes.includes("membership")) {
-      response.membership_level = user.membershipLevel;
+      const normalizedLevel = normalizeMembershipLevel(user.membershipLevel) ?? "REGULAR";
+      response.membership_level = normalizedLevel;
       // 累计消费金额（单位：元），供子站（如测肤站）按消费额计算权益配额
       response.total_spent = user.totalSpent;
       // 积分兑礼率（1 积分可兑价值；普通档为 null=不参与积分）：
       // 商城兑换礼品时按 商品价值 ÷ 兑礼率 向下取整折算需扣积分
-      response.points_redeem_rate = POINT_REDEEM_RATES[user.membershipLevel];
+      response.points_redeem_rate = POINT_REDEEM_RATES[normalizedLevel];
     }
 
     if (scopes.includes("birthday")) {
@@ -296,8 +297,8 @@ async function handlePatch(request: NextRequest, method: "PATCH" | "PUT") {
       );
     }
 
-    // 生日锁定：与主站自用一致——生日是生日积分发放依据，首次设置后锁定，修改需人工客服
-    if (birthday !== undefined && (previous.birthday || previous.birthdayLocked)) {
+    // 生日锁定：与主站自用一致——仅以 birthdayLocked 为准，管理员解锁后允许用户修改
+    if (birthday !== undefined && previous.birthdayLocked) {
       const targetValue = birthday === "" ? null : birthday;
       const unchanged = (previous.birthday?.getTime() ?? null) === (targetValue?.getTime() ?? null);
       if (!unchanged) {

@@ -423,7 +423,7 @@ export async function pushMembershipUpdateWebhook(
 ): Promise<void> {
   const user = await prisma.user.findUnique({
     where: { id: userId },
-    select: { nickname: true, avatar: true, birthday: true, gender: true },
+    select: { nickname: true, avatar: true, birthday: true, gender: true, phone: true },
   });
   if (!user) return;
   await sendProfileUpdateWebhook(
@@ -433,6 +433,7 @@ export async function pushMembershipUpdateWebhook(
       avatar: user.avatar,
       birthday: user.birthday?.toISOString() ?? null,
       gender: normalizeGender(user.gender),
+      phone: user.phone,
     },
     { level: result.membershipLevel, totalSpent: result.totalSpent }
   );

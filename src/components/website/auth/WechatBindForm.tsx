@@ -222,7 +222,7 @@ export function WechatBindForm({
           </div>
           <AuthFieldError id="auth-code-error" message={errors?.code} />
           {!errors?.code && regCountdown > 0 && (
-            <p className="mt-1.5 text-[12px] leading-5 text-brand-charcoal/55">
+            <p className="mt-1.5 text-[12px] leading-5 text-brand-charcoal-light">
               {SMS_CODE_REQUEST_ACCEPTED_MESSAGE}
             </p>
           )}
@@ -271,7 +271,7 @@ export function WechatBindForm({
           )}
         </button>
       </form>
-      <p className="text-center text-xs text-brand-charcoal/55">
+      <p className="text-center text-xs text-brand-charcoal-light">
         授权已过期或失败？
         <a
           href="/api/auth/wechat"

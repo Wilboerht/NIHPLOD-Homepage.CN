@@ -30,6 +30,7 @@ export interface StatusChangeWebhook {
   oldStatus: WebhookUserStatus | "deleted"; // 注销场景：删除前状态为 DELETED 时归入 "deleted"
   newStatus: WebhookUserStatus | "deleted";
   source?: string;
+  eventId?: string;
 }
 
 export interface WebhookTarget {
@@ -57,6 +58,14 @@ function resolveWebhookSecret(target: WebhookTarget): string | undefined {
  * SSRF 防护：env 配置的 URL 与 backchannel logout 回调同口径校验
  * （https + 非公网主机名拒绝），不合规的条目直接丢弃并记录告警
  */
+function webhookHostForLog(value: string): string {
+  try {
+    return new URL(value).hostname;
+  } catch {
+    return "[invalid-url]";
+  }
+}
+
 export function getStatusChangeWebhookTargets(): WebhookTarget[] {
   const raw = process.env.SSO_STATUS_CHANGE_WEBHOOK_URLS;
   if (!raw) return [];
@@ -66,7 +75,9 @@ export function getStatusChangeWebhookTargets(): WebhookTarget[] {
     .filter(Boolean)
     .filter((url) => {
       if (!isSafeBackchannelUrl(url)) {
-        apiConsole.warn(`[Webhook] 忽略不安全的 Webhook URL（要求 https 公网地址）: ${url}`);
+        apiConsole.warn(
+          `[Webhook] 忽略不安全的 Webhook URL（要求 https 公网地址）: ${webhookHostForLog(url)}`
+        );
         return false;
       }
       return true;
@@ -85,11 +96,13 @@ export function getStatusChangeWebhookTargets(): WebhookTarget[] {
 /**
  * 向单个 Webhook 端点发送 POST 通知（带重试）
  */
+type WebhookSendOutcome = "sent" | "failed" | "misconfigured";
+
 async function sendWebhook(
   target: WebhookTarget,
   payload: Record<string, unknown>,
   retries: number = 3
-): Promise<boolean> {
+): Promise<WebhookSendOutcome> {
   const delays = [1000, 4000, 16000]; // 指数退避
   const body = JSON.stringify(payload);
   const timestamp = Math.floor(Date.now() / 1000);
@@ -103,12 +116,11 @@ async function sendWebhook(
     apiConsole.error(
       `[Webhook] 生产环境未配置签名密钥（SSO_WEBHOOK_SECRET），拒绝发送 (${target.clientId})`
     );
-    return false;
-  } else {
-    apiConsole.warn(
-      `[Webhook] 未配置签名密钥（SSO_WEBHOOK_SECRET），通知将不带签名 (${target.clientId})`
-    );
+    return "misconfigured";
   }
+  apiConsole.warn(
+    `[Webhook] 未配置签名密钥（SSO_WEBHOOK_SECRET），通知将不带签名 (${target.clientId})`
+  );
 
   for (let attempt = 0; attempt <= retries; attempt++) {
     try {
@@ -121,7 +133,7 @@ async function sendWebhook(
       });
 
       if (response.ok) {
-        return true;
+        return "sent";
       }
 
       apiConsole.warn(
@@ -136,7 +148,7 @@ async function sendWebhook(
     }
   }
 
-  return false;
+  return "failed";
 }
 
 /**
@@ -152,6 +164,7 @@ export async function dispatchStatusChangeWebhook(
   targets: WebhookTarget[]
 ): Promise<void> {
   if (targets.length === 0) return;
+  const eventId = change.eventId ?? crypto.randomUUID();
 
   const payload = {
     event: "account_status_change",
@@ -171,7 +184,8 @@ export async function dispatchStatusChangeWebhook(
   for (let i = 0; i < results.length; i++) {
     const result = results[i];
     const target = targets[i];
-    const success = result.status === "fulfilled" && result.value;
+    const success = result.status === "fulfilled" && result.value === "sent";
+    const misconfigured = result.status === "fulfilled" && result.value === "misconfigured";
 
     if (!success) {
       // 记录失败到 SSO 审计日志
@@ -185,22 +199,39 @@ export async function dispatchStatusChangeWebhook(
         detail: {
           oldStatus: change.oldStatus,
           newStatus: change.newStatus,
-          webhookUrl: target.url,
-          error: result.status === "rejected" ? String(result.reason) : "max_retries_exceeded",
+          webhookUrl: webhookHostForLog(target.url),
+          error: misconfigured
+            ? "missing_signing_secret"
+            : result.status === "rejected"
+              ? String(result.reason)
+              : "max_retries_exceeded",
         },
       });
 
-      await prisma.webhookDeliveryFailure
-        .create({
-          data: {
-            userId: change.userId,
-            clientId: target.clientId,
-            targetUrl: target.url,
-            payload,
-            nextRetryAt: new Date(Date.now() + 60_000),
-          },
-        })
-        .catch((error: unknown) => apiConsole.error("[Webhook] 状态通知补偿记录写入失败:", error));
+      if (misconfigured) {
+        notifyWebhookFailureDrop({
+          kind: "account_status_change",
+          clientId: target.clientId,
+          userId: change.userId,
+          attempts: 0,
+          error: "生产环境未配置 Webhook 签名密钥",
+        });
+      } else {
+        await prisma.webhookDeliveryFailure
+          .create({
+            data: {
+              eventKey: `account_status_change:${eventId}:${target.clientId}`,
+              userId: change.userId,
+              clientId: target.clientId,
+              targetUrl: target.url,
+              payload,
+              nextRetryAt: new Date(Date.now() + 60_000),
+            },
+          })
+          .catch((error: unknown) =>
+            apiConsole.error("[Webhook] 状态通知补偿记录写入失败:", error)
+          );
+      }
 
       apiConsole.error(`[Webhook] 通知失败 (${target.clientId}, userId=${change.userId})`);
     } else {
@@ -230,21 +261,25 @@ async function resolveStatusWebhookRetryTarget(
   failure: { clientId: string; targetUrl?: string | null },
   options?: { requireActiveClient?: boolean }
 ): Promise<WebhookTarget | null> {
-  if (failure.targetUrl && isSafeBackchannelUrl(failure.targetUrl)) {
-    return {
-      clientId: failure.clientId,
-      clientName: failure.clientId,
-      url: failure.targetUrl,
-    };
-  }
-  if (failure.targetUrl) return null;
-
   const client = await prisma.oAuthClient.findUnique({
     where: { clientId: failure.clientId },
     select: { clientId: true, name: true, webhookUri: true, isActive: true },
   });
-  if (!client?.webhookUri || !isSafeBackchannelUrl(client.webhookUri)) return null;
-  if (options?.requireActiveClient && !client.isActive) return null;
+  // OAuth client 来源的失败：client 已停用则不再重投
+  if (client && options?.requireActiveClient && !client.isActive) return null;
+
+  // 环境变量配置的 Webhook 没有 OAuthClient 行（clientId 为 hostname）；
+  // 只要失败记录保存了合法 targetUrl，必须继续重投，不能被 active-client 校验误删。
+  if (failure.targetUrl) {
+    return isSafeBackchannelUrl(failure.targetUrl)
+      ? {
+          clientId: failure.clientId,
+          clientName: client?.name ?? failure.clientId,
+          url: failure.targetUrl,
+        }
+      : null;
+  }
+  if (!client || !client.webhookUri || !isSafeBackchannelUrl(client.webhookUri)) return null;
   return { clientId: client.clientId, clientName: client.name, url: client.webhookUri };
 }
 
@@ -288,8 +323,19 @@ export async function retryStatusWebhookFailureById(
     return { ok: true, status: "dropped", attempts: failure.attempts };
   }
 
-  const success = await sendWebhook(target, payload, 0);
-  if (success) {
+  const outcome = await sendWebhook(target, payload, 0);
+  if (outcome === "misconfigured") {
+    await prisma.webhookDeliveryFailure.delete({ where: { id } });
+    notifyWebhookFailureDrop({
+      kind: "account_status_change",
+      clientId: failure.clientId,
+      userId: failure.userId,
+      attempts: failure.attempts,
+      error: "生产环境未配置 Webhook 签名密钥",
+    });
+    return { ok: false, status: "dropped", error: "Webhook 签名密钥未配置" };
+  }
+  if (outcome === "sent") {
     await prisma.webhookDeliveryFailure.delete({ where: { id } });
     recordSsoEvent({
       event: "status_change",
@@ -344,14 +390,27 @@ export async function retryFailedStatusWebhooks(limit = 50): Promise<number> {
     });
     if (claimed.count === 0) continue;
 
-    const target = await resolveStatusWebhookRetryTarget(failure);
+    const target = await resolveStatusWebhookRetryTarget(failure, {
+      requireActiveClient: true,
+    });
     if (!target) {
       await prisma.webhookDeliveryFailure.delete({ where: { id: failure.id } });
       continue;
     }
     const payload = failure.payload as Record<string, unknown>;
-    const success = await sendWebhook(target, payload, 0);
-    if (success) {
+    const outcome = await sendWebhook(target, payload, 0);
+    if (outcome === "misconfigured") {
+      await prisma.webhookDeliveryFailure.delete({ where: { id: failure.id } });
+      notifyWebhookFailureDrop({
+        kind: "account_status_change",
+        clientId: failure.clientId,
+        userId: failure.userId,
+        attempts: failure.attempts,
+        error: "生产环境未配置 Webhook 签名密钥",
+      });
+      continue;
+    }
+    if (outcome === "sent") {
       delivered += 1;
       await prisma.webhookDeliveryFailure.delete({ where: { id: failure.id } });
       continue;

@@ -93,6 +93,21 @@ describe("notifyBaCertificateIssued", () => {
     );
   });
 
+  it("证书动态字段会中和 Markdown 链接与格式注入", () => {
+    notifyBaCertificateIssued(
+      {
+        certNumber: "BAVP-1",
+        companyName: "[点击](https://evil.example)",
+        shopName: "**店铺**",
+      },
+      "key-1"
+    );
+
+    const lines = mockNotifyEvent.mock.calls[0][0].lines.join("\n") as string;
+    expect(lines).toContain("\\[点击\\]\\(https://evil.example\\)");
+    expect(lines).not.toContain("[点击](https://evil.example)");
+  });
+
   it("缺少证书编号时不发送", () => {
     notifyBaCertificateIssued({ companyName: "测试公司" }, "key-1");
     expect(mockNotifyEvent).not.toHaveBeenCalled();
@@ -272,6 +287,30 @@ describe("scanBaCertificateAlerts", () => {
     expect(mockNotifyCooldown).not.toHaveBeenCalled();
   });
 
+  it("超过 500 张证书仍完整分页扫描", async () => {
+    const certificates = Array.from({ length: 520 }, (_, index) =>
+      cert({ id: `cert-${index}`, certNumber: `BAVP-${index}`, endDate: "2027-12-31" })
+    );
+    mockRequest.mockImplementation(async (_actor, _path, options) => {
+      const page = (options as { query: { page: number } }).query.page;
+      return {
+        ok: true as const,
+        status: 200,
+        data: {
+          items: certificates.slice((page - 1) * 100, page * 100),
+          total: certificates.length,
+          page,
+          pageSize: 100,
+        },
+      };
+    });
+
+    const result = await scanBaCertificateAlerts(NOW);
+
+    expect(result).toMatchObject({ enabled: true, checked: 520 });
+    expect(mockRequest).toHaveBeenCalledTimes(6);
+  });
+
   it("BA 未配置时静默跳过", async () => {
     mockRequest.mockResolvedValue({
       ok: false,
@@ -328,7 +367,7 @@ describe("scanBaCertificateAlerts", () => {
         ruleKey: "ba-certificate-scan-failed",
         title: "BA 证书扫描失败",
         lines: expect.arrayContaining([
-          expect.stringContaining("BA_CERTIFICATE_ALERT_ACTOR_EMAIL"),
+          expect.stringContaining("BA\\_CERTIFICATE\\_ALERT\\_ACTOR\\_EMAIL"),
         ]),
       })
     );

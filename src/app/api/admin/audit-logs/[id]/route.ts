@@ -79,14 +79,20 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
           sessionJti: null,
           requestId: null,
           targetId: null,
+          adminId: null,
+          userId: null,
           ipAddress: log.ipAddress ? maskIp(log.ipAddress) : null,
           userAgent: null,
           admin: log.admin
-            ? {
-                ...log.admin,
-                email: maskIdentifier(log.admin.email) ?? "-",
-                name: log.admin.name ? maskAuditText(log.admin.name) : log.admin.name,
-              }
+            ? (() => {
+                const { id: _omittedAdminId, ...adminRest } = log.admin;
+                void _omittedAdminId;
+                return {
+                  ...adminRest,
+                  email: maskIdentifier(log.admin.email) ?? "-",
+                  name: log.admin.name ? maskAuditText(log.admin.name) : log.admin.name,
+                };
+              })()
             : null,
         };
 

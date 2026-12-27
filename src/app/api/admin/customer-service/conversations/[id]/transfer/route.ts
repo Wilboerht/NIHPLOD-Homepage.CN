@@ -6,11 +6,7 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { createAuditLogTx } from "@/lib/audit";
 import { csrfForbiddenResponse, validateCSRFToken } from "@/lib/csrf";
-import {
-  ADVISOR_CHANNEL,
-  SUPPORT_SENDER,
-  hasAdvisorHumanAccess,
-} from "@/lib/advisor-support";
+import { ADVISOR_CHANNEL, SUPPORT_SENDER, hasAdvisorHumanAccess } from "@/lib/advisor-support";
 import {
   isSupportStateConflict,
   SupportAdminCapacityError,
@@ -26,10 +22,7 @@ const BodySchema = z.object({
   reason: z.string().trim().max(200).optional(),
 });
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   if (!validateCSRFToken(request)) return csrfForbiddenResponse();
   try {
     const admin = await verifyAuth(request);
@@ -130,6 +123,8 @@ export async function POST(
     }
 
     const targetLabel = target.name || target.email;
+    // 面向客户的系统提示不得暴露员工邮箱等内部标识
+    const customerVisibleTarget = target.name?.trim() || "专属客服";
     try {
       const updated = await prisma.$transaction(async (tx) => {
         const transferred = await transferSupportConversation(tx, {
@@ -141,7 +136,7 @@ export async function POST(
           data: {
             conversationId: conversation.id,
             senderType: SUPPORT_SENDER.SYSTEM,
-            content: `已为您转接客服 ${targetLabel}，正在为您服务。`,
+            content: `已为您转接客服 ${customerVisibleTarget}，正在为您服务。`,
           },
         });
         await tx.supportConversation.update({

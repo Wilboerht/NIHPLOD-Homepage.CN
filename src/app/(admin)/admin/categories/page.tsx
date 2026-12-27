@@ -4,6 +4,7 @@ import { useMemo, useState } from "react";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Input } from "@/components/ui/Input";
 import { CategoryForm } from "@/components/admin/CategoryForm";
 import { CategoriesTable, type CategoryItem } from "@/components/admin/CategoriesTable";
 import { PageHeader } from "@/components/admin/PageHeader";
@@ -44,6 +45,7 @@ function AdminCategoriesContent() {
     open: boolean;
     category?: CategoryItem;
   }>({ open: false });
+  const [deleteReason, setDeleteReason] = useState("");
   const [deleting, setDeleting] = useState(false);
 
   // 排序请求串行化：进行中禁止再次拖拽/移动，避免中间态覆盖
@@ -81,13 +83,21 @@ function AdminCategoriesContent() {
   const handleDelete = async () => {
     const { category } = deleteConfirm;
     if (!category) return;
+    const reason = deleteReason.trim();
+    if (reason.length < 2) {
+      showError("请填写删除原因或工单号");
+      return;
+    }
 
     setDeleting(true);
     try {
-      const result = await withStepUp(() => apiDelete(`/api/admin/categories/${category.id}`));
+      const result = await withStepUp(() =>
+        apiDelete(`/api/admin/categories/${category.id}`, { reason })
+      );
       if (result === null) return;
       success("分类已删除");
       setDeleteConfirm({ open: false });
+      setDeleteReason("");
       void fetchCategories();
     } catch (err) {
       showError(err instanceof Error ? err.message : "删除失败");
@@ -227,7 +237,10 @@ function AdminCategoriesContent() {
       {/* 删除确认 */}
       <ConfirmDialog
         open={deleteConfirm.open}
-        onClose={() => setDeleteConfirm({ open: false })}
+        onClose={() => {
+          setDeleteConfirm({ open: false });
+          setDeleteReason("");
+        }}
         onConfirm={handleDelete}
         title="删除分类"
         description={
@@ -238,8 +251,16 @@ function AdminCategoriesContent() {
         type="danger"
         confirmText="删除"
         loading={deleting}
-        confirmDisabled={!!deleteConfirm.category?.productCount}
-      />
+        confirmDisabled={!!deleteConfirm.category?.productCount || deleteReason.trim().length < 2}
+      >
+        <Input
+          label="删除原因 / 工单号（必填）"
+          value={deleteReason}
+          onChange={(event) => setDeleteReason(event.target.value)}
+          maxLength={200}
+          placeholder="例如：分类调整合并 / OPS-20261227-01"
+        />
+      </ConfirmDialog>
 
       {totpModal}
     </PageStack>

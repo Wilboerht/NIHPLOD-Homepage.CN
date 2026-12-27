@@ -28,9 +28,17 @@ export const LEVEL_META: Record<MembershipLevel, LevelMeta> = {
 /** 非会员（未注册）仅展示用 */
 export const GUEST_META: LevelMeta = { label: "非会员" };
 
+/** 历史等级值归一化：ADVANCED 为历史金卡，统一按 GOLD 处理 */
+export function normalizeMembershipLevel(level: string | null | undefined): MembershipLevel | null {
+  if (!level) return null;
+  if (level === "ADVANCED") return "GOLD";
+  return level in LEVEL_META ? (level as MembershipLevel) : null;
+}
+
 export function levelMeta(level: string | null | undefined): LevelMeta {
   if (!level) return GUEST_META;
-  return LEVEL_META[level as MembershipLevel] ?? GUEST_META;
+  const normalized = normalizeMembershipLevel(level);
+  return normalized ? LEVEL_META[normalized] : GUEST_META;
 }
 
 /** 等级展示文案，如 "金卡会员" */

@@ -80,8 +80,8 @@ export function AgreementCheckbox({
       <m.div
         key={agreementShake}
         initial={{ x: 0 }}
-        animate={reduceMotion ? { x: 0 } : { x: [-5, 5, -5, 5, -3, 3, 0] }}
-        transition={{ duration: 0.4 }}
+        animate={reduceMotion ? { x: 0 } : { x: [-3, 3, -2, 2, 0] }}
+        transition={{ duration: 0.28, ease: "easeOut" }}
       >
         <Checkbox
           id={id}
@@ -364,7 +364,7 @@ export function LoginForm({
             </div>
             <AuthFieldError id="auth-code-error" message={errors?.code} />
             {!errors?.code && loginCodeCountdown > 0 && (
-              <p className="mt-1.5 text-[12px] leading-5 text-brand-charcoal/55">
+              <p className="mt-1.5 text-[12px] leading-5 text-brand-charcoal-light">
                 {SMS_CODE_REQUEST_ACCEPTED_MESSAGE}
               </p>
             )}
@@ -404,10 +404,10 @@ export function LoginForm({
           <button
             type="button"
             onClick={onLoginMethodToggle}
-            className={`inline-flex h-11 min-h-11 items-center gap-1.5 text-[12px] transition-colors ${
+            className={`inline-flex h-11 min-h-11 items-center gap-1.5 text-[12px] transition-colors active:text-brand-charcoal ${
               loginMethod === "code"
                 ? "text-brand-charcoal"
-                : "text-brand-charcoal/60 hover:text-brand-charcoal"
+                : "text-brand-charcoal-light hover:text-brand-charcoal"
             }`}
           >
             <ArrowLeftRight className="h-3 w-3" strokeWidth={2} />
@@ -417,7 +417,7 @@ export function LoginForm({
             <button
               type="button"
               onClick={onForgotPassword}
-              className="inline-flex h-11 min-h-11 items-center text-[12px] text-brand-charcoal/60 transition-colors hover:text-brand-charcoal"
+              className="inline-flex h-11 min-h-11 items-center text-[12px] text-brand-charcoal-light transition-colors hover:text-brand-charcoal active:text-brand-charcoal"
             >
               找回密码
             </button>
@@ -452,7 +452,7 @@ export function LoginForm({
         <button
           type="button"
           onClick={onSwitchToRegister}
-          className="inline-flex h-10 min-h-10 items-center justify-center text-[13px] text-brand-charcoal/55 transition-colors hover:text-brand-charcoal"
+          className="inline-flex h-10 min-h-10 items-center justify-center text-[13px] text-brand-charcoal-light transition-colors hover:text-brand-charcoal active:text-brand-charcoal active:opacity-75"
         >
           还没有账号？
           <span className="ml-1 font-normal text-brand-charcoal">立即注册</span>

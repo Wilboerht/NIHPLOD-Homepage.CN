@@ -496,7 +496,9 @@ async function loadOwnerGovernanceData(): Promise<OwnerGovernanceData> {
         where: {
           action: { in: OWNER_ONLY_ACTIONS },
           actorType: "ADMIN",
-          OR: [{ actorRole: { not: "owner" } }, { actorRole: null }],
+          // actorRole 为 null 多为历史/缺上下文的审计记录，不能直接判定为非 owner 越权；
+          // 仅统计明确标注了其他角色的 ADMIN 操作，避免误报 owner 自己触发的告警。
+          actorRole: { not: "owner" },
           createdAt: { gte: since },
         },
       }),

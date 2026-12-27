@@ -63,6 +63,38 @@ async function sumAuditAmount(params: {
   return total;
 }
 
+/** 预测本次操作是否会触发积分直连日累计上限（用于判断是否可发起审批）。 */
+export async function wouldExceedPointsDirectLimit(
+  adminId: string,
+  amount: number
+): Promise<boolean> {
+  if (typeof prisma.$queryRaw !== "function") return false;
+  const cap = getDirectPointsDailyCap();
+  const used = await sumAuditAmount({
+    adminId,
+    actions: ["user_points_adjust"],
+    field: "amount",
+    since: getUtc8DayStart(new Date()),
+  });
+  return used + Math.abs(amount) > cap;
+}
+
+/** 预测本次操作是否会触发退分直连日累计上限。 */
+export async function wouldExceedRefundDirectLimit(
+  adminId: string,
+  points: number
+): Promise<boolean> {
+  if (typeof prisma.$queryRaw !== "function") return false;
+  const cap = getDirectRefundDailyCap();
+  const used = await sumAuditAmount({
+    adminId,
+    actions: ["point_redemption_cancel", "point_redemption_refund"],
+    field: "refundedPoints",
+    since: getUtc8DayStart(new Date()),
+  });
+  return used + Math.abs(points) > cap;
+}
+
 /** 积分人工调整直连额度校验（amount 取绝对值）。 */
 export async function assertDirectPointsLimit(adminId: string, amount: number): Promise<void> {
   const cap = getDirectPointsDailyCap();
@@ -147,9 +179,7 @@ async function sumAuditAmountTx(
 /** 清理过期的日累计计数器（只保留最近 N 天，默认 30 天）。 */
 export async function cleanupDirectLimitCounters(days = 30): Promise<number> {
   const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  const dayCutoff = new Date(cutoff.getTime() + 8 * 60 * 60 * 1000)
-    .toISOString()
-    .slice(0, 10);
+  const dayCutoff = new Date(cutoff.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
   const result = await prisma.adminDirectLimitCounter.deleteMany({
     where: { day: { lt: dayCutoff } },
   });

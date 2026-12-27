@@ -23,6 +23,25 @@ describe("normalizeUserExportGroups", () => {
     );
   });
 
+  it("缺少 users:sensitive:read 时不得导出测肤健康分组", () => {
+    const result = normalizeUserExportGroups(
+      "profile,advisorSessions,advisorDiary,advisorFullAnalysis,advisorProfile",
+      true,
+      true,
+      true,
+      false,
+      false
+    );
+    expect(result.forbidden).toEqual(
+      expect.arrayContaining([
+        "advisorSessions",
+        "advisorDiary",
+        "advisorFullAnalysis",
+        "advisorProfile",
+      ])
+    );
+  });
+
   it("具备对应权限时允许导出细分分组", () => {
     const result = normalizeUserExportGroups(
       "profile,advisorProfile,supportChat",

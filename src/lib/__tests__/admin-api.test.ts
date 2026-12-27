@@ -555,7 +555,7 @@ describe("管理端 API 集成测试", () => {
       const setCookieHeader = res.headers.get("set-cookie");
       expect(setCookieHeader).toBeTruthy();
       expect(setCookieHeader).toContain("__Host-admin_totp_setup");
-      expect(setCookieHeader).not.toContain("__Host-admin_token");
+      expect(setCookieHeader).not.toMatch(/__Host-admin_token=[^;]+/);
       expect(mockSignToken).not.toHaveBeenCalled();
     });
 

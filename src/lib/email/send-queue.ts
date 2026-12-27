@@ -1,8 +1,12 @@
 import { randomUUID } from "crypto";
-import type { Prisma } from "@/generated/prisma/client";
+import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
 import { createAuditLog } from "@/lib/audit";
+import { notifyWithCooldownAsync } from "@/lib/alert-notify";
+import { escapeWecomInline } from "@/lib/wecom";
+import { maskAuditText } from "@/lib/audit-sanitize";
+import { normalizeEmailAddress } from "@/lib/email/address";
 import {
   deleteEmailAttachmentObjectWithRetry,
   isDangerousEmailAttachment,
@@ -13,11 +17,13 @@ import {
 import {
   createEmailMessageId,
   sendEmailMessage,
+  repairSentEmailPersistence,
   type OutgoingAttachment,
   type SendEmailResult,
 } from "@/lib/email/smtp-send";
 
-export type EmailSendJobStatus = "PENDING" | "PROCESSING" | "SENT" | "FAILED";
+export type EmailSendJobStatus =
+  "PENDING" | "PROCESSING" | "SENT" | "PARTIAL" | "SENT_UNPERSISTED" | "FAILED";
 
 export interface EmailSendJobResult {
   jobId: string;
@@ -123,6 +129,9 @@ export async function enqueueEmailSendJob(input: {
         toAddresses: input.to,
         ccAddresses: input.cc.length > 0 ? input.cc : undefined,
         bccAddresses: input.bcc.length > 0 ? input.bcc : undefined,
+        originalToAddresses: input.to,
+        originalCcAddresses: input.cc.length > 0 ? input.cc : undefined,
+        originalBccAddresses: input.bcc.length > 0 ? input.bcc : undefined,
         subject: input.subject,
         textBody: input.text || null,
         htmlBody: input.html,
@@ -160,6 +169,38 @@ async function recoverStaleJobs(): Promise<number> {
   return recovered.count;
 }
 
+export async function notifyEmailSendIncident(params: {
+  jobId: string;
+  account: string;
+  subject: string;
+  kind: "partial" | "failed" | "unpersisted";
+  error: string;
+}): Promise<void> {
+  const title =
+    params.kind === "partial"
+      ? "邮件仅部分送达"
+      : params.kind === "unpersisted"
+        ? "邮件已发送但本地留档失败"
+        : "邮件发送最终失败";
+  await notifyWithCooldownAsync({
+    eventKey: "email.send_failed",
+    ruleKey: `email-send:${params.jobId}:${params.kind}`,
+    count: 1,
+    cooldownMs: 6 * 60 * 60 * 1000,
+    type: "admin",
+    title,
+    lines: [
+      `- 任务：${params.jobId}`,
+      `- 发件邮箱：${escapeWecomInline(maskAuditText(params.account))}`,
+      `- 主题：${escapeWecomInline(maskAuditText(params.subject.slice(0, 200)))}`,
+      `- 原因：${escapeWecomInline(maskAuditText(params.error.slice(0, 500)))}`,
+      params.kind === "partial"
+        ? "- 请前往邮件发送队列，仅向被拒绝收件人补发"
+        : "- 请前往邮件发送队列核查，不要直接重发已接收邮件",
+    ],
+  }).catch((error) => apiConsole.warn("[EmailQueue] 发送异常告警失败:", error));
+}
+
 export async function processEmailSendJobs(limit = 3): Promise<EmailSendJobResult[]> {
   const recovered = await recoverStaleJobs();
   if (recovered > 0) {
@@ -175,9 +216,10 @@ export async function processEmailSendJobs(limit = 3): Promise<EmailSendJobResul
 
   const results: EmailSendJobResult[] = [];
   for (const candidate of candidates) {
+    const leaseStartedAt = new Date();
     const claimed = await prisma.emailSendJob.updateMany({
       where: { id: candidate.id, status: "PENDING", nextAttemptAt: { lte: new Date() } },
-      data: { status: "PROCESSING", startedAt: new Date(), attempts: { increment: 1 } },
+      data: { status: "PROCESSING", startedAt: leaseStartedAt, attempts: { increment: 1 } },
     });
     if (claimed.count === 0) continue;
 
@@ -186,6 +228,27 @@ export async function processEmailSendJobs(limit = 3): Promise<EmailSendJobResul
       include: { attachments: true, account: true },
     });
     if (!job) continue;
+
+    // 所有终态/重试更新都必须带本次租约（status+startedAt）CAS：
+    // 若任务已被 recoverStaleJobs 回收并由另一 worker 接管，旧 worker 不得覆盖新状态。
+    const leaseWhere = { id: job.id, status: "PROCESSING", startedAt: leaseStartedAt };
+    const completeWithLease = async (
+      data: Prisma.EmailSendJobUpdateManyMutationInput
+    ): Promise<boolean> => {
+      try {
+        await prisma.emailSendJob.update({ where: leaseWhere as never, data: data as never });
+        return true;
+      } catch (updateError) {
+        if (
+          updateError instanceof Prisma.PrismaClientKnownRequestError &&
+          updateError.code === "P2025"
+        ) {
+          apiConsole.warn("[EmailQueue] 发送租约已失效，跳过旧 worker 状态写入:", job.id);
+          return false;
+        }
+        throw updateError;
+      }
+    };
 
     try {
       if (!job.account.isEnabled) {
@@ -229,27 +292,46 @@ export async function processEmailSendJobs(limit = 3): Promise<EmailSendJobResul
         attachments,
       });
 
-      await prisma.emailSendJob.update({
-        where: { id: job.id },
-        data: {
-          status: "SENT",
-          messageId: result.messageId || null,
-          internetMessageId: result.internetMessageId ?? job.internetMessageId,
-          finishedAt: new Date(),
-          lastError:
-            result.rejectedRecipients && result.rejectedRecipients.length > 0
-              ? `部分收件人被 SMTP 拒绝：${result.rejectedRecipients.join(", ")}`.slice(0, 2000)
-              : null,
-        },
+      const rejectedRecipients = result.rejectedRecipients ?? [];
+      const partiallySent = rejectedRecipients.length > 0;
+      const unpersisted = result.persisted === false;
+      const jobStatus = unpersisted ? "SENT_UNPERSISTED" : partiallySent ? "PARTIAL" : "SENT";
+      const sendError =
+        [
+          unpersisted ? "SMTP 已接收邮件，但本地已发送记录写入失败" : null,
+          partiallySent ? `部分收件人被 SMTP 拒绝：${rejectedRecipients.join(", ")}` : null,
+        ]
+          .filter(Boolean)
+          .join("；")
+          .slice(0, 2000) || null;
+      const completed = await completeWithLease({
+        status: jobStatus,
+        messageId: result.messageId || null,
+        internetMessageId: result.internetMessageId ?? job.internetMessageId,
+        finishedAt: new Date(),
+        lastError: sendError,
+        rejectedRecipients: rejectedRecipients.length > 0 ? rejectedRecipients : Prisma.JsonNull,
       });
-      await cleanupJobAttachments(job.id, job.attachments).catch((error) => {
-        apiConsole.warn("[EmailQueue] 发送成功但附件清理失败，将由清理任务继续:", error);
-      });
+      if (!completed) continue;
+      if (jobStatus !== "SENT") {
+        await notifyEmailSendIncident({
+          jobId: job.id,
+          account: job.account.address,
+          subject: job.subject,
+          kind: unpersisted ? "unpersisted" : "partial",
+          error: sendError!,
+        });
+      } else {
+        await cleanupJobAttachments(job.id, job.attachments).catch((error) => {
+          apiConsole.warn("[EmailQueue] 发送成功但附件清理失败，将由清理任务继续:", error);
+        });
+      }
       await createAuditLog({
         action: "email_send",
         targetType: "email_message",
         targetId: result.messageId || job.id,
         targetLabel: job.subject.slice(0, 200),
+        outcome: jobStatus === "SENT" ? "SUCCESS" : "PARTIAL",
         detail: {
           queued: true,
           jobId: job.id,
@@ -268,23 +350,21 @@ export async function processEmailSendJobs(limit = 3): Promise<EmailSendJobResul
       }).catch(() => undefined);
 
       apiConsole.info(
-        `[EmailQueue] 发送成功: ${job.id} ${job.subject.slice(0, 60)} (${attachments.length} 个附件)`
+        `[EmailQueue] ${jobStatus === "SENT" ? "发送成功" : jobStatus === "PARTIAL" ? "部分送达" : "已发送但留档失败"}: ${job.id} ${job.subject.slice(0, 60)} (${attachments.length} 个附件)`
       );
-      results.push({ jobId: job.id, status: "SENT", result });
+      results.push({ jobId: job.id, status: jobStatus, result });
     } catch (error) {
       const message = errorMessage(error);
       const failedPermanently =
         error instanceof PermanentEmailSendError || job.attempts >= job.maxAttempts;
 
       if (failedPermanently) {
-        await prisma.emailSendJob.update({
-          where: { id: job.id },
-          data: {
-            status: "FAILED",
-            lastError: message,
-            finishedAt: new Date(),
-          },
+        const completed = await completeWithLease({
+          status: "FAILED",
+          lastError: message,
+          finishedAt: new Date(),
         });
+        if (!completed) continue;
         await createAuditLog({
           action: "email_send",
           targetType: "email_message",
@@ -303,18 +383,23 @@ export async function processEmailSendJobs(limit = 3): Promise<EmailSendJobResul
           adminId: job.adminId ?? undefined,
           source: "CRON",
         }).catch(() => undefined);
+        await notifyEmailSendIncident({
+          jobId: job.id,
+          account: job.account.address,
+          subject: job.subject,
+          kind: "failed",
+          error: message,
+        });
         apiConsole.warn(`[EmailQueue] 发送最终失败: ${job.id} ${message}`);
         results.push({ jobId: job.id, status: "FAILED", error: message });
       } else {
         const nextAttemptAt = new Date(Date.now() + retryDelayMs(job.attempts));
-        await prisma.emailSendJob.update({
-          where: { id: job.id },
-          data: {
-            status: "PENDING",
-            lastError: message,
-            nextAttemptAt,
-          },
+        const completed = await completeWithLease({
+          status: "PENDING",
+          lastError: message,
+          nextAttemptAt,
         });
+        if (!completed) continue;
         apiConsole.warn(
           `[EmailQueue] 发送失败，第 ${job.attempts}/${job.maxAttempts} 次，将在 ${nextAttemptAt.toISOString()} 重试: ${message}`
         );
@@ -356,12 +441,166 @@ export async function retryEmailSendJob(jobId: string): Promise<boolean> {
   return retried.count > 0;
 }
 
+export async function retryPartialEmailSendJob(jobId: string): Promise<boolean> {
+  const job = await prisma.emailSendJob.findUnique({
+    where: { id: jobId },
+    select: {
+      status: true,
+      toAddresses: true,
+      ccAddresses: true,
+      bccAddresses: true,
+      originalToAddresses: true,
+      originalCcAddresses: true,
+      originalBccAddresses: true,
+      rejectedRecipients: true,
+    },
+  });
+  if (!job || job.status !== "PARTIAL") return false;
+
+  const rejected = new Set(
+    toStringArray(job.rejectedRecipients).map((address) => normalizeEmailAddress(address))
+  );
+  if (rejected.size === 0) return false;
+  const onlyRejected = (addresses: Prisma.JsonValue | null) =>
+    toStringArray(addresses).filter((address) => rejected.has(normalizeEmailAddress(address)));
+  const to = onlyRejected(job.toAddresses);
+  const cc = onlyRejected(job.ccAddresses);
+  const bcc = onlyRejected(job.bccAddresses);
+  if (to.length + cc.length + bcc.length === 0) return false;
+
+  const retried = await prisma.emailSendJob.updateMany({
+    where: { id: jobId, status: "PARTIAL" },
+    data: {
+      status: "PENDING",
+      attempts: 0,
+      toAddresses: to,
+      ccAddresses: cc,
+      bccAddresses: bcc,
+      originalToAddresses: (job.originalToAddresses ?? job.toAddresses) as Prisma.InputJsonValue,
+      originalCcAddresses: (job.originalCcAddresses ??
+        job.ccAddresses ??
+        Prisma.JsonNull) as Prisma.InputJsonValue,
+      originalBccAddresses: (job.originalBccAddresses ??
+        job.bccAddresses ??
+        Prisma.JsonNull) as Prisma.InputJsonValue,
+      lastError: null,
+      rejectedRecipients: Prisma.JsonNull,
+      nextAttemptAt: new Date(),
+      startedAt: null,
+      finishedAt: null,
+    },
+  });
+  return retried.count > 0;
+}
+
+export async function repairEmailSendJobPersistence(jobId: string): Promise<boolean> {
+  const job = await prisma.emailSendJob.findUnique({
+    where: { id: jobId },
+    include: { attachments: true, account: true },
+  });
+  if (!job || job.status !== "SENT_UNPERSISTED" || !job.internetMessageId) return false;
+
+  // 先 CAS 抢占修复权，避免并发“修复留档”都创建本地 EmailMessage 副本
+  const claimed = await prisma.emailSendJob.updateMany({
+    where: { id: jobId, status: "SENT_UNPERSISTED" },
+    data: { status: "REPAIRING" },
+  });
+  if (claimed.count === 0) return false;
+  const releaseRepairClaim = async () => {
+    await prisma.emailSendJob
+      .updateMany({
+        where: { id: jobId, status: "REPAIRING" },
+        data: { status: "SENT_UNPERSISTED" },
+      })
+      .catch(() => undefined);
+  };
+
+  try {
+    const attachments: OutgoingAttachment[] = [];
+    for (const attachment of job.attachments) {
+      const content = await readEmailAttachmentBuffer(attachment.storageKey);
+      if (!content) throw new Error(`附件读取失败：${attachment.filename}`);
+      attachments.push({
+        filename: attachment.filename,
+        contentType: attachment.contentType,
+        content,
+      });
+    }
+    const result = await repairSentEmailPersistence(
+      {
+        account: {
+          id: job.account.id,
+          address: job.account.address,
+          displayName: job.account.displayName,
+          username: job.account.username,
+          passwordEnc: job.account.passwordEnc,
+          imapHost: job.account.imapHost,
+          imapPort: job.account.imapPort,
+          imapSecure: job.account.imapSecure,
+          smtpHost: job.account.smtpHost,
+          smtpPort: job.account.smtpPort,
+          smtpSecure: job.account.smtpSecure,
+        },
+        to: toStringArray(job.toAddresses),
+        cc: toStringArray(job.ccAddresses),
+        bcc: toStringArray(job.bccAddresses),
+        subject: job.subject,
+        text: job.textBody ?? "",
+        html: job.htmlBody,
+        addSignature: job.addSignature,
+        inReplyToId: job.inReplyToId,
+        internetMessageId: job.internetMessageId,
+        attachments,
+      },
+      job.internetMessageId
+    );
+    if (!result.persisted) {
+      await releaseRepairClaim();
+      return false;
+    }
+
+    const rejectedRecipients = toStringArray(job.rejectedRecipients);
+    const status = rejectedRecipients.length > 0 ? "PARTIAL" : "SENT";
+    const lastError =
+      rejectedRecipients.length > 0
+        ? `部分收件人被 SMTP 拒绝：${rejectedRecipients.join(", ")}`.slice(0, 2000)
+        : null;
+    const updated = await prisma.emailSendJob.updateMany({
+      where: { id: jobId, status: "REPAIRING" },
+      data: {
+        status,
+        messageId: result.messageId || null,
+        lastError,
+        finishedAt: new Date(),
+      },
+    });
+    if (updated.count === 0) return false;
+    if (status === "SENT") await cleanupJobAttachments(job.id, job.attachments);
+    await createAuditLog({
+      action: "email_send_persistence_repair",
+      targetType: "email_message",
+      targetId: result.messageId || job.id,
+      targetLabel: job.subject.slice(0, 200),
+      detail: { jobId: job.id, account: job.account.address, smtpResent: false },
+      actorType: "ADMIN",
+      actorEmail: job.adminEmail ?? undefined,
+      actorName: job.adminName ?? undefined,
+      adminId: job.adminId ?? undefined,
+      source: "WEB",
+    }).catch(() => undefined);
+    return true;
+  } catch (error) {
+    await releaseRepairClaim();
+    throw error;
+  }
+}
+
 export async function cleanupEmailSendJobs(days = 30): Promise<number> {
   if (days <= 0) return 0;
   const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
   const jobs = await prisma.emailSendJob.findMany({
     where: {
-      status: { in: ["SENT", "FAILED"] },
+      status: { in: ["SENT", "PARTIAL", "SENT_UNPERSISTED", "FAILED"] },
       createdAt: { lt: cutoff },
     },
     select: { id: true, attachments: { select: { storageKey: true } } },

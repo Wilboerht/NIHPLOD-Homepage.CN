@@ -30,6 +30,7 @@ const mockTxRefreshTokenUpdateMany = vi.fn();
 const mockTxOAuthSessionFindMany = vi.fn();
 const mockTxOAuthSessionUpdateMany = vi.fn();
 const mockTxUserConsentUpdateMany = vi.fn();
+const mockTxUserConsentStateDeleteMany = vi.fn();
 const mockTxPointRedemptionUpdateMany = vi.fn();
 const mockTxPointRedemptionFindMany = vi.fn();
 const mockTxSpentImportRowUpdateMany = vi.fn();
@@ -193,6 +194,7 @@ function mockTxSuccess() {
       },
       userConsent: { updateMany: mockTxUserConsentUpdateMany },
       consentEvent: { updateMany: vi.fn().mockResolvedValue({ count: 0 }) },
+      userConsentState: { deleteMany: mockTxUserConsentStateDeleteMany },
       privacyConsent: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
       supportConversation: { deleteMany: vi.fn().mockResolvedValue({ count: 0 }) },
       supportChatAttachment: {
@@ -354,6 +356,10 @@ describe("executeAccountDeletion", () => {
     expect(mockTxUserConsentUpdateMany).toHaveBeenCalledWith({
       where: { userId: "user-1", revokedAt: null },
       data: { revokedAt: expect.any(Date) },
+    });
+    // 当前同意状态表必须随账号注销删除，避免残留 UA/evidence 等 PII
+    expect(mockTxUserConsentStateDeleteMany).toHaveBeenCalledWith({
+      where: { userId: "user-1" },
     });
 
     // 积分兑换单：待履约取消 + 全量清空收货快照 PII

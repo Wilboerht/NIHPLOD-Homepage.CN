@@ -9,6 +9,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import {
+  formatBaComplaintToWecom,
   formatContactToWecom,
   formatJobApplicationToWecom,
   getWecomTargetConfigState,
@@ -335,5 +336,32 @@ describe("WECOM_REDACT_PII", () => {
 
     expect(contact).toContain("13800138000");
     expect(job).toContain("13900139000");
+  });
+
+  it("BA 举报联系方式默认按手机号、邮箱或通用标识脱敏", () => {
+    const phone = formatBaComplaintToWecom({
+      id: "complaint-1",
+      contactInfo: "13800138000",
+      description: "举报",
+      link: "https://example.com/admin/messages",
+    });
+    const email = formatBaComplaintToWecom({
+      id: "complaint-2",
+      contactInfo: "reporter@example.com",
+      description: "举报",
+      link: "https://example.com/admin/messages",
+    });
+    const wechat = formatBaComplaintToWecom({
+      id: "complaint-3",
+      contactInfo: "reporter-wechat",
+      description: "举报",
+      link: "https://example.com/admin/messages",
+    });
+
+    expect(phone).not.toContain("13800138000");
+    expect(email).toContain("re\\*\\*\\*@example\\.com");
+    expect(email).not.toContain("reporter@example.com");
+    expect(wechat).toContain("rep\\*\\*\\*\\*hat");
+    expect(wechat).not.toContain("reporter-wechat");
   });
 });

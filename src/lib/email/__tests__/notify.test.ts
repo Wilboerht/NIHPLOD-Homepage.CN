@@ -37,6 +37,7 @@ describe("notifyNewEmailMessages", () => {
         address: "inbox@example.com",
         notifyEnabled: true,
         notifyTargets: ["main", "ops"],
+        allowedRoles: ["admin", "ops", "support"],
       },
       messages: [message],
     });
@@ -58,6 +59,7 @@ describe("notifyNewEmailMessages", () => {
         address: "inbox@example.com",
         notifyEnabled: true,
         notifyTargets: ["main"],
+        allowedRoles: ["admin", "ops", "support"],
       },
       messages: [message],
     });
@@ -125,6 +127,42 @@ describe("notifyNewEmailMessages", () => {
     );
   });
 
+  it("owner-only 邮箱不向任何企微群泄露邮件摘要", async () => {
+    await notifyNewEmailMessages({
+      account: {
+        id: "account-1",
+        address: "owner@example.com",
+        notifyEnabled: true,
+        notifyTargets: ["main", "ops"],
+        allowedRoles: [],
+      },
+      messages: [message],
+    });
+
+    expect(deliverMock).not.toHaveBeenCalled();
+  });
+
+  it("相同接收时间和数量的不同邮件批次使用不同幂等键", async () => {
+    const account = {
+      id: "account-1",
+      address: "inbox@example.com",
+      notifyEnabled: true,
+      notifyTargets: ["main"],
+      allowedRoles: ["admin"],
+    };
+    await notifyNewEmailMessages({ account, messages: [message] });
+    await notifyNewEmailMessages({
+      account,
+      messages: [{ ...message, id: "message-2", subject: "另一封邮件" }],
+    });
+
+    const keys = deliverMock.mock.calls.map(
+      (call) => (call[0] as { idempotencyKey: string }).idempotencyKey
+    );
+    expect(keys).toHaveLength(2);
+    expect(keys[0]).not.toBe(keys[1]);
+  });
+
   it("escapes WeCom markdown in subject, sender and snippet", async () => {
     await notifyNewEmailMessages({
       account: {
@@ -132,6 +170,7 @@ describe("notifyNewEmailMessages", () => {
         address: "inbox@example.com",
         notifyEnabled: true,
         notifyTargets: ["main"],
+        allowedRoles: ["admin", "ops", "support"],
       },
       messages: [
         {

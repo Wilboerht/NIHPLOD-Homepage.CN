@@ -140,11 +140,16 @@ export async function forceLogoutDevice(params: {
     };
   }
 
+  const revokedAt = new Date();
   await prisma.$transaction(async (tx) => {
     await tx.refreshToken.update({
       where: { id: target.id },
-      data: { revokedAt: new Date(), revokedReason: "force_logout" },
+      data: { revokedAt, revokedReason: "force_logout" },
     });
+    // 只撤销目标设备的 refresh token（及其 OAuthSession）。
+    // 不能更新 User.sessionsInvalidatedAt：该字段是“全设备登出”时间戳，
+    // 会让其他设备的旧 refresh token 一并失效，把单设备下线扩大成全设备下线。
+    // 本地 access token 无设备 sid，无法按设备精确撤销，最多在短 TTL 内自然过期。
     if (target.clientId) {
       await tx.oAuthSession.updateMany({
         where: target.oauthSessionId

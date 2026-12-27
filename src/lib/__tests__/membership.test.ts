@@ -14,6 +14,9 @@ import {
   LEVEL_THRESHOLDS,
   MEMBERSHIP_LEVELS,
   POINT_REDEEM_RATES,
+  levelDisplay,
+  levelMeta,
+  normalizeMembershipLevel,
 } from "@/lib/membership";
 
 describe("LEVEL_DEFAULT_BENEFITS 等级权益", () => {
@@ -113,5 +116,14 @@ describe("BIRTHDAY_POINTS 生日积分", () => {
     expect(BIRTHDAY_POINTS.SILVER).toBe(50);
     expect(BIRTHDAY_POINTS.GOLD).toBe(100);
     expect(BIRTHDAY_POINTS.DIAMOND).toBe(200);
+  });
+});
+
+describe("历史等级 ADVANCED 归一化", () => {
+  it("ADVANCED 等价 GOLD，展示与权限计算都不落回普通会员", () => {
+    expect(normalizeMembershipLevel("ADVANCED")).toBe("GOLD");
+    expect(levelDisplay("ADVANCED")).toBe("金卡会员");
+    expect(levelMeta("ADVANCED").label).toBe("金卡会员");
+    expect(normalizeMembershipLevel("UNKNOWN")).toBeNull();
   });
 });

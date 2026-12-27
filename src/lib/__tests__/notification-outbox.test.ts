@@ -3,15 +3,20 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const mockCreate = vi.fn();
 const mockUpdateMany = vi.fn();
 const mockQueryRaw = vi.fn();
+const mockExecuteRaw = vi.fn();
+const mockDeleteMany = vi.fn();
+const mockFindUnique = vi.fn();
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
     notificationOutbox: {
       create: (...args: unknown[]) => mockCreate(...args),
+      findUnique: (...args: unknown[]) => mockFindUnique(...args),
       updateMany: (...args: unknown[]) => mockUpdateMany(...args),
-      deleteMany: vi.fn().mockResolvedValue({ count: 0 }),
+      deleteMany: (...args: unknown[]) => mockDeleteMany(...args),
     },
     $queryRaw: (...args: unknown[]) => mockQueryRaw(...args),
+    $executeRaw: (...args: unknown[]) => mockExecuteRaw(...args),
   },
 }));
 
@@ -25,6 +30,7 @@ vi.mock("@/lib/logger", () => ({
 }));
 
 import {
+  cleanupNotificationOutbox,
   discardNotificationOutbox,
   enqueueNotification,
   processNotificationOutbox,
@@ -35,8 +41,16 @@ describe("notification outbox", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockCreate.mockResolvedValue({ id: "outbox-1" });
+    mockFindUnique.mockResolvedValue({
+      idempotencyKey: "event-1",
+      channel: "WECOM",
+      eventType: "alert_notification",
+      payload: { target: "alerts" },
+    });
+    mockDeleteMany.mockResolvedValue({ count: 1 });
     mockUpdateMany.mockResolvedValue({ count: 1 });
     mockQueryRaw.mockResolvedValue([]);
+    mockExecuteRaw.mockResolvedValue(0);
     mockDispatch.mockResolvedValue({ ok: true });
   });
 
@@ -65,6 +79,7 @@ describe("notification outbox", () => {
     mockQueryRaw.mockResolvedValue([
       {
         id: "outbox-1",
+        idempotencyKey: "event:1",
         channel: "SMS",
         eventType: "test",
         userId: "user-1",
@@ -91,6 +106,7 @@ describe("notification outbox", () => {
     mockQueryRaw.mockResolvedValue([
       {
         id: "outbox-1",
+        idempotencyKey: "event:1",
         channel: "SMS",
         eventType: "test",
         userId: "user-1",
@@ -120,6 +136,7 @@ describe("notification outbox", () => {
     mockQueryRaw.mockResolvedValue([
       {
         id: "outbox-contact",
+        idempotencyKey: "contact:1",
         channel: "WECOM",
         eventType: "contact_message",
         userId: null,
@@ -146,6 +163,7 @@ describe("notification outbox", () => {
     mockQueryRaw.mockResolvedValue([
       {
         id: "outbox-job",
+        idempotencyKey: "job:1",
         channel: "WECOM",
         eventType: "job_application",
         userId: null,
@@ -172,6 +190,7 @@ describe("notification outbox", () => {
     mockQueryRaw.mockResolvedValue([
       {
         id: "outbox-crash",
+        idempotencyKey: "crash:1",
         channel: "WECOM",
         eventType: "test",
         userId: null,
@@ -188,6 +207,80 @@ describe("notification outbox", () => {
 
     expect(stats.failed).toBe(1);
     expect(stats.dead).toBe(1);
+  });
+
+  it("outbox.dead 告警自身成为死信时不再触发新的死信告警", async () => {
+    mockQueryRaw.mockResolvedValue([
+      {
+        id: "outbox-meta-alert",
+        idempotencyKey: "alert:meta",
+        channel: "WECOM",
+        eventType: "alert_notification",
+        userId: null,
+        recipient: null,
+        templateKey: null,
+        payload: { content: "dead", eventKey: "outbox.dead", target: "alerts" },
+        attempts: 6,
+        maxAttempts: 6,
+      },
+    ]);
+    mockDispatch.mockResolvedValue({ ok: false, retryable: true, error: "network" });
+
+    const stats = await processNotificationOutbox();
+
+    expect(stats).toMatchObject({ dead: 1, alertableDead: 0 });
+  });
+
+  it("临时静音延迟投递且返还本次重试额度", async () => {
+    const deferredUntil = new Date(Date.now() + 60_000);
+    mockQueryRaw.mockResolvedValue([
+      {
+        id: "outbox-muted",
+        idempotencyKey: "muted:1",
+        channel: "WECOM",
+        eventType: "alert_notification",
+        userId: null,
+        recipient: null,
+        templateKey: null,
+        payload: { content: "muted", eventKey: "approval.requested", target: "main" },
+        attempts: 2,
+        maxAttempts: 6,
+      },
+    ]);
+    mockDispatch.mockResolvedValue({ ok: false, deferredUntil });
+
+    const stats = await processNotificationOutbox();
+
+    expect(stats).toMatchObject({ deferred: 1, retried: 0, dead: 0 });
+    expect(mockUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: "outbox-muted" }),
+        data: expect.objectContaining({
+          status: "PENDING",
+          attempts: { decrement: 1 },
+          nextAttemptAt: deferredUntil,
+        }),
+      })
+    );
+  });
+
+  it("敏感通知和普通通知使用不同的保留期", async () => {
+    const count = await cleanupNotificationOutbox(180, 7);
+
+    expect(count).toBe(2);
+    expect(mockDeleteMany).toHaveBeenCalledTimes(2);
+    // 敏感保留：渠道 SMS 或敏感事件合集；短信按 channel 兜底，不再只依赖 eventType
+    expect(mockDeleteMany.mock.calls[0][0].where.OR).toEqual(
+      expect.arrayContaining([
+        { channel: "SMS" },
+        { eventType: { in: expect.arrayContaining(["skin_report_ready"]) } },
+      ])
+    );
+    expect(mockDeleteMany.mock.calls[1][0].where.eventType.notIn).toContain("skin_report_ready");
+    expect(mockDeleteMany.mock.calls[1][0].where.eventType.notIn).toContain("email_received");
+    expect(mockDeleteMany.mock.calls[1][0].where.channel).toEqual({ not: "SMS" });
+    // 投影清理只删除超过保留期且无 Outbox/无告警审计引用的孤立行（长期投影保留）
+    expect(mockExecuteRaw).toHaveBeenCalledTimes(1);
   });
 
   it("重试/丢弃只允许终态", async () => {

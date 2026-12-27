@@ -16,13 +16,15 @@ import { recordAlertDeliveryFailure, recordAlertSent } from "./notification-audi
 
 /** 响应返回后执行；非请求上下文（cron/测试）直接 fire-and-forget */
 export function runAfterResponse(task: () => Promise<void>, context = "告警"): void {
-  const run = () => {
-    void task().catch((error) => apiConsole.warn(`[${context}] 异步任务异常:`, error));
-  };
+  // 必须把 Promise 返回给 after()，否则 Serverless/函数冻结时后台任务不会被等待
+  const run = () =>
+    task().catch((error) => {
+      apiConsole.warn(`[${context}] 异步任务异常:`, error);
+    });
   try {
     after(run);
   } catch {
-    run();
+    void run();
   }
 }
 

@@ -619,42 +619,6 @@ function AdminApplicationsContent() {
     });
   };
 
-  const reloadDetail = async (id: string) => {
-    const isLatest = takeLatestDetail();
-    try {
-      const detail = await apiGet<Application>(`/api/admin/applications/${id}`);
-      if (!isLatest() || detailIdRef.current !== id) return;
-      applyDetailState(detail);
-    } catch {
-      // 静默失败：下一次打开详情会重新拉取
-    }
-  };
-
-  const autoMarkReviewed = async (application: Application) => {
-    try {
-      const updated = await apiPatch<Application>(`/api/admin/applications/${application.id}`, {
-        status: "reviewed",
-        expectedStatus: application.status,
-        expectedUpdatedAt: application.updatedAt,
-      });
-      window.dispatchEvent(new Event("admin:nav-counts-refresh"));
-      setDetailApplication((prev) =>
-        prev && prev.id === application.id
-          ? { ...prev, status: "reviewed", updatedAt: updated.updatedAt ?? prev.updatedAt }
-          : prev
-      );
-      refreshApplications();
-    } catch (err) {
-      if (err instanceof ApiError && err.code === "STATUS_CONFLICT") {
-        // 其他管理员已改状态：不要覆盖，拉取最新详情
-        showError("该申请状态已被其他管理员更新");
-        refreshApplications();
-        await reloadDetail(application.id);
-      }
-      // 自动标记失败不打断查看流程
-    }
-  };
-
   const closeDetail = () => {
     // 使仍在飞行中的详情请求失效，避免关闭后又被写回
     takeLatestDetail();
@@ -678,10 +642,7 @@ function AdminApplicationsContent() {
       const detail = await apiGet<Application>(`/api/admin/applications/${application.id}`);
       if (!isLatest()) return;
       applyDetailState(detail);
-      // 自动标记为已查看（需要 applications:write，异步更新详情状态）
-      if (detail.status === "pending" && canWrite) {
-        void autoMarkReviewed(detail);
-      }
+      // 仅查看详情不改变候选人状态：待处理 → 初筛通过必须由 HR 明确操作
     } catch (err) {
       if (!isLatest()) return;
       closeDetail();

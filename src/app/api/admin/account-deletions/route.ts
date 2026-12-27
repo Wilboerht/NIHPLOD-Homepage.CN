@@ -250,7 +250,8 @@ export async function POST(request: NextRequest) {
       actorEmail: admin.email,
       actorName: admin.name,
       actorRole: admin.role,
-      authMethod: "session",
+      authMethod: "step_up",
+      sessionJti: admin.jti ?? null,
       adminId: admin.id,
       request,
     });

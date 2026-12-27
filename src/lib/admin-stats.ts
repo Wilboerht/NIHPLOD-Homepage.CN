@@ -141,25 +141,51 @@ export async function getAdminBaseStats(
   const dateKey = getUtc8DateKey();
   const canReadMessages = hasAdminPermission(admin, "messages:read");
   const canReadEmail = hasAdminPermission(admin, "email:read");
+  const canReadNotifications = hasAdminPermission(admin, "notifications:read");
+  const emailAccountRoleScope = admin.role === "owner" ? {} : { allowedRoles: { has: admin.role } };
 
-  const [base, recentMessages, approvals, baPendingComplaints, emailSyncFailures] =
-    await Promise.all([
-      getCachedBaseStats(dateKey),
-      canReadMessages ? getCachedRecentMessages(dateKey) : Promise.resolve(undefined),
-      getApprovalCounts(admin),
-      getAdminBaPendingComplaints(admin),
-      // 邮件同步异常数量很小，实时查询，避免跟随 5 分钟缓存导致仪表盘告警滞后
-      canReadEmail
-        ? prisma.emailAccount.count({
+  const [
+    base,
+    recentMessages,
+    approvals,
+    baPendingComplaints,
+    emailSyncFailures,
+    notificationFailures,
+    emailSendFailures,
+  ] = await Promise.all([
+    getCachedBaseStats(dateKey),
+    canReadMessages ? getCachedRecentMessages(dateKey) : Promise.resolve(undefined),
+    getApprovalCounts(admin),
+    getAdminBaPendingComplaints(admin),
+    // 邮件同步异常数量很小，实时查询，避免跟随 5 分钟缓存导致仪表盘告警滞后
+    canReadEmail
+      ? prisma.emailAccount.count({
+          where: {
+            AND: [getEmailSyncAlertWhere(), emailAccountRoleScope],
+          },
+        })
+      : Promise.resolve(undefined),
+    canReadNotifications
+      ? Promise.all([
+          prisma.notificationOutbox.count({ where: { status: "DEAD" } }),
+          prisma.notificationOutbox.count({
             where: {
-              AND: [
-                getEmailSyncAlertWhere(),
-                admin.role === "owner" ? {} : { allowedRoles: { has: admin.role } },
-              ],
+              status: { in: ["PENDING", "SENDING"] },
+              createdAt: { lt: new Date(Date.now() - 30 * 60 * 1000) },
+              nextAttemptAt: { lte: new Date() },
             },
-          })
-        : Promise.resolve(undefined),
-    ]);
+          }),
+        ]).then(([dead, stale]) => dead + stale)
+      : Promise.resolve(undefined),
+    canReadEmail
+      ? prisma.emailSendJob.count({
+          where: {
+            status: { in: ["FAILED", "PARTIAL", "SENT_UNPERSISTED"] },
+            account: emailAccountRoleScope,
+          },
+        })
+      : Promise.resolve(undefined),
+  ]);
 
   const data = buildAdminBaseStatsData(admin, base, recentMessages);
   if (approvals.pendingApprovals !== undefined) {
@@ -170,6 +196,12 @@ export async function getAdminBaseStats(
   }
   if (baPendingComplaints !== undefined) {
     data.pendingBaComplaints = baPendingComplaints;
+  }
+  if (notificationFailures !== undefined) {
+    data.notificationFailures = notificationFailures;
+  }
+  if (emailSendFailures !== undefined) {
+    data.emailSendFailures = emailSendFailures;
   }
   if (emailSyncFailures !== undefined) {
     data.emailSyncFailures = emailSyncFailures;

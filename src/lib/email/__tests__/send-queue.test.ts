@@ -12,7 +12,9 @@ const mocks = vi.hoisted(() => ({
   deleteObject: vi.fn(),
   readAttachment: vi.fn(),
   sendEmail: vi.fn(),
+  repairPersistence: vi.fn(),
   audit: vi.fn(),
+  notify: vi.fn(),
   info: vi.fn(),
   warn: vi.fn(),
   error: vi.fn(),
@@ -44,9 +46,11 @@ vi.mock("@/lib/email/attachments", () => ({
 vi.mock("@/lib/email/smtp-send", () => ({
   createEmailMessageId: () => "<preset@nihplod.cn>",
   sendEmailMessage: mocks.sendEmail,
+  repairSentEmailPersistence: mocks.repairPersistence,
 }));
 
 vi.mock("@/lib/audit", () => ({ createAuditLog: mocks.audit }));
+vi.mock("@/lib/alert-notify", () => ({ notifyWithCooldownAsync: mocks.notify }));
 vi.mock("@/lib/logger", () => ({
   apiConsole: { info: mocks.info, warn: mocks.warn, error: mocks.error },
 }));
@@ -56,7 +60,9 @@ import {
   cleanupEmailSendJobs,
   enqueueEmailSendJob,
   processEmailSendJobs,
+  repairEmailSendJobPersistence,
   retryEmailSendJob,
+  retryPartialEmailSendJob,
 } from "@/lib/email/send-queue";
 
 const baseJob = {
@@ -108,6 +114,12 @@ describe("email send queue", () => {
     mocks.jobCreate.mockResolvedValue({ id: "job-1" });
     mocks.storeAttachment.mockResolvedValue({ storageKey: "private-local:test/a.pdf" });
     mocks.audit.mockResolvedValue(true);
+    mocks.notify.mockResolvedValue(undefined);
+    mocks.repairPersistence.mockResolvedValue({
+      messageId: "message-repaired",
+      internetMessageId: "<preset@nihplod.cn>",
+      persisted: true,
+    });
     mocks.attachmentDeleteMany.mockResolvedValue({ count: 1 });
     mocks.jobUpdate.mockResolvedValue({});
     mocks.jobDeleteMany.mockResolvedValue({ count: 1 });
@@ -208,6 +220,38 @@ describe("email send queue", () => {
     );
   });
 
+  it("marks partial delivery visible and emits an incident without retrying accepted recipients", async () => {
+    mocks.jobUpdateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
+    mocks.jobFindMany.mockResolvedValue([{ id: "job-1" }]);
+    mocks.jobFindUnique.mockResolvedValue(baseJob);
+    mocks.readAttachment.mockResolvedValue(Buffer.from("abc"));
+    mocks.sendEmail.mockResolvedValue({
+      messageId: "message-1",
+      internetMessageId: "<sent@nihplod.cn>",
+      rejectedRecipients: ["blocked@example.com"],
+    });
+
+    const results = await processEmailSendJobs(1);
+
+    expect(results).toEqual([expect.objectContaining({ jobId: "job-1", status: "PARTIAL" })]);
+    expect(mocks.jobUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: "PARTIAL",
+          lastError: expect.stringContaining("blocked@example.com"),
+        }),
+      })
+    );
+    expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ outcome: "PARTIAL" }));
+    expect(mocks.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ eventKey: "email.send_failed", title: "邮件仅部分送达" })
+    );
+    const alertText = mocks.notify.mock.calls[0][0].lines.join("\n") as string;
+    expect(alertText).not.toContain("blocked@example.com");
+    expect(alertText).toContain("bl***@example.com");
+    expect(mocks.deleteObject).not.toHaveBeenCalled();
+  });
+
   it("schedules a retry after a transient failure", async () => {
     mocks.jobUpdateMany.mockResolvedValueOnce({ count: 0 }).mockResolvedValueOnce({ count: 1 });
     mocks.jobFindMany.mockResolvedValue([{ id: "job-1" }]);
@@ -241,6 +285,9 @@ describe("email send queue", () => {
     );
     expect(mocks.deleteObject).not.toHaveBeenCalled();
     expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ outcome: "FAILURE" }));
+    expect(mocks.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ eventKey: "email.send_failed", title: "邮件发送最终失败" })
+    );
   });
 
   it("marks the job sent even when SMTP succeeded but local persistence failed", async () => {
@@ -256,11 +303,16 @@ describe("email send queue", () => {
 
     const results = await processEmailSendJobs(1);
 
-    expect(results).toEqual([expect.objectContaining({ jobId: "job-1", status: "SENT" })]);
+    expect(results).toEqual([
+      expect.objectContaining({ jobId: "job-1", status: "SENT_UNPERSISTED" }),
+    ]);
     expect(mocks.jobUpdate).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ status: "SENT", messageId: null }),
+        data: expect.objectContaining({ status: "SENT_UNPERSISTED", messageId: null }),
       })
+    );
+    expect(mocks.notify).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "邮件已发送但本地留档失败" })
     );
     expect(mocks.audit).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -294,6 +346,48 @@ describe("email send queue", () => {
         lastError: null,
       }),
     });
+  });
+
+  it("部分送达只向被拒绝收件人补发并排除已接受地址", async () => {
+    mocks.jobFindUnique.mockResolvedValue({
+      status: "PARTIAL",
+      toAddresses: ["accepted@example.com", "blocked@example.com"],
+      ccAddresses: ["cc-blocked@example.com"],
+      bccAddresses: ["accepted-bcc@example.com"],
+      rejectedRecipients: ["blocked@example.com", "cc-blocked@example.com"],
+    });
+    mocks.jobUpdateMany.mockResolvedValue({ count: 1 });
+
+    await expect(retryPartialEmailSendJob("job-1")).resolves.toBe(true);
+    expect(mocks.jobUpdateMany).toHaveBeenCalledWith({
+      where: { id: "job-1", status: "PARTIAL" },
+      data: expect.objectContaining({
+        status: "PENDING",
+        toAddresses: ["blocked@example.com"],
+        ccAddresses: ["cc-blocked@example.com"],
+        bccAddresses: [],
+        attempts: 0,
+      }),
+    });
+  });
+
+  it("留档失败只重建本地记录，不再次调用 SMTP", async () => {
+    mocks.jobFindUnique.mockResolvedValue({ ...baseJob, status: "SENT_UNPERSISTED" });
+    mocks.readAttachment.mockResolvedValue(Buffer.from("abc"));
+    mocks.jobUpdateMany.mockResolvedValue({ count: 1 });
+
+    await expect(repairEmailSendJobPersistence("job-1")).resolves.toBe(true);
+    expect(mocks.repairPersistence).toHaveBeenCalledTimes(1);
+    expect(mocks.sendEmail).not.toHaveBeenCalled();
+    expect(mocks.jobUpdateMany).toHaveBeenCalledWith({
+      where: { id: "job-1", status: "SENT_UNPERSISTED" },
+      data: { status: "REPAIRING" },
+    });
+    expect(mocks.jobUpdateMany).toHaveBeenLastCalledWith({
+      where: { id: "job-1", status: "REPAIRING" },
+      data: expect.objectContaining({ status: "SENT", messageId: "message-repaired" }),
+    });
+    expect(mocks.deleteObject).toHaveBeenCalledWith("private-local:test/a.pdf");
   });
 
   it("cleans terminal jobs and their stored attachments", async () => {

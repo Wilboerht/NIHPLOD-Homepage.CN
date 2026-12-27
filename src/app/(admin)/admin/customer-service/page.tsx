@@ -423,6 +423,8 @@ function AdminCustomerServiceContent() {
   const [selectedId, setSelectedId] = useState<string | null>(
     () => searchParams.get("conversation") || null
   );
+  // 首次通过 URL 深链打开的会话：即使不在当前筛选页内也应保持选中，直到用户主动切换
+  const initialUrlConversationRef = useRef<string | null>(searchParams.get("conversation") || null);
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState(false);
@@ -444,6 +446,13 @@ function AdminCustomerServiceContent() {
   const [productLoading, setProductLoading] = useState(false);
   const [productError, setProductError] = useState("");
   const productSearchSeqRef = useRef(0);
+  // 已输入文字、待发送附件或已选商品卡都算草稿：列表刷新/筛选变化时不得自动切走当前会话
+  const composerDraftRef = useRef(false);
+  useEffect(() => {
+    composerDraftRef.current = Boolean(
+      reply.trim() || pendingAttachment || selectedProducts.length > 0
+    );
+  }, [reply, pendingAttachment, selectedProducts]);
 
   const [profile, setProfile] = useState<AdvisorProfilePayload | null>(null);
   const [profileLoading, setProfileLoading] = useState(false);
@@ -719,14 +728,14 @@ function AdminCustomerServiceContent() {
         const current = selectedIdRef.current;
         const keepsCurrent =
           current && data.items.some((item) => item.id === current) ? current : null;
-        const isDesktop =
-          typeof window !== "undefined" &&
-          typeof window.matchMedia === "function" &&
-          window.matchMedia("(min-width: 1280px)").matches;
-        // 草稿/发送中不因筛选或分页变化自动切走当前会话，避免打断客服输入。
-        const keepForDraft = Boolean(current && replyRef.current.trim());
-        const next =
-          keepsCurrent ?? (keepForDraft ? current : isDesktop ? (data.items[0]?.id ?? null) : null);
+        // 草稿/附件/链接深链选中的会话不因筛选或翻页变化自动带走，避免吞掉客服输入。
+        // 不再在桌面端自动选中第一条会话：自动选中会触发 markRead 清空共享未读，
+        // 必须由客服明确点击会话或深链进入后再标记已读。
+        const keepForDraft = Boolean(
+          current && (composerDraftRef.current || replyRef.current.trim())
+        );
+        const keepDeepLinked = Boolean(current && current === initialUrlConversationRef.current);
+        const next = keepsCurrent ?? (keepForDraft || keepDeepLinked ? current : null);
         if (next !== current) {
           selectedIdRef.current = next;
           setSelectedId(next);
@@ -760,6 +769,7 @@ function AdminCustomerServiceContent() {
 
   const markReadUpTo = useCallback(
     (conversationId: string, messageId: string | null, fromMessageId?: string | null) => {
+      if (!canWrite) return;
       if (!messageId || readInFlightRef.current) return;
       const readKey = `${fromMessageId ?? ""}:${messageId}`;
       if (lastMarkedReadMessageIdRef.current === readKey) return;
@@ -791,7 +801,7 @@ function AdminCustomerServiceContent() {
           readInFlightRef.current = false;
         });
     },
-    [refreshNavCounts]
+    [canWrite, refreshNavCounts]
   );
 
   const fetchDetail = useCallback(
@@ -833,6 +843,7 @@ function AdminCustomerServiceContent() {
         const firstLoaded = data.messages[0];
         if (
           lastIncoming &&
+          data.actions.canReply &&
           data.conversation.adminUnreadCount > 0 &&
           (options.before ||
             !options.silent ||
@@ -1108,6 +1119,7 @@ function AdminCustomerServiceContent() {
         markCurrentReadOnce();
         return;
       }
+      initialUrlConversationRef.current = null;
       selectedIdRef.current = id;
       setSelectedId(id);
       setConversationParam(id);
@@ -1116,6 +1128,7 @@ function AdminCustomerServiceContent() {
   );
 
   const leaveConversation = useCallback(() => {
+    initialUrlConversationRef.current = null;
     selectedIdRef.current = null;
     setSelectedId(null);
     setConversationParam(null);
@@ -1173,7 +1186,14 @@ function AdminCustomerServiceContent() {
   const sendReply = async () => {
     if (!detail || sending) return;
     if (!detail.actions.canReply) {
-      showError("人工专属护肤顾问为钻石卡权益，当前会话不可人工回复");
+      const assignedToOther =
+        detail.conversation.assignedAdminId &&
+        detail.conversation.assignedAdminId !== currentAdminId;
+      showError(
+        assignedToOther
+          ? "该会话由其他客服接待中，当前不可回复"
+          : "当前会话不可人工回复（会员等级不支持或已由其他客服处理）"
+      );
       return;
     }
     const attachmentId = pendingAttachment?.id ?? null;
@@ -1435,6 +1455,22 @@ function AdminCustomerServiceContent() {
       await loadQuickReplies();
     } catch (error) {
       showError(error instanceof Error ? error.message : "保存快捷回复失败");
+    } finally {
+      setQuickReplySaving(false);
+    }
+  };
+
+  const toggleQuickReply = async (item: SupportQuickReplyItem) => {
+    if (quickReplySaving) return;
+    setQuickReplySaving(true);
+    try {
+      await apiPatch(`/api/admin/customer-service/quick-replies/${item.id}`, {
+        enabled: !item.enabled,
+      });
+      success(item.enabled ? "快捷回复已停用" : "快捷回复已启用");
+      await loadQuickReplies();
+    } catch (error) {
+      showError(error instanceof Error ? error.message : "更新快捷回复失败");
     } finally {
       setQuickReplySaving(false);
     }
@@ -2381,7 +2417,10 @@ function AdminCustomerServiceContent() {
                   <p className="text-xs text-ink-muted">当前账号没有客服会话回复权限。</p>
                 ) : !detail.actions.canReply ? (
                   <p className="text-xs text-ink-muted">
-                    当前会话不可人工回复：人工专属护肤顾问为钻石卡权益。
+                    {detail.conversation.assignedAdminId &&
+                    detail.conversation.assignedAdminId !== currentAdminId
+                      ? "该会话由其他客服接待中，当前账号不可回复。如需协作请先转接。"
+                      : "当前会话不可人工回复（会员等级不支持人工服务或已由其他客服处理）。"}
                   </p>
                 ) : (
                   <PanelCard
@@ -2523,7 +2562,6 @@ function AdminCustomerServiceContent() {
                           items={[
                             ...quickReplies
                               .filter((item) => item.enabled)
-                              .slice(0, 20)
                               .map((item) => ({
                                 label: item.title,
                                 onClick: () => insertQuickReply(item.content),
@@ -2787,6 +2825,14 @@ function AdminCustomerServiceContent() {
                     <div className="flex shrink-0 gap-1">
                       <Button size="sm" variant="ghost" onClick={() => startEditQuickReply(item)}>
                         编辑
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        disabled={quickReplySaving}
+                        onClick={() => void toggleQuickReply(item)}
+                      >
+                        {item.enabled ? "停用" : "启用"}
                       </Button>
                       <Button
                         size="sm"

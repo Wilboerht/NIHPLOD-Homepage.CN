@@ -14,6 +14,10 @@ import type { NotificationChannel } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
 import {
+  initializeNotificationDelivery,
+  updateNotificationDelivery,
+} from "@/lib/notification-delivery";
+import {
   dispatchNotificationOutbox,
   type NotificationOutboxJob,
   type NotificationSendResult,
@@ -29,6 +33,7 @@ export interface EnqueueNotificationInput {
   templateKey?: string | null;
   aggregateType?: string | null;
   aggregateId?: string | null;
+  deliveryGroupKey?: string;
   maxAttempts?: number;
 }
 
@@ -51,33 +56,62 @@ export async function enqueueNotificationWithResult(
     if (process.env.NODE_ENV === "test") return { id: "", created: false };
     throw new Error("NOTIFICATION_OUTBOX_UNAVAILABLE");
   }
-  try {
-    const row = await client.notificationOutbox.create({
-      data: {
-        idempotencyKey: input.idempotencyKey,
-        channel: input.channel,
-        eventType: input.eventType,
-        userId: input.userId ?? null,
-        recipient: input.recipient,
-        templateKey: input.templateKey ?? null,
-        payload: input.payload,
-        aggregateType: input.aggregateType ?? null,
-        aggregateId: input.aggregateId ?? null,
-        maxAttempts: input.maxAttempts ?? 6,
-      },
-      select: { id: true },
-    });
-    return { id: row.id, created: true };
-  } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
-      const existing = await client.notificationOutbox.findUnique({
+  const projectionInput = {
+    idempotencyKey: input.idempotencyKey,
+    groupKey: input.deliveryGroupKey ?? input.idempotencyKey,
+    channel: input.channel,
+    eventType: input.eventType,
+  };
+  const outboxData = {
+    idempotencyKey: input.idempotencyKey,
+    channel: input.channel,
+    eventType: input.eventType,
+    userId: input.userId ?? null,
+    ...(input.recipient !== undefined ? { recipient: input.recipient } : {}),
+    templateKey: input.templateKey ?? null,
+    payload: input.payload,
+    aggregateType: input.aggregateType ?? null,
+    aggregateId: input.aggregateId ?? null,
+    maxAttempts: input.maxAttempts ?? 6,
+  };
+
+  const insertOutboxIfMissing = async (
+    target: Tx | typeof prisma
+  ): Promise<EnqueueNotificationResult> => {
+    // createMany + skipDuplicates 在 PostgreSQL 走 INSERT ... ON CONFLICT DO NOTHING，
+    // 不会像 create() 撞唯一键那样中止外层事务，可安全用于业务事务内入队。
+    if (
+      typeof target.notificationOutbox.createMany === "function" &&
+      typeof target.notificationOutbox.findUnique === "function"
+    ) {
+      const created = await target.notificationOutbox.createMany({
+        data: [outboxData],
+        skipDuplicates: true,
+      });
+      const existing = await target.notificationOutbox.findUnique({
         where: { idempotencyKey: input.idempotencyKey },
         select: { id: true },
       });
-      if (existing) return { id: existing.id, created: false };
+      if (!existing) throw new Error("NOTIFICATION_OUTBOX_CREATE_FAILED");
+      return { id: existing.id, created: created.count > 0 };
     }
-    throw error;
+    const row = await target.notificationOutbox.create({
+      data: outboxData,
+      select: { id: true },
+    });
+    return { id: row.id, created: true };
+  };
+
+  // 事务内只写 Outbox 主记录：任何投影语句失败都会让 PostgreSQL 事务进入 aborted，
+  // 无法用 try/catch 挽救，因此事务内不写投影，等 worker 首次更新/事务提交后补写。
+  if (tx) {
+    return insertOutboxIfMissing(tx);
   }
+
+  const result = await insertOutboxIfMissing(prisma);
+  // 事务外初始化投影；失败已被 initialize 内部吞掉，Outbox 已提交不受影响
+  await initializeNotificationDelivery(projectionInput, prisma);
+  return result;
 }
 
 /** 兼容入口：返回 id；重复 idempotencyKey 返回已有记录。 */
@@ -90,6 +124,7 @@ export async function enqueueNotification(
 
 interface ClaimedRow {
   id: string;
+  idempotencyKey: string;
   channel: NotificationChannel;
   eventType: string;
   userId: string | null;
@@ -128,18 +163,22 @@ async function claimBatch(limit: number): Promise<{ rows: ClaimedRow[]; leaseTok
       LIMIT ${limit}
       FOR UPDATE SKIP LOCKED
     )
-    RETURNING "id", "channel", "eventType", "userId", "recipient", "templateKey",
+    RETURNING "id", "idempotencyKey", "channel", "eventType", "userId", "recipient", "templateKey",
               "payload", "attempts", "maxAttempts"
   `;
   return { rows, leaseToken };
 }
 
 function terminalPiiScrub(row: ClaimedRow): Record<string, unknown> {
-  // 注销回执只需要手机号完成一次发送；终态立即脱敏，避免明文手机号保留 180 天
-  return row.eventType === "account_deleted" ? { recipient: Prisma.JsonNull, payload: {} } : {};
+  // SMS 终态（DEAD/SKIPPED）同样可能携带明文手机号与安全通知正文；没有手机号也无法重试，
+  // 必须立即脱敏。account_deleted 回执沿用同等策略。
+  if (row.channel === "SMS" || row.eventType === "account_deleted") {
+    return { recipient: Prisma.JsonNull, payload: {} };
+  }
+  return {};
 }
 
-/** 发送成功后立即清空 payload 的事件：这些通知含手机号/留言全文/订单信息，缩短 PII 副本留存 */
+/** 敏感事件：SENT 后清正文；同时使用更短的保留期 */
 const SENT_PAYLOAD_SCRUB_EVENTS = new Set([
   "contact_message",
   "job_application",
@@ -151,10 +190,24 @@ const SENT_PAYLOAD_SCRUB_EVENTS = new Set([
   "redemption_status",
   "redemption_shipped",
   "support_advisor_reply",
+  "skin_report_ready",
+  "skin_retest_reminder",
+  "lifecycle_day1",
+  "lifecycle_day3",
+  "lifecycle_day7",
+  "season_change",
   // 告警/审批/BA 通知同样可能含手机号、邮箱、举报联系方式；发送成功后立即清空
   "alert_notification",
   "approval_notification",
   "ba_complaint",
+  "ba_certificate",
+  "email_received",
+  "security_action",
+  "password_changed",
+  "phone_changed",
+  "admin_password_reset",
+  "account_deletion_reminder",
+  "account_deleted",
 ]);
 
 function successPiiScrub(row: ClaimedRow): Record<string, unknown> {
@@ -165,8 +218,22 @@ function successPiiScrub(row: ClaimedRow): Record<string, unknown> {
   return terminalPiiScrub(row);
 }
 
-async function finishSuccess(row: ClaimedRow, leaseToken: string, result: NotificationSendResult) {
-  await prisma.notificationOutbox.updateMany({
+function deliveryGroupKey(row: Pick<ClaimedRow, "idempotencyKey" | "channel" | "payload">): string {
+  if (row.channel === "WECOM" && row.payload && typeof row.payload === "object") {
+    const target = (row.payload as Record<string, unknown>).target;
+    if (typeof target === "string" && row.idempotencyKey.endsWith(`:${target}`)) {
+      return row.idempotencyKey.slice(0, -target.length - 1);
+    }
+  }
+  return row.idempotencyKey;
+}
+
+async function finishSuccess(
+  row: ClaimedRow,
+  leaseToken: string,
+  result: NotificationSendResult
+): Promise<boolean> {
+  const updated = await prisma.notificationOutbox.updateMany({
     where: { id: row.id, status: "SENDING", leaseToken },
     data: {
       status: "SENT",
@@ -178,13 +245,53 @@ async function finishSuccess(row: ClaimedRow, leaseToken: string, result: Notifi
       ...successPiiScrub(row),
     },
   });
+  if (updated.count === 0) {
+    apiConsole.warn("[NotificationOutbox] 租约已失效，跳过成功投影更新", { id: row.id });
+    return false;
+  }
+  await updateNotificationDelivery({
+    idempotencyKey: row.idempotencyKey,
+    groupKey: deliveryGroupKey(row),
+    channel: row.channel,
+    eventType: row.eventType,
+    status: "SENT",
+    lastError: null,
+  });
+  return true;
 }
 
 async function finishFailure(
   row: ClaimedRow,
   leaseToken: string,
   result: NotificationSendResult
-): Promise<"PENDING" | "DEAD" | "SKIPPED"> {
+): Promise<"PENDING" | "DEAD" | "SKIPPED" | null> {
+  if (result.deferredUntil && result.deferredUntil.getTime() > Date.now()) {
+    const deferredUpdated = await prisma.notificationOutbox.updateMany({
+      where: { id: row.id, status: "SENDING", leaseToken },
+      data: {
+        status: "PENDING",
+        attempts: { decrement: 1 },
+        nextAttemptAt: result.deferredUntil,
+        lastError: null,
+        leaseToken: null,
+        lockedUntil: null,
+      },
+    });
+    if (deferredUpdated.count === 0) {
+      apiConsole.warn("[NotificationOutbox] 租约已失效，跳过延迟投影更新", { id: row.id });
+      return null;
+    }
+    await updateNotificationDelivery({
+      idempotencyKey: row.idempotencyKey,
+      groupKey: deliveryGroupKey(row),
+      channel: row.channel,
+      eventType: row.eventType,
+      status: "PENDING",
+      lastError: null,
+    });
+    return "PENDING";
+  }
+
   const error = (result.error ?? "发送失败").slice(0, 2000);
   const terminalByAttempts = row.attempts >= row.maxAttempts;
   const status: "PENDING" | "DEAD" | "SKIPPED" = result.skipped
@@ -193,7 +300,7 @@ async function finishFailure(
       ? "DEAD"
       : "PENDING";
 
-  await prisma.notificationOutbox.updateMany({
+  const updated = await prisma.notificationOutbox.updateMany({
     where: { id: row.id, status: "SENDING", leaseToken },
     data: {
       status,
@@ -205,6 +312,18 @@ async function finishFailure(
         : terminalPiiScrub(row)),
     },
   });
+  if (updated.count === 0) {
+    apiConsole.warn("[NotificationOutbox] 租约已失效，跳过失败投影更新", { id: row.id });
+    return null;
+  }
+  await updateNotificationDelivery({
+    idempotencyKey: row.idempotencyKey,
+    groupKey: deliveryGroupKey(row),
+    channel: row.channel,
+    eventType: row.eventType,
+    status,
+    lastError: status === "PENDING" ? null : error,
+  });
   return status;
 }
 
@@ -212,9 +331,16 @@ export interface ProcessOutboxResult {
   claimed: number;
   sent: number;
   retried: number;
+  deferred: number;
   dead: number;
+  alertableDead: number;
   skipped: number;
   failed: number;
+}
+
+function shouldAlertDead(row: ClaimedRow): boolean {
+  if (!row.payload || typeof row.payload !== "object" || Array.isArray(row.payload)) return true;
+  return (row.payload as Record<string, unknown>).eventKey !== "outbox.dead";
 }
 
 export async function processNotificationOutbox(
@@ -235,7 +361,9 @@ export async function processNotificationOutbox(
     claimed: rows.length,
     sent: 0,
     retried: 0,
+    deferred: 0,
     dead: 0,
+    alertableDead: 0,
     skipped: 0,
     failed: 0,
   };
@@ -253,13 +381,17 @@ export async function processNotificationOutbox(
     try {
       const result = await dispatchNotificationOutbox(job);
       if (result.ok) {
-        await finishSuccess(row, leaseToken, result);
-        stats.sent += 1;
+        const finalized = await finishSuccess(row, leaseToken, result);
+        if (finalized) stats.sent += 1;
       } else {
         const status = await finishFailure(row, leaseToken, result);
-        if (status === "PENDING") stats.retried += 1;
-        else if (status === "DEAD") stats.dead += 1;
-        else stats.skipped += 1;
+        if (status === "PENDING") {
+          if (result.deferredUntil) stats.deferred += 1;
+          else stats.retried += 1;
+        } else if (status === "DEAD") {
+          stats.dead += 1;
+          if (shouldAlertDead(row)) stats.alertableDead += 1;
+        } else if (status === "SKIPPED") stats.skipped += 1;
       }
     } catch (error) {
       stats.failed += 1;
@@ -275,8 +407,10 @@ export async function processNotificationOutbox(
         apiConsole.error("[NotificationOutbox] 失败状态写入失败:", updateError);
         return null;
       });
-      if (status === "DEAD") stats.dead += 1;
-      else if (status === "SKIPPED") stats.skipped += 1;
+      if (status === "DEAD") {
+        stats.dead += 1;
+        if (shouldAlertDead(row)) stats.alertableDead += 1;
+      } else if (status === "SKIPPED") stats.skipped += 1;
       else if (status === "PENDING") stats.retried += 1;
     }
   };
@@ -291,6 +425,10 @@ export async function processNotificationOutbox(
 }
 
 export async function requeueNotificationOutbox(id: string): Promise<boolean> {
+  const row = await prisma.notificationOutbox.findUnique({
+    where: { id },
+    select: { idempotencyKey: true, channel: true, eventType: true, payload: true },
+  });
   const updated = await prisma.notificationOutbox.updateMany({
     where: { id, status: { in: ["DEAD", "SKIPPED"] } },
     data: {
@@ -302,10 +440,24 @@ export async function requeueNotificationOutbox(id: string): Promise<boolean> {
       lockedUntil: null,
     },
   });
+  if (row && updated.count > 0) {
+    await updateNotificationDelivery({
+      idempotencyKey: row.idempotencyKey,
+      groupKey: deliveryGroupKey(row),
+      channel: row.channel,
+      eventType: row.eventType,
+      status: "PENDING",
+      lastError: null,
+    });
+  }
   return updated.count > 0;
 }
 
 export async function discardNotificationOutbox(id: string): Promise<boolean> {
+  const row = await prisma.notificationOutbox.findUnique({
+    where: { id },
+    select: { idempotencyKey: true, channel: true, eventType: true, payload: true },
+  });
   const updated = await prisma.notificationOutbox.updateMany({
     where: { id, status: { in: ["PENDING", "DEAD", "SKIPPED"] } },
     data: {
@@ -315,22 +467,88 @@ export async function discardNotificationOutbox(id: string): Promise<boolean> {
       lockedUntil: null,
     },
   });
+  if (row && updated.count > 0) {
+    await updateNotificationDelivery({
+      idempotencyKey: row.idempotencyKey,
+      groupKey: deliveryGroupKey(row),
+      channel: row.channel,
+      eventType: row.eventType,
+      status: "SKIPPED",
+      lastError: "管理员已丢弃",
+    });
+  }
   return updated.count > 0;
 }
 
-/** 清理已终态的历史通知（默认保留 180 天） */
+export async function getNotificationDeliveryStatuses(ids: string[]) {
+  return prisma.notificationOutbox.findMany({
+    where: { id: { in: ids.slice(0, 100) } },
+    select: {
+      id: true,
+      status: true,
+      providerMessageId: true,
+      sentAt: true,
+      lastError: true,
+      updatedAt: true,
+    },
+  });
+}
+
+/** 清理已终态的历史通知（普通通知默认 180 天，敏感通知默认 7 天） */
 export async function cleanupNotificationOutbox(
-  retentionDays = Number(process.env.NOTIFICATION_OUTBOX_RETENTION_DAYS || 180)
+  retentionDays = Number(process.env.NOTIFICATION_OUTBOX_RETENTION_DAYS || 180),
+  sensitiveRetentionDays = Number(process.env.NOTIFICATION_SENSITIVE_OUTBOX_RETENTION_DAYS || 7)
 ): Promise<number> {
   const days = Number.isFinite(retentionDays) ? Math.max(1, retentionDays) : 180;
+  const sensitiveDays = Number.isFinite(sensitiveRetentionDays)
+    ? Math.max(1, sensitiveRetentionDays)
+    : 7;
   const cutoff = new Date(Date.now() - days * 24 * 60 * 60 * 1000);
+  const sensitiveCutoff = new Date(Date.now() - sensitiveDays * 24 * 60 * 60 * 1000);
+  const sensitiveEvents = [...SENT_PAYLOAD_SCRUB_EVENTS];
+  const sensitiveDeleted = await prisma.notificationOutbox.deleteMany({
+    where: {
+      status: { in: ["SENT", "DEAD", "SKIPPED"] },
+      updatedAt: { lt: sensitiveCutoff },
+      OR: [{ channel: "SMS" }, { eventType: { in: sensitiveEvents } }],
+    },
+  });
   const deleted = await prisma.notificationOutbox.deleteMany({
     where: {
       status: { in: ["SENT", "DEAD", "SKIPPED"] },
+      channel: { not: "SMS" },
+      eventType: { notIn: sensitiveEvents },
       updatedAt: { lt: cutoff },
     },
   });
-  return deleted.count;
+  // 投递投影是长期历史查询副本：仅在超过普通保留期、无 Outbox 且无对应告警审计
+  // （admin_alert_sent）引用时清理，绝不能仅因 Outbox 到期就删除历史告警状态。
+  await cleanupOrphanNotificationDeliveryProjections(cutoff);
+  return sensitiveDeleted.count + deleted.count;
+}
+
+async function cleanupOrphanNotificationDeliveryProjections(cutoff: Date): Promise<void> {
+  if (typeof prisma.$executeRaw !== "function") return;
+  try {
+    await prisma.$executeRaw`
+      DELETE FROM "NotificationDeliveryProjection" AS p
+      WHERE p."updatedAt" < ${cutoff}
+        AND NOT EXISTS (
+          SELECT 1 FROM "NotificationOutbox" AS o
+          WHERE o."idempotencyKey" = p."idempotencyKey"
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM "AuditLog" AS a
+          WHERE a."action" = 'admin_alert_sent'
+            AND (
+              a."detail"->>'idempotencyKey' = p."groupKey"
+              OR a."detail"->>'idempotencyKey' = p."idempotencyKey"
+            )
+        )
+    `;
+  } catch (error) {
+    apiConsole.error("[NotificationOutbox] 清理孤立投递投影失败:", error);
+  }
 }
 
 /** 账号注销：删除未发送/死信，脱敏已发送记录中的 recipient/payload */
@@ -339,9 +557,18 @@ export async function purgeNotificationOutboxForUser(tx: Tx, userId: string): Pr
     if (process.env.NODE_ENV === "test") return;
     throw new Error("NOTIFICATION_OUTBOX_UNAVAILABLE");
   }
+  const doomed = await tx.notificationOutbox.findMany({
+    where: { userId, status: { in: ["PENDING", "SENDING", "DEAD"] } },
+    select: { idempotencyKey: true },
+  });
   await tx.notificationOutbox.deleteMany({
     where: { userId, status: { in: ["PENDING", "SENDING", "DEAD"] } },
   });
+  if (doomed.length > 0 && tx.notificationDeliveryProjection?.deleteMany) {
+    await tx.notificationDeliveryProjection.deleteMany({
+      where: { idempotencyKey: { in: doomed.map((row) => row.idempotencyKey) } },
+    });
+  }
   await tx.notificationOutbox.updateMany({
     where: { userId },
     data: {

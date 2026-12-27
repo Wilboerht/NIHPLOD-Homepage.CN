@@ -5,9 +5,13 @@ import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
 import { enqueueMediaDeletions } from "@/lib/media-deletion";
-import { isArticleMediaReferencedByRevision } from "@/lib/article-media-assets";
+import {
+  isArticleMediaReferencedByCollection,
+  isArticleMediaReferencedByRevision,
+} from "@/lib/article-media-assets";
 import { beginAuditLog, finishAuditLog } from "@/lib/audit";
 import { adminAuditContext } from "@/lib/audit-context";
+import { requireAdminStepUp } from "@/lib/admin-totp";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -35,6 +39,9 @@ export async function DELETE(
     }
     const rateLimitResponse = await checkAdminRateLimit(request, "admin-write", admin.id);
     if (rateLimitResponse) return rateLimitResponse;
+
+    const stepUpResponse = await requireAdminStepUp(request, admin);
+    if (stepUpResponse) return stepUpResponse;
 
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
@@ -79,17 +86,32 @@ export async function DELETE(
         { status: 409 }
       );
     }
+    if (await isArticleMediaReferencedByCollection([asset.url, ...(asset.derivedUrls ?? [])])) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "MEDIA_IN_USE",
+            message: "该图片正被专题封面引用，请先在专题中移除",
+          },
+        },
+        { status: 409 }
+      );
+    }
 
     const auditId = await beginAuditLog({
       action: "delete_article_media",
       targetType: "article_media",
       targetId: asset.id,
       detail: { url: asset.url, filename: asset.filename },
-      ...adminAuditContext(admin, request),
+      ...adminAuditContext(admin, request, { authMethod: "step_up" }),
     });
     if (!auditId) {
       return NextResponse.json(
-        { success: false, error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝删除" } },
+        {
+          success: false,
+          error: { code: "AUDIT_UNAVAILABLE", message: "审计服务不可用，已拒绝删除" },
+        },
         { status: 503 }
       );
     }
@@ -106,22 +128,32 @@ export async function DELETE(
         if (await isArticleMediaReferencedByRevision(asset.url)) {
           throw new Error("MEDIA_IN_REVISION");
         }
+        if (
+          await isArticleMediaReferencedByCollection([asset.url, ...(asset.derivedUrls ?? [])], tx)
+        ) {
+          throw new Error("MEDIA_IN_COLLECTION");
+        }
         await enqueueMediaDeletions(tx, [asset.url, ...asset.derivedUrls]);
         await tx.articleMediaAsset.delete({ where: { id } });
       });
     } catch (error) {
       const code = error instanceof Error ? error.message : "UNKNOWN";
-      await finishAuditLog(
-        auditId,
-        "FAILURE",
-        { code },
-      );
+      await finishAuditLog(auditId, "FAILURE", { code });
       throw error;
     }
     await finishAuditLog(auditId, "SUCCESS", { url: asset.url, filename: asset.filename });
 
     return NextResponse.json({ success: true, data: { message: "媒体文件已删除" } });
   } catch (error) {
+    if (error instanceof Error && error.message === "MEDIA_IN_COLLECTION") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "MEDIA_IN_USE", message: "该图片正被专题封面引用，请先在专题中移除" },
+        },
+        { status: 409 }
+      );
+    }
     if (error instanceof Error && error.message === "MEDIA_IN_USE") {
       return NextResponse.json(
         { success: false, error: { code: "MEDIA_IN_USE", message: "该图片已被文章引用" } },

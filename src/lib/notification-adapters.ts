@@ -6,6 +6,10 @@ import { sendSMS, type SMSTemplate } from "@/lib/sms";
 import {
   sendSpentAdjustmentReviewMessage,
   sendSpentAdjustmentSubmittedMessage,
+  sendWechatTemplateMessage,
+  sendWechatLifecycleTemplateMessage,
+  type SendTemplateMessageResult,
+  type SkinLifecycleTemplateType,
 } from "@/lib/wechat-template";
 import { sendMiniprogramSubscribeMessage } from "@/lib/wechat";
 import { resolveMiniprogramCredentials } from "@/lib/miniprogram-clients";
@@ -22,7 +26,11 @@ import {
   getWecomEventDefinition,
   isWecomEventKey,
 } from "@/lib/wecom-events";
-import { resolveWecomEventTargets } from "@/lib/wecom-routing";
+import {
+  getWecomEventTargetState,
+  getWecomRouteOverrides,
+  resolveWecomEventTargets,
+} from "@/lib/wecom-routing";
 import { prisma } from "@/lib/prisma";
 
 export interface NotificationOutboxJob {
@@ -41,6 +49,7 @@ export interface NotificationSendResult {
   retryable?: boolean;
   error?: string;
   providerMessageId?: string;
+  deferredUntil?: Date;
 }
 
 function record(value: unknown): Record<string, unknown> {
@@ -98,6 +107,14 @@ function formatWxDate(date: Date): string {
   return `${get("year")}年${get("month")}月${get("day")}日 ${get("hour")}:${get("minute")}`;
 }
 
+const PERMANENT_WECHAT_ERROR_CODES = new Set([
+  40001, 40003, 40013, 40037, 40125, 40164, 41002, 41004, 42001, 43101, 47003,
+]);
+
+function permanentWechatError(code: number | undefined): boolean {
+  return code !== undefined && PERMANENT_WECHAT_ERROR_CODES.has(code);
+}
+
 function nonRetryable(message: string): boolean {
   // 配置/凭证类错误（含 SMS_PROVIDER_NOT_CONFIGURED 等英文错误码）重试无意义；
   // isv.SIGN/TEMPLATE/BLACK_KEY/MOBILE_NUMBER 为阿里云永久性业务错误（签名/模板/黑名单/号码），
@@ -143,7 +160,7 @@ async function sendSmsJob(job: NotificationOutboxJob): Promise<NotificationSendR
       template = "SECURITY_ACTION";
       params = {
         action: truncate(str(payload.action) || "账户安全信息变更", 20),
-        time: formatWxTime(new Date(str(payload.time))),
+        time: formatWxTime(payloadTime),
       };
       break;
     case "password_changed":
@@ -205,6 +222,18 @@ async function sendSmsJob(job: NotificationOutboxJob): Promise<NotificationSendR
   };
 }
 
+function wechatFailure(
+  result: SendTemplateMessageResult,
+  fallback: string
+): NotificationSendResult {
+  const configOrTokenError =
+    result.error?.code === "WECHAT_TOKEN_ERROR" || result.error?.code === "CONFIG_ERROR";
+  const permanent = configOrTokenError || permanentWechatError(result.error?.providerCode);
+  const error = result.error?.message ?? fallback;
+  const retryable = !permanent && !nonRetryable(error);
+  return { ok: false, skipped: !retryable, retryable, error };
+}
+
 async function sendWechatJob(job: NotificationOutboxJob): Promise<NotificationSendResult> {
   if (!job.userId) return { ok: false, skipped: true, error: "缺少用户 ID" };
   const payload = record(job.payload);
@@ -225,11 +254,7 @@ async function sendWechatJob(job: NotificationOutboxJob): Promise<NotificationSe
     });
     if (result.sent) return { ok: true };
     if (result.reason) return { ok: false, skipped: true, error: result.reason };
-    return {
-      ok: false,
-      retryable: !nonRetryable(result.error?.message ?? ""),
-      error: result.error?.message ?? "微信模板消息未发送",
-    };
+    return wechatFailure(result, "微信模板消息未发送");
   }
 
   if (key === "spent_submitted") {
@@ -239,11 +264,41 @@ async function sendWechatJob(job: NotificationOutboxJob): Promise<NotificationSe
     });
     if (result.sent) return { ok: true };
     if (result.reason) return { ok: false, skipped: true, error: result.reason };
-    return {
-      ok: false,
-      retryable: !nonRetryable(result.error?.message ?? ""),
-      error: result.error?.message ?? "微信模板消息未发送",
-    };
+    return wechatFailure(result, "微信模板消息未发送");
+  }
+
+  if (key === "skin_report_ready") {
+    const score = Number(payload.score);
+    const primaryConcern = str(payload.primaryConcern);
+    const reportUrl = str(payload.reportUrl);
+    if (!Number.isFinite(score) || !primaryConcern || !reportUrl) {
+      return { ok: false, skipped: true, error: "测肤报告通知参数不完整" };
+    }
+    const result = await sendWechatTemplateMessage({
+      userId: job.userId,
+      score,
+      primaryConcern,
+      reportUrl,
+    });
+    if (result.sent) return { ok: true };
+    if (result.reason) return { ok: false, skipped: true, error: result.reason };
+    return wechatFailure(result, "测肤报告模板消息未发送");
+  }
+
+  if (key === "skin_retest_reminder" || key.startsWith("lifecycle_") || key === "season_change") {
+    const templateType: SkinLifecycleTemplateType =
+      key === "skin_retest_reminder" ? "retest" : (key as SkinLifecycleTemplateType);
+    const result = await sendWechatLifecycleTemplateMessage({
+      templateType,
+      userId: job.userId,
+      reportUrl: str(payload.reportUrl),
+      feedbackUrl: str(payload.feedbackUrl),
+      productName: str(payload.productName),
+      season: str(payload.season),
+    });
+    if (result.sent) return { ok: true };
+    if (result.reason) return { ok: false, skipped: true, error: result.reason };
+    return wechatFailure(result, "生命周期模板消息未发送");
   }
 
   return { ok: false, skipped: true, error: `未支持的微信模板：${key}` };
@@ -295,7 +350,7 @@ async function sendMiniprogramJob(job: NotificationOutboxJob): Promise<Notificat
     case "advisor_reply": {
       templateId = process.env.MP_ADVISOR_TEMPLATE_REPLY;
       const conversationId = str(payload.conversationId);
-      const basePage = process.env.MP_ADVISOR_CHAT_PAGE || "pages/index/index";
+      const basePage = process.env.MP_ADVISOR_CHAT_PAGE || "pages/advisor/advisor";
       page = conversationId
         ? `${basePage}${basePage.includes("?") ? "&" : "?"}conversationId=${encodeURIComponent(conversationId)}`
         : basePage;
@@ -318,12 +373,88 @@ async function sendMiniprogramJob(job: NotificationOutboxJob): Promise<Notificat
         date3: { value: formatWxDate(new Date()) },
       };
       break;
+    case "skin_report_ready": {
+      templateId = process.env.MP_SKIN_TEMPLATE_REPORT_READY;
+      const sessionId = str(payload.sessionId);
+      page = sessionId
+        ? `pages/result/result?sessionId=${encodeURIComponent(sessionId)}`
+        : "pages/index/index";
+      data = {
+        thing1: { value: "AI 肤质分析报告" },
+        thing2: { value: "报告已生成，点击查看" },
+        time3: { value: formatWxTime(new Date()) },
+      };
+      break;
+    }
+    case "skin_retest_reminder":
+      templateId = process.env.MP_SKIN_TEMPLATE_RETEST_REMINDER;
+      page = "pages/index/index";
+      data = {
+        thing1: { value: "AI 肤质复测提醒" },
+        thing2: { value: "距上次测肤已28天，建议复测了解现状" },
+        time3: { value: formatWxTime(new Date()) },
+      };
+      break;
+    case "lifecycle_day1": {
+      templateId = process.env.MP_SKIN_TEMPLATE_LIFECYCLE_DAY1;
+      const sessionId = str(payload.sessionId);
+      page = sessionId
+        ? `pages/result/result?sessionId=${encodeURIComponent(sessionId)}`
+        : "pages/index/index";
+      data = {
+        thing1: { value: "AI 测肤报告回顾" },
+        thing2: { value: "查看您的报告与护理建议" },
+        time3: { value: formatWxTime(new Date()) },
+      };
+      break;
+    }
+    case "lifecycle_day3": {
+      templateId = process.env.MP_SKIN_TEMPLATE_LIFECYCLE_DAY3;
+      const sessionId = str(payload.sessionId);
+      page = sessionId
+        ? `pages/result/result?sessionId=${encodeURIComponent(sessionId)}`
+        : "pages/index/index";
+      data = {
+        thing1: { value: "专属护肤建议" },
+        thing2: { value: truncate(str(payload.productName) || "查看您的护肤建议", 20) },
+        time3: { value: formatWxTime(new Date()) },
+      };
+      break;
+    }
+    case "lifecycle_day7": {
+      templateId = process.env.MP_SKIN_TEMPLATE_LIFECYCLE_DAY7;
+      const sessionId = str(payload.sessionId);
+      page = sessionId
+        ? `pages/result/result?sessionId=${encodeURIComponent(sessionId)}`
+        : "pages/index/index";
+      data = {
+        thing1: { value: "使用反馈邀请" },
+        thing2: { value: "欢迎分享您的使用感受" },
+        time3: { value: formatWxTime(new Date()) },
+      };
+      break;
+    }
+    case "season_change":
+      templateId = process.env.MP_SKIN_TEMPLATE_SEASON_CHANGE;
+      page = "pages/index/index";
+      data = {
+        thing1: { value: truncate(`${str(payload.season) || "换季"}护肤提醒`, 20) },
+        thing2: { value: "查看当季护肤建议" },
+        time3: { value: formatWxTime(new Date()) },
+      };
+      break;
     default:
       return { ok: false, skipped: true, error: `未支持的小程序模板：${key}` };
   }
 
   if (!templateId) return { ok: false, skipped: true, error: "小程序模板未配置" };
-  const mpClientId = key === "advisor_reply" ? SKIN_MP_CLIENT_ID : POINTS_MP_CLIENT_ID;
+  const mpClientId =
+    key === "advisor_reply" ||
+    key.startsWith("skin_") ||
+    key.startsWith("lifecycle_") ||
+    key === "season_change"
+      ? SKIN_MP_CLIENT_ID
+      : POINTS_MP_CLIENT_ID;
   const credentials = resolveMiniprogramCredentials(mpClientId);
   if (!credentials) return { ok: false, skipped: true, error: "小程序凭证未配置" };
 
@@ -353,10 +484,11 @@ async function sendMiniprogramJob(job: NotificationOutboxJob): Promise<Notificat
       lastError = "openid 不属于当前小程序";
       continue;
     }
+    const retryable = !permanentWechatError(result.errcode);
     return {
       ok: false,
-      skipped: result.errcode === 43101,
-      retryable: result.errcode !== 43101,
+      skipped: !retryable,
+      retryable,
       error: `${result.errcode ?? "?"} ${result.errmsg ?? ""}`.trim() || lastError,
     };
   }
@@ -420,6 +552,23 @@ async function sendWecomJob(job: NotificationOutboxJob): Promise<NotificationSen
     }
     if (!eventDefinition && job.eventType === "ba_certificate" && target === "ops") {
       return { ok: false, skipped: true, error: "BA 证书通知不投递运营群" };
+    }
+    if (eventDefinition && isWecomEventKey(eventKey)) {
+      const targetState = getWecomEventTargetState(
+        eventKey,
+        target,
+        await getWecomRouteOverrides()
+      );
+      if (targetState && !targetState.enabled) {
+        if (targetState.source === "muted" && targetState.mutedUntil) {
+          return {
+            ok: false,
+            deferredUntil: new Date(targetState.mutedUntil),
+            error: "通知已按路由临时静音",
+          };
+        }
+        return { ok: false, skipped: true, error: "通知已按路由关闭" };
+      }
     }
     const result = await sendWecomNotificationToTarget(content, target);
     if (result.success) return { ok: true };

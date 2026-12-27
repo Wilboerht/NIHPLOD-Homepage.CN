@@ -5,7 +5,8 @@ import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { invalidateAdminStats } from "@/lib/admin-stats-invalidate";
 import { apiConsole } from "@/lib/logger";
-import { createAuditLog } from "@/lib/audit";
+import { createAuditLogTx } from "@/lib/audit";
+import { adminAuditContext } from "@/lib/audit-context";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { requireAdminStepUp } from "@/lib/admin-totp";
@@ -17,6 +18,7 @@ import { parseAdminJsonBody } from "@/lib/request-body";
 const BatchSchema = z.object({
   ids: z.array(cuidSchema).min(1).max(100, "一次最多操作 100 个职位"),
   action: z.enum(["publish", "unpublish", "delete"]),
+  reason: z.string().trim().max(200).optional(),
 });
 
 // POST /api/admin/jobs/batch - 批量操作
@@ -41,7 +43,19 @@ export async function POST(request: NextRequest) {
     const parsedBody = await parseAdminJsonBody(request);
     if (!parsedBody.ok) return parsedBody.response;
     const body = parsedBody.data;
-    const { ids, action } = BatchSchema.parse(body);
+    const { ids, action, reason: rawReason } = BatchSchema.parse(body);
+    const actionText = {
+      publish: "发布",
+      unpublish: "取消发布",
+      delete: "删除",
+    }[action];
+    if (action === "delete" && (rawReason?.trim().length ?? 0) < 2) {
+      return NextResponse.json(
+        { success: false, error: { code: "REASON_REQUIRED", message: "请填写批量删除原因" } },
+        { status: 400 }
+      );
+    }
+    const reason = rawReason?.trim() || `批量${actionText}职位`;
 
     // 批量删除为高危操作：需要 jobs:batch-delete 权限（默认仅 owner）
     if (action === "delete" && !hasAdminPermission(admin, "jobs:batch-delete")) {
@@ -61,21 +75,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    let count = 0;
-
-    if (action === "publish") {
-      const result = await prisma.job.updateMany({
-        where: { id: { in: ids } },
-        data: { published: true },
-      });
-      count = result.count;
-    } else if (action === "unpublish") {
-      const result = await prisma.job.updateMany({
-        where: { id: { in: ids } },
-        data: { published: false },
-      });
-      count = result.count;
-    } else if (action === "delete") {
+    if (action === "delete") {
       const referencedApps = await prisma.jobApplication.findMany({
         where: { jobId: { in: ids } },
         select: { jobId: true },
@@ -95,11 +95,38 @@ export async function POST(request: NextRequest) {
           { status: 409 }
         );
       }
-      const result = await prisma.job.deleteMany({
-        where: { id: { in: ids } },
-      });
-      count = result.count;
     }
+
+    // 业务变更与强审计在同一事务内完成：审计写入失败会回滚操作
+    const result = await prisma.$transaction(async (tx) => {
+      let mutation: { count: number };
+      if (action === "publish") {
+        mutation = await tx.job.updateMany({
+          where: { id: { in: ids } },
+          data: { published: true },
+        });
+      } else if (action === "unpublish") {
+        mutation = await tx.job.updateMany({
+          where: { id: { in: ids } },
+          data: { published: false },
+        });
+      } else {
+        mutation = await tx.job.deleteMany({ where: { id: { in: ids } } });
+      }
+      await createAuditLogTx(tx, {
+        action: "batch_job",
+        targetType: "job",
+        targetId: "batch",
+        targetLabel: `批量${actionText}职位`,
+        detail: { ids, action, count: mutation.count, reason },
+        reason,
+        ...adminAuditContext(admin, request, {
+          authMethod: action === "delete" ? "step_up" : "session",
+        }),
+      });
+      return mutation;
+    });
+    const count = result.count;
 
     // 清除前端缓存并推送搜索引擎
     if (count > 0) {
@@ -107,21 +134,6 @@ export async function POST(request: NextRequest) {
       invalidateAdminStats();
       pushSearchEngines(["/careers"]);
     }
-
-    const actionText = {
-      publish: "发布",
-      unpublish: "取消发布",
-      delete: "删除",
-    }[action];
-
-    createAuditLog({
-      action: "batch_job",
-      targetType: "job",
-      targetId: "batch",
-      detail: { ids, action, count },
-      adminId: admin.id,
-      request,
-    }).catch((error) => apiConsole.error("[AuditLog] 审计写入失败:", error));
 
     return NextResponse.json({
       success: true,

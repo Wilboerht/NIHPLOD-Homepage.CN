@@ -8,6 +8,8 @@ const { prismaMock, verifyAuthMock, hasPermissionMock, createAuditLogMock } = vi
       count: vi.fn(),
       findFirst: vi.fn(),
     },
+    notificationDeliveryProjection: { findMany: vi.fn() },
+    $queryRaw: vi.fn(),
   },
   verifyAuthMock: vi.fn(),
   hasPermissionMock: vi.fn(),
@@ -51,6 +53,7 @@ describe("GET /api/admin/alerts", () => {
     createAuditLogMock.mockResolvedValue(true);
     prismaMock.auditLog.findFirst.mockResolvedValue(null);
     prismaMock.auditLog.count.mockResolvedValue(1);
+    prismaMock.notificationDeliveryProjection.findMany.mockResolvedValue([]);
     prismaMock.auditLog.findMany.mockResolvedValue([
       {
         id: "log-1",
@@ -67,6 +70,24 @@ describe("GET /api/admin/alerts", () => {
         },
       },
     ]);
+    prismaMock.$queryRaw
+      .mockResolvedValueOnce([
+        {
+          id: "log-1",
+          createdAt: new Date("2026-12-06T08:00:00.000Z"),
+          outcome: "SUCCESS",
+          targetId: "advisor-health",
+          detail: {
+            title: "用户 13800138000 登录失败",
+            type: "admin",
+            ruleKey: "auth-failure",
+            eventKey: "audit.auth_failure_burst",
+            delivery: "sent",
+            lines: ["- user@test.com / 1.2.3.4：5 次", "- 13800138000"],
+          },
+        },
+      ])
+      .mockResolvedValueOnce([{ count: BigInt(1) }]);
   });
 
   it("未登录返回 401", async () => {
@@ -83,27 +104,18 @@ describe("GET /api/admin/alerts", () => {
   });
 
   it("只查询 SYSTEM 的 admin_alert_sent，返回脱敏子集与分页", async () => {
-    const res = await GET(request("?page=2&pageSize=10&type=admin&delivery=sent"));
+    const res = await GET(request("?page=1&pageSize=10&type=admin&delivery=sent"));
     const body = await res.json();
 
     expect(res.status).toBe(200);
     expect(res.headers.get("cache-control")).toContain("no-store");
-    expect(prismaMock.auditLog.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: {
-          action: "admin_alert_sent",
-          actorType: "SYSTEM",
-          AND: [
-            { detail: { path: ["type"], equals: "admin" } },
-            { detail: { path: ["delivery"], equals: "sent" } },
-          ],
-        },
-        skip: 10,
-        take: 10,
-      })
+    expect(prismaMock.$queryRaw).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(prismaMock.$queryRaw.mock.calls[0])).toContain(
+      "NotificationDeliveryProjection"
     );
+    expect(prismaMock.auditLog.findMany).not.toHaveBeenCalled();
 
-    expect(body.data.pagination).toEqual({ page: 2, pageSize: 10, total: 1, totalPages: 1 });
+    expect(body.data.pagination).toEqual({ page: 1, pageSize: 10, total: 1, totalPages: 1 });
     expect(body.data.generatedAt).toEqual(expect.any(String));
     expect(body.data.items).toEqual([
       {
@@ -141,6 +153,106 @@ describe("GET /api/admin/alerts", () => {
     expect(body.data.items[0].lines).toEqual([]);
     expect(body.data.items[0].linesRestricted).toBe(true);
     expect(body.data.items[0].title).toBe("用户 138****8000 登录失败");
+  });
+
+  it("queued 历史按关联 Outbox 展示最新死信状态", async () => {
+    prismaMock.auditLog.findMany.mockResolvedValue([
+      {
+        id: "log-queued",
+        createdAt: new Date("2026-12-06T08:00:00.000Z"),
+        outcome: "SUCCESS",
+        targetId: "rule-1",
+        detail: {
+          title: "告警",
+          type: "admin",
+          delivery: "queued",
+          idempotencyKey: "alert:rule-1",
+          lines: [],
+        },
+      },
+    ]);
+    prismaMock.notificationDeliveryProjection.findMany.mockResolvedValue([
+      { idempotencyKey: "alert:rule-1:alerts", status: "DEAD" },
+    ]);
+
+    prismaMock.$queryRaw
+      .mockReset()
+      .mockResolvedValueOnce([
+        {
+          id: "log-queued",
+          createdAt: new Date("2026-12-06T08:00:00.000Z"),
+          outcome: "SUCCESS",
+          targetId: "rule-1",
+          detail: {
+            title: "告警",
+            type: "admin",
+            delivery: "queued",
+            idempotencyKey: "alert:rule-1",
+            lines: [],
+          },
+        },
+      ])
+      .mockResolvedValueOnce([{ count: BigInt(1) }]);
+    const res = await GET(request("?delivery=failed"));
+    const body = await res.json();
+
+    expect(body.data.items[0].delivery).toBe("failed");
+    expect(prismaMock.notificationDeliveryProjection.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          OR: [
+            { idempotencyKey: "alert:rule-1" },
+            { idempotencyKey: { startsWith: "alert:rule-1:" } },
+          ],
+        },
+      })
+    );
+  });
+
+  it("多目标部分完成时可按 partial 当前状态筛选", async () => {
+    prismaMock.auditLog.findMany.mockResolvedValue([
+      {
+        id: "log-partial",
+        createdAt: new Date("2026-12-06T08:00:00.000Z"),
+        outcome: "SUCCESS",
+        targetId: "rule-1",
+        detail: {
+          title: "告警",
+          type: "admin",
+          delivery: "queued",
+          idempotencyKey: "alert:rule-1",
+          lines: [],
+        },
+      },
+    ]);
+    prismaMock.notificationDeliveryProjection.findMany.mockResolvedValue([
+      { idempotencyKey: "alert:rule-1:main", status: "SENT" },
+      { idempotencyKey: "alert:rule-1:ops", status: "SKIPPED" },
+    ]);
+
+    prismaMock.$queryRaw
+      .mockReset()
+      .mockResolvedValueOnce([
+        {
+          id: "log-partial",
+          createdAt: new Date("2026-12-06T08:00:00.000Z"),
+          outcome: "SUCCESS",
+          targetId: "rule-1",
+          detail: {
+            title: "告警",
+            type: "admin",
+            delivery: "queued",
+            idempotencyKey: "alert:rule-1",
+            lines: [],
+          },
+        },
+      ])
+      .mockResolvedValueOnce([{ count: BigInt(1) }]);
+    const res = await GET(request("?delivery=partial"));
+    const body = await res.json();
+
+    expect(body.data.items).toHaveLength(1);
+    expect(body.data.items[0].delivery).toBe("partial");
   });
 
   it("按 UTC+8 日期范围过滤", async () => {

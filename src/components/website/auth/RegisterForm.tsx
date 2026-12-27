@@ -243,7 +243,7 @@ export function RegisterForm({
   // Mobile
   return (
     <div className="flex flex-col gap-5">
-      <div className="flex items-center justify-between text-[11px] tracking-wide text-brand-charcoal/45">
+      <div className="flex items-center justify-between text-[11px] tracking-wide text-brand-charcoal-light">
         <span>第 {mobileStep === "contact" ? "1" : "2"} 步 / 共 2 步</span>
         <span>{mobileStep === "contact" ? "验证手机号" : "设置登录密码"}</span>
       </div>
@@ -254,7 +254,7 @@ export function RegisterForm({
             event.preventDefault();
             if (mobileContactComplete) setMobileStep("password");
           }}
-          className="w-full space-y-4"
+          className="animate-fade-scale-in w-full space-y-4"
         >
           <div>
             {/* 姓名后端为 optional，前端不强制必填（与后端对齐） */}
@@ -316,7 +316,7 @@ export function RegisterForm({
             </div>
             <AuthFieldError id="auth-code-error" message={errors?.code} />
             {!errors?.code && regCountdown > 0 && (
-              <p className="mt-1.5 text-[12px] leading-5 text-brand-charcoal/55">
+              <p className="mt-1.5 text-[12px] leading-5 text-brand-charcoal-light">
                 {SMS_CODE_REQUEST_ACCEPTED_MESSAGE}
               </p>
             )}
@@ -326,7 +326,7 @@ export function RegisterForm({
           </button>
         </form>
       ) : (
-        <form onSubmit={onSubmit} className="w-full space-y-4">
+        <form onSubmit={onSubmit} className="animate-fade-scale-in w-full space-y-4">
           <div className="flex items-center justify-between rounded-xl border border-brand-charcoal/10 bg-white/60 px-3.5 py-1.5 text-sm">
             <p className="text-brand-charcoal/65">
               注册手机号
@@ -428,7 +428,7 @@ export function RegisterForm({
         <button
           type="button"
           onClick={onSwitchToLogin}
-          className="inline-flex h-10 min-h-10 items-center justify-center text-[13px] text-brand-charcoal/55 transition-colors hover:text-brand-charcoal"
+          className="inline-flex h-10 min-h-10 items-center justify-center text-[13px] text-brand-charcoal-light transition-colors hover:text-brand-charcoal"
         >
           已有账号？
           <span className="ml-1 font-normal text-brand-charcoal">返回登录</span>

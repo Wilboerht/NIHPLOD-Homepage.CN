@@ -5,7 +5,8 @@ import { Prisma } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { withUserOrOAuthAuth } from "@/lib/auth";
 import { rateLimit } from "@/lib/ratelimit";
-import { advisorRequest, requestAdvisorChat } from "@/lib/advisor-internal";
+import { requestAdvisorChat } from "@/lib/advisor-internal";
+import { resolveOwnedReportSessionId } from "@/lib/advisor-report-ownership";
 import { sanitizeAdvisorProductCards } from "@/lib/advisor-product-cards";
 import {
   advisorAuthOptions,
@@ -20,7 +21,6 @@ import {
   listMessagesPage,
   listRecentMessages,
   loadAdvisorMember,
-  markConversationReadForUser,
   markConversationReadForUserUpTo,
   markConversationReadForAdminTx,
   mergeProfileData,
@@ -58,9 +58,10 @@ import {
 import { readSupportChatImageObject } from "@/lib/support-chat-media";
 
 export const dynamic = "force-dynamic";
-export const maxDuration = 120;
+export const maxDuration = 150;
 
 const CLIENT_MESSAGE_ID_RE = /^[0-9A-Za-z_-]{8,128}$/;
+const MAX_ADVISOR_MESSAGE_LENGTH = 4000;
 const AI_LOCK_TTL_MS = 120_000;
 
 async function acquireAdvisorAiLock(conversationId: string): Promise<Date | null> {
@@ -80,35 +81,6 @@ async function acquireAdvisorAiLock(conversationId: string): Promise<Date | null
 
 function autoHandoffOnAiFailure(): boolean {
   return process.env.ADVISOR_CHAT_AUTO_HANDOFF_ON_AI_FAILURE !== "false";
-}
-
-/**
- * 校验客户端传入的 reportSessionId 归属当前用户（测肤子站为报告数据源）。
- * 校验失败/上游不可用时忽略该报告上下文，避免跨账号报告引用被写入会话。
- */
-async function resolveOwnedReportSessionId(
-  userId: string,
-  candidate: string | null
-): Promise<string | null> {
-  if (!candidate) return null;
-  try {
-    const result = await advisorRequest<{ found?: boolean; userId?: unknown }>(
-      "/api/internal/report-summary",
-      {
-        query: { sessionId: candidate },
-        signQuery: true,
-        timeoutMs: 2500,
-      }
-    );
-    if (!result.ok) return null;
-    const payload = result.data as { data?: { found?: boolean; userId?: unknown }; found?: boolean; userId?: unknown } | null;
-    const record = payload && typeof payload === "object" && "data" in payload && payload.data
-      ? payload.data
-      : payload;
-    return record?.found === true && String(record.userId ?? "") === userId ? candidate : null;
-  } catch {
-    return null;
-  }
 }
 
 class AttachmentBindingError extends Error {
@@ -260,9 +232,15 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       { status: 400 }
     );
   }
-  if (content.length > 2000 || (!content && !attachmentIdRaw)) {
+  if (content.length > MAX_ADVISOR_MESSAGE_LENGTH || (!content && !attachmentIdRaw)) {
     return NextResponse.json(
-      { success: false, error: { code: "INVALID_CONTENT", message: "消息需为 1-2000 个字符" } },
+      {
+        success: false,
+        error: {
+          code: "INVALID_CONTENT",
+          message: `消息需为 1-${MAX_ADVISOR_MESSAGE_LENGTH} 个字符`,
+        },
+      },
       { status: 400 }
     );
   }
@@ -319,8 +297,19 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
   const isImageMessage = Boolean(effectiveAttachmentId);
 
   const quota = await getSupportChatImageQuota(user.id);
+  // 已落库并已有 AI 回复的重复请求（响应丢失重试）应先走幂等重放，不能被额度 429 拦住
+  const duplicateHasAiReply = duplicateMessage
+    ? await prisma.supportMessage.findFirst({
+        where: {
+          conversationId: conversation.id,
+          senderType: SUPPORT_SENDER.AI,
+          inReplyToMessageId: duplicateMessage.id,
+        },
+        select: { id: true },
+      })
+    : null;
   const aiImageQuotaExhausted =
-    isImageMessage && !isHumanMode && !wantsHandoff && quota.remaining <= 0;
+    isImageMessage && !isHumanMode && !wantsHandoff && quota.remaining <= 0 && !duplicateHasAiReply;
 
   if (aiImageQuotaExhausted && !humanAdvisorAccess) {
     return NextResponse.json(
@@ -523,6 +512,16 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
         prisma.supportConversation.findUniqueOrThrow({ where: { id: conversation.id } }),
         getSupportChatImageQuota(user.id),
       ]);
+      // 只把本次响应实际返回的消息区间标为已读，避免未加载的历史回复被静默清未读
+      if (current.userUnreadCount > 0 && messages.length > 0) {
+        const newest = messages[messages.length - 1];
+        const oldest = messages[0];
+        await markConversationReadForUserUpTo(
+          conversation.id,
+          { id: newest.id, createdAt: newest.createdAt },
+          { from: { id: oldest.id, createdAt: oldest.createdAt } }
+        );
+      }
       const extraData = { ...extra };
       // 禁止分支传入内部 conversation 覆盖安全 DTO（统一以下方为准，避免泄露内部字段）
       delete extraData.conversation;
@@ -599,7 +598,6 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           handoffAt: outcome.updated.handoffRequestedAt ?? now,
         });
       }
-      await markConversationReadForUser(conversation.id);
       return buildResponseData({
         conversation: outcome.updated,
         ...(outcome.created
@@ -648,7 +646,6 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           membershipLevel: user.membershipLevel,
           handoffAt: now,
         });
-        await markConversationReadForUser(conversation.id);
         return updated;
       } catch (error) {
         if (!isSupportStateConflict(error)) throw error;
@@ -666,7 +663,6 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
     });
 
     if (aiAlreadyReplied) {
-      await markConversationReadForUser(conversation.id);
       return NextResponse.json({ success: true, data: await buildResponseData() });
     }
 
@@ -712,7 +708,6 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           membershipLevel: user.membershipLevel,
           handoffAt: now,
         });
-        await markConversationReadForUser(conversation.id);
         return NextResponse.json({
           success: true,
           data: await buildResponseData({
@@ -723,7 +718,6 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       } catch (error) {
         if (!isSupportStateConflict(error)) throw error;
         // 另一个请求已经转人工/管理员已接管：本次不重复写 SYSTEM/通知。
-        await markConversationReadForUser(conversation.id);
         return NextResponse.json({
           success: true,
           data: await buildResponseData({ handoffRequested: true }),
@@ -816,6 +810,16 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
             { status: 502 }
           );
         }
+        if (file.buffer.length > 2_000_000) {
+          return NextResponse.json(
+            {
+              success: false,
+              error: { code: "ADVISOR_INVALID_IMAGE", message: "图片体积过大，请重新上传" },
+              data: { clientMessageId },
+            },
+            { status: 400 }
+          );
+        }
         imageDataUrl = `data:${file.contentType};base64,${file.buffer.toString("base64")}`;
       }
 
@@ -840,7 +844,7 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           serverTime: new Date().toISOString(),
           weekday: humanService.weekday,
         },
-        { timeoutMs: imageDataUrl ? 90000 : 60000 }
+        { timeoutMs: imageDataUrl ? 115000 : 110000 }
       );
 
       if (!aiResult.ok) {
@@ -856,28 +860,42 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
             }),
           });
         }
-        const status = aiResult.status === 429 ? 429 : aiResult.status === 503 ? 503 : 502;
+        const upstreamCode = aiResult.code;
+        const mapped = (() => {
+          if (upstreamCode === "USER_LIMIT") {
+            return { status: 429, code: "AI_USER_LIMIT" as const };
+          }
+          if (upstreamCode === "AI_BUDGET") {
+            return { status: 503, code: "ADVISOR_AI_BUDGET" as const };
+          }
+          if (upstreamCode === "AI_TIMEOUT") {
+            return { status: 503, code: "ADVISOR_AI_TIMEOUT" as const };
+          }
+          if (upstreamCode === "AI_BUSY") {
+            return { status: 503, code: "ADVISOR_AI_BUSY" as const };
+          }
+          if (upstreamCode === "INVALID_IMAGE") {
+            return { status: 400, code: "ADVISOR_INVALID_IMAGE" as const };
+          }
+          if (aiResult.status === 429) return { status: 429, code: "ADVISOR_AI_BUSY" as const };
+          if (aiResult.status === 503) return { status: 503, code: "ADVISOR_AI_BUSY" as const };
+          return { status: 502, code: "ADVISOR_AI_UNAVAILABLE" as const };
+        })();
         return NextResponse.json(
           {
             success: false,
             error: {
-              code:
-                status === 503
-                  ? "ADVISOR_AI_BUSY"
-                  : aiResult.code === "USER_LIMIT"
-                    ? "AI_USER_LIMIT"
-                    : "ADVISOR_AI_UNAVAILABLE",
+              code: mapped.code,
               message: aiResult.message || "护肤顾问暂时无法回复，请稍后重试",
             },
             data: { clientMessageId },
           },
-          { status }
+          { status: mapped.status }
         );
       }
 
       // 生成期间用户撤回了 AI 处理同意（或说明版本升级）：丢弃回复，不落库
       if (!(await hasAdvisorAiConsent(user.id))) {
-        await markConversationReadForUser(conversation.id);
         return NextResponse.json({
           success: true,
           data: await buildResponseData({ aiSkipped: true, aiConsentRevoked: true }),
@@ -940,6 +958,10 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
                 provider: aiResult.data.usage?.provider ?? null,
                 model: aiResult.data.usage?.model ?? null,
                 reportUsed: Boolean(aiResult.data.reportUsed),
+                reportExpired: Boolean(aiResult.data.reportExpired),
+                reportSessionId: aiResult.data.reportUsed
+                  ? (aiResult.data.reportSessionId ?? reportId ?? null)
+                  : null,
                 promptVersion: aiResult.data.promptVersion ?? null,
                 productContext: aiResult.data.productContext ?? null,
                 productCards: productCards
@@ -993,7 +1015,8 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
             update: {
               data: profileJson(mergedData),
               version: { increment: 1 },
-              lastReportId: nextReportId ?? undefined,
+              // 显式写入 null：报告过期/不可用时清除历史关联，避免下一轮继续引用旧报告
+              lastReportId: nextReportId,
               lastPlan: lastPlan ?? undefined,
               stageStartedAt:
                 stageStartedAt && !Number.isNaN(stageStartedAt.getTime())
@@ -1019,7 +1042,6 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
                 })
                 .catch(() => {});
             }
-            await markConversationReadForUser(conversation.id);
             return NextResponse.json({
               success: true,
               data: await buildResponseData({ reply: serializeSupportMessage(existing) }),
@@ -1027,7 +1049,6 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           }
         }
         if (isSupportStateConflict(error)) {
-          await markConversationReadForUser(conversation.id);
           return NextResponse.json({
             success: true,
             data: await buildResponseData({ aiSkipped: true }),
@@ -1038,8 +1059,6 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       if (!aiMessage) {
         throw new Error("AI message was not created");
       }
-
-      await markConversationReadForUser(conversation.id);
       return NextResponse.json({
         success: true,
         data: await buildResponseData({ reply: serializeSupportMessage(aiMessage) }),

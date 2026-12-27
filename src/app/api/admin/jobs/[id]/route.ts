@@ -10,7 +10,8 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { pushSearchEngines } from "@/lib/search-push";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
-import { createAuditLog } from "@/lib/audit";
+import { createAuditLog, createAuditLogTx } from "@/lib/audit";
+import { adminAuditContext } from "@/lib/audit-context";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { parseAdminJsonBody } from "@/lib/request-body";
 
@@ -242,6 +243,25 @@ export async function DELETE(
       return invalidIdResponse();
     }
 
+    const bodyResult = await parseAdminJsonBody(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsedBody = z
+      .object({ reason: z.string().trim().min(2, "请填写删除原因").max(200) })
+      .safeParse(bodyResult.data);
+    if (!parsedBody.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "REASON_REQUIRED",
+            message: parsedBody.error.issues[0]?.message || "请填写删除原因",
+          },
+        },
+        { status: 400 }
+      );
+    }
+    const reason = parsedBody.data.reason;
+
     // 检查是否存在
     const existing = await prisma.job.findUnique({ where: { id } });
     if (!existing) {
@@ -268,29 +288,41 @@ export async function DELETE(
       );
     }
 
-    // 删除职位
-    await prisma.job.delete({ where: { id } });
+    await prisma.$transaction(async (tx) => {
+      // 事务内再次校验，避免预检后并发投递导致级联删除候选人数据
+      const freshApplicationCount = await tx.jobApplication.count({ where: { jobId: id } });
+      if (freshApplicationCount > 0) throw new Error("HAS_APPLICATIONS_RACE");
+      await tx.job.delete({ where: { id } });
+      await createAuditLogTx(tx, {
+        action: "delete_job",
+        targetType: "job",
+        targetId: id,
+        targetLabel: existing.title,
+        detail: { title: existing.title, reason },
+        reason,
+        ...adminAuditContext(admin, request, { authMethod: "step_up" }),
+      });
+    });
 
     // 清除前端缓存并推送搜索引擎
     revalidatePath("/careers");
     invalidateAdminStats();
     pushSearchEngines(["/careers"]);
 
-    // 记录审计日志
-    createAuditLog({
-      action: "delete_job",
-      targetType: "job",
-      targetId: id,
-      detail: { title: existing.title },
-      adminId: admin.id,
-      request,
-    }).catch((error) => apiConsole.error("[AuditLog] 审计写入失败:", error));
-
     return NextResponse.json({
       success: true,
       data: { message: "职位已删除" },
     });
   } catch (error) {
+    if (error instanceof Error && error.message === "HAS_APPLICATIONS_RACE") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "HAS_APPLICATIONS", message: "职位已有新申请，无法删除" },
+        },
+        { status: 409 }
+      );
+    }
     if ((error as { code?: string }).code === "P2003") {
       return NextResponse.json(
         {

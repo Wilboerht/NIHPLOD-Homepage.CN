@@ -20,6 +20,7 @@ import {
   APPROVAL_EXPIRING_SOON_MS,
   APPROVAL_POLICIES,
   APPROVAL_TTL_MS,
+  SPENT_REVIEW_CUMULATIVE_LIMITS,
   getApprovalPolicy,
   isPointsAdjustApprovalRequired,
   isRedemptionCancelApprovalRequired,
@@ -28,6 +29,8 @@ import {
   type ApprovalPolicy,
   type ApprovalPolicyKey,
 } from "./admin-approval-policy";
+import { wouldExceedPointsDirectLimit, wouldExceedRefundDirectLimit } from "./admin-direct-limits";
+import { getUtc8DayStart, getUtc8WeekStartMonday } from "./timezone";
 import { executeApprovalPolicy, type ApprovalExecutorResult } from "./admin-approval-executors";
 import { verifyImportPreviewToken } from "./spent-import";
 import { AccountSecurityError, getPhoneChangePreflight } from "./admin-account-security";
@@ -111,26 +114,72 @@ function notifyApprovalEvent(
  * 审批决策类审计：写入失败时显式告警（createAuditLog 是 best-effort，不抛错）。
  * 审批单本身已落库，但审计链缺失属于安全事件，必须让 owner 看到。
  */
-async function writeApprovalAudit(
+function handleApprovalAuditFailure(
+  input: Parameters<typeof createAuditLog>[0],
+  approvalId: string,
+  error: unknown
+): never {
+  apiConsole.error("[AdminApproval] 审计写入失败:", input.action, approvalId, error);
+  notifyApprovalEvent(
+    "approval.audit_failed",
+    `${approvalId}:audit-failed:${input.action}`,
+    "审批审计写入失败",
+    [`- 审批单：${approvalId}`, `- 动作：${input.action}`, "- 请核查审计链与业务执行结果"]
+  );
+  throw new AdminApprovalError(
+    "AUDIT_UNAVAILABLE",
+    "审计写入失败，已中止审批后续动作，请核查后重试",
+    500
+  );
+}
+
+/** 与审批状态变更同事务写审计：审计失败会回滚状态，避免“接口报错但状态已生效”。 */
+async function writeApprovalAuditTx(
+  tx: Prisma.TransactionClient,
   input: Parameters<typeof createAuditLog>[0],
   approvalId: string
 ): Promise<void> {
   try {
-    await createAuditLogStrict(input);
+    await createAuditLogTx(tx, input);
   } catch (error) {
-    apiConsole.error("[AdminApproval] 审计写入失败:", input.action, approvalId, error);
-    notifyApprovalEvent(
-      "approval.audit_failed",
-      `${approvalId}:audit-failed:${input.action}`,
-      "审批审计写入失败",
-      [`- 审批单：${approvalId}`, `- 动作：${input.action}`, "- 请核查审计链与业务执行结果"]
-    );
-    throw new AdminApprovalError(
-      "AUDIT_UNAVAILABLE",
-      "审计写入失败，已中止审批后续动作，请核查后重试",
-      500
-    );
+    handleApprovalAuditFailure(input, approvalId, error);
   }
+}
+
+async function isSpentReviewCumulativeApprovalRequired(params: {
+  userId: string;
+  reviewerId: string;
+  reviewAmount: number;
+}): Promise<boolean> {
+  if (typeof prisma.spentAdjustmentApplication.aggregate !== "function") return false;
+  const now = new Date();
+  const dayStart = getUtc8DayStart(now);
+  const weekStart = getUtc8WeekStartMonday(now);
+  const amount = params.reviewAmount;
+  if (amount <= 0) return false;
+  const [userDay, userWeek, reviewerDay] = await Promise.all([
+    prisma.spentAdjustmentApplication.aggregate({
+      where: { userId: params.userId, status: "APPROVED", reviewedAt: { gte: dayStart } },
+      _sum: { reviewAmount: true },
+    }),
+    prisma.spentAdjustmentApplication.aggregate({
+      where: { userId: params.userId, status: "APPROVED", reviewedAt: { gte: weekStart } },
+      _sum: { reviewAmount: true },
+    }),
+    prisma.spentAdjustmentApplication.aggregate({
+      where: {
+        reviewedById: params.reviewerId,
+        status: "APPROVED",
+        reviewedAt: { gte: dayStart },
+      },
+      _sum: { reviewAmount: true },
+    }),
+  ]);
+  return (
+    (userDay._sum.reviewAmount ?? 0) + amount > SPENT_REVIEW_CUMULATIVE_LIMITS.userDaily ||
+    (userWeek._sum.reviewAmount ?? 0) + amount > SPENT_REVIEW_CUMULATIVE_LIMITS.userWeekly ||
+    (reviewerDay._sum.reviewAmount ?? 0) + amount > SPENT_REVIEW_CUMULATIVE_LIMITS.reviewerDaily
+  );
 }
 
 async function resolveApprovalTarget(
@@ -154,7 +203,9 @@ async function resolveApprovalTarget(
         targetId: user.id,
         targetLabel: userLabel(user),
         targetSnapshot: { status: user.status },
-        approvalRequired: isPointsAdjustApprovalRequired(Number(payload.amount)),
+        approvalRequired:
+          isPointsAdjustApprovalRequired(Number(payload.amount)) ||
+          (await wouldExceedPointsDirectLimit(requester.id, Number(payload.amount))),
       };
     }
     case "redemption.cancel": {
@@ -181,7 +232,9 @@ async function resolveApprovalTarget(
         targetId: redemption.id,
         targetLabel: `${redemption.productName} · ${userLabel(redemption.user)}`,
         targetSnapshot: { status: redemption.status, points: redemption.points },
-        approvalRequired: isRedemptionCancelApprovalRequired(redemption.points),
+        approvalRequired:
+          isRedemptionCancelApprovalRequired(redemption.points) ||
+          (await wouldExceedRefundDirectLimit(requester.id, redemption.points)),
       };
     }
     case "redemption.refund": {
@@ -208,7 +261,9 @@ async function resolveApprovalTarget(
         targetId: redemption.id,
         targetLabel: `${redemption.productName} · ${userLabel(redemption.user)}`,
         targetSnapshot: { status: redemption.status, points: redemption.points },
-        approvalRequired: isRedemptionRefundApprovalRequired(redemption.points),
+        approvalRequired:
+          isRedemptionRefundApprovalRequired(redemption.points) ||
+          (await wouldExceedRefundDirectLimit(requester.id, redemption.points)),
       };
     }
     case "spent.review.approve":
@@ -258,7 +313,12 @@ async function resolveApprovalTarget(
         },
         approvalRequired:
           policy.key === "spent.review.undo" ||
-          isSpentReviewApprovalRequired(Number(payload.reviewAmount), application.amountClaimed),
+          isSpentReviewApprovalRequired(Number(payload.reviewAmount), application.amountClaimed) ||
+          (await isSpentReviewCumulativeApprovalRequired({
+            userId: application.userId,
+            reviewerId: requester.id,
+            reviewAmount: Number(payload.reviewAmount),
+          })),
       };
     }
     case "spent.import.execute": {
@@ -597,14 +657,34 @@ async function resolveApprovalTarget(
   }
 }
 
+const APPROVAL_PHONE_KEYS = new Set(["phone", "newPhone", "oldPhone", "mobile", "userPhone"]);
+
+function maskApprovalPhoneFields(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(maskApprovalPhoneFields);
+  if (!value || typeof value !== "object") return value;
+  const result: Record<string, unknown> = {};
+  for (const [key, fieldValue] of Object.entries(value as Record<string, unknown>)) {
+    if (
+      APPROVAL_PHONE_KEYS.has(key) &&
+      typeof fieldValue === "string" &&
+      fieldValue.trim().length > 0
+    ) {
+      result[key] = maskPhone(fieldValue);
+    } else {
+      result[key] = maskApprovalPhoneFields(fieldValue);
+    }
+  }
+  return result;
+}
+
 function summarizeApprovalPayload(payload: unknown): Record<string, unknown> | null {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) return null;
   const clone = { ...(payload as Record<string, unknown>) };
-  // 导入预览令牌最大 2MB：列表/审批响应只返回占位，详情接口按需返回完整值。
+  // 导入预览令牌可能很大，列表/详情响应只返回占位符，避免接口被打爆或泄露内部密文
   if (typeof clone.previewToken === "string") {
-    clone.previewToken = "[已在列表隐藏，请打开详情查看]";
+    clone.previewToken = "[导入列表已隐藏，请到详情查看]";
   }
-  return clone;
+  return maskApprovalPhoneFields(clone) as Record<string, unknown>;
 }
 
 type ApprovalSummarySource = Omit<AdminApprovalRequest, "payload"> & {
@@ -625,7 +705,7 @@ export function approvalSummary(request: ApprovalSummarySource) {
     targetType: request.targetType,
     targetId: request.targetId,
     targetLabel: request.targetLabel,
-    targetSnapshot: request.targetSnapshot,
+    targetSnapshot: maskApprovalPhoneFields(request.targetSnapshot),
     payload: request.payload ? summarizeApprovalPayload(request.payload) : null,
     reason: request.reason,
     requesterId: request.requesterId,
@@ -990,18 +1070,20 @@ async function verifyFreshTotp(admin: AdminUser, totpCode: string): Promise<Date
 }
 
 async function markExpired(request: AdminApprovalRequest): Promise<void> {
-  const updated = await prisma.adminApprovalRequest.updateMany({
-    where: { id: request.id, status: { in: ["PENDING", "APPROVED", "EXECUTION_FAILED"] } },
-    data: { status: "EXPIRED", error: "审批已过期", leaseToken: null, heartbeatAt: null },
-  });
-  if (updated.count === 0) return;
-  await createAuditLogStrict({
-    action: "admin_approval_expired",
-    targetType: "system",
-    targetId: request.id,
-    targetLabel: request.policyKey,
-    detail: { approvalId: request.id, requesterId: request.requesterId },
-    actorType: "SYSTEM",
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.adminApprovalRequest.updateMany({
+      where: { id: request.id, status: { in: ["PENDING", "APPROVED", "EXECUTION_FAILED"] } },
+      data: { status: "EXPIRED", error: "审批已过期", leaseToken: null, heartbeatAt: null },
+    });
+    if (updated.count === 0) return;
+    await createAuditLogTx(tx, {
+      action: "admin_approval_expired",
+      targetType: "system",
+      targetId: request.id,
+      targetLabel: request.policyKey,
+      detail: { approvalId: request.id, requesterId: request.requesterId },
+      actorType: "SYSTEM",
+    });
   });
 }
 
@@ -1038,7 +1120,7 @@ async function executeApprovedRequest(
   requestId: string,
   options: {
     fromStatus?: "APPROVED" | "EXECUTION_FAILED";
-    onClaimed?: (request: AdminApprovalRequest) => Promise<void>;
+    onClaimed?: (request: AdminApprovalRequest, tx: Prisma.TransactionClient) => Promise<void>;
   } = {}
 ): Promise<ApprovalExecutionOutcome> {
   const fromStatus = options.fromStatus ?? "APPROVED";
@@ -1070,22 +1152,25 @@ async function executeApprovedRequest(
   }
 
   const leaseToken = randomUUID();
-  const claimed = await prisma.adminApprovalRequest.updateMany({
-    where: { id: request.id, status: fromStatus },
-    data: {
-      status: "EXECUTING",
-      error: null,
-      leaseToken,
-      heartbeatAt: new Date(),
-      ...(fromStatus === "EXECUTION_FAILED" ? { executedAt: null } : {}),
-    },
+  // claim 与 onClaimed（重试审计）同事务：审计失败会回滚 EXECUTING，避免卡死租约
+  await prisma.$transaction(async (tx) => {
+    const claimed = await tx.adminApprovalRequest.updateMany({
+      where: { id: request.id, status: fromStatus },
+      data: {
+        status: "EXECUTING",
+        error: null,
+        leaseToken,
+        heartbeatAt: new Date(),
+        ...(fromStatus === "EXECUTION_FAILED" ? { executedAt: null } : {}),
+      },
+    });
+    if (claimed.count === 0) {
+      throw new AdminApprovalError("INVALID_STATUS", "审批申请已被处理", 409);
+    }
+    if (options.onClaimed) {
+      await options.onClaimed(request, tx);
+    }
   });
-  if (claimed.count === 0) {
-    throw new AdminApprovalError("INVALID_STATUS", "审批申请已被处理", 409);
-  }
-  if (options.onClaimed) {
-    await options.onClaimed(request);
-  }
 
   // 心跳续租：长耗时执行（导入、批量删除等）不会被超时补偿任务误判。
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
@@ -1292,48 +1377,52 @@ export async function retryApprovalRequest(input: ApprovalDecisionInput) {
       );
     }
     if (!approverActive) {
-      const reassigned = await prisma.adminApprovalRequest.updateMany({
-        where: { id: request.id, status: "EXECUTION_FAILED" },
-        data: {
-          approverId: input.admin.id,
-          approverEmail: input.admin.email,
-          approverName: input.admin.name,
-          approvedAt: new Date(),
-          decisionNote: request.decisionNote
-            ? `${request.decisionNote}（原审批人失效，由 ${input.admin.name} 接管重试）`
-            : `原审批人失效，由 ${input.admin.name} 接管重试`,
-        },
-      });
-      if (reassigned.count === 0) {
-        throw new AdminApprovalError("INVALID_STATUS", "审批申请已被处理", 409);
-      }
-      await writeApprovalAudit(
-        {
-          action: "admin_approval_reassigned",
-          targetType: "system",
-          targetId: request.id,
-          targetLabel: request.policyKey,
-          detail: {
-            approvalId: request.id,
-            previousApproverId: request.approverId,
-            newApproverId: input.admin.id,
+      await prisma.$transaction(async (tx) => {
+        const reassigned = await tx.adminApprovalRequest.updateMany({
+          where: { id: request.id, status: "EXECUTION_FAILED" },
+          data: {
+            approverId: input.admin.id,
+            approverEmail: input.admin.email,
+            approverName: input.admin.name,
+            approvedAt: new Date(),
+            decisionNote: request.decisionNote
+              ? `${request.decisionNote}（原审批人失效，由 ${input.admin.name} 接管重试）`
+              : `原审批人失效，由 ${input.admin.name} 接管重试`,
           },
-          actorType: "ADMIN",
-          actorEmail: input.admin.email,
-          actorName: input.admin.name,
-          actorRole: input.admin.role,
-          authMethod: "totp",
-          adminId: input.admin.id,
-        },
-        request.id
-      );
+        });
+        if (reassigned.count === 0) {
+          throw new AdminApprovalError("INVALID_STATUS", "审批申请已被处理", 409);
+        }
+        await writeApprovalAuditTx(
+          tx,
+          {
+            action: "admin_approval_reassigned",
+            targetType: "system",
+            targetId: request.id,
+            targetLabel: request.policyKey,
+            detail: {
+              approvalId: request.id,
+              previousApproverId: request.approverId,
+              newApproverId: input.admin.id,
+            },
+            actorType: "ADMIN",
+            actorEmail: input.admin.email,
+            actorName: input.admin.name,
+            actorRole: input.admin.role,
+            authMethod: "totp",
+            adminId: input.admin.id,
+          },
+          request.id
+        );
+      });
     }
   }
 
   const execution = await executeApprovedRequest(request.id, {
     fromStatus: "EXECUTION_FAILED",
-    onClaimed: async (claimed) => {
-      await writeApprovalAudit(
+    onClaimed: async (claimed, tx) => {
+      await writeApprovalAuditTx(
+        tx,
         {
           action: "admin_approval_retried",
           targetType: "system",
@@ -1393,45 +1482,48 @@ export async function approveApprovalRequest(input: ApprovalDecisionInput) {
   }
 
   const verifiedAt = await verifyFreshTotp(input.admin, input.totpCode);
-  const claimed = await prisma.adminApprovalRequest.updateMany({
-    where: { id: request.id, status: "PENDING" },
-    data: {
-      status: "APPROVED",
-      approverId: input.admin.id,
-      approverEmail: input.admin.email,
-      approverName: input.admin.name,
-      approvedAt: verifiedAt,
-      approvalTotpVerifiedAt: verifiedAt,
-      decisionNote: input.note?.trim() || null,
-    },
-  });
-  if (claimed.count === 0) {
-    throw new AdminApprovalError("INVALID_STATUS", "审批申请已被处理", 409);
-  }
-
-  await writeApprovalAudit(
-    {
-      action: "admin_approval_approved",
-      targetType: "system",
-      targetId: request.id,
-      targetLabel: request.policyKey,
-      detail: {
-        approvalId: request.id,
-        requesterId: request.requesterId,
+  // 状态迁移与审计同事务：审计失败回滚 APPROVED，避免 1 分钟后被补偿任务静默执行
+  await prisma.$transaction(async (tx) => {
+    const claimed = await tx.adminApprovalRequest.updateMany({
+      where: { id: request.id, status: "PENDING" },
+      data: {
+        status: "APPROVED",
         approverId: input.admin.id,
+        approverEmail: input.admin.email,
+        approverName: input.admin.name,
+        approvedAt: verifiedAt,
+        approvalTotpVerifiedAt: verifiedAt,
         decisionNote: input.note?.trim() || null,
-        approvalTotpVerifiedAt: verifiedAt.toISOString(),
       },
-      actorType: "ADMIN",
-      actorEmail: input.admin.email,
-      actorName: input.admin.name,
-      actorRole: input.admin.role,
-      authMethod: "totp",
-      sessionJti: null,
-      adminId: input.admin.id,
-    },
-    request.id
-  );
+    });
+    if (claimed.count === 0) {
+      throw new AdminApprovalError("INVALID_STATUS", "审批申请已被处理", 409);
+    }
+    await writeApprovalAuditTx(
+      tx,
+      {
+        action: "admin_approval_approved",
+        targetType: "system",
+        targetId: request.id,
+        targetLabel: request.policyKey,
+        detail: {
+          approvalId: request.id,
+          requesterId: request.requesterId,
+          approverId: input.admin.id,
+          decisionNote: input.note?.trim() || null,
+          approvalTotpVerifiedAt: verifiedAt.toISOString(),
+        },
+        actorType: "ADMIN",
+        actorEmail: input.admin.email,
+        actorName: input.admin.name,
+        actorRole: input.admin.role,
+        authMethod: "totp",
+        sessionJti: null,
+        adminId: input.admin.id,
+      },
+      request.id
+    );
+  });
 
   if (request.executionMode === "REQUESTER") {
     notifyApprovalEvent(
@@ -1489,44 +1581,46 @@ export async function rejectApprovalRequest(input: ApprovalDecisionInput) {
   }
 
   const verifiedAt = await verifyFreshTotp(input.admin, input.totpCode);
-  const claimed = await prisma.adminApprovalRequest.updateMany({
-    where: { id: request.id, status: "PENDING" },
-    data: {
-      status: "REJECTED",
-      approverId: input.admin.id,
-      approverEmail: input.admin.email,
-      approverName: input.admin.name,
-      approvedAt: verifiedAt,
-      approvalTotpVerifiedAt: verifiedAt,
-      decisionNote: input.note?.trim() || null,
-    },
-  });
-  if (claimed.count === 0) {
-    throw new AdminApprovalError("INVALID_STATUS", "审批申请已被处理", 409);
-  }
-
-  await writeApprovalAudit(
-    {
-      action: "admin_approval_rejected",
-      targetType: "system",
-      targetId: request.id,
-      targetLabel: request.policyKey,
-      detail: {
-        approvalId: request.id,
-        requesterId: request.requesterId,
+  await prisma.$transaction(async (tx) => {
+    const claimed = await tx.adminApprovalRequest.updateMany({
+      where: { id: request.id, status: "PENDING" },
+      data: {
+        status: "REJECTED",
         approverId: input.admin.id,
+        approverEmail: input.admin.email,
+        approverName: input.admin.name,
+        approvedAt: verifiedAt,
+        approvalTotpVerifiedAt: verifiedAt,
         decisionNote: input.note?.trim() || null,
       },
-      actorType: "ADMIN",
-      actorEmail: input.admin.email,
-      actorName: input.admin.name,
-      actorRole: input.admin.role,
-      authMethod: "totp",
-      sessionJti: null,
-      adminId: input.admin.id,
-    },
-    request.id
-  );
+    });
+    if (claimed.count === 0) {
+      throw new AdminApprovalError("INVALID_STATUS", "审批申请已被处理", 409);
+    }
+    await writeApprovalAuditTx(
+      tx,
+      {
+        action: "admin_approval_rejected",
+        targetType: "system",
+        targetId: request.id,
+        targetLabel: request.policyKey,
+        detail: {
+          approvalId: request.id,
+          requesterId: request.requesterId,
+          approverId: input.admin.id,
+          decisionNote: input.note?.trim() || null,
+        },
+        actorType: "ADMIN",
+        actorEmail: input.admin.email,
+        actorName: input.admin.name,
+        actorRole: input.admin.role,
+        authMethod: "totp",
+        sessionJti: null,
+        adminId: input.admin.id,
+      },
+      request.id
+    );
+  });
 
   notifyApprovalEvent("approval.rejected", `${request.id}:rejected`, "审批被拒绝", [
     `- 操作：${APPROVAL_POLICIES[request.policyKey as ApprovalPolicyKey]?.label ?? request.policyKey}`,
@@ -1551,31 +1645,33 @@ export async function cancelApprovalRequest(admin: AdminUser, id: string) {
     throw new AdminApprovalError("INVALID_STATUS", "当前状态不可撤回", 409);
   }
 
-  const claimed = await prisma.adminApprovalRequest.updateMany({
-    where: { id, status: "PENDING" },
-    data: { status: "CANCELLED" },
+  await prisma.$transaction(async (tx) => {
+    const claimed = await tx.adminApprovalRequest.updateMany({
+      where: { id, status: "PENDING" },
+      data: { status: "CANCELLED" },
+    });
+    if (claimed.count === 0) {
+      throw new AdminApprovalError("INVALID_STATUS", "审批申请已被处理", 409);
+    }
+    await writeApprovalAuditTx(
+      tx,
+      {
+        action: "admin_approval_cancelled",
+        targetType: "system",
+        targetId: request.id,
+        targetLabel: request.policyKey,
+        detail: { approvalId: request.id, requesterId: admin.id },
+        actorType: "ADMIN",
+        actorEmail: admin.email,
+        actorName: admin.name,
+        actorRole: admin.role,
+        authMethod: "session",
+        sessionJti: null,
+        adminId: admin.id,
+      },
+      request.id
+    );
   });
-  if (claimed.count === 0) {
-    throw new AdminApprovalError("INVALID_STATUS", "审批申请已被处理", 409);
-  }
-
-  await writeApprovalAudit(
-    {
-      action: "admin_approval_cancelled",
-      targetType: "system",
-      targetId: request.id,
-      targetLabel: request.policyKey,
-      detail: { approvalId: request.id, requesterId: admin.id },
-      actorType: "ADMIN",
-      actorEmail: admin.email,
-      actorName: admin.name,
-      actorRole: admin.role,
-      authMethod: "session",
-      sessionJti: null,
-      adminId: admin.id,
-    },
-    request.id
-  );
 
   const updated = await prisma.adminApprovalRequest.findUnique({ where: { id } });
   return updated ? approvalSummary(updated) : null;
@@ -1624,26 +1720,30 @@ async function markApprovedExecutionFailed(
   code: string,
   message: string
 ): Promise<boolean> {
-  const updated = await prisma.adminApprovalRequest.updateMany({
-    where: { id: requestId, status: "APPROVED" },
-    data: {
-      status: "EXECUTION_FAILED",
-      error: `${message}（${code}）`,
-      executedAt: new Date(),
-      leaseToken: null,
-      heartbeatAt: null,
-    },
+  let changed = false;
+  await prisma.$transaction(async (tx) => {
+    const updated = await tx.adminApprovalRequest.updateMany({
+      where: { id: requestId, status: "APPROVED" },
+      data: {
+        status: "EXECUTION_FAILED",
+        error: `${message}（${code}）`,
+        executedAt: new Date(),
+        leaseToken: null,
+        heartbeatAt: null,
+      },
+    });
+    if (updated.count === 0) return;
+    changed = true;
+    await createAuditLogTx(tx, {
+      action: "admin_approval_execution_failed",
+      targetType: "system",
+      targetId: requestId,
+      targetLabel: policyKey,
+      detail: { approvalId: requestId, requesterId, approverId, code, error: message },
+      actorType: "SYSTEM",
+    });
   });
-  if (updated.count === 0) return false;
-  await createAuditLogStrict({
-    action: "admin_approval_execution_failed",
-    targetType: "system",
-    targetId: requestId,
-    targetLabel: policyKey,
-    detail: { approvalId: requestId, requesterId, approverId, code, error: message },
-    actorType: "SYSTEM",
-  });
-  return true;
+  return changed;
 }
 
 /**
@@ -1772,40 +1872,44 @@ export async function expirePendingApprovals(now = new Date()): Promise<number> 
   });
   let count = 0;
   for (const request of staleExecuting) {
-    const updated = await prisma.adminApprovalRequest.updateMany({
-      where: {
-        id: request.id,
-        status: "EXECUTING",
-        leaseToken: request.leaseToken,
-        OR: [
-          { heartbeatAt: { lt: staleBefore } },
-          { heartbeatAt: null, updatedAt: { lt: staleBefore } },
-        ],
-      },
-      data: {
-        status: "EXECUTION_FAILED",
-        error: "执行超时，请重试",
-        executedAt: now,
-        leaseToken: null,
-        heartbeatAt: null,
-      },
+    const transitioned = await prisma.$transaction(async (tx) => {
+      const updated = await tx.adminApprovalRequest.updateMany({
+        where: {
+          id: request.id,
+          status: "EXECUTING",
+          leaseToken: request.leaseToken,
+          OR: [
+            { heartbeatAt: { lt: staleBefore } },
+            { heartbeatAt: null, updatedAt: { lt: staleBefore } },
+          ],
+        },
+        data: {
+          status: "EXECUTION_FAILED",
+          error: "执行超时，请重试",
+          executedAt: now,
+          leaseToken: null,
+          heartbeatAt: null,
+        },
+      });
+      if (updated.count === 0) return false;
+      await createAuditLogTx(tx, {
+        action: "admin_approval_execution_failed",
+        targetType: "system",
+        targetId: request.id,
+        targetLabel: request.policyKey,
+        detail: {
+          approvalId: request.id,
+          requesterId: request.requesterId,
+          approverId: request.approverId,
+          retried: false,
+          error: "执行超时",
+        },
+        actorType: "SYSTEM",
+      });
+      return true;
     });
-    if (updated.count === 0) continue;
+    if (!transitioned) continue;
     count += 1;
-    await createAuditLogStrict({
-      action: "admin_approval_execution_failed",
-      targetType: "system",
-      targetId: request.id,
-      targetLabel: request.policyKey,
-      detail: {
-        approvalId: request.id,
-        requesterId: request.requesterId,
-        approverId: request.approverId,
-        retried: false,
-        error: "执行超时",
-      },
-      actorType: "SYSTEM",
-    });
     notifyApprovalEvent(
       "approval.execution_timeout",
       `${request.id}:execution-timeout`,
@@ -1836,28 +1940,32 @@ export async function expirePendingApprovals(now = new Date()): Promise<number> 
     },
   });
   for (const request of expired) {
-    const updated = await prisma.adminApprovalRequest.updateMany({
-      where: {
-        id: request.id,
-        status: { in: ["PENDING", "APPROVED", "EXECUTION_FAILED"] },
-      },
-      data: {
-        status: "EXPIRED",
-        error: "审批已过期",
-        leaseToken: null,
-        heartbeatAt: null,
-      },
+    const transitioned = await prisma.$transaction(async (tx) => {
+      const updated = await tx.adminApprovalRequest.updateMany({
+        where: {
+          id: request.id,
+          status: { in: ["PENDING", "APPROVED", "EXECUTION_FAILED"] },
+        },
+        data: {
+          status: "EXPIRED",
+          error: "审批已过期",
+          leaseToken: null,
+          heartbeatAt: null,
+        },
+      });
+      if (updated.count === 0) return false;
+      await createAuditLogTx(tx, {
+        action: "admin_approval_expired",
+        targetType: "system",
+        targetId: request.id,
+        targetLabel: request.policyKey,
+        detail: { approvalId: request.id, requesterId: request.requesterId },
+        actorType: "SYSTEM",
+      });
+      return true;
     });
-    if (updated.count === 0) continue;
+    if (!transitioned) continue;
     count += 1;
-    await createAuditLogStrict({
-      action: "admin_approval_expired",
-      targetType: "system",
-      targetId: request.id,
-      targetLabel: request.policyKey,
-      detail: { approvalId: request.id, requesterId: request.requesterId },
-      actorType: "SYSTEM",
-    });
     notifyApprovalEvent("approval.expired", `${request.id}:expired`, "审批申请已过期", [
       `- 操作：${APPROVAL_POLICIES[request.policyKey as ApprovalPolicyKey]?.label ?? request.policyKey}`,
       `- 审批单：${request.id}`,

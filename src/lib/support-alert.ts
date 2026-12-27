@@ -46,8 +46,7 @@ function handoffAlertMinutes(): number {
 
 function activeUnreadAlertMinutes(): number {
   return (
-    envPositiveInt("ADVISOR_SLA_ACTIVE_UNREAD_ALERT_MINUTES") ??
-    DEFAULT_ACTIVE_UNREAD_ALERT_MINUTES
+    envPositiveInt("ADVISOR_SLA_ACTIVE_UNREAD_ALERT_MINUTES") ?? DEFAULT_ACTIVE_UNREAD_ALERT_MINUTES
   );
 }
 
@@ -82,7 +81,13 @@ export interface SupportSlaScanResult {
  */
 export async function scanSupportSlaAlerts(now = new Date()): Promise<SupportSlaScanResult> {
   if (!enabled()) {
-    return { enabled: false, handoffCount: 0, activeUnreadCount: 0, autoResumed: 0, alerted: false };
+    return {
+      enabled: false,
+      handoffCount: 0,
+      activeUnreadCount: 0,
+      autoResumed: 0,
+      alerted: false,
+    };
   }
 
   const autoHours = autoResumeHours();
@@ -208,7 +213,7 @@ async function autoResumeStaleHandoffs(now: Date, hours: number): Promise<number
             where: { id: row.id },
             data: {
               lastMessageAt: systemMessage.createdAt,
-              userUnreadCount: { increment: 1 },
+              // SYSTEM 自动恢复提示不计入 userUnreadCount（该计数只统计未读 ADMIN 消息）
             },
           });
           // 恢复 AI 后旧的待人工未读消息不再计入人工待办，避免旧的 adminUnreadCount 残留

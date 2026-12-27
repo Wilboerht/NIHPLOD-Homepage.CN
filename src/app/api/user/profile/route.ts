@@ -29,6 +29,7 @@ import { isSpentProofMultipartTooLarge } from "@/lib/spent-adjustment-files";
 import { apiConsole } from "@/lib/logger";
 import { sendProfileUpdateWebhook, normalizeGender } from "@/lib/profile-webhook";
 import { cleanupAvatarUpload, prepareAvatarReplacement } from "@/lib/avatar-assets";
+import { normalizeMembershipLevel } from "@/lib/membership";
 
 // 用户资料缓存标签（静态标签，资料更新时统一失效）
 const USER_PROFILE_TAG = "user-profile";
@@ -65,6 +66,7 @@ const getCachedUserProfile = unstable_cache(
         nickname: true,
         avatar: true,
         birthday: true,
+        birthdayLocked: true,
         gender: true,
         membershipLevel: true,
         password: true,
@@ -80,8 +82,9 @@ const getCachedUserProfile = unstable_cache(
       nickname: user.nickname,
       avatar: user.avatar,
       birthday: user.birthday?.toISOString() ?? null,
+      birthdayLocked: user.birthdayLocked,
       gender: user.gender,
-      membershipLevel: user.membershipLevel,
+      membershipLevel: normalizeMembershipLevel(user.membershipLevel) ?? "REGULAR",
       hasPassword: Boolean(user.password),
       createdAt: user.createdAt,
     };
@@ -114,7 +117,8 @@ export const GET = withUserAuth(async (request: NextRequest, payload) => {
             phone: user.phone,
             nickname: user.nickname,
             avatar: user.avatar,
-            membershipLevel: user.membershipLevel,
+            birthdayLocked: user.birthdayLocked,
+            membershipLevel: normalizeMembershipLevel(user.membershipLevel) ?? "REGULAR",
           },
         },
       });
@@ -234,8 +238,9 @@ export const PUT = withUserAuth(async (request: NextRequest, payload) => {
       );
     }
 
-    // 生日锁定：生日是生日积分发放依据，首次设置后锁定，修改需人工客服
-    if (birthday !== undefined && (previous.birthday || previous.birthdayLocked)) {
+    // 生日锁定：生日是生日积分发放依据，首次设置后锁定，修改需人工客服解锁。
+    // 仅以 birthdayLocked 为准：管理员解锁后即使已存在生日，也允许用户修改一次。
+    if (birthday !== undefined && previous.birthdayLocked) {
       const targetValue = birthday === "" ? null : birthday;
       const unchanged = (previous.birthday?.getTime() ?? null) === (targetValue?.getTime() ?? null);
       if (!unchanged) {
@@ -288,6 +293,7 @@ export const PUT = withUserAuth(async (request: NextRequest, payload) => {
       nickname: true,
       avatar: true,
       birthday: true,
+      birthdayLocked: true,
       gender: true,
     } as const;
     const user =
@@ -462,7 +468,7 @@ export async function POST(request: NextRequest) {
         const updatedUser = await tx.user.update({
           where: { id: payload.id },
           data: { avatar: result.url },
-          select: { nickname: true, avatar: true, birthday: true, gender: true },
+          select: { nickname: true, avatar: true, birthday: true, gender: true, phone: true },
         });
         return { updatedUser, previousAvatar: replacement.previousAvatar };
       })
@@ -482,6 +488,7 @@ export async function POST(request: NextRequest) {
         avatar: updatedUser.avatar,
         birthday: updatedUser.birthday?.toISOString() ?? null,
         gender: normalizeGender(updatedUser.gender),
+        phone: updatedUser.phone,
       };
       try {
         after(() => sendProfileUpdateWebhook(payload.id, snapshot));

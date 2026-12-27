@@ -20,10 +20,16 @@ export interface ArticleDeletionResult {
   topicSlugs: string[];
 }
 
+export interface ArticleDeletionTransactionOptions {
+  /** 与删除操作同一事务内执行（用于强审计等原子操作） */
+  inTransaction?: (tx: Prisma.TransactionClient) => Promise<void>;
+}
+
 /** 移入回收站：保留文章数据与媒体引用，停止公开展示并记录版本快照 */
 export async function softDeleteArticle(
   id: string,
-  context: ArticleMutationContext
+  context: ArticleMutationContext,
+  options?: ArticleDeletionTransactionOptions
 ): Promise<ArticleDeletionResult | null> {
   const existing = await prisma.article.findUnique({
     where: { id },
@@ -37,6 +43,10 @@ export async function softDeleteArticle(
   });
   if (!existing) return null;
   if (existing.deletedAt) {
+    // 幂等重复移入回收站也要留审计，记录本次调用原因
+    if (options?.inTransaction) {
+      await prisma.$transaction((tx) => options.inTransaction!(tx));
+    }
     return {
       id: existing.id,
       slug: existing.slug,
@@ -72,6 +82,7 @@ export async function softDeleteArticle(
         data: { updatedAt: new Date() },
       });
     }
+    await options?.inTransaction?.(tx);
   });
 
   invalidateJournalCache({ articleSlugs: [existing.slug], topicSlugs });
@@ -112,7 +123,10 @@ export async function restoreArticleFromRecycleBin(
 }
 
 /** 彻底删除：清理引用、删除文件任务，并失效前台缓存 */
-export async function purgeArticle(id: string): Promise<ArticleDeletionResult | null> {
+export async function purgeArticle(
+  id: string,
+  options?: ArticleDeletionTransactionOptions
+): Promise<ArticleDeletionResult | null> {
   const existing = await prisma.article.findUnique({
     where: { id },
     select: {
@@ -142,6 +156,7 @@ export async function purgeArticle(id: string): Promise<ArticleDeletionResult | 
       tx,
       existing.mediaUsages.map((usage) => usage.assetId)
     );
+    await options?.inTransaction?.(tx);
   });
 
   invalidateJournalCache({ articleSlugs: [existing.slug], topicSlugs });

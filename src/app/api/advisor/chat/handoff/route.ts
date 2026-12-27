@@ -17,6 +17,7 @@ import {
   SUPPORT_STATUS,
 } from "@/lib/advisor-support";
 import { getAdvisorHumanServiceInfo } from "@/lib/advisor-service-hours";
+import { resolveOwnedReportSessionId } from "@/lib/advisor-report-ownership";
 import { notifySupportHandoff } from "@/lib/support-notify";
 import {
   isSupportStateConflict,
@@ -64,18 +65,20 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
   }
 
   const humanService = getAdvisorHumanServiceInfo();
-  let reportSessionId: string | null = null;
+  let reportSessionCandidate: string | null = null;
   try {
     const body = await readJsonBodyCappedOrNull<Record<string, unknown>>(
       request,
       BODY_LIMITS.defaultJson
     );
     if (body && isSupportReportId(body.reportSessionId)) {
-      reportSessionId = body.reportSessionId;
+      reportSessionCandidate = body.reportSessionId;
     }
   } catch {
-    reportSessionId = null;
+    reportSessionCandidate = null;
   }
+  // 转人工时同样校验报告归属，避免将他人报告 ID 写入会话 latestReportId
+  const reportSessionId = await resolveOwnedReportSessionId(user.id, reportSessionCandidate);
 
   const limit = await rateLimit(`advisor-handoff:${user.id}`, "chat-user");
   if (!limit.success) {
@@ -113,7 +116,8 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           handoffRequestedAt: now,
           closedAt: null,
           lastMessageAt: now,
-          adminUnreadCount: { increment: 1 },
+          // adminUnreadCount 只统计用户真实消息未读；转人工待办由 status=HUMAN_REQUESTED 表达，
+          // 系统提示消息不计入未读，避免与 markConversationReadForAdmin 重算口径冲突
           ...(reportSessionId ? { latestReportId: reportSessionId } : {}),
         },
       });

@@ -27,7 +27,7 @@ interface AlertHistoryItem {
   type: string | null;
   ruleKey: string | null;
   eventKey: string | null;
-  delivery: "sent" | "queued" | "failed" | "suppressed" | null;
+  delivery: "sent" | "queued" | "failed" | "suppressed" | "skipped" | "partial" | null;
   lines: string[];
   linesRestricted: boolean;
   detailTruncated: boolean;
@@ -66,6 +66,8 @@ const DELIVERY_OPTIONS = [
   { value: "queued", label: "已入队重试" },
   { value: "failed", label: "发送失败" },
   { value: "suppressed", label: "已按路由静音" },
+  { value: "skipped", label: "已跳过/未投递" },
+  { value: "partial", label: "部分目标完成" },
 ];
 
 const DEFAULT_PAGINATION: AlertHistoryPagination = {
@@ -103,6 +105,20 @@ function DeliveryBadge({ delivery }: { delivery?: AlertHistoryItem["delivery"] }
     return (
       <Badge variant="secondary" size="sm">
         已按路由静音
+      </Badge>
+    );
+  }
+  if (delivery === "skipped") {
+    return (
+      <Badge variant="secondary" size="sm">
+        已跳过/未投递
+      </Badge>
+    );
+  }
+  if (delivery === "partial") {
+    return (
+      <Badge variant="warning" size="sm">
+        部分目标完成
       </Badge>
     );
   }

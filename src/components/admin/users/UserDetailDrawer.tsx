@@ -93,6 +93,7 @@ import type { ApprovalPolicyKey } from "@/lib/admin-approval-policy";
 import { getStatusLabel } from "@/lib/admin-status";
 import { formatDate as formatDateOnly, formatDateTime, formatPhoneDisplay } from "@/lib/format";
 import { LEVEL_THRESHOLDS } from "@/lib/membership";
+import { maskAddress, maskIdentifier, maskPhone } from "@/lib/mask-phone";
 import { apiConsole } from "@/lib/logger";
 import { createClientRequestId } from "@/lib/request-id";
 import { SPENT_CHANNEL_LABELS, SPENT_SOURCE_LABELS } from "@/lib/spent-adjustment-meta";
@@ -341,6 +342,7 @@ export function UserDetailDrawer({
   };
 
   const detailUserId = userId;
+  const latestDetailUserIdRef = useRef(userId);
   const loadedUserRef = useRef<string | null>(null);
   const takeLatestDetail = useLatestRequest();
   const takeLatestLedger = useLatestRequest();
@@ -539,14 +541,81 @@ export function UserDetailDrawer({
   const { guardClose: guardCloseBirthday } = useUnsavedChanges(isBirthdayDirty);
   const [revealedPhone, setRevealedPhone] = useState("");
   const [revealingPhone, setRevealingPhone] = useState(false);
+  const sensitiveDataLoadedRef = useRef(false);
+  const suppressHideRefreshRef = useRef(false);
+  const refreshDetailRef = useRef<() => void>(() => {});
+  const maskSensitiveDetailState = () => {
+    const maskOnce = (
+      value: string | null | undefined,
+      masker: (input: string) => string | null
+    ): string | null | undefined => (value && !value.includes("*") ? masker(value) : value);
+    setDetailUser((prev) =>
+      prev
+        ? {
+            ...prev,
+            phone: maskOnce(prev.phone, maskPhone) ?? null,
+            wechatOpenId: maskOnce(prev.wechatOpenId, maskIdentifier) ?? null,
+            wechatUnionId: maskOnce(prev.wechatUnionId, maskIdentifier) ?? null,
+            externalIdentities: prev.externalIdentities?.map((identity) => ({
+              ...identity,
+              subjectId: maskOnce(identity.subjectId, maskIdentifier) ?? identity.subjectId,
+              unionId: maskOnce(identity.unionId, maskIdentifier) ?? null,
+            })),
+          }
+        : prev
+    );
+    setDetailAddresses((prev) =>
+      prev.map((address) => ({
+        ...address,
+        recipient: maskOnce(address.recipient, maskIdentifier) ?? address.recipient,
+        phone: maskOnce(address.phone, maskPhone) ?? address.phone,
+        detail: maskOnce(address.detail, maskAddress) ?? address.detail,
+      }))
+    );
+    setDetailPoints((prev) =>
+      prev
+        ? {
+            ...prev,
+            redemptions: prev.redemptions.map((redemption) => ({
+              ...redemption,
+              recipient: maskOnce(redemption.recipient, maskIdentifier) ?? null,
+              phone: maskOnce(redemption.phone, maskPhone) ?? null,
+              address: maskOnce(redemption.address, maskAddress) ?? null,
+            })),
+          }
+        : prev
+    );
+    setDetailAdjustments((prev) =>
+      prev.map((adjustment) => ({
+        ...adjustment,
+        orderNo: maskOnce(adjustment.orderNo, maskIdentifier) ?? adjustment.orderNo,
+        reviewNote: adjustment.reviewNote ? "[已脱敏]" : null,
+      }))
+    );
+    setDetailLoginAttempts((prev) =>
+      prev.map((attempt) => ({ ...attempt, ipAddress: null, userAgent: null }))
+    );
+  };
   const {
     revealed: phoneRevealed,
     remainingSeconds: phoneRevealRemaining,
     reveal: markPhoneRevealed,
     hide: hidePhone,
   } = useSensitiveReveal({
-    onHide: () => setRevealedPhone(""),
+    onHide: () => {
+      setRevealedPhone("");
+      if (sensitiveDataLoadedRef.current) {
+        sensitiveDataLoadedRef.current = false;
+        maskSensitiveDetailState();
+        if (!suppressHideRefreshRef.current) refreshDetailRef.current();
+      }
+    },
   });
+  const hideSensitiveWithoutRefresh = useCallback(() => {
+    suppressHideRefreshRef.current = true;
+    hidePhone();
+    suppressHideRefreshRef.current = false;
+  }, [hidePhone]);
   const [statusLoading, setStatusLoading] = useState(false);
   const [statusTarget, setStatusTarget] = useState<{ id: string; status: UserStatus } | null>(null);
   const [statusReason, setStatusReason] = useState("");
@@ -601,47 +670,67 @@ export function UserDetailDrawer({
     setDetailLoginAttempts([]);
     setRevealedPhone("");
     setAddressCreateOpen(false);
-    hidePhone();
+    setStatusTarget(null);
+    setStatusReason("");
+    setIdentityUnbindTarget(null);
+    setIdentityUnbindReason("");
+    setAdjustOpen(false);
+    setAdjustAmount("");
+    setAdjustNote("");
+    adjustRequestIdRef.current = null;
+    setBirthdayEditOpen(false);
+    setBirthdayInput("");
+    setResetPasswordOpen(false);
+    setTempPassword(null);
+    setTempPasswordSaved(false);
+    setApprovalTarget(null);
+    setDeleteTarget(null);
+    hideSensitiveWithoutRefresh();
   };
 
-  const loadDetail = async (id: string, options: { preserveTab?: boolean } = {}) => {
+  type DetailPayload = {
+    user: UserDetail;
+    points: UserDetailPoints;
+    addresses: AddressItem[];
+    spentAdjustments: { items: SpentAdjustmentItem[]; total: number };
+    levelChanges: LevelChangeItem[];
+    loginAttempts: LoginAttemptItem[];
+  };
+
+  const applyDetailPayload = (data: DetailPayload) => {
+    setDetailUser(data.user);
+    setDetailPoints(data.points);
+    setDetailAddresses(data.addresses);
+    setDetailAdjustments(data.spentAdjustments.items);
+    setDetailAdjustmentTotal(data.spentAdjustments.total);
+    setDetailLevelChanges(data.levelChanges ?? []);
+    setDetailLoginAttempts(data.loginAttempts ?? []);
+  };
+
+  const loadDetail = async (
+    id: string,
+    options: { preserveTab?: boolean; silent?: boolean } = {}
+  ) => {
     const isLatest = takeLatestDetail();
-    setDetailLoading(true);
-    // 流水缓存与新用户/刷新后的余额保持同步
-    ledgerLoadedUserRef.current = null;
-    setLedgerItems([]);
-    setLedgerPage(1);
-    setLedgerTotal(0);
-    setLedgerReloadToken((token) => token + 1);
+    if (!options.silent) setDetailLoading(true);
+    // 流水缓存与新用户/刷新后的余额保持同步（静默脱敏刷新不重置流水）
+    if (!options.silent) {
+      ledgerLoadedUserRef.current = null;
+      setLedgerItems([]);
+      setLedgerPage(1);
+      setLedgerTotal(0);
+      setLedgerReloadToken((token) => token + 1);
+    }
     if (!options.preserveTab) {
       resetDetailState();
       setActiveDetailTab(initialTab);
       setLoginFailedOnly(false);
     }
     try {
-      const data = await runWithStepUp(() =>
-        apiGet<{
-          user: UserDetail;
-          points: UserDetailPoints;
-          addresses: AddressItem[];
-          spentAdjustments: { items: SpentAdjustmentItem[]; total: number };
-          levelChanges: LevelChangeItem[];
-          loginAttempts: LoginAttemptItem[];
-        }>(`/api/admin/users/${id}`)
-      );
+      const data = await apiGet<DetailPayload>(`/api/admin/users/${id}`);
       if (!isLatest()) return;
-      // 取消二次验证：关闭抽屉，避免刷新后重新拉起
-      if (data === null) {
-        onClose();
-        return;
-      }
-      setDetailUser(data.user);
-      setDetailPoints(data.points);
-      setDetailAddresses(data.addresses);
-      setDetailAdjustments(data.spentAdjustments.items);
-      setDetailAdjustmentTotal(data.spentAdjustments.total);
-      setDetailLevelChanges(data.levelChanges ?? []);
-      setDetailLoginAttempts(data.loginAttempts ?? []);
+      sensitiveDataLoadedRef.current = false;
+      applyDetailPayload(data);
     } catch (err) {
       if (!isLatest()) return;
       if (!options.preserveTab) {
@@ -649,14 +738,33 @@ export function UserDetailDrawer({
       }
       apiConsole.error("获取用户详情失败:", err);
     } finally {
-      if (isLatest()) setDetailLoading(false);
+      if (!options.silent && isLatest()) setDetailLoading(false);
     }
   };
 
   const refreshDetail = () => {
     if (!detailUserId) return;
-    void loadDetail(detailUserId, { preserveTab: true });
+    if (phoneRevealed || revealedPhone || sensitiveDataLoadedRef.current) {
+      setRevealedPhone("");
+      maskSensitiveDetailState();
+      sensitiveDataLoadedRef.current = false;
+      hideSensitiveWithoutRefresh();
+    }
+    void loadDetail(detailUserId, { preserveTab: true, silent: true });
   };
+  // 保持给 useSensitiveReveal.onHide 的回调引用最新，不在 render 期间写 ref
+  useEffect(() => {
+    refreshDetailRef.current = refreshDetail;
+  });
+  const handleDetailChanged = () => {
+    refreshDetail();
+    onChanged?.();
+  };
+
+  // 记录最新用户 ID 供 reveal 异步结果校验，避免在 render 中写 ref
+  useEffect(() => {
+    latestDetailUserIdRef.current = userId;
+  }, [userId]);
 
   // 打开或切换用户时加载详情；关闭后仅清理已加载标记，
   // 数据保留到退场动画结束（onExitComplete）再重置，避免抽屉滑出时闪骨架。
@@ -856,7 +964,7 @@ export function UserDetailDrawer({
 
   /** 关闭详情抽屉：敏感信息随关闭一并清理 */
   const closeDetailDrawer = () => {
-    hidePhone();
+    hideSensitiveWithoutRefresh();
     onClose();
   };
 
@@ -895,20 +1003,29 @@ export function UserDetailDrawer({
       setStatusLoading(false);
     }
   };
-  /** 显示完整手机号（敏感操作，服务端写审计日志） */
+  /**
+   * 显示完整敏感信息（敏感操作，服务端写审计日志）。
+   * 通过 reveal=1 重新拉取完整详情，确保地址/收货信息纠错表单不会用脱敏值回填。
+   */
   const revealPhone = async () => {
     if (!detailUser || phoneRevealed) return;
+    const targetUserId = detailUser.id;
+    const isLatest = takeLatestDetail();
     setRevealingPhone(true);
     try {
       const data = await runWithStepUp(() =>
-        apiPost<{ phone: string }>(`/api/admin/users/${detailUser.id}`)
+        apiGet<DetailPayload>(`/api/admin/users/${targetUserId}?reveal=1`)
       );
-      // 取消 TOTP 时 runWithStepUp 返回 null，手机号保持脱敏。
-      if (data === null) return;
-      setRevealedPhone(data.phone);
+      // 取消 TOTP、切换用户或已有更新的详情请求时丢弃结果，避免把旧用户完整 PII 覆盖到新用户抽屉
+      if (data === null || !isLatest() || latestDetailUserIdRef.current !== targetUserId) {
+        return;
+      }
+      sensitiveDataLoadedRef.current = true;
+      applyDetailPayload(data);
+      setRevealedPhone(data.user.phone ?? "");
       markPhoneRevealed();
     } catch (err) {
-      toast.error(err instanceof ApiError ? err.message : "获取手机号失败");
+      toast.error(err instanceof ApiError ? err.message : "获取完整信息失败");
     } finally {
       setRevealingPhone(false);
     }
@@ -1024,15 +1141,16 @@ export function UserDetailDrawer({
     detailUser!.status !== "ACTIVE" &&
     detailUser!.status !== "DELETED";
 
+  // 高频操作常驻侧栏身份卡；冻结/封禁/删除与审批等低频操作收进“更多”
+  const canResetPassword = canSecurityWrite && isOwnerActor;
   const hasDetailActions =
     Boolean(detailUser) &&
     detailUser!.status !== "DELETED" &&
-    (canAdjustPoints || canSecurityWrite || canRestoreDetailUser || detailMoreItems.length > 0);
+    (canAdjustPoints || canResetPassword || canRestoreDetailUser || detailMoreItems.length > 0);
 
-  // 高频操作常驻侧栏身份卡；冻结/封禁/删除与审批等低频操作收进“更多”
-  const hasSecondaryActions = canSecurityWrite || detailMoreItems.length > 0;
+  const hasSecondaryActions = canResetPassword || detailMoreItems.length > 0;
   const secondaryActionColumns =
-    canSecurityWrite && detailMoreItems.length > 0 ? "grid-cols-2" : "grid-cols-1";
+    canResetPassword && detailMoreItems.length > 0 ? "grid-cols-2" : "grid-cols-1";
   const detailActions = hasDetailActions ? (
     <div className="space-y-2">
       {canAdjustPoints && (
@@ -1048,7 +1166,7 @@ export function UserDetailDrawer({
       )}
       {hasSecondaryActions && (
         <div className={cn("grid gap-2", secondaryActionColumns)}>
-          {canSecurityWrite && (
+          {canSecurityWrite && isOwnerActor && (
             <Button
               size="sm"
               variant="outline"
@@ -1396,7 +1514,7 @@ export function UserDetailDrawer({
                           <ProfileCorrectionControl
                             user={detailUser}
                             runWithStepUp={runWithStepUp}
-                            onChanged={() => refreshDetail()}
+                            onChanged={handleDetailChanged}
                           />
                         ) : undefined
                       }
@@ -1613,7 +1731,7 @@ export function UserDetailDrawer({
                             canMerge={canMergeUsers}
                             canSecurityWrite={canSecurityWrite}
                             runWithStepUp={runWithStepUp}
-                            onChanged={() => refreshDetail()}
+                            onChanged={handleDetailChanged}
                           />
                         </DetailSection>
                       )}
@@ -1645,7 +1763,7 @@ export function UserDetailDrawer({
                           addresses={detailAddresses}
                           canReadSensitive={canRevealPhone}
                           runWithStepUp={runWithStepUp}
-                          onChanged={() => refreshDetail()}
+                          onChanged={handleDetailChanged}
                           createOpen={addressCreateOpen}
                           onCreateOpenChange={setAddressCreateOpen}
                         />
@@ -1983,7 +2101,7 @@ export function UserDetailDrawer({
                                   canFulfill={canFulfillRedemptions}
                                   canAfterSales={canAfterSales}
                                   runWithStepUp={runWithStepUp}
-                                  onChanged={() => refreshDetail()}
+                                  onChanged={handleDetailChanged}
                                 />
                               )}
                             </div>

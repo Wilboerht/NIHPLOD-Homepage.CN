@@ -187,6 +187,11 @@ export function AddressCorrectionPanel({
   onCreateOpenChange: (open: boolean) => void;
 }) {
   const toast = useToast();
+  const hasMaskedValue = addresses.some((address) =>
+    [address.recipient, address.phone, address.region, address.detail].some((value) =>
+      /[*＊]/.test(value)
+    )
+  );
   const [editing, setEditing] = useState<AdminAddressItem | null | undefined>(undefined);
   const [deleting, setDeleting] = useState<AdminAddressItem | null>(null);
   const [deleteReason, setDeleteReason] = useState("");
@@ -213,11 +218,15 @@ export function AddressCorrectionPanel({
   };
   return (
     <>
-      {!canReadSensitive && (
+      {!canReadSensitive ? (
         <Alert tone="warning" density="sm" className="mb-3">
           地址纠错需要完整手机号与地址查看权限，请先完成敏感信息访问验证。
         </Alert>
-      )}
+      ) : hasMaskedValue ? (
+        <Alert tone="info" density="sm" className="mb-3">
+          当前地址为脱敏数据，请先点击上方“显示完整手机号”完成验证后再编辑；脱敏内容不会被保存。
+        </Alert>
+      ) : null}
       {addresses.length === 0 ? (
         <Empty
           title="暂无收货地址"
@@ -244,7 +253,8 @@ export function AddressCorrectionPanel({
                   <Button
                     size="sm"
                     variant="ghost"
-                    disabled={!canReadSensitive}
+                    disabled={!canReadSensitive || hasMaskedValue}
+                    title={hasMaskedValue ? "请先完成敏感信息验证并显示完整内容" : undefined}
                     onClick={() => setEditing(address)}
                   >
                     编辑
@@ -351,6 +361,9 @@ function AddressFormModal({
     ) {
       return toast.error("请完整填写地址、有效手机号和操作原因");
     }
+    if ([recipient, phone, region, detail].some((value) => /[*＊]/.test(value))) {
+      return toast.error("存在脱敏占位内容，请先完成敏感信息验证并重新填写");
+    }
     setSaving(true);
     try {
       const body = {
@@ -440,16 +453,24 @@ export function RedemptionCorrectionActions({
   const [mode, setMode] = useState<"recipient" | "after-sales" | "return" | null>(null);
   return (
     <div className="mt-2 flex flex-wrap gap-2">
-      {canFulfill && redemption.status === "PENDING" && (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={!canReadSensitive}
-          onClick={() => setMode("recipient")}
-        >
-          修改收货信息
-        </Button>
-      )}
+      {canFulfill &&
+        redemption.status === "PENDING" &&
+        (() => {
+          const masked = [redemption.recipient, redemption.phone, redemption.address].some(
+            (value) => Boolean(value && /[*＊]/.test(value))
+          );
+          return (
+            <Button
+              size="sm"
+              variant="outline"
+              disabled={!canReadSensitive || masked}
+              title={masked ? "请先完成敏感信息验证并显示完整内容" : undefined}
+              onClick={() => setMode("recipient")}
+            >
+              修改收货信息
+            </Button>
+          );
+        })()}
       {canAfterSales &&
         ["FULFILLED", "COMPLETED", "AFTER_SALES_REJECTED"].includes(redemption.status) && (
           <Button size="sm" variant="outline" onClick={() => setMode("after-sales")}>
@@ -504,7 +525,7 @@ function RecipientModal({
   const [recipient, setRecipient] = useState(redemption.recipient ?? "");
   const [phone, setPhone] = useState(redemption.phone ?? "");
   const [region, setRegion] = useState("");
-  const [detail, setDetail] = useState(redemption.address ?? "");
+  const [detail, setDetail] = useState("");
   const [reason, setReason] = useState("");
   const [requestId] = useState(createClientRequestId);
   const [saving, setSaving] = useState(false);
@@ -517,6 +538,9 @@ function RecipientModal({
       reason.trim().length < 2
     )
       return toast.error("请完整填写收货信息、省市区和操作原因");
+    if ([recipient, phone, region, detail].some((value) => /[*＊]/.test(value))) {
+      return toast.error("存在脱敏占位内容，请先完成敏感信息验证并重新填写");
+    }
     setSaving(true);
     try {
       const result = await runWithStepUp(() =>
@@ -541,9 +565,14 @@ function RecipientModal({
   };
   return (
     <Modal open onClose={onClose} title="修改兑换收货快照" size="lg" closeOnBackdrop={false}>
-      <p className="mb-4 text-xs text-ink-muted">
-        仅待履约订单可修改；不会改动地址簿，也不会影响已发货运单。
+      <p className="mb-2 text-xs text-ink-muted">
+        仅待履约订单可修改；不会改动地址簿，也不会影响已发货运单。为保证快照地址完整，省市区与详细地址需重新填写。
       </p>
+      {redemption.address ? (
+        <p className="mb-4 rounded-control bg-surface-muted px-3 py-2 text-xs text-ink-secondary">
+          当前收货地址：{redemption.recipient} {redemption.phone} {redemption.address}
+        </p>
+      ) : null}
       <div className="grid gap-4 sm:grid-cols-2">
         <Input label="收货人" value={recipient} onChange={(e) => setRecipient(e.target.value)} />
         <Input label="手机号" value={phone} onChange={(e) => setPhone(e.target.value.trim())} />
@@ -553,7 +582,12 @@ function RecipientModal({
           onChange={(e) => setRegion(e.target.value)}
           placeholder="请重新填写完整省市区"
         />
-        <Input label="详细地址" value={detail} onChange={(e) => setDetail(e.target.value)} />
+        <Input
+          label="详细地址"
+          value={detail}
+          onChange={(e) => setDetail(e.target.value)}
+          placeholder="请重新填写详细地址"
+        />
         <div className="sm:col-span-2">
           <Textarea
             label="操作原因/工单号"

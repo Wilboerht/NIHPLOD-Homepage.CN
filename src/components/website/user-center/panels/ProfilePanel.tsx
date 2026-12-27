@@ -660,7 +660,7 @@ export function ProfilePanel() {
                     保存
                   </button>
                 </div>
-              ) : user.birthday ? (
+              ) : user.birthday && user.birthdayLocked !== false ? (
                 <span className="flex items-center gap-1.5 text-xs font-light text-stone-400">
                   <Lock className="h-3.5 w-3.5" />
                   已锁定
@@ -670,7 +670,9 @@ export function ProfilePanel() {
                   onClick={() => startEdit("birthday")}
                   className="group -my-2 flex items-center gap-1.5 py-2 text-xs font-light text-stone-500 transition-colors hover:text-stone-800 active:opacity-60"
                 >
-                  <span className="opacity-100 md:opacity-0 md:group-hover:opacity-100">设置</span>
+                  <span className="opacity-100 md:opacity-0 md:group-hover:opacity-100">
+                    {user.birthday ? "修改" : "设置"}
+                  </span>
                   <ChevronRight className="h-3.5 w-3.5 text-stone-300 md:hidden" />
                 </button>
               )}

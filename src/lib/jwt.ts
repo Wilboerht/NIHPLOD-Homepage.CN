@@ -1221,13 +1221,17 @@ export interface ProfileEventTokenClaims {
   aud: string;
   events: Record<string, unknown>;
   jti: string;
-  /** 变更后的公开资料快照（与 userinfo profile scope 输出一致，不含手机号） */
+  /** 原始事件发生时间（epoch 秒）：重投时保留，供接收方防乱序；缺省时接收方以 iat 为准 */
+  event_at?: number;
+  /** 变更后的公开资料快照（仅含本次授权 scope 覆盖的字段；未授权字段不下发） */
   profile: {
-    nickname: string | null;
-    avatar: string | null;
-    birthday: string | null;
+    nickname?: string | null;
+    avatar?: string | null;
+    birthday?: string | null;
     /** OIDC 标准 gender claim；null = 未设置/保密（子站测肤问卷据此预填性别） */
-    gender: "male" | "female" | null;
+    gender?: "male" | "female" | null;
+    /** 仅服务端到服务端 webhook 且 client 具备 phone/phone:write 时下发，用于子站本地账号匹配 */
+    phone?: string | null;
   };
   /**
    * 会员信息快照（可选）：累计消费/会员等级变化时由主站推送，

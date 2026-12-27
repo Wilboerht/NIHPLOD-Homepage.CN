@@ -20,7 +20,7 @@ import {
 import { listRedeemableProducts, giftCostForUser, redeemGiftForUser } from "@/lib/point-gifts";
 import { notifyNewRedemption } from "@/lib/admin-notify";
 import { getPointBalanceView, POINT_GRANT_LEDGER_TYPES } from "@/lib/points-ledger";
-import { POINT_REDEEM_RATES } from "@/lib/membership";
+import { normalizeMembershipLevel, POINT_REDEEM_RATES } from "@/lib/membership";
 import { MAX_ADDRESSES, addressFieldsSchema, type UserAddressView } from "@/lib/user-address";
 import { isOwnedSpentProofImageRef, isValidSpentProofImageRef } from "@/lib/spent-adjustment-meta";
 import { htmlToPlainText } from "@/lib/html-sanitize";
@@ -121,6 +121,13 @@ async function readJsonOrInvalid(
 }
 
 const NO_STORE_HEADERS = { "Cache-Control": "no-store, max-age=0" };
+
+function userVisibleLedgerReference(type: string, reference: string): string {
+  const ref = reference ?? "";
+  if (type === "ADJUST" && ref.startsWith("admin-adjust:")) return "manual-adjust";
+  if (type === "ADJUST" && ref.startsWith("approval:")) return "manual-adjust";
+  return ref;
+}
 
 function userVisibleLedgerNote(
   type: string,
@@ -280,7 +287,7 @@ export async function getPointsLedgerResponse(
       remaining: r.remaining,
       note: userVisibleLedgerNote(r.type, r.reference, r.note),
       // 业务流水号（商城单据号 / 幂等键），供用户核对
-      reference: r.reference,
+      reference: userVisibleLedgerReference(r.type, r.reference),
       expiresAt: r.expiresAt?.toISOString() ?? null,
       createdAt: r.createdAt.toISOString(),
     }));
@@ -311,7 +318,7 @@ export async function getPointGiftsResponse(
         where: { id: userId },
         select: { membershipLevel: true },
       });
-      const level: MembershipLevel = user?.membershipLevel ?? "REGULAR";
+      const level: MembershipLevel = normalizeMembershipLevel(user?.membershipLevel) ?? "REGULAR";
 
       const [products, balance] = await Promise.all([
         listRedeemableProducts(),

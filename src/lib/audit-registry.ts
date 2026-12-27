@@ -405,6 +405,7 @@ const MEDIUM_ACTIONS = new Set([
   "legal_document_version_restored",
   "legal_document_seeded",
   "email_send",
+  "email_send_persistence_repair",
   "email_sync_manual",
   "email_account_test",
   "email_attachment_repair",

@@ -7,21 +7,25 @@ import {
 } from "@/lib/system-alerts";
 
 describe("buildSystemAlerts", () => {
-  it("过滤 0/undefined，并按固定顺序输出五类告警", () => {
+  it("过滤 0/undefined，并按固定顺序输出告警", () => {
     const alerts = buildSystemAlerts({
       failedAccountDeletions: 2,
+      notificationFailures: 4,
       webhookFailures: 1,
       cronFailures24h: 0,
       pendingApprovalsExpiringSoon: undefined,
+      emailSendFailures: 2,
       emailSyncFailures: 3,
     });
 
     expect(alerts.map((alert) => alert.key)).toEqual([
       "account-deletions",
+      "notification-outbox",
       "webhooks",
+      "email-send",
       "email-sync",
     ]);
-    expect(alerts.map((alert) => alert.count)).toEqual([2, 1, 3]);
+    expect(alerts.map((alert) => alert.count)).toEqual([2, 4, 1, 2, 3]);
   });
 
   it("注销失败与通知投递失败为 danger 级，其余为 warning", () => {
@@ -66,6 +70,14 @@ describe("applySystemAlertDismissals", () => {
       "cron",
       "email-sync",
     ]);
+  });
+
+  it("同一告警存在多条忽略快照时取最大 count，不被较旧快照覆盖", () => {
+    const filtered = applySystemAlertDismissals(alerts, [
+      { alertKey: "cron", count: 3 },
+      { alertKey: "cron", count: 1 },
+    ]);
+    expect(filtered.map((alert) => alert.key)).toEqual(["email-sync"]);
   });
 });
 

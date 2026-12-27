@@ -1,6 +1,7 @@
 import { baActorRequest } from "@/lib/ba-certificate-proxy";
 import { advisorRequest } from "@/lib/advisor-internal";
 import { apiConsole } from "@/lib/logger";
+import { notifyWebhookFailureDrop } from "@/lib/admin-alert";
 import { prisma } from "@/lib/prisma";
 
 export interface SubsiteAdminIdentity {
@@ -103,6 +104,7 @@ async function enqueueFailedRevocation(
     eventAt: options.eventAt ?? new Date().toISOString(),
     lastError: result.message ?? result.code ?? "revocation_failed",
   };
+  const eventKey = `${ADMIN_SUBSITE_REVOKE_EVENT}:${admin.id}:${result.target}:${payload.eventAt}`;
   const existing = await prisma.webhookDeliveryFailure.findFirst({
     where: { userId: admin.id, clientId },
     select: { id: true },
@@ -110,12 +112,13 @@ async function enqueueFailedRevocation(
   if (existing) {
     await prisma.webhookDeliveryFailure.update({
       where: { id: existing.id },
-      data: { payload, nextRetryAt: new Date(Date.now() + 60_000) },
+      data: { eventKey, payload, nextRetryAt: new Date(Date.now() + 60_000) },
     });
     return;
   }
   await prisma.webhookDeliveryFailure.create({
     data: {
+      eventKey,
       userId: admin.id,
       clientId,
       targetUrl: null,
@@ -247,6 +250,13 @@ export async function retryFailedSubsiteAdminSessionRevocations(limit = 50): Pro
     if (attempts >= MAX_RETRY_ATTEMPTS) {
       await prisma.webhookDeliveryFailure.delete({ where: { id: failure.id } });
       dropped++;
+      notifyWebhookFailureDrop({
+        kind: "admin_subsite_session_revoke",
+        clientId: `admin-subsite:${payload.target}`,
+        userId: payload.admin.id,
+        attempts,
+        error: result.message ?? result.code ?? "revocation_failed",
+      });
       apiConsole.error("[SubsiteAdminSession] 子站管理员会话撤销达到重试上限", {
         target: payload.target,
         adminId: payload.admin.id,

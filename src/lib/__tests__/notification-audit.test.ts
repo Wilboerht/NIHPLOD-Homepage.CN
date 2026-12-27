@@ -44,6 +44,20 @@ describe("notification-audit", () => {
     );
   });
 
+  it("通知流水写入前脱敏联系方式", async () => {
+    await recordAlertSent({
+      title: "用户 13800138000 的告警",
+      type: "admin",
+      ruleKey: "rule-pii",
+      lines: ["- 联系方式：13800138000 / user@example.com"],
+      delivery: "sent",
+    });
+
+    const detail = auditMock.mock.calls[0][0].detail;
+    expect(detail.title).toBe("用户 138****8000 的告警");
+    expect(detail.lines).toEqual(["- 联系方式：138****8000 / us***@example.com"]);
+  });
+
   it("记录入队重试状态", async () => {
     await recordAlertSent({
       title: "运营告警",

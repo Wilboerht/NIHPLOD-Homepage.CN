@@ -1,5 +1,7 @@
 import type { NextRequest } from "next/server";
 import { recordConsent } from "@/lib/privacy-consent";
+import { grantSubsiteConsent } from "@/lib/subsite-consent";
+import { apiConsole } from "@/lib/logger";
 
 interface RecordLoginConsentInput {
   userId: string;
@@ -51,5 +53,16 @@ export async function recordLoginConsent(input: RecordLoginConsentInput): Promis
       userAgent,
       evidence,
     });
+  }
+
+  // 登录/绑定页重新同意 PRIVACY/TERMS 同样同步子站授予，避免用户在主站已重新同意、
+  // 子站仍停留在撤回状态。同步失败不阻断已完成的登录（后续可经同意页重试）。
+  try {
+    const synced = await grantSubsiteConsent(input.userId, ["PRIVACY", "TERMS"]);
+    if (!synced) {
+      apiConsole.warn("[LoginConsent] 子站同意授予同步失败", { userId: input.userId });
+    }
+  } catch (error) {
+    apiConsole.warn("[LoginConsent] 子站同意授予同步异常", error);
   }
 }

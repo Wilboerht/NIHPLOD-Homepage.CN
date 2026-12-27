@@ -3,6 +3,7 @@ import { BODY_LIMITS } from "@/lib/body-limits";
 import { readJsonBodyCappedOrNull } from "@/lib/request-body";
 import { revalidatePath } from "next/cache";
 import { verifyAuth } from "@/lib/auth";
+import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { pushSearchEngines } from "@/lib/search-push";
 import { z } from "zod";
@@ -33,6 +34,15 @@ export async function POST(request: NextRequest) {
         { status: 401 }
       );
     }
+    if (
+      !hasAdminPermission(admin, "products:write") &&
+      !hasAdminPermission(admin, "articles:write")
+    ) {
+      return NextResponse.json(
+        { success: false, error: { code: "FORBIDDEN", message: "权限不足：刷新内容缓存" } },
+        { status: 403 }
+      );
+    }
 
     const body = await readJsonBodyCappedOrNull(request, BODY_LIMITS.internalApi);
     const parsed = revalidateSchema.safeParse(body);
@@ -58,7 +68,7 @@ export async function POST(request: NextRequest) {
       "/privacy",
     ];
     const isAllowed = (p: string) =>
-      ALLOWED_PATHS.includes(p) || p.startsWith("/products/") || p.startsWith("/admin/");
+      ALLOWED_PATHS.includes(p) || (p.startsWith("/products/") && !p.startsWith("/products/../"));
     for (const path of paths) {
       if (!isAllowed(path)) {
         return NextResponse.json(

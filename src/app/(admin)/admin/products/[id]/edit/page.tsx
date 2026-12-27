@@ -52,6 +52,7 @@ interface ProductData {
   published: boolean;
   advisorAiEnabled: boolean;
   geoFaqs: GeoFaq[] | null;
+  updatedAt: string;
 }
 
 function EditProductContent() {
@@ -111,6 +112,7 @@ function EditProductContent() {
           published: data.published,
           advisorAiEnabled: data.advisorAiEnabled ?? false,
           geoFaqs: parseGeoFaqs(data.geoFaqs),
+          updatedAt: data.updatedAt,
         });
       })
       .catch((err) => {

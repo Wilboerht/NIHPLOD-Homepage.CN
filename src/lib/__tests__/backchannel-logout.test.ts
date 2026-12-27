@@ -484,6 +484,7 @@ describe("retryFailedBackchannelLogouts", () => {
 
   describe("enqueueBackchannelLogoutNotifications", () => {
     it("按 user+client 去重后批量入队，nextRetryAt 立即到期", async () => {
+      mockFailureCreateMany.mockResolvedValueOnce({ count: 2 });
       const count = await enqueueBackchannelLogoutNotifications([
         { userId: "user-1", clientId: "client-a", sid: "sid-1" },
         { userId: "user-1", clientId: "client-a", sid: "sid-2" },
@@ -502,6 +503,24 @@ describe("retryFailedBackchannelLogouts", () => {
         payload: { sid: "sid-1" },
       });
       expect(arg.data[1]).toMatchObject({ clientId: "client-b", payload: { sid: "sid-3" } });
+    });
+
+    it("会话级通知使用稳定事件键并通过数据库去重", async () => {
+      await enqueueBackchannelLogoutNotifications(
+        [{ userId: "user-1", clientId: "client-a", sid: "sid-1" }],
+        { perSession: true }
+      );
+
+      expect(mockFailureCreateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          data: [
+            expect.objectContaining({
+              eventKey: "backchannel_logout:session:user-1:client-a:sid-1",
+            }),
+          ],
+          skipDuplicates: true,
+        })
+      );
     });
 
     it("空列表不写库", async () => {

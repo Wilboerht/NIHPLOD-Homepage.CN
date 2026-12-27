@@ -439,7 +439,10 @@ export async function proxy(request: NextRequest) {
   // 必须允许登录页渲染，否则会与 /admin 的失效重定向形成无限循环。
   if (matchesPath(matchPathname, PUBLIC_ADMIN_PATHS)) {
     const reauth = request.nextUrl.searchParams.get("reauth") === "1";
-    if (!reauth && token && (await checkAuth())) {
+    const isTotpRecoveryPath =
+      matchPathname === "/admin-login/totp-recovery" ||
+      matchPathname.startsWith("/admin-login/totp-recovery/");
+    if (!reauth && !isTotpRecoveryPath && token && (await checkAuth())) {
       return NextResponse.redirect(new URL("/admin", request.url));
     }
     return applyCspNonce(request, NextResponse.next());

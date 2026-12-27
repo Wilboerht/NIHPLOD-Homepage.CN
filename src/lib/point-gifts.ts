@@ -9,7 +9,7 @@
 import { prisma } from "@/lib/prisma";
 import { Prisma } from "@/generated/prisma/client";
 import type { MembershipLevel } from "@/generated/prisma/client";
-import { POINT_REDEEM_RATES } from "@/lib/membership";
+import { normalizeMembershipLevel, POINT_REDEEM_RATES } from "@/lib/membership";
 import {
   POINT_TX_OPTIONS,
   adjustPoints,
@@ -22,7 +22,10 @@ import { beginAuditLog, finishAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { enqueueNotification } from "@/lib/notification-outbox";
 import { recordRedemptionEvent } from "@/lib/redemption-state-machine";
-import { getRedemptionFulfillableAt, getRedemptionProtectionDays } from "@/lib/redemption-protection";
+import {
+  getRedemptionFulfillableAt,
+  getRedemptionProtectionDays,
+} from "@/lib/redemption-protection";
 import { consumeDirectLimitTx } from "@/lib/admin-direct-limits";
 
 /** 可兑换产品（产品库标记 + 已发布），按产品排序；字段供列表卡片与产品详情抽屉共用 */
@@ -206,7 +209,8 @@ export async function redeemGiftForUser(params: {
         if (user?.status !== "ACTIVE") {
           return { ok: false, code: "ACCOUNT_DISABLED", message: "账户不可用" };
         }
-        const level: MembershipLevel = user.membershipLevel;
+        const level: MembershipLevel =
+          normalizeMembershipLevel(user.membershipLevel) ?? "REGULAR";
 
         const points = giftCostForUser(product.price, level);
         if (points === null) {
@@ -643,7 +647,7 @@ export async function cancelRedemption(params: {
   );
 }
 
-/** 管理端：补录/更新运单号（已履约订单；传空字符串清除） */
+/** 管理端：补录/更新运单号（已履约/已完成订单；传空字符串清除） */
 export async function updateRedemptionWaybill(params: {
   redemptionId: string;
   adminId: string;
@@ -656,16 +660,19 @@ export async function updateRedemptionWaybill(params: {
       select: { id: true, status: true, waybillNo: true },
     });
     if (!redemption) return { ok: false, code: "NOT_FOUND" as const };
-    if (redemption.status !== "FULFILLED") return { ok: false, code: "INVALID_STATUS" as const };
+    if (redemption.status !== "FULFILLED" && redemption.status !== "COMPLETED") {
+      return { ok: false, code: "INVALID_STATUS" as const };
+    }
 
-    await tx.pointRedemption.update({
-      where: { id: redemptionId },
+    const updated = await tx.pointRedemption.updateMany({
+      where: { id: redemptionId, status: redemption.status },
       data: waybillNo ? { waybillNo, carrier: "SF" } : { waybillNo: null, carrier: null },
     });
+    if (updated.count === 0) return { ok: false, code: "INVALID_STATUS" as const };
     await recordRedemptionEvent(tx, {
       redemptionId,
-      fromStatus: "FULFILLED",
-      toStatus: "FULFILLED",
+      fromStatus: redemption.status,
+      toStatus: redemption.status,
       actorType: "ADMIN",
       actorId: adminId,
       reasonCode: "waybill_updated",

@@ -262,9 +262,11 @@ export async function DashboardOverviewSection({ admin }: { admin: AdminUser }) 
 
   let systemAlerts: SystemAlert[] = buildSystemAlerts({
     failedAccountDeletions: stats.failedAccountDeletions,
+    notificationFailures: stats.notificationFailures,
     webhookFailures: stats.webhookFailures,
     cronFailures24h: stats.cronFailures24h,
     pendingApprovalsExpiringSoon: stats.pendingApprovalsExpiringSoon,
+    emailSendFailures: stats.emailSendFailures,
     emailSyncFailures: stats.emailSyncFailures,
   });
   if (systemAlerts.length > 0) {

@@ -1,6 +1,6 @@
 /**
  * 复测提醒编排测试
- * 覆盖：子站不可达/空名单不发消息；无效条目过滤；有效用户逐个发送（仅传 userId）
+ * 覆盖：子站不可达/空名单不发消息；无效条目过滤；有效用户按测肤周期入队
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 
@@ -14,7 +14,7 @@ vi.mock("@/lib/advisor-internal", () => ({
 }));
 
 const mockNotify = vi.fn();
-vi.mock("@/lib/miniprogram-notify", () => ({
+vi.mock("@/lib/skin-notify", () => ({
   notifySkinRetestReminder: (...args: unknown[]) => mockNotify(...args),
 }));
 
@@ -26,13 +26,18 @@ describe("sendRetestReminders", () => {
     mockNotify.mockResolvedValue(undefined);
   });
 
-  it("子站不可达（advisorJson 降级 null）：不发消息", async () => {
+  it("子站不可达（advisorJson 返回 null）：抛错并让 cron 显式失败，不静默空跑", async () => {
     mockAdvisorJson.mockResolvedValue(null);
 
-    const result = await sendRetestReminders();
-
-    expect(result).toEqual({ due: 0, attempted: 0 });
+    await expect(sendRetestReminders()).rejects.toThrow("复测候选查询失败");
     expect(mockNotify).not.toHaveBeenCalled();
+    expect(mockAdvisorJson).toHaveBeenCalledWith(
+      "/api/internal/retest-due",
+      expect.objectContaining({
+        query: expect.objectContaining({ limit: 500, lookbackDays: 7 }),
+        signQuery: true,
+      })
+    );
   });
 
   it("空名单：不发消息", async () => {
@@ -44,7 +49,7 @@ describe("sendRetestReminders", () => {
     expect(mockNotify).not.toHaveBeenCalled();
   });
 
-  it("过滤无效条目后逐个发送（仅传 userId）", async () => {
+  it("过滤无效条目后按用户和测肤周期入队", async () => {
     mockAdvisorJson.mockResolvedValue({
       users: [
         { userId: "user-1", lastTestAt: "2026-09-16T02:30:00.000Z" },
@@ -56,15 +61,45 @@ describe("sendRetestReminders", () => {
     const result = await sendRetestReminders();
 
     expect(result).toEqual({ due: 1, attempted: 1 });
-    expect(mockNotify).toHaveBeenCalledWith({ userId: "user-1" });
+    expect(mockNotify).toHaveBeenCalledWith({
+      userId: "user-1",
+      lastTestAt: "2026-09-16T02:30:00.000Z",
+    });
   });
 
-  it("名单附带 lastTestAt 等额外字段时容错（发送不依赖）", async () => {
+  it("名单附带 lastTestAt 时透传用于幂等", async () => {
     mockAdvisorJson.mockResolvedValue({ users: [{ userId: "user-2", lastTestAt: "x" }] });
 
     const result = await sendRetestReminders();
 
     expect(result).toEqual({ due: 1, attempted: 1 });
-    expect(mockNotify).toHaveBeenCalledWith({ userId: "user-2" });
+    expect(mockNotify).toHaveBeenCalledWith({ userId: "user-2", lastTestAt: "x" });
+  });
+
+  it("使用回看窗口和游标分页处理全部候选", async () => {
+    mockAdvisorJson
+      .mockResolvedValueOnce({
+        users: [{ userId: "user-1", lastTestAt: "x" }],
+        page: { hasMore: true, nextCursor: "cursor-1" },
+      })
+      .mockResolvedValueOnce({
+        users: [{ userId: "user-2", lastTestAt: "y" }],
+        page: { hasMore: false },
+      });
+
+    const result = await sendRetestReminders();
+
+    expect(result).toEqual({ due: 2, attempted: 2 });
+    expect(mockAdvisorJson).toHaveBeenCalledTimes(2);
+    expect(mockAdvisorJson.mock.calls[0][0]).toBe("/api/internal/retest-due");
+    expect(mockAdvisorJson.mock.calls[0][1]).toMatchObject({
+      query: { limit: 500, lookbackDays: 7 },
+      signQuery: true,
+    });
+    expect(mockAdvisorJson.mock.calls[1][0]).toBe("/api/internal/retest-due");
+    expect(mockAdvisorJson.mock.calls[1][1]).toMatchObject({
+      query: { limit: 500, lookbackDays: 7, cursor: "cursor-1" },
+      signQuery: true,
+    });
   });
 });

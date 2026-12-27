@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { m } from "framer-motion";
 import { Eye, EyeOff, Phone } from "lucide-react";
 import {
   pcInputClass,
@@ -84,11 +83,7 @@ export function ForgotPasswordForm({
 
   if (variant === "pc") {
     return (
-      <m.div
-        initial={{ x: 40, opacity: 0 }}
-        animate={{ x: 0, opacity: 1 }}
-        transition={{ duration: 0.5, ease: [0.8, 0, 0.13, 1] }}
-      >
+      <div>
         {forgotSubmitted ? (
           <form onSubmit={onResetPassword} className="space-y-8">
             <p className="text-center text-sm tracking-wide text-brand-charcoal/80">
@@ -224,26 +219,21 @@ export function ForgotPasswordForm({
         <div className="mt-10 text-center">
           <button
             onClick={onSwitchToLogin}
-            className="text-xs tracking-wider text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/90"
+            className="text-xs tracking-wider text-brand-charcoal-light transition-colors hover:text-brand-charcoal"
           >
             返回登录
           </button>
         </div>
-      </m.div>
+      </div>
     );
   }
 
   // Mobile
   return (
-    <m.div
-      initial={{ x: 40, opacity: 0 }}
-      animate={{ x: 0, opacity: 1 }}
-      transition={{ duration: 0.5, ease: [0.8, 0, 0.13, 1] }}
-      className="flex flex-col"
-    >
+    <div className="flex flex-col">
       <div className="space-y-4">
         {mobileForgotStep === "phone" && (
-          <div className="space-y-5">
+          <div className="animate-fade-scale-in space-y-5">
             <div>
               <input
                 type="tel"
@@ -277,7 +267,7 @@ export function ForgotPasswordForm({
         )}
 
         {mobileForgotStep === "code" && (
-          <div className="space-y-5">
+          <div className="animate-fade-scale-in space-y-5">
             <p className="rounded-xl border border-emerald-200/60 bg-emerald-50/60 px-4 py-3 text-center text-[13px] leading-5 text-emerald-700">
               {SMS_CODE_REQUEST_ACCEPTED_MESSAGE}
             </p>
@@ -327,7 +317,7 @@ export function ForgotPasswordForm({
                 下一步
               </button>
             </div>
-            <p className="text-center text-xs font-light text-brand-charcoal/55">
+            <p className="text-center text-xs font-light text-brand-charcoal-light">
               {captchaSolving ? (
                 "核验中…"
               ) : resetCountdown > 0 ? (
@@ -346,7 +336,7 @@ export function ForgotPasswordForm({
         )}
 
         {mobileForgotStep === "password" && (
-          <form onSubmit={onMobileResetPassword} className="space-y-4">
+          <form onSubmit={onMobileResetPassword} className="animate-fade-scale-in space-y-4">
             <div>
               <div className="relative">
                 <input
@@ -417,8 +407,10 @@ export function ForgotPasswordForm({
         )}
 
         {mobileForgotStep === "success" && (
-          <div className="space-y-6 text-center">
-            <p className="text-brand-charcoal/80">密码重置成功！</p>
+          <div className="animate-fade-scale-in space-y-5 text-center">
+            <p className="rounded-xl border border-emerald-200/60 bg-emerald-50/60 px-4 py-3 text-[13px] text-emerald-700">
+              密码设置成功。
+            </p>
             <button
               type="button"
               onClick={() => {
@@ -432,6 +424,6 @@ export function ForgotPasswordForm({
           </div>
         )}
       </div>
-    </m.div>
+    </div>
   );
 }

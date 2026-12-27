@@ -111,6 +111,10 @@ export async function enqueueUnusedAssetsAfterArticleDelete(
       select: { id: true, url: true, derivedUrls: true },
     });
     if (!asset) continue;
+    // 专题封面引用不在 ArticleMediaUsage 中，必须额外检查，避免误删线上封面资产
+    if (await isArticleMediaReferencedByCollection([asset.url, ...asset.derivedUrls], tx)) {
+      continue;
+    }
     // 其他文章的历史版本可能仍引用该图片；保守保留
     if (await isArticleMediaReferencedByRevision(asset.url)) continue;
     await enqueueMediaDeletions(tx, [asset.url, ...asset.derivedUrls]);
@@ -173,7 +177,32 @@ export async function registerArticleMediaAsset(input: {
   }
 }
 
-/** 清理超过宽限期且没有任何文章引用的媒体资产 */
+/**
+ * 专题封面同样引用品牌动态媒体资产，但不在 ArticleMediaUsage 中。
+ * 清理、删除和媒体库统计都必须检查专题封面，避免误删线上封面。
+ */
+export async function isArticleMediaReferencedByCollection(
+  urls: string | readonly string[],
+  client: Pick<Prisma.TransactionClient, "articleCollection"> | typeof prisma = prisma
+): Promise<boolean> {
+  const candidates = Array.from(
+    new Set((Array.isArray(urls) ? urls : [urls]).map((url) => url.trim()).filter(Boolean))
+  );
+  if (candidates.length === 0) return false;
+  try {
+    const cover = await client.articleCollection.findFirst({
+      where: { coverImage: { in: candidates } },
+      select: { id: true },
+    });
+    return Boolean(cover);
+  } catch (error) {
+    // 查询失败时保守保留，宁可延迟清理也不能误删封面
+    apiConsole.error("[ArticleMedia] 检查专题封面引用失败:", error);
+    return true;
+  }
+}
+
+/** 清理超过宽限期且没有任何文章/专题引用的媒体资产 */
 export async function purgeOrphanArticleMedia(limit = 50): Promise<number> {
   const cutoff = new Date(Date.now() - ORPHAN_GRACE_MS);
   const candidates = await prisma.articleMediaAsset.findMany({
@@ -186,12 +215,20 @@ export async function purgeOrphanArticleMedia(limit = 50): Promise<number> {
   let purged = 0;
   for (const candidate of candidates) {
     if (await isArticleMediaReferencedByRevision(candidate.url)) continue;
+    if (await isArticleMediaReferencedByCollection([candidate.url, ...candidate.derivedUrls])) {
+      continue;
+    }
     const claimed = await prisma.$transaction(async (tx) => {
       const fresh = await tx.articleMediaAsset.findFirst({
         where: { id: candidate.id, usages: { none: {} } },
         select: { id: true },
       });
       if (!fresh) return false;
+      if (
+        await isArticleMediaReferencedByCollection([candidate.url, ...candidate.derivedUrls], tx)
+      ) {
+        return false;
+      }
       await enqueueMediaDeletions(tx, [candidate.url, ...candidate.derivedUrls]);
       await tx.articleMediaAsset.delete({ where: { id: candidate.id } });
       return true;

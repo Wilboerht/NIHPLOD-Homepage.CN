@@ -48,22 +48,8 @@ const statusSchema = z.enum([
 ]);
 
 const ALLOWED_TRANSITIONS: Record<string, readonly string[]> = {
-  pending: [
-    "reviewed",
-    "interview_scheduled",
-    "interviewed",
-    "offer",
-    "rejected",
-    "withdrawn",
-  ],
-  reviewed: [
-    "pending",
-    "interview_scheduled",
-    "interviewed",
-    "offer",
-    "rejected",
-    "withdrawn",
-  ],
+  pending: ["reviewed", "interview_scheduled", "interviewed", "offer", "rejected", "withdrawn"],
+  reviewed: ["pending", "interview_scheduled", "interviewed", "offer", "rejected", "withdrawn"],
   interview_scheduled: ["reviewed", "interviewed", "offer", "rejected", "withdrawn"],
   interviewed: ["reviewed", "offer", "hired", "rejected", "withdrawn"],
   offer: ["interviewed", "hired", "rejected", "withdrawn"],
@@ -144,6 +130,11 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
         status: true,
         notes: true,
         folderId: true,
+        rating: true,
+        tags: true,
+        source: true,
+        rejectionReason: true,
+        lastContactedAt: true,
         createdAt: true,
         updatedAt: true,
         job: {
@@ -159,6 +150,31 @@ export async function GET(request: NextRequest, { params }: RouteParams) {
           select: {
             id: true,
             name: true,
+          },
+        },
+        interviews: {
+          orderBy: { scheduledAt: "asc" },
+          select: {
+            id: true,
+            scheduledAt: true,
+            durationMinutes: true,
+            mode: true,
+            locationOrLink: true,
+            interviewer: true,
+            note: true,
+            result: true,
+          },
+        },
+        events: {
+          orderBy: { createdAt: "desc" },
+          take: 50,
+          select: {
+            id: true,
+            type: true,
+            fromStatus: true,
+            toStatus: true,
+            note: true,
+            createdAt: true,
           },
         },
       },
@@ -252,8 +268,17 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         { status: 400 }
       );
     }
-    const { status, notes, folderId, expectedStatus, expectedUpdatedAt, rating, tags, source, rejectionReason } =
-      parsed.data;
+    const {
+      status,
+      notes,
+      folderId,
+      expectedStatus,
+      expectedUpdatedAt,
+      rating,
+      tags,
+      source,
+      rejectionReason,
+    } = parsed.data;
 
     if (status && expectedStatus && !ALLOWED_TRANSITIONS[expectedStatus]?.includes(status)) {
       return NextResponse.json(
@@ -433,6 +458,11 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
         status: true,
         notes: true,
         folderId: true,
+        rating: true,
+        tags: true,
+        source: true,
+        rejectionReason: true,
+        lastContactedAt: true,
         createdAt: true,
         updatedAt: true,
         job: {
@@ -448,6 +478,31 @@ export async function PATCH(request: NextRequest, { params }: RouteParams) {
           select: {
             id: true,
             name: true,
+          },
+        },
+        interviews: {
+          orderBy: { scheduledAt: "asc" },
+          select: {
+            id: true,
+            scheduledAt: true,
+            durationMinutes: true,
+            mode: true,
+            locationOrLink: true,
+            interviewer: true,
+            note: true,
+            result: true,
+          },
+        },
+        events: {
+          orderBy: { createdAt: "desc" },
+          take: 50,
+          select: {
+            id: true,
+            type: true,
+            fromStatus: true,
+            toStatus: true,
+            note: true,
+            createdAt: true,
           },
         },
       },

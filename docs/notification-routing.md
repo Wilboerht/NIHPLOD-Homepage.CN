@@ -31,6 +31,7 @@
 - `support.handoff`
 - `job.application`、`job.pending_reminder`（招聘群实时投递与仅在有超时待办/今日面试时的待办提醒）
 - `email.received`（共享邮箱新邮件；默认综合管理群与运营群，可在邮箱管理中按邮箱收窄目标）
+- `email.send_failed`（邮件最终失败或部分送达；默认技术告警群）
 
 默认目标按业务分组：
 
@@ -56,13 +57,19 @@
 
 历史无 target 的 WeCom Outbox 记录：payload 带 `eventKey` 的会按当前事件路由重新解析；没有 `eventKey` 的旧记录才按 `wecomType` 旧规则发送。
 
+所有带 target 的重试记录也会重新检查当前路由：永久关闭后转为 `SKIPPED`；临时静音期间保持 `PENDING`，到 `mutedUntil` 后再投递，且静音不消耗重试次数。
+
+`outbox.dead` 元告警自身进入 DEAD 时不会再次触发死信告警，避免技术告警群故障形成递归死信链。事务通知 DEAD 或已到计划发送时间且超过 30 分钟未完成会进入管理端统一系统告警；邮件 `FAILED` / `PARTIAL` / `SENT_UNPERSISTED` 同样纳入系统告警。
+
+通知流水使用 `NotificationDeliveryProjection` 长期投影，按事件分组聚合并直接在数据库筛选/分页，不再扫描全部审计日志。投影只保存幂等键、分组、渠道、事件类型、状态和错误，不含正文或收件人；Outbox 清理不会改变历史终态。`skipped`（未订阅/配置缺失/永久错误/人工丢弃）与 `suppressed`（路由静音）分别展示。普通终态默认保留 180 天，含手机号、邮箱、健康摘要等敏感终态由 `NOTIFICATION_SENSITIVE_OUTBOX_RETENTION_DAYS` 独立控制，默认 7 天。
+
 ## 缓存
 
 读取覆盖使用模块级短缓存（TTL 30 秒）；路由修改后调用 `invalidateWecomRoutingCache()` 主动失效。多实例环境下其他实例最多有 30 秒缓存兜底。
 
 ## 部署
 
-1. 执行 `npx prisma migrate deploy`（主站；BA 不执行）。
+1. 执行 `npx prisma migrate deploy`（主站；BA 不执行）。当前迁移包含邮件结构化拒绝收件人与原始地址快照、Webhook/Backchannel 补偿事件唯一键，以及长期 `NotificationDeliveryProjection`；历史空事件键保持兼容，现有 Outbox 会回填投影。
 2. `npm run build`。
 3. `pm2 restart nihplod-app --update-env`。
 4. 打开 `/admin/notification-routing` 检查目标配置，按目标发送测试消息。

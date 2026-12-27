@@ -13,7 +13,7 @@ import { apiConsole } from "@/lib/logger";
 export const dynamic = "force-dynamic";
 
 const NOTIFICATION_TYPES = ["admin", "contact", "job", "points", "redemption", "ops"] as const;
-const DELIVERY_STATUSES = ["sent", "queued", "failed", "suppressed"] as const;
+const DELIVERY_STATUSES = ["sent", "queued", "failed", "suppressed", "skipped", "partial"] as const;
 
 const querySchema = z.object({
   page: z.preprocess((val) => (val ? Number(val) : 1), z.number().int().min(1).max(1000)),
@@ -51,6 +51,7 @@ function readAlertDetail(
   type: string | null;
   ruleKey: string | null;
   eventKey: string | null;
+  idempotencyKey: string | null;
   delivery: (typeof DELIVERY_STATUSES)[number] | null;
   lines: string[];
   linesRestricted: boolean;
@@ -77,11 +78,130 @@ function readAlertDetail(
     type: typeof detail.type === "string" ? detail.type : null,
     ruleKey: typeof detail.ruleKey === "string" ? detail.ruleKey : null,
     eventKey: typeof detail.eventKey === "string" ? detail.eventKey : null,
+    idempotencyKey: typeof detail.idempotencyKey === "string" ? detail.idempotencyKey : null,
     delivery,
     lines,
     linesRestricted: !includeLines && rawLines.length > 0,
     detailTruncated: detail.truncated === true,
   };
+}
+
+function currentDelivery(
+  recorded: (typeof DELIVERY_STATUSES)[number] | null,
+  statuses: string[]
+): (typeof DELIVERY_STATUSES)[number] | null {
+  if (statuses.length === 0) return recorded;
+  if (statuses.includes("DEAD")) return "failed";
+  if (statuses.some((status) => status === "PENDING" || status === "SENDING")) return "queued";
+  if (statuses.every((status) => status === "SENT")) return "sent";
+  if (statuses.every((status) => status === "SKIPPED")) return "skipped";
+  return "partial";
+}
+
+const ALERT_ROW_SELECT = {
+  id: true,
+  createdAt: true,
+  outcome: true,
+  targetId: true,
+  detail: true,
+} as const;
+
+type AlertRow = Prisma.AuditLogGetPayload<{ select: typeof ALERT_ROW_SELECT }>;
+
+async function queryAlertsByCurrentDelivery(input: {
+  delivery: (typeof DELIVERY_STATUSES)[number];
+  type?: string;
+  startDate?: Date;
+  endDate?: Date;
+  page: number;
+  pageSize: number;
+}): Promise<{ rows: AlertRow[]; total: number }> {
+  const conditions: Prisma.Sql[] = [
+    Prisma.sql`a."action" = 'admin_alert_sent'`,
+    Prisma.sql`a."actorType" = 'SYSTEM'`,
+  ];
+  if (input.type) conditions.push(Prisma.sql`a."detail"->>'type' = ${input.type}`);
+  if (input.startDate) conditions.push(Prisma.sql`a."createdAt" >= ${input.startDate}`);
+  if (input.endDate) conditions.push(Prisma.sql`a."createdAt" <= ${input.endDate}`);
+
+  const from = Prisma.sql`
+    FROM "AuditLog" AS a
+    LEFT JOIN LATERAL (
+      SELECT CASE
+        WHEN bool_or(p."status" = 'DEAD') THEN 'failed'
+        WHEN bool_or(p."status" IN ('PENDING', 'SENDING')) THEN 'queued'
+        WHEN bool_and(p."status" = 'SENT') THEN 'sent'
+        WHEN bool_and(p."status" = 'SKIPPED') THEN 'skipped'
+        ELSE 'partial'
+      END AS delivery
+      FROM "NotificationDeliveryProjection" AS p
+      WHERE p."groupKey" = a."detail"->>'idempotencyKey'
+      HAVING COUNT(*) > 0
+    ) AS s ON TRUE
+    WHERE ${Prisma.join(conditions, " AND ")}
+      AND COALESCE(s.delivery, a."detail"->>'delivery') = ${input.delivery}
+  `;
+  const [rows, counts] = await Promise.all([
+    prisma.$queryRaw<AlertRow[]>`
+      SELECT a."id", a."createdAt", a."outcome", a."targetId", a."detail"
+      ${from}
+      ORDER BY a."createdAt" DESC, a."id" ASC
+      LIMIT ${input.pageSize} OFFSET ${(input.page - 1) * input.pageSize}
+    `,
+    prisma.$queryRaw<Array<{ count: bigint }>>`SELECT COUNT(*)::bigint AS count ${from}`,
+  ]);
+  return { rows, total: Number(counts[0]?.count ?? 0) };
+}
+
+async function enrichAlertRows(rows: AlertRow[], canViewSensitiveDetail: boolean) {
+  const parsedRows = rows.map((row) => ({
+    row,
+    parsed: readAlertDetail(row.detail, canViewSensitiveDetail),
+  }));
+  const idempotencyKeys = Array.from(
+    new Set(
+      parsedRows
+        .map((item) => item.parsed.idempotencyKey)
+        .filter((key): key is string => Boolean(key))
+    )
+  );
+  const outboxRows = idempotencyKeys.length
+    ? await prisma.notificationDeliveryProjection.findMany({
+        where: {
+          OR: idempotencyKeys.flatMap((key) => [
+            { idempotencyKey: key },
+            { idempotencyKey: { startsWith: `${key}:` } },
+          ]),
+        },
+        select: { idempotencyKey: true, status: true },
+      })
+    : [];
+
+  return parsedRows.map(({ row, parsed }) => {
+    const statuses = parsed.idempotencyKey
+      ? outboxRows
+          .filter(
+            (outbox) =>
+              outbox.idempotencyKey === parsed.idempotencyKey ||
+              outbox.idempotencyKey.startsWith(`${parsed.idempotencyKey}:`)
+          )
+          .map((outbox) => outbox.status)
+      : [];
+    return {
+      id: row.id,
+      action: "admin_alert_sent",
+      outcome: row.outcome,
+      createdAt: row.createdAt.toISOString(),
+      title: parsed.title,
+      type: parsed.type,
+      ruleKey: parsed.ruleKey ?? row.targetId,
+      eventKey: parsed.eventKey,
+      delivery: currentDelivery(parsed.delivery, statuses),
+      lines: parsed.lines,
+      linesRestricted: parsed.linesRestricted,
+      detailTruncated: parsed.detailTruncated,
+    };
+  });
 }
 
 /**
@@ -136,9 +256,6 @@ export async function GET(request: NextRequest) {
     if (params.type) {
       filters.push({ detail: { path: ["type"], equals: params.type } });
     }
-    if (params.delivery) {
-      filters.push({ detail: { path: ["delivery"], equals: params.delivery } });
-    }
     const where: Prisma.AuditLogWhereInput = {
       action: "admin_alert_sent",
       actorType: "SYSTEM",
@@ -153,40 +270,33 @@ export async function GET(request: NextRequest) {
       ...(filters.length > 0 ? { AND: filters } : {}),
     };
 
-    const [rows, total] = await Promise.all([
-      prisma.auditLog.findMany({
-        where,
-        orderBy: [{ createdAt: "desc" }, { id: "asc" }],
-        skip: (params.page - 1) * params.pageSize,
-        take: params.pageSize,
-        select: {
-          id: true,
-          createdAt: true,
-          outcome: true,
-          targetId: true,
-          detail: true,
-        },
-      }),
-      prisma.auditLog.count({ where }),
-    ]);
-
-    const items = rows.map((row) => {
-      const parsed = readAlertDetail(row.detail, canViewSensitiveDetail);
-      return {
-        id: row.id,
-        action: "admin_alert_sent",
-        outcome: row.outcome,
-        createdAt: row.createdAt.toISOString(),
-        title: parsed.title,
-        type: parsed.type,
-        ruleKey: parsed.ruleKey ?? row.targetId,
-        eventKey: parsed.eventKey,
-        delivery: parsed.delivery,
-        lines: parsed.lines,
-        linesRestricted: parsed.linesRestricted,
-        detailTruncated: parsed.detailTruncated,
-      };
-    });
+    let items: Awaited<ReturnType<typeof enrichAlertRows>>;
+    let total: number;
+    if (params.delivery) {
+      const result = await queryAlertsByCurrentDelivery({
+        delivery: params.delivery,
+        type: params.type,
+        startDate,
+        endDate,
+        page: params.page,
+        pageSize: params.pageSize,
+      });
+      total = result.total;
+      items = await enrichAlertRows(result.rows, canViewSensitiveDetail);
+    } else {
+      const [rows, count] = await Promise.all([
+        prisma.auditLog.findMany({
+          where,
+          orderBy: [{ createdAt: "desc" }, { id: "asc" }],
+          skip: (params.page - 1) * params.pageSize,
+          take: params.pageSize,
+          select: ALERT_ROW_SELECT,
+        }),
+        prisma.auditLog.count({ where }),
+      ]);
+      total = count;
+      items = await enrichAlertRows(rows, canViewSensitiveDetail);
+    }
 
     // 查看告警历史同样留痕；同一管理员 5 分钟内合并（与审计日志列表一致）。
     const recentView = await prisma.auditLog.findFirst({

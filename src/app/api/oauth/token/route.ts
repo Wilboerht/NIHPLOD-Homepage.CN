@@ -17,6 +17,7 @@
 import { LRUCache } from "lru-cache";
 import { NextRequest, NextResponse } from "next/server";
 import { getOAuthCorsHeaders } from "@/lib/oauth-cors";
+import { normalizeMembershipLevel } from "@/lib/membership";
 import { getClientCredentials } from "@/lib/oauth-client-auth";
 import { verifyOAuthClientSecret } from "@/lib/oauth-client";
 import {
@@ -755,7 +756,8 @@ export async function POST(request: NextRequest) {
           idTokenClaims.avatar = resolveSsoAvatar(user.avatar);
         }
         if (scopeSet.has("membership") && user) {
-          if (user.membershipLevel) idTokenClaims.membership_level = user.membershipLevel;
+          const normalizedLevel = normalizeMembershipLevel(user.membershipLevel);
+          if (normalizedLevel) idTokenClaims.membership_level = normalizedLevel;
         }
         idToken = await signIdToken(idTokenClaims);
       }
@@ -1117,24 +1119,29 @@ export async function POST(request: NextRequest) {
       // 旧 token 未携带时回退其 iat（首次换发时刻）。该值同时写入新 access/refresh token。
       const authTime = refreshPayload.auth_time ?? refreshPayload.iat;
 
+      // 硬顶：OAuthSession 是固定过期的授权会话，refresh token 滚动续期不得越过
+      // session.expiresAt；access token 同样不得超过剩余会话寿命，避免本地 JWKS
+      // 验签的 RP 在会话过期后仍接受 access token。
+      const sessionTtlSeconds = Math.max(
+        1,
+        Math.floor((session.expiresAt.getTime() - Date.now()) / 1000)
+      );
+      const accessTtlSeconds = Math.max(
+        1,
+        Math.min(client.accessTokenTtlSeconds || DEFAULT_ACCESS_TOKEN_EXPIRES_IN, sessionTtlSeconds)
+      );
       const newAccessToken = await signOAuthAccessToken({
         id: refreshPayload.id,
         phone: user.phone,
         clientId: client_id,
         scope: scopeStr,
-        expiresIn: `${client.accessTokenTtlSeconds}s`,
+        expiresIn: `${accessTtlSeconds}s`,
         dpopJkt,
         sid: session.sessionId,
         authTime,
       });
 
-      // 签发新的 Refresh Token 并原子化轮换（继承所有权、scope、sid、auth_time 与 DPoP 绑定）。
-      // 硬顶：OAuthSession 是固定过期的授权会话，refresh token 滚动续期不得越过
-      // session.expiresAt——否则会话到期后 refresh token 仍能继续换新 access token。
-      const sessionTtlSeconds = Math.max(
-        1,
-        Math.floor((session.expiresAt.getTime() - Date.now()) / 1000)
-      );
+      // 签发新的 Refresh Token 并原子化轮换（继承所有权、scope、sid、auth_time 和 DPoP 绑定）。
       const newRefreshToken = await signRefreshToken(
         {
           id: refreshPayload.id,
@@ -1199,7 +1206,8 @@ export async function POST(request: NextRequest) {
           idTokenClaims.avatar = resolveSsoAvatar(user.avatar);
         }
         if (scopeSet.has("membership") && user) {
-          if (user.membershipLevel) idTokenClaims.membership_level = user.membershipLevel;
+          const normalizedLevel = normalizeMembershipLevel(user.membershipLevel);
+          if (normalizedLevel) idTokenClaims.membership_level = normalizedLevel;
         }
         idToken = await signIdToken(idTokenClaims);
       }

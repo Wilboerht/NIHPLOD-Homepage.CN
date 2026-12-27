@@ -748,7 +748,7 @@ function verifyWebhookSignature(rawBody, signatureHeader, secret) {
 - 退回积分立即到账、6 个月后过期，流水类型 `REDEEM_REFUND`，可在用户账单中显示为“兑换撤销退分”。
 - 响应：`{ success: true, data: { userId, refunded, available } }`。
 
-> OAuth 兑礼及兑换售后/确认收货（`/api/oauth/points/redeem` 等）采用默认拒绝策略。必须在 `OAUTH_POINTS_REDEEM_ALLOWED_CLIENTS=wechat-mp-points,...` 中显式配置允许操作的 Client；留空时所有 OAuth Client 均返回 403。`membership` scope 与 Client 白名单必须同时满足。
+> OAuth 兑礼及兑换售后/确认收货（`/api/oauth/points/redeem` 等）采用默认拒绝策略。必须在 `OAUTH_POINTS_REDEEM_ALLOWED_CLIENTS=wechat-mp-points,wechat-mp-skin,...` 中显式配置允许操作的 Client；留空时所有 OAuth Client 均返回 403。`membership` scope 与 Client 白名单必须同时满足。兑换记录/物流等履约 PII 需 `OAUTH_MALL_PII_ALLOWED_CLIENTS`，消费补录（列表/提交/凭证）需 `OAUTH_SPENT_PII_ALLOWED_CLIENTS`，测肤小程序内嵌对应功能时也需加入 `wechat-mp-skin`；收货地址需 `OAUTH_ADDRESS_ALLOWED_CLIENTS` 包含 `wechat-mp-skin`。
 
 ### 积分查询（商城侧，签名内部 API）
 
@@ -979,16 +979,16 @@ function verifyWebhookSignature(rawBody, signatureHeader, secret) {
 
 ### 订阅消息（可选）
 
-用户在对应场景授权订阅后（积分小程序：兑换/提交补录时；测肤小程序：点击「开始测肤」时），官网在对应业务事件触发小程序订阅消息（fail-soft：用户未订阅/无小程序身份/接口异常均静默跳过，不影响业务主流程。多小程序 openid 自动逐一匹配）：
+用户在对应场景授权订阅后（积分小程序：兑换/提交补录时；测肤小程序：点击「开始测肤」时），官网在对应业务事件写入 NotificationOutbox，由 worker 发送小程序订阅消息。未订阅、无小程序身份、模板参数错误等永久状态进入 `SKIPPED`；网络与临时接口故障按指数退避重试。测肤报告按 `sessionId` 幂等，复测提醒按用户与 `lastTestAt` 幂等，子站重试不会重复创建通知：
 
 | 事件 | 模板字段约定（微信公众平台按此创建） | 跳转页面 | 官网 env |
 | --- | --- | --- | --- |
 | 管理端「标记履约」发货 | 「发货通知」：`thing1`=物品（商品名称）/ `character_string2`=快递单号（未录入运单时 `-`）/ `thing3`=发货方式（顺丰速运） | `pages/records/records` | `MP_POINTS_TEMPLATE_SHIPPED` |
 | 补录审核完成 | 「审核结果通知」：`date1`=审核时间（yyyy年M月d日 HH:mm）/ `thing2`=审核结果（已通过/未通过） | `pages/spent-adjustments/spent-adjustments` | `MP_POINTS_TEMPLATE_SPENT_REVIEW` |
 | 测肤报告完成（analyze 完成；子站经内部 API 携带 `sessionId` 触发） | 公共模板库「检测报告生成提醒」：`thing1`=服务名称（"AI 肤质分析报告"）/ `thing2`=温馨提示（"报告已生成，点击查看"）/ `time3`=完结时间 | `pages/result/result?sessionId=…` | `MP_SKIN_TEMPLATE_REPORT_READY` |
-| 测肤复测提醒（官网 cron「Send Retest Reminders」每日 10 点：子站 `/api/internal/retest-due` 出「上次测肤满 30 天」名单 → 逐个发送；未订阅 43101 静默） | 公共模板库「打卡提醒」：`thing1`=活动名称（"AI 肤质复测提醒"）/ `thing2`=温馨提示（"距上次测肤已30天，建议复测了解现状"）/ `time3`=提醒时间 | `pages/index/index` | `MP_SKIN_TEMPLATE_RETEST_REMINDER` |
+| 测肤复测提醒（官网 cron「Send Retest Reminders」每日 10 点：子站 `/api/internal/retest-due` 出「上次测肤满 28 天」名单 → 按测肤周期入队；未订阅 43101 进入 `SKIPPED`） | 公共模板库「打卡提醒」：`thing1`=活动名称（"AI 肤质复测提醒"）/ `thing2`=温馨提示（"距上次测肤已28天，建议复测了解现状"）/ `time3`=提醒时间 | `pages/index/index` | `MP_SKIN_TEMPLATE_RETEST_REMINDER` |
 
-模板 ID 未配置时对应消息不发送（无需改代码）。
+模板 ID 未配置时对应消息不发送，也不会创建队列记录（无需改代码）。测肤内部接口的 `accepted` 表示通知已持久化接收，`queued` 表示本批接收渠道数；异步 `sent` 不再用于表示入队成功，最终状态以 NotificationOutbox 为准。外部 `dedupeKey` 会统一与用户 ID 和通知类型组合，避免跨用户/跨模板碰撞；部分渠道入队失败时返回实际成功的 `deliveryIds`。通知链接生产环境仅允许 HTTPS，非生产环境额外允许 HTTP。
 
 **模板创建指引**（微信公众平台 → 功能 → 订阅消息，分别在**积分小程序**与**测肤小程序**账号下创建）：
 
@@ -999,11 +999,11 @@ function verifyWebhookSignature(rawBody, signatureHeader, secret) {
 | 积分 | 发货通知 | ①物品 `thing` ②快递单号 `character_string` ③发货方式 `thing` | 物品：NIHPLOD 品牌帆布袋 / 快递单号：SF1234567890 / 发货方式：顺丰速运 |
 | 积分 | 审核结果通知 | ①审核时间 `date` ②审核结果 `thing` | 审核时间：2026年10月16日 14:30 / 审核结果：已通过 |
 | 测肤 | 检测报告生成提醒 | ①服务名称 `thing` ②温馨提示 `thing` ③完结时间 `time` | 服务名称：AI 肤质分析报告 / 温馨提示：报告已生成，点击查看 / 完结时间：2026-10-15 14:30 |
-| 测肤 | 打卡提醒 | ①活动名称 `thing` ②温馨提示 `thing` ③提醒时间 `time` | 活动名称：AI 肤质复测提醒 / 温馨提示：距上次测肤已30天，建议复测了解现状 / 提醒时间：2026-10-16 10:00 |
+| 测肤 | 打卡提醒 | ①活动名称 `thing` ②温馨提示 `thing` ③提醒时间 `time` | 活动名称：AI 肤质复测提醒 / 温馨提示：距上次测肤已28天，建议复测了解现状 / 提醒时间：2026-10-16 10:00 |
 
 2. 字段限制（服务端已按此截断，创建时无需担心）：`thing` ≤20 字符、`phrase` ≤5 字符、`time` 为 `yyyy-MM-dd HH:mm`、`date` 为 `yyyy年M月d日 HH:mm`、`character_string` ≤32 位字母数字、`number` 为数字。
 3. 拿到模板 ID 后填：官网 `.env` 的 `MP_POINTS_TEMPLATE_SHIPPED` / `MP_POINTS_TEMPLATE_SPENT_REVIEW` / `MP_SKIN_TEMPLATE_REPORT_READY` / `MP_SKIN_TEMPLATE_RETEST_REMINDER`（改后 `pm2 restart nihplod-app --update-env`）；积分小程序端填其 `miniprogram/utils/env.ts` 的 `SUBSCRIBE_TMPL_SHIPPED` / `SUBSCRIBE_TMPL_SPENT_REVIEW`，测肤小程序端填 `miniprogram/config.js` 的 `SUBSCRIBE_TEMPLATES.REPORT_READY` / `SUBSCRIBE_TEMPLATES.RETEST_REMINDER`（均需重新上传版本）。
-4. 验收路径：积分——真机兑换并勾选订阅授权 → 管理端「标记履约」→ 微信服务通知 → 点击进入「兑换记录」；测肤——真机点「开始测肤」勾选订阅 → 走完测肤流程 → 分析完成收「报告完成通知」→ 点击直达报告页；复测提醒——锚点是「上次测肤满 30 天」，无法当日验收，上线后观察官网日志 `[Cron] 复测提醒完成`（或管理端定时任务页手动触发确认链路）。（一次性订阅：若用户未勾选或授权额度已用尽，微信拒绝发送属正常业务，不重试）
+4. 验收路径：积分——真机兑换并勾选订阅授权 → 管理端「标记履约」→ 微信服务通知 → 点击进入「兑换记录」；测肤——真机点「开始测肤」勾选订阅 → 走完测肤流程 → 分析完成收「报告完成通知」→ 点击直达报告页；复测提醒——锚点是「上次测肤满 28 天」，无法当日验收，上线后观察官网日志 `[Cron] 复测提醒完成`（或管理端定时任务页手动触发确认链路）。（一次性订阅：若用户未勾选或授权额度已用尽，微信拒绝发送属正常业务，不重试）
 
 ### 备注
 

@@ -415,30 +415,22 @@ export async function mergeUserAccounts(input: {
   approvalId?: string;
 }) {
   const operationId = input.operationId ?? input.approvalId ?? randomUUID();
-  const preflight = await getAccountMergePreflight(input.sourceUserId, input.targetUserId);
-  if (!preflight.canMerge) {
-    throw new AccountSecurityError(
-      "MERGE_CONFLICT",
-      preflight.conflicts[0]?.message || "账户存在合并冲突"
-    );
-  }
-  if (
-    preflight.source.updatedAt !== input.expectedSourceUpdatedAt ||
-    preflight.target.updatedAt !== input.expectedTargetUpdatedAt
-  ) {
-    throw new AccountSecurityError("STALE", "账户资料已变化，请重新预检");
-  }
-
-  const rawUsers = await prisma.user.findMany({
-    where: { id: { in: [input.sourceUserId, input.targetUserId] } },
-    select: { id: true, phone: true },
-  });
-  const rawSourcePhone = rawUsers.find((item) => item.id === input.sourceUserId)?.phone ?? "";
-  const rawTargetPhone = rawUsers.find((item) => item.id === input.targetUserId)?.phone ?? "";
-
+  // 幂等重试必须在预检之前判断：首次合并已把源账户标记为 DELETED，
+  // 先跑预检会把同一 operationId 的重试误报为“源账户已注销/合并”。
   const existingOperation = await prisma.adminAccountMergeOperation.findUnique({
     where: { operationId },
   });
+  if (
+    existingOperation &&
+    (existingOperation.sourceUserId !== input.sourceUserId ||
+      existingOperation.targetUserId !== input.targetUserId)
+  ) {
+    throw new AccountSecurityError(
+      "MERGE_CONFLICT",
+      "合并操作参数与已有记录不一致，请重新预检后再提交",
+      409
+    );
+  }
   if (existingOperation?.status === "COMPLETED") {
     return {
       operationId,
@@ -468,6 +460,27 @@ export async function mergeUserAccounts(input: {
     );
   }
 
+  const preflight = await getAccountMergePreflight(input.sourceUserId, input.targetUserId);
+  if (!preflight.canMerge) {
+    throw new AccountSecurityError(
+      "MERGE_CONFLICT",
+      preflight.conflicts[0]?.message || "账户存在合并冲突"
+    );
+  }
+  if (
+    preflight.source.updatedAt !== input.expectedSourceUpdatedAt ||
+    preflight.target.updatedAt !== input.expectedTargetUpdatedAt
+  ) {
+    throw new AccountSecurityError("STALE", "账户资料已变化，请重新预检");
+  }
+
+  const rawUsers = await prisma.user.findMany({
+    where: { id: { in: [input.sourceUserId, input.targetUserId] } },
+    select: { id: true, phone: true },
+  });
+  const rawSourcePhone = rawUsers.find((item) => item.id === input.sourceUserId)?.phone ?? "";
+  const rawTargetPhone = rawUsers.find((item) => item.id === input.targetUserId)?.phone ?? "";
+
   await prisma.adminAccountMergeOperation.upsert({
     where: { operationId },
     create: {
@@ -483,6 +496,8 @@ export async function mergeUserAccounts(input: {
       reason: input.reason,
     },
     update: {
+      sourceUserId: input.sourceUserId,
+      targetUserId: input.targetUserId,
       status: "RUNNING",
       lastError: null,
       sourcePhone: rawSourcePhone || null,
@@ -883,6 +898,18 @@ export async function mergeUserAccounts(input: {
         await tx.accountDeletionRequest.deleteMany({ where: { userId: source.id } });
         await tx.webhookDeliveryFailure.deleteMany({ where: { userId: source.id } });
         await tx.backchannelLogoutFailure.deleteMany({ where: { userId: source.id } });
+        try {
+          const sharedCache = (tx as unknown as {
+            sharedCacheEntry?: { deleteMany?: (args: unknown) => Promise<unknown> };
+          }).sharedCacheEntry;
+          if (sharedCache?.deleteMany) {
+            await sharedCache.deleteMany({
+              where: { key: `subsite_consent_sync_pending:${source.id}` },
+            });
+          }
+        } catch {
+          // 清理失败不阻断合并事务
+        }
         await tx.notificationOutbox.updateMany({
           where: { userId: source.id, status: "PENDING" },
           data: { status: "SKIPPED", lastError: `账户已合并至 ${target.id}` },

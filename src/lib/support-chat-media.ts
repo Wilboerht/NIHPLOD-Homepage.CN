@@ -134,6 +134,21 @@ export async function uploadSupportChatImage(
         if (processed.length <= 1_900_000) break;
       }
     }
+    if (processed.length > 1_900_000) {
+      processed = await sharp(buffer)
+        .rotate()
+        .resize({ width: 800, height: 800, fit: "inside", withoutEnlargement: true })
+        .webp({ quality: 62 })
+        .toBuffer();
+    }
+    if (processed.length > 1_900_000) {
+      return {
+        ok: false,
+        status: 400,
+        code: "IMAGE_TOO_COMPLEX",
+        message: "图片细节过多，请裁剪或更换图片后重试",
+      };
+    }
 
     const processedMeta = await sharp(processed).metadata();
     width = processedMeta.width || metadata.width;

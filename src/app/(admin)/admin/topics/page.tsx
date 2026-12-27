@@ -18,6 +18,7 @@ import {
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Input } from "@/components/ui/Input";
 import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { useToast } from "@/components/ui/Toast";
 import { apiDelete, ApiError } from "@/lib/api-client";
@@ -125,12 +126,18 @@ function AdminTopicsContent() {
   const total = typeof data?.pagination?.total === "number" ? data.pagination.total : 0;
 
   const [deleteTarget, setDeleteTarget] = useState<TopicRow | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
   const [deleting, setDeleting] = useState(false);
   const handleDelete = async () => {
     if (!deleteTarget || deleteTarget.itemCount > 0) return;
+    const reason = deleteReason.trim();
+    if (reason.length < 2) {
+      showError("请填写删除原因或工单号");
+      return;
+    }
     setDeleting(true);
     try {
-      const runDelete = () => apiDelete(`/api/admin/topics/${deleteTarget.id}`);
+      const runDelete = () => apiDelete(`/api/admin/topics/${deleteTarget.id}`, { reason });
       try {
         await runDelete();
       } catch (error) {
@@ -141,6 +148,7 @@ function AdminTopicsContent() {
       }
       success("专题已删除");
       setDeleteTarget(null);
+      setDeleteReason("");
       if (topics.length === 1 && page > 1) {
         updateParams({ page: String(page - 1) });
       } else {
@@ -402,7 +410,10 @@ function AdminTopicsContent() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        onClose={() => setDeleteTarget(null)}
+        onClose={() => {
+          setDeleteTarget(null);
+          setDeleteReason("");
+        }}
         onConfirm={handleDelete}
         title={deleteTarget && deleteTarget.itemCount > 0 ? "无法删除专题" : "确认删除专题"}
         description={
@@ -413,8 +424,18 @@ function AdminTopicsContent() {
         confirmText="删除"
         loading={deleting}
         type="danger"
-        confirmDisabled={!!deleteTarget && deleteTarget.itemCount > 0}
-      />
+        confirmDisabled={
+          (!!deleteTarget && deleteTarget.itemCount > 0) || deleteReason.trim().length < 2
+        }
+      >
+        <Input
+          label="删除原因 / 工单号（必填）"
+          value={deleteReason}
+          onChange={(event) => setDeleteReason(event.target.value)}
+          maxLength={200}
+          placeholder="例如：专题合并下线 / EDIT-20261227-03"
+        />
+      </ConfirmDialog>
       {totpModal}
     </PageStack>
   );

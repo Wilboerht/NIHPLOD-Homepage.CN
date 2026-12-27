@@ -3,14 +3,22 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const sendAllMock = vi.hoisted(() => vi.fn());
 const sendTargetMock = vi.hoisted(() => vi.fn());
 const routingMock = vi.hoisted(() => vi.fn());
+const targetStateMock = vi.hoisted(() => vi.fn());
+const overridesMock = vi.hoisted(() => vi.fn());
+const officialTemplateMock = vi.hoisted(() => vi.fn());
+const miniProgramMock = vi.hoisted(() => vi.fn());
+const identityMock = vi.hoisted(() => vi.fn());
+const credentialMock = vi.hoisted(() => vi.fn());
 
 vi.mock("@/lib/sms", () => ({ sendSMS: vi.fn() }));
 vi.mock("@/lib/wechat-template", () => ({
   sendSpentAdjustmentReviewMessage: vi.fn(),
   sendSpentAdjustmentSubmittedMessage: vi.fn(),
+  sendWechatTemplateMessage: (...args: unknown[]) => officialTemplateMock(...args),
+  sendWechatLifecycleTemplateMessage: (...args: unknown[]) => officialTemplateMock(...args),
 }));
 vi.mock("@/lib/wechat", () => ({
-  sendMiniprogramSubscribeMessage: vi.fn(),
+  sendMiniprogramSubscribeMessage: (...args: unknown[]) => miniProgramMock(...args),
 }));
 vi.mock("@/lib/wecom", () => ({
   isWecomTargetId: (value: string) =>
@@ -22,8 +30,13 @@ vi.mock("@/lib/wecom", () => ({
   sendWecomNotification: (...args: unknown[]) => sendAllMock(...args),
   sendWecomNotificationToTarget: (...args: unknown[]) => sendTargetMock(...args),
 }));
-vi.mock("@/lib/miniprogram-clients", () => ({ resolveMiniprogramCredentials: vi.fn() }));
-vi.mock("@/lib/miniprogram-notify", () => ({ POINTS_MP_CLIENT_ID: "points" }));
+vi.mock("@/lib/miniprogram-clients", () => ({
+  resolveMiniprogramCredentials: (...args: unknown[]) => credentialMock(...args),
+}));
+vi.mock("@/lib/miniprogram-notify", () => ({
+  POINTS_MP_CLIENT_ID: "points",
+  SKIN_MP_CLIENT_ID: "skin",
+}));
 vi.mock("@/lib/wecom-events", () => {
   const definitions: Record<string, { defaultTargets: string[] }> = {
     "contact.message": { defaultTargets: ["main", "ops"] },
@@ -38,8 +51,12 @@ vi.mock("@/lib/wecom-events", () => {
 });
 vi.mock("@/lib/wecom-routing", () => ({
   resolveWecomEventTargets: (...args: unknown[]) => routingMock(...args),
+  getWecomEventTargetState: (...args: unknown[]) => targetStateMock(...args),
+  getWecomRouteOverrides: (...args: unknown[]) => overridesMock(...args),
 }));
-vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+vi.mock("@/lib/prisma", () => ({
+  prisma: { externalIdentity: { findMany: (...args: unknown[]) => identityMock(...args) } },
+}));
 
 import { dispatchNotificationOutbox } from "@/lib/notification-adapters";
 import { sendSMS } from "@/lib/sms";
@@ -63,6 +80,12 @@ describe("notification adapters WeCom", () => {
     vi.clearAllMocks();
     sendTargetMock.mockResolvedValue({ success: true });
     sendAllMock.mockResolvedValue({ success: true });
+    overridesMock.mockResolvedValue([]);
+    targetStateMock.mockReturnValue({ enabled: true, source: "default", mutedUntil: null });
+    officialTemplateMock.mockResolvedValue({ success: true, sent: true });
+    miniProgramMock.mockResolvedValue({ ok: true, errcode: 0 });
+    identityMock.mockResolvedValue([{ subjectId: "skin-openid" }]);
+    credentialMock.mockReturnValue({ appId: "wx-skin", appSecret: "secret" });
   });
 
   it("无 target 且有 eventKey 时按事件路由重新解析目标", async () => {
@@ -160,6 +183,158 @@ describe("notification adapters WeCom", () => {
     expect(sendTargetMock).toHaveBeenCalledTimes(1);
     expect(sendTargetMock).toHaveBeenCalledWith("ba", "main");
     expect(sendAllMock).not.toHaveBeenCalled();
+  });
+  it("已按 target 入队的记录在路由关闭后不再发送", async () => {
+    targetStateMock.mockReturnValue({ enabled: false, source: "override", mutedUntil: null });
+
+    const result = await dispatchNotificationOutbox(
+      job({ content: "hello", wecomType: "contact", target: "ops", eventKey: "contact.message" })
+    );
+
+    expect(result).toMatchObject({ ok: false, skipped: true });
+    expect(sendTargetMock).not.toHaveBeenCalled();
+  });
+
+  it("已按 target 入队的记录在临时静音期间延迟到恢复时间", async () => {
+    const mutedUntil = "2026-12-26T12:00:00.000Z";
+    targetStateMock.mockReturnValue({ enabled: false, source: "muted", mutedUntil });
+
+    const result = await dispatchNotificationOutbox(
+      job({ content: "hello", wecomType: "contact", target: "main", eventKey: "contact.message" })
+    );
+
+    expect(result).toMatchObject({ ok: false, deferredUntil: new Date(mutedUntil) });
+    expect(sendTargetMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("notification adapters skin", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    officialTemplateMock.mockResolvedValue({ success: true, sent: true });
+    miniProgramMock.mockResolvedValue({ ok: true, errcode: 0 });
+    identityMock.mockResolvedValue([{ subjectId: "skin-openid" }]);
+    credentialMock.mockReturnValue({ appId: "wx-skin", appSecret: "secret" });
+  });
+
+  it("公众号报告完成通知复用现有模板发送器", async () => {
+    const result = await dispatchNotificationOutbox({
+      id: "skin-official",
+      channel: "WECHAT_TEMPLATE",
+      eventType: "skin_report_ready",
+      userId: "user-1",
+      recipient: null,
+      templateKey: "skin_report_ready",
+      payload: { score: 82, primaryConcern: "色斑", reportUrl: "https://example.com/report" },
+    });
+
+    expect(result).toMatchObject({ ok: true });
+    expect(officialTemplateMock).toHaveBeenCalledWith({
+      userId: "user-1",
+      score: 82,
+      primaryConcern: "色斑",
+      reportUrl: "https://example.com/report",
+    });
+  });
+
+  it("公众号永久模板错误直接进入 SKIPPED", async () => {
+    officialTemplateMock.mockResolvedValue({
+      success: false,
+      sent: false,
+      error: { code: "WECHAT_API_ERROR", message: "invalid template", providerCode: 40037 },
+    });
+
+    const result = await dispatchNotificationOutbox({
+      id: "skin-official",
+      channel: "WECHAT_TEMPLATE",
+      eventType: "skin_report_ready",
+      userId: "user-1",
+      recipient: null,
+      templateKey: "skin_report_ready",
+      payload: { score: 82, primaryConcern: "色斑", reportUrl: "https://example.com/report" },
+    });
+
+    expect(result).toMatchObject({ ok: false, skipped: true, retryable: false });
+  });
+
+  it("小程序报告完成通知使用测肤身份和会话链接", async () => {
+    vi.stubEnv("MP_SKIN_TEMPLATE_REPORT_READY", "skin-template");
+
+    const result = await dispatchNotificationOutbox({
+      id: "skin-mini",
+      channel: "MINIPROGRAM",
+      eventType: "skin_report_ready",
+      userId: "user-1",
+      recipient: null,
+      templateKey: "skin_report_ready",
+      payload: { sessionId: "session 1" },
+    });
+
+    expect(result).toMatchObject({ ok: true });
+    expect(credentialMock).toHaveBeenCalledWith("skin");
+    expect(identityMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ identityNamespace: "skin" }),
+      })
+    );
+    expect(miniProgramMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        openid: "skin-openid",
+        templateId: "skin-template",
+        page: "pages/result/result?sessionId=session%201",
+      })
+    );
+  });
+  it("小程序永久参数错误不再重试", async () => {
+    vi.stubEnv("MP_SKIN_TEMPLATE_REPORT_READY", "skin-template");
+    miniProgramMock.mockResolvedValue({ ok: false, errcode: 47003, errmsg: "invalid data" });
+
+    const result = await dispatchNotificationOutbox({
+      id: "skin-mini",
+      channel: "MINIPROGRAM",
+      eventType: "skin_report_ready",
+      userId: "user-1",
+      recipient: null,
+      templateKey: "skin_report_ready",
+      payload: { sessionId: "session-1" },
+    });
+
+    expect(result).toMatchObject({ ok: false, skipped: true, retryable: false });
+  });
+
+  it("生命周期消息使用测肤身份和对应模板", async () => {
+    vi.stubEnv("MP_SKIN_TEMPLATE_LIFECYCLE_DAY3", "day3-template");
+    const result = await dispatchNotificationOutbox({
+      id: "skin-lifecycle",
+      channel: "MINIPROGRAM",
+      eventType: "lifecycle_day3",
+      userId: "user-1",
+      recipient: null,
+      templateKey: "lifecycle_day3",
+      payload: { sessionId: "session-1", productName: "产品 A" },
+    });
+
+    expect(result).toMatchObject({ ok: true });
+    expect(credentialMock).toHaveBeenCalledWith("skin");
+    expect(miniProgramMock).toHaveBeenCalledWith(
+      expect.objectContaining({ templateId: "day3-template" })
+    );
+  });
+
+  it("公众号生命周期消息调用独立生命周期发送器", async () => {
+    const result = await dispatchNotificationOutbox({
+      id: "skin-official-lifecycle",
+      channel: "WECHAT_TEMPLATE",
+      eventType: "lifecycle_day3",
+      userId: "user-1",
+      recipient: null,
+      templateKey: "lifecycle_day3",
+      payload: { productName: "产品 A" },
+    });
+    expect(result).toMatchObject({ ok: true });
+    expect(officialTemplateMock).toHaveBeenCalledWith(
+      expect.objectContaining({ templateType: "lifecycle_day3", userId: "user-1" })
+    );
   });
 });
 

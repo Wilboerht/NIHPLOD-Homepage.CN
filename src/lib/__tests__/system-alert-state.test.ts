@@ -74,7 +74,7 @@ describe("syncSystemAlertStates", () => {
     expect(transitions).toEqual([
       { key: "cron", transition: "ACTIVATED", count: 2, previousCount: 0 },
     ]);
-    expect(db.states.size).toBe(5);
+    expect(db.states.size).toBe(7);
     expect(db.states.get("cron")).toMatchObject({
       active: true,
       count: 2,
@@ -156,7 +156,7 @@ describe("syncSystemAlertStates", () => {
 
     expect(transitions).toEqual([]);
     expect(db.events).toHaveLength(0);
-    expect(db.states.size).toBe(5);
+    expect(db.states.size).toBe(7);
     expect(db.states.get("webhooks")?.active).toBe(false);
   });
 

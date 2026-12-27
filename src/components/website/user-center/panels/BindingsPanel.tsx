@@ -43,18 +43,24 @@ interface BindingsPanelProps {
 export function BindingsPanel({ embedded }: BindingsPanelProps) {
   const [identities, setIdentities] = useState<Identity[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [unbindingId, setUnbindingId] = useState<string | null>(null);
   const { success: showSuccess, error: showError } = useToast();
 
   const fetchIdentities = useCallback(async () => {
+    setLoading(true);
+    setLoadError(false);
     try {
       const res = await fetchWithAuth("/api/user/identities");
       const data = await res.json();
       if (data.success) {
         setIdentities(data.data);
+      } else {
+        setLoadError(true);
       }
     } catch (e) {
       if (e instanceof UnauthorizedError) return;
+      setLoadError(true);
       showError("加载绑定信息失败");
     } finally {
       setLoading(false);
@@ -99,6 +105,17 @@ export function BindingsPanel({ embedded }: BindingsPanelProps) {
       {loading ? (
         <div className="flex justify-center py-10">
           <Loader2 className="h-5 w-5 animate-spin text-stone-300" />
+        </div>
+      ) : loadError ? (
+        <div className="py-10 text-center text-sm text-stone-400">
+          <p>加载绑定信息失败，请稍后重试</p>
+          <button
+            type="button"
+            onClick={() => void fetchIdentities()}
+            className="mt-3 rounded-full border border-stone-300 px-4 py-1.5 text-xs text-stone-600 hover:bg-white/60"
+          >
+            重试
+          </button>
         </div>
       ) : identities.length === 0 ? (
         <p className="py-10 text-center text-sm text-stone-400">暂无第三方绑定</p>

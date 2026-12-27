@@ -272,6 +272,21 @@ export async function requestAfterSales(params: {
         if (redemption.user.status !== "ACTIVE") {
           return { ok: false as const, code: "ACCOUNT_DISABLED", message: "账号不可用" };
         }
+        // 幂等重放：同一 requestId 已成功提交过售后时，即使状态已推进/响应丢失，
+        // 也返回成功而非 409，避免用户重复操作与误报失败。
+        if (typeof tx.pointRedemptionEvent?.findFirst === "function") {
+          const replayed = await tx.pointRedemptionEvent.findFirst({
+            where: {
+              redemptionId,
+              toStatus: "AFTER_SALES_REQUESTED",
+              metadata: { path: ["requestId"], equals: requestId },
+            },
+            select: { id: true },
+          });
+          if (replayed) {
+            return { ok: true as const, status: "AFTER_SALES_REQUESTED" as const };
+          }
+        }
         const allowed: PointRedemptionStatus[] = ["FULFILLED", "COMPLETED", "AFTER_SALES_REJECTED"];
         if (!allowed.includes(redemption.status)) {
           if (ACTIVE_AFTER_SALES_STATUSES.includes(redemption.status)) {
@@ -330,7 +345,7 @@ export async function requestAfterSales(params: {
           actorId,
           reasonCode: actorType === "ADMIN" ? "admin_request" : "user_request",
           reasonText: reason.trim(),
-          metadata: { images: images?.slice(0, 3) ?? [] },
+          metadata: { images: images?.slice(0, 3) ?? [], requestId },
           idempotencyKey: eventKey,
         });
         await enqueueStatusNotification(tx, {
@@ -381,7 +396,7 @@ export async function reviewAfterSales(params: {
         if (redemption.status !== "AFTER_SALES_REQUESTED") {
           return { ok: false as const, code: "INVALID_STATUS", message: "当前状态不能审核售后" };
         }
-        if (approve && redemption.afterSalesRequestedById === adminId) {
+        if (redemption.afterSalesRequestedById === adminId) {
           return {
             ok: false as const,
             code: "SELF_REVIEW_FORBIDDEN",
@@ -714,8 +729,10 @@ export async function closeAfterSales(params: {
   actorType: "ADMIN" | "SYSTEM";
   actorId?: string | null;
   reason: string;
+  /** 仅当当前状态等于该值时关闭（系统自动关闭必须限定 AFTER_SALES_APPROVED） */
+  expectedStatus?: string;
 }): Promise<boolean> {
-  const { redemptionId, actorType, actorId, reason } = params;
+  const { redemptionId, actorType, actorId, reason, expectedStatus } = params;
   return withPointTxRetry(() =>
     prisma.$transaction(async (tx) => {
       const redemption = await tx.pointRedemption.findUnique({
@@ -729,6 +746,7 @@ export async function closeAfterSales(params: {
         },
       });
       if (!redemption || !ACTIVE_AFTER_SALES_STATUSES.includes(redemption.status)) return false;
+      if (expectedStatus && redemption.status !== expectedStatus) return false;
 
       const now = new Date();
       const updated = await tx.pointRedemption.updateMany({
@@ -788,6 +806,7 @@ export async function closeStaleAfterSales(
       await closeAfterSales({
         redemptionId: row.id,
         actorType: "SYSTEM",
+        expectedStatus: "AFTER_SALES_APPROVED",
         reason: `超过 ${days} 天未寄回，售后自动关闭`,
       })
     ) {

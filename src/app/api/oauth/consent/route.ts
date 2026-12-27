@@ -11,7 +11,7 @@ import { z } from "zod";
 import { authenticateOAuthUserRequest } from "@/lib/oauth-user-auth";
 import { decorateOAuthResponse } from "@/lib/oauth-resource-auth";
 import { getConsentStatus, recordConsent, revokeConsent } from "@/lib/privacy-consent";
-import { revokeSubsiteConsent } from "@/lib/subsite-consent";
+import { grantSubsiteConsent, revokeSubsiteConsent } from "@/lib/subsite-consent";
 import { createAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { BODY_LIMITS } from "@/lib/body-limits";
@@ -105,6 +105,34 @@ export async function POST(request: NextRequest) {
         userAgent: request.headers.get("user-agent"),
         evidence,
       });
+    } else if (parsed.data.marketing === false) {
+      // 与 /api/user/consent 同口径：显式拒绝/取消营销同意时撤销所有渠道历史授权，
+      // 避免小程序撤回后网页/其他 OAuth 客户端仍保留营销同意。
+      await revokeConsent(auth.payload.id, "MARKETING", null);
+    }
+
+    // 主站重新同意 PRIVACY/TERMS 后同步子站授予，避免子站仍停留在撤销状态。
+    // 子站发起（已本地落库）时通过 header 跳过重复同步；其他来源同步失败返回可重试 502，防止单边同意。
+    const skipSubsiteSync = request.headers.get("x-skip-subsite-consent-sync") === "1";
+    if (!skipSubsiteSync) {
+      const subsiteSynced = await grantSubsiteConsent(auth.payload.id, ["PRIVACY", "TERMS"]).catch(
+        (error) => {
+          apiConsole.warn("[OAuthConsent] 子站同意授予同步异常:", error);
+          return false;
+        }
+      );
+      if (!subsiteSynced) {
+        return auth.resJson(
+          {
+            success: false,
+            error: {
+              code: "SUBSITE_SYNC_FAILED",
+              message: "同意已登记，但数据服务同步失败，请重试",
+            },
+          },
+          502
+        );
+      }
     }
 
     return decorateOAuthResponse(
@@ -144,9 +172,7 @@ export async function DELETE(request: NextRequest) {
     const documents =
       documentParam === "ALL"
         ? (["PRIVACY", "TERMS"] as const)
-        : documentParam === "PRIVACY" ||
-            documentParam === "TERMS" ||
-            documentParam === "MARKETING"
+        : documentParam === "PRIVACY" || documentParam === "TERMS" || documentParam === "MARKETING"
           ? ([documentParam] as const)
           : null;
     if (!documents) {
@@ -163,8 +189,12 @@ export async function DELETE(request: NextRequest) {
       await revokeConsent(auth.payload.id, document, null);
     }
 
-    // 跨端同步：撤回主站法务同意后同步撤销子站隐私/条款授权
-    const subsiteSynced = await revokeSubsiteConsent(auth.payload.id, documents);
+    // 跨端同步：撤回主站法务同意后同步撤销子站隐私/条款授权；
+    // 子站发起撤回（已本地撤销）时通过 header 跳过重复同步
+    const skipSubsiteSync = request.headers.get("x-skip-subsite-consent-sync") === "1";
+    const subsiteSynced = skipSubsiteSync
+      ? true
+      : await revokeSubsiteConsent(auth.payload.id, documents);
     void createAuditLog({
       action: "oauth_consent_revoke",
       targetType: "user",

@@ -133,13 +133,19 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       { status: 503, headers: NO_STORE }
     );
   }
+  // 编辑表单不回显完整手机号；留空表示保持原手机号，不能把空串提交给 BA 造成清空
+  const rawDraft = parsed.data.draft as Record<string, unknown>;
+  const requestDraft =
+    typeof rawDraft.phone === "string" && rawDraft.phone.trim() === ""
+      ? Object.fromEntries(Object.entries(rawDraft).filter(([key]) => key !== "phone"))
+      : rawDraft;
   const result = await baCertificateRequest<BaCertificateDetail["certificate"]>(
     admin,
     `/api/internal/admin/certificates/${encodeURIComponent(id)}`,
     {
       method: "PATCH",
       idempotencyKey,
-      body: { draft: parsed.data.draft, idempotencyKey },
+      body: { draft: requestDraft, idempotencyKey },
     }
   );
   if (!result.ok) {
@@ -155,7 +161,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
   if (!result.data?.displayStatus || result.data.displayStatus === "PENDING") {
     notifyBaCertificatePendingReview(result.data, idempotencyKey, admin.name);
   }
-  const canViewSensitive = hasAdminPermission(admin, "ba:certificates:sensitive:read");
-  const responseData = canViewSensitive ? result.data : { ...result.data, phone: null };
+  // 完整手机号必须走详情 reveal=1 + step-up + 审计；PATCH 响应始终剥离
+  const responseData = result.data ? { ...result.data, phone: null } : result.data;
   return NextResponse.json({ success: true, data: responseData }, { headers: NO_STORE });
 }

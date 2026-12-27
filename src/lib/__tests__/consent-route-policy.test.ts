@@ -20,6 +20,9 @@ describe("consent route policy", () => {
     expect(oauthRouteRequiresConsent("/api/oauth/account/deletion")).toBe(false);
     expect(oauthRouteRequiresConsent("/api/oauth/security/devices/device-1")).toBe(false);
     expect(oauthRouteRequiresConsent("/api/oauth/user/password/set")).toBe(false);
+    expect(oauthRouteRequiresConsent("/api/oauth/phone")).toBe(false);
+    expect(oauthRouteRequiresConsent("/api/oauth/phone/send-code")).toBe(false);
+    expect(oauthRouteRequiresConsent("/api/oauth/addresses")).toBe(true);
     expect(oauthRouteRequiresConsent("/api/oauth/points")).toBe(true);
     expect(oauthRouteRequiresConsent("/api/oauth/userinfo")).toBe(true);
   });

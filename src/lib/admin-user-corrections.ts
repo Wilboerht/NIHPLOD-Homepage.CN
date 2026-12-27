@@ -22,6 +22,17 @@ export class AdminCorrectionError extends Error {
 type Tx = Prisma.TransactionClient;
 type AddressInput = z.infer<typeof addressFieldsSchema>;
 
+/** 管理端纠错表单必须基于完整明文；脱敏占位符（*）不得写回数据库。 */
+function assertUnmaskedAddress(input: AddressInput): void {
+  const values = [input.recipient, input.phone, input.region, input.detail];
+  if (values.some((value) => /[*＊]/.test(value))) {
+    throw new AdminCorrectionError(
+      "MASKED_VALUE",
+      "当前为脱敏数据，请先完成敏感信息验证并显示完整内容后再保存"
+    );
+  }
+}
+
 interface CorrectionContext {
   admin: AdminUser;
   request: NextRequest;
@@ -141,6 +152,7 @@ export async function createUserAddressByAdmin(
   input: AddressInput,
   ctx: CorrectionContext
 ) {
+  assertUnmaskedAddress(input);
   return prisma.$transaction(async (tx) => {
     await lockActiveRecordUser(tx, userId);
     const count = await tx.userAddress.count({ where: { userId } });
@@ -178,6 +190,7 @@ export async function updateUserAddressByAdmin(
   input: AddressInput,
   ctx: CorrectionContext
 ) {
+  assertUnmaskedAddress(input);
   return prisma.$transaction(async (tx) => {
     await lockActiveRecordUser(tx, userId);
     const current = await tx.userAddress.findFirst({ where: { id: addressId, userId } });
@@ -243,6 +256,7 @@ export async function correctRedemptionRecipient(
   requestId: string,
   ctx: CorrectionContext
 ) {
+  assertUnmaskedAddress(input);
   return prisma.$transaction(async (tx) => {
     const rows = await tx.$queryRaw<{ userId: string; status: string }[]>`
       SELECT "userId", status FROM "PointRedemption" WHERE id = ${redemptionId} FOR UPDATE

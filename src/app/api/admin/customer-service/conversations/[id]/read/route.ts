@@ -6,10 +6,7 @@ import { hasAdminPermission } from "@/lib/admin-permissions";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { csrfForbiddenResponse, validateCSRFToken } from "@/lib/csrf";
 import { parseAdminJsonBody } from "@/lib/request-body";
-import {
-  ADVISOR_CHANNEL,
-  markConversationReadForAdminUpTo,
-} from "@/lib/advisor-support";
+import { ADVISOR_CHANNEL, markConversationReadForAdminUpTo } from "@/lib/advisor-support";
 import { apiConsole } from "@/lib/logger";
 
 export const dynamic = "force-dynamic";
@@ -21,10 +18,7 @@ const BodySchema = z.object({
   fromMessageId: z.string().trim().max(128).optional(),
 });
 
-export async function POST(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function POST(request: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   if (!validateCSRFToken(request)) return csrfForbiddenResponse();
   try {
     const admin = await verifyAuth(request);
@@ -60,12 +54,25 @@ export async function POST(
 
     const conversation = await prisma.supportConversation.findFirst({
       where: { id, channel: ADVISOR_CHANNEL },
-      select: { id: true },
+      select: { id: true, assignedAdminId: true },
     });
     if (!conversation) {
       return NextResponse.json(
         { success: false, error: { code: "NOT_FOUND", message: "会话不存在" } },
         { status: 404 }
+      );
+    }
+    // 共享未读只能由当前接待人或未分配会话的处理者标记已读，避免旁观管理员清空他人未读
+    if (conversation.assignedAdminId && conversation.assignedAdminId !== admin.id) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "CONVERSATION_ASSIGNED_OTHER",
+            message: "该会话由其他客服接待中，不能标记已读",
+          },
+        },
+        { status: 403 }
       );
     }
     const cursor = await prisma.supportMessage.findFirst({

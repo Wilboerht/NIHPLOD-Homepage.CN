@@ -19,6 +19,8 @@ const STATUS_META: Record<
   PENDING: { label: "排队中", variant: "secondary" },
   PROCESSING: { label: "发送中", variant: "info" },
   SENT: { label: "已发送", variant: "success" },
+  PARTIAL: { label: "部分送达", variant: "danger" },
+  SENT_UNPERSISTED: { label: "已发送/留档失败", variant: "danger" },
   FAILED: { label: "失败", variant: "danger" },
 };
 
@@ -80,7 +82,13 @@ export function SendQueueDialog({
     try {
       const retried = await withStepUp(() => apiPost(`/api/admin/email/send/jobs/${job.id}/retry`));
       if (retried === null) return;
-      toast.success("已重新加入发送队列");
+      toast.success(
+        job.status === "PARTIAL"
+          ? "已加入拒绝收件人补发队列"
+          : job.status === "SENT_UNPERSISTED"
+            ? "本地留档已修复"
+            : "已重新加入发送队列"
+      );
       await load();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "重试失败");
@@ -159,22 +167,32 @@ export function SendQueueDialog({
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs text-ink-muted">
                     第 {job.attempts}/{job.maxAttempts} 次
-                    {job.status === "FAILED" && job.lastError
+                    {(job.status === "FAILED" ||
+                      job.status === "PARTIAL" ||
+                      job.status === "SENT_UNPERSISTED") &&
+                    job.lastError
                       ? ` · ${job.lastError.slice(0, 180)}`
                       : ""}
                   </p>
-                  {canRetry && job.status === "FAILED" && (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
-                      loading={retryingId === job.id}
-                      onClick={() => void retry(job)}
-                    >
-                      重试
-                    </Button>
-                  )}
+                  {canRetry &&
+                    (job.status === "FAILED" ||
+                      job.status === "PARTIAL" ||
+                      job.status === "SENT_UNPERSISTED") && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        leftIcon={<RotateCcw className="h-3.5 w-3.5" />}
+                        loading={retryingId === job.id}
+                        onClick={() => void retry(job)}
+                      >
+                        {job.status === "PARTIAL"
+                          ? "补发拒绝收件人"
+                          : job.status === "SENT_UNPERSISTED"
+                            ? "修复留档"
+                            : "重试"}
+                      </Button>
+                    )}
                 </div>
               </li>
             );

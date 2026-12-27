@@ -34,6 +34,7 @@ import { maskPhone } from "@/lib/mask-phone";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { recordPasswordHistory } from "@/lib/password-policy";
 import { recordConsent } from "@/lib/privacy-consent";
+import { grantSubsiteConsent } from "@/lib/subsite-consent";
 import {
   checkNicknameContent,
   NICKNAME_BANNED_MESSAGE,
@@ -318,6 +319,15 @@ export async function POST(request: NextRequest) {
         userAgent: consentUserAgent,
         evidence: { source: "register" },
       });
+    }
+    // 同步子站同意授予（best-effort，不阻断注册完成）
+    try {
+      const subsiteSynced = await grantSubsiteConsent(user.id, ["PRIVACY", "TERMS"]);
+      if (!subsiteSynced) {
+        apiConsole.warn("[Register] 子站同意授予同步失败", { userId: user.id });
+      }
+    } catch (error) {
+      apiConsole.warn("[Register] 子站同意授予同步异常", error);
     }
 
     // 记录初始密码历史

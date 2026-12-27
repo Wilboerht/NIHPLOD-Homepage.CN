@@ -11,7 +11,6 @@ import { getCategoryIconPath } from "@/lib/product-icons";
 import { trackEvent } from "@/lib/analytics";
 import { useProductsShell, type ProductsCategory } from "@/components/website/ProductsShell";
 import { ProductImage } from "@/components/website/ProductImage";
-import { FEATURED_PRODUCTS_LIMIT } from "./constants";
 
 interface Product {
   id: string;
@@ -42,8 +41,8 @@ export function ProductsContent({ categories, products }: ProductsContentProps) 
   const tabButtonsRef = useRef<(HTMLButtonElement | null)[]>([]);
   const previousFiltersRef = useRef({ mobileView });
 
-  // 列表页仅展示前 3 个主推产品，其余产品通过分类导航与 sitemap 进入。
-  const visibleProducts = products.slice(0, FEATURED_PRODUCTS_LIMIT);
+  // 展示全部已发布且分类可见的产品，避免新增产品在 C 端不可发现。
+  const visibleProducts = products;
   const listTitle = "当季热卖";
   const productTabLabel = listTitle;
 

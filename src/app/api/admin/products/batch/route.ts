@@ -5,7 +5,8 @@ import prisma from "@/lib/prisma";
 import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { z } from "zod";
 import { apiConsole } from "@/lib/logger";
-import { createAuditLog } from "@/lib/audit";
+import { createAuditLogTx } from "@/lib/audit";
+import { adminAuditContext } from "@/lib/audit-context";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { enqueueMediaDeletions } from "@/lib/media-deletion";
 import { hasAdminPermission } from "@/lib/admin-permissions";
@@ -13,7 +14,10 @@ import { requireAdminStepUp } from "@/lib/admin-totp";
 import { pushSearchEngines } from "@/lib/search-push";
 import { LLMS_DOCS_TAG, PRODUCTS_TAG } from "@/lib/cache-tags";
 import { scheduleAdvisorProductSync } from "@/lib/advisor-product-sync";
-import { filterDeletableProductImageUrls } from "@/lib/product-media";
+import {
+  PRODUCT_IMAGE_MEDIA_DELETION_DELAY_MS,
+  filterDeletableProductImageUrls,
+} from "@/lib/product-media";
 import { cuidSchema } from "@/lib/validation";
 import { parseAdminJsonBody } from "@/lib/request-body";
 
@@ -21,6 +25,7 @@ import { parseAdminJsonBody } from "@/lib/request-body";
 const BatchActionSchema = z.object({
   ids: z.array(cuidSchema).min(1, "请选择至少一个产品").max(100, "一次最多操作 100 个产品"),
   action: z.enum(["publish", "unpublish", "delete", "enable-advisor-ai", "disable-advisor-ai"]),
+  reason: z.string().trim().max(200).optional(),
 });
 
 // POST /api/admin/products/batch - 批量操作产品
@@ -60,6 +65,12 @@ export async function POST(request: NextRequest) {
       );
     }
     const { ids, action } = parsed.data;
+    if (action === "delete" && (parsed.data.reason?.length ?? 0) < 2) {
+      return NextResponse.json(
+        { success: false, error: { code: "REASON_REQUIRED", message: "请填写批量删除原因" } },
+        { status: 400 }
+      );
+    }
 
     // 批量删除为高危操作：需要 products:batch-delete 权限（默认仅 owner）
     if (action === "delete" && !hasAdminPermission(admin, "products:batch-delete")) {
@@ -87,71 +98,84 @@ export async function POST(request: NextRequest) {
       select: { slug: true },
     });
 
-    let result: { count: number };
-
-    switch (action) {
-      case "publish":
-        result = await prisma.product.updateMany({
-          where: { id: { in: ids } },
-          data: { published: true },
-        });
-        break;
-
-      case "unpublish":
-        result = await prisma.product.updateMany({
-          where: { id: { in: ids } },
-          data: { published: false },
-        });
-        break;
-
-      case "enable-advisor-ai":
-        result = await prisma.product.updateMany({
-          where: { id: { in: ids } },
-          data: { advisorAiEnabled: true },
-        });
-        break;
-
-      case "disable-advisor-ai":
-        result = await prisma.product.updateMany({
-          where: { id: { in: ids } },
-          data: { advisorAiEnabled: false },
-        });
-        break;
-
-      case "delete": {
-        // 与单条删除保持同一策略：图片 URL + derivedUrls 入删除队列后，
-        // 在同一事务内删除产品。文件删除由 cron 异步消费，避免“数据库已删、
-        // 文件删除失败却返回 500”以及缩略图孤儿。
-        result = await prisma.$transaction(async (tx) => {
-          const images = await tx.image.findMany({
-            where: { productId: { in: ids } },
-            select: { url: true, derivedUrls: true },
-          });
-          await enqueueMediaDeletions(
-            tx,
-            filterDeletableProductImageUrls(
-              images.flatMap((image) => [image.url, ...image.derivedUrls])
-            )
-          );
-          return tx.product.deleteMany({ where: { id: { in: ids } } });
-        });
-        break;
-      }
-
-      default:
-        return NextResponse.json(
-          { success: false, error: { code: "INVALID_ACTION", message: "无效的操作类型" } },
-          { status: 400 }
-        );
-    }
-
     const actionMessages = {
       publish: "发布",
       unpublish: "取消发布",
       delete: "删除",
       "enable-advisor-ai": "开放给护肤顾问 AI",
       "disable-advisor-ai": "关闭护肤顾问 AI",
-    };
+    } as const;
+    const reason = parsed.data.reason?.trim() || `批量${actionMessages[action]}产品`;
+
+    let result: { count: number };
+    try {
+      result = await prisma.$transaction(async (tx) => {
+        let mutation: { count: number };
+        switch (action) {
+          case "publish":
+            mutation = await tx.product.updateMany({
+              where: { id: { in: ids } },
+              data: { published: true },
+            });
+            break;
+          case "unpublish":
+            mutation = await tx.product.updateMany({
+              where: { id: { in: ids } },
+              data: { published: false },
+            });
+            break;
+          case "enable-advisor-ai":
+            mutation = await tx.product.updateMany({
+              where: { id: { in: ids } },
+              data: { advisorAiEnabled: true },
+            });
+            break;
+          case "disable-advisor-ai":
+            mutation = await tx.product.updateMany({
+              where: { id: { in: ids } },
+              data: { advisorAiEnabled: false },
+            });
+            break;
+          case "delete": {
+            const images = await tx.image.findMany({
+              where: { productId: { in: ids } },
+              select: { url: true, derivedUrls: true },
+            });
+            await enqueueMediaDeletions(
+              tx,
+              filterDeletableProductImageUrls(
+                images.flatMap((image) => [image.url, ...image.derivedUrls])
+              ),
+              { delayMs: PRODUCT_IMAGE_MEDIA_DELETION_DELAY_MS }
+            );
+            mutation = await tx.product.deleteMany({ where: { id: { in: ids } } });
+            break;
+          }
+          default:
+            throw new Error("INVALID_ACTION");
+        }
+        await createAuditLogTx(tx, {
+          action: "batch_product",
+          targetType: "product",
+          targetId: "batch",
+          targetLabel: `批量${actionMessages[action]}产品`,
+          detail: { action, ids, affected: mutation.count, reason },
+          reason,
+          ...adminAuditContext(admin, request, {
+            authMethod: action === "delete" ? "step_up" : "session",
+          }),
+        });
+        return mutation;
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === "INVALID_ACTION") {
+        return NextResponse.json(
+          { success: false, error: { code: "INVALID_ACTION", message: "无效的操作类型" } },
+          { status: 400 }
+        );
+      }
+      throw error;
+    }
 
     // 刷新前台缓存；批量发布时主动推送搜索引擎
     revalidatePath("/products");
@@ -169,16 +193,6 @@ export async function POST(request: NextRequest) {
     revalidateTag(PRODUCTS_TAG, { expire: 0 });
 
     scheduleAdvisorProductSync("save");
-
-    // 记录审计日志
-    createAuditLog({
-      action: "batch_product",
-      targetType: "product",
-      targetId: "batch",
-      detail: { action, ids, affected: result.count },
-      adminId: admin.id,
-      request,
-    }).catch((error) => apiConsole.error("[AuditLog] 审计写入失败:", error));
 
     return NextResponse.json({
       success: true,

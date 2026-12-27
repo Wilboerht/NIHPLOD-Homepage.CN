@@ -187,7 +187,8 @@ export function normalizeUserExportGroups(
   canReadAdvisor: boolean,
   canReadAdvisorReport: boolean = canReadAdvisor,
   canReadAdvisorProfile: boolean = false,
-  canReadSupportChat: boolean = false
+  canReadSupportChat: boolean = false,
+  canReadSensitive: boolean = true
 ): {
   groups: UserExportGroup[];
   invalid: string[];
@@ -205,14 +206,16 @@ export function normalizeUserExportGroups(
   const forbidden: UserExportGroup[] = [];
 
   const permissionFor: Partial<Record<UserExportGroup, boolean>> = {
-    advisorProfile: canReadAdvisorProfile,
+    advisorProfile: canReadAdvisorProfile && canReadSensitive,
     supportChat: canReadSupportChat,
   };
   for (const group of ADVISOR_EXPORT_GROUPS) {
     permissionFor[group] = canReadAdvisor;
   }
-  permissionFor.advisorDiary = canReadAdvisor && canReadAdvisorReport;
-  permissionFor.advisorFullAnalysis = canReadAdvisor && canReadAdvisorReport;
+  // 测肤健康/日记/完整分析属于敏感健康信息，未具备 users:sensitive:read 时不得明文导出
+  permissionFor.advisorSessions = canReadAdvisor && canReadSensitive;
+  permissionFor.advisorDiary = canReadAdvisor && canReadAdvisorReport && canReadSensitive;
+  permissionFor.advisorFullAnalysis = canReadAdvisor && canReadAdvisorReport && canReadSensitive;
 
   for (const group of [...requested]) {
     const allowed = permissionFor[group];

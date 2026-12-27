@@ -25,7 +25,7 @@ import {
 const SYNC_PATH = "/api/internal/admin/products/sync";
 // Skin 的最终批次合并允许 60s 路由 / 120s 事务；客户端必须覆盖服务端耗时，
 // 否则大目录会在子站已提交后仍被主站判为超时。
-const SYNC_TIMEOUT_MS = 65_000;
+const SYNC_TIMEOUT_MS = 150_000;
 const MAX_IMAGES = 5;
 const MAX_IMAGE_URL_LENGTH = 500;
 const MAX_DESCRIPTION_LENGTH = 5000;
@@ -587,27 +587,61 @@ async function pushAdvisorProductSnapshotInternal(
   };
 }
 
+// 同一进程内合并连续保存触发的后台同步：运行中只记一次 rerun，避免多请求并发撞
+// 子站 advisory lock（SYNC_IN_PROGRESS）产生大量失败告警。
+let scheduledSyncRunning: Promise<void> | null = null;
+let scheduledSyncRerun = false;
+let scheduledSyncLastTrigger: AdvisorProductSyncTrigger = "save";
+
+async function runScheduledProductSync(trigger: AdvisorProductSyncTrigger): Promise<void> {
+  async function once(t: AdvisorProductSyncTrigger): Promise<void> {
+    try {
+      await pushAdvisorProductSnapshot({ trigger: t });
+    } catch (error) {
+      apiConsole.error("[AdvisorProductSync] 后台推送异常", error);
+      await reportAdvisorProductSyncFailure(
+        { trigger: t },
+        {
+          ok: false,
+          code: "BACKGROUND_ERROR",
+          message: error instanceof Error ? error.message : String(error),
+        }
+      );
+    }
+  }
+  if (scheduledSyncRunning) {
+    scheduledSyncRerun = true;
+    scheduledSyncLastTrigger = trigger;
+    return scheduledSyncRunning;
+  }
+  scheduledSyncRunning = (async () => {
+    let current: AdvisorProductSyncTrigger | null = trigger;
+    while (current) {
+      await once(current);
+      if (scheduledSyncRerun) {
+        scheduledSyncRerun = false;
+        current = scheduledSyncLastTrigger;
+      } else {
+        current = null;
+      }
+    }
+  })().finally(() => {
+    scheduledSyncRunning = null;
+  });
+  return scheduledSyncRunning;
+}
+
 /**
  * 保存产品后的后台推送：Next after() 在响应返回后执行，不阻塞保存。
- * 失败只记日志，由每日脚本/手动按钮兜底。
+ * 连续保存会合并为最多一次补跑；失败由每日 cron/手动按钮兜底。
  */
 export function scheduleAdvisorProductSync(trigger: AdvisorProductSyncTrigger = "save"): void {
   if (process.env.ADVISOR_PRODUCT_SYNC_ENABLED === "false") return;
   try {
     after(async () => {
-      try {
-        await pushAdvisorProductSnapshot({ trigger });
-      } catch (error) {
-        apiConsole.error("[AdvisorProductSync] 后台推送异常", error);
-        await reportAdvisorProductSyncFailure(
-          { trigger },
-          {
-            ok: false,
-            code: "BACKGROUND_ERROR",
-            message: error instanceof Error ? error.message : String(error),
-          }
-        );
-      }
+      // 轻微延迟合并同一表单/批量的连续保存事件
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await runScheduledProductSync(trigger);
     });
   } catch (error) {
     apiConsole.error("[AdvisorProductSync] 无法注册后台推送", error);

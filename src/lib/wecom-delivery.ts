@@ -14,6 +14,7 @@ import { resolveWecomEventTargets } from "@/lib/wecom-routing";
 import type { WecomEventKey } from "@/lib/wecom-events";
 import { enqueueNotificationWithResult } from "@/lib/notification-outbox";
 import { apiConsole } from "@/lib/logger";
+import { claimNotificationDelivery, updateNotificationDelivery } from "@/lib/notification-delivery";
 
 export type WecomDeliveryStatus = "sent" | "queued" | "failed" | "suppressed";
 
@@ -56,6 +57,7 @@ function enqueuePayload(input: WecomEventInput, target?: WecomTargetId) {
     },
     aggregateType: input.aggregateType ?? null,
     aggregateId: input.aggregateId ?? null,
+    deliveryGroupKey: input.idempotencyKey,
   };
 }
 
@@ -140,20 +142,54 @@ export async function deliverWecomNotification(
 
   const results = await Promise.all(
     targets.map(async (target) => {
+      const projectionInput = {
+        idempotencyKey: `${input.idempotencyKey}:${target.id}`,
+        groupKey: input.idempotencyKey,
+        channel: "WECOM" as const,
+        eventType: input.eventType,
+      };
+      // 先原子占位再发送：重复请求/重试同一 idempotencyKey 不会重复发群消息
+      const claim = await claimNotificationDelivery(projectionInput);
+      if (claim === "already_sent") {
+        return { target: target.id, outcome: "sent" as const, error: null };
+      }
+      if (claim === "already_queued" || claim === "in_progress") {
+        return { target: target.id, outcome: "queued" as const, error: null };
+      }
+      if (claim === "already_terminal") {
+        return { target: target.id, outcome: "suppressed" as const, error: null };
+      }
+
       const result = await sendWecomNotificationToTarget(input.content, target.id).catch(
         (error: unknown) => ({ success: false as const, error: errorMessage(error) })
       );
       if (result.success) {
+        await updateNotificationDelivery({
+          ...projectionInput,
+          status: "SENT",
+          lastError: null,
+        });
         return { target: target.id, outcome: "sent" as const, error: null };
       }
       try {
         await enqueueNotificationWithResult(enqueuePayload(input, target.id));
+        await updateNotificationDelivery({
+          ...projectionInput,
+          status: "PENDING",
+          lastError: null,
+        });
         return { target: target.id, outcome: "queued" as const, error: null };
       } catch (error) {
         apiConsole.error(
           `[WeComDelivery] ${input.eventType} 目标 ${target.id} 发送失败且入队失败:`,
           error
         );
+        // 保持 SENDING 作为短租约：2 分钟后重复调用可抢占重试；同时返回失败给调用方
+        await updateNotificationDelivery({
+          ...projectionInput,
+          status: "SENDING",
+          lastError: errorMessage(error),
+        });
         return { target: target.id, outcome: "failed" as const, error: errorMessage(error) };
       }
     })
@@ -161,13 +197,26 @@ export async function deliverWecomNotification(
 
   const sent = results.filter((row) => row.outcome === "sent").map((row) => row.target);
   const queued = results.filter((row) => row.outcome === "queued").map((row) => row.target);
+  const terminalSkipped = results
+    .filter((row) => row.outcome === "suppressed")
+    .map((row) => row.target);
   const failed = results
     .filter((row) => row.outcome === "failed")
     .map((row) => ({ target: row.target, error: row.error ?? "send failed" }));
 
   const status: WecomDeliveryStatus =
-    failed.length > 0 ? "failed" : queued.length > 0 ? "queued" : "sent";
-  const suppressed = [...routing.suppressedTargets, ...routing.unconfiguredTargets];
+    failed.length > 0
+      ? "failed"
+      : queued.length > 0
+        ? "queued"
+        : sent.length > 0
+          ? "sent"
+          : "suppressed";
+  const suppressed = [
+    ...routing.suppressedTargets,
+    ...routing.unconfiguredTargets,
+    ...terminalSkipped,
+  ];
 
   return {
     status,
@@ -192,8 +241,14 @@ export async function enqueueWecomNotification(
   input: WecomEventInput
 ): Promise<EnqueueWecomResult> {
   const routing = await resolveWecomEventTargets(input.eventKey, input.type);
-  const targets = routing.targets;
+  const allowlist = input.targetAllowlist;
+  const targets = allowlist
+    ? routing.targets.filter((target) => allowlist.includes(target.id))
+    : routing.targets;
   if (targets.length === 0) {
+    if (allowlist && routing.targets.length > 0) {
+      return { targets: [], created: false, ids: [], suppressed: true };
+    }
     if (routing.suppressed) {
       return { targets: [], created: false, ids: [], suppressed: true };
     }

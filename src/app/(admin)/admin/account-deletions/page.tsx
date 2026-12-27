@@ -146,6 +146,7 @@ function AdminAccountDeletionsContent() {
         success("已提交 owner 审批；审批通过后系统将重新执行注销");
         setRetryTarget(null);
         setForceRetry(false);
+        setRetryReason("");
         void fetchItems();
         return;
       }
@@ -176,6 +177,7 @@ function AdminAccountDeletionsContent() {
       }
       setRetryTarget(null);
       setForceRetry(false);
+      setRetryReason("");
       window.dispatchEvent(new Event("admin:nav-counts-refresh"));
       if (data.status === "completed" && items.length === 1 && page > 1) {
         update({ page: String(page - 1) }, { resetPage: false });
@@ -218,20 +220,29 @@ function AdminAccountDeletionsContent() {
       if (!canRetry && !canCancel) {
         return <span className="text-xs text-ink-muted">只读</span>;
       }
+      const nonOwnerTombstoned = !isOwnerActor && item.userStatus === "DELETED";
       return (
         <div className="flex flex-wrap justify-end gap-2">
-          {canRetry && (
-            <Button
-              variant="outline"
-              size="sm"
-              loading={actioningId === item.id}
-              disabled={actioningId !== null && actioningId !== item.id}
-              leftIcon={<RotateCw className="h-3.5 w-3.5" />}
-              onClick={() => setRetryTarget(item)}
-            >
-              重试
-            </Button>
-          )}
+          {canRetry &&
+            (nonOwnerTombstoned ? (
+              <span
+                className="self-center text-xs text-ink-muted"
+                title="账号已完成匿名化，非 owner 提交删除审批会被目标已注销校验拦截，请由主管理员直接重试"
+              >
+                仅主管理员可重试
+              </span>
+            ) : (
+              <Button
+                variant="outline"
+                size="sm"
+                loading={actioningId === item.id}
+                disabled={actioningId !== null && actioningId !== item.id}
+                leftIcon={<RotateCw className="h-3.5 w-3.5" />}
+                onClick={() => setRetryTarget(item)}
+              >
+                重试
+              </Button>
+            ))}
           {canCancel && (
             <Button
               variant="outline"

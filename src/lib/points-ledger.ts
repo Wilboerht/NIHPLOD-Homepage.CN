@@ -19,7 +19,7 @@
  */
 import { Prisma } from "@/generated/prisma/client";
 import type { MembershipLevel, PointLedgerSource } from "@/generated/prisma/client";
-import { BIRTHDAY_POINTS } from "@/lib/membership";
+import { BIRTHDAY_POINTS, normalizeMembershipLevel } from "@/lib/membership";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
 import { getUtc8DateKey } from "@/lib/timezone";
@@ -706,7 +706,7 @@ export async function grantBirthdayPoints(
   params: { userId: string; level: MembershipLevel; year: number }
 ): Promise<{ granted: boolean; amount: number }> {
   const { userId, level, year } = params;
-  const amount = BIRTHDAY_POINTS[level];
+    const amount = BIRTHDAY_POINTS[normalizeMembershipLevel(level) ?? "REGULAR"];
   if (amount <= 0) return { granted: false, amount: 0 };
 
   // 与消费同步保持一致的锁顺序：先用户行，再积分余额行。
@@ -841,7 +841,7 @@ export async function grantBirthdayRewards(): Promise<{ rewarded: number; skippe
         if (claimed.count === 0) return { granted: false, amount: 0 };
         return grantBirthdayPoints(tx, {
           userId: user.id,
-          level: fresh.membershipLevel,
+          level: normalizeMembershipLevel(fresh.membershipLevel) ?? "REGULAR",
           year: occasionYear,
         });
       }, POINT_TX_OPTIONS);

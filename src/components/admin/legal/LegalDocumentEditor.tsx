@@ -301,7 +301,8 @@ export function LegalDocumentEditor({ slug }: LegalDocumentEditorProps) {
       toast.success(`已发布 v${data.publishedVersion}`);
     } catch (error) {
       if (error instanceof ApiError && error.code === "STALE_UPDATE") {
-        toast.error("草稿已被其他管理员修改，正在刷新最新内容");
+        toast.error("草稿已被其他管理员修改，已刷新最新内容，请重新确认后再发布");
+        setPublishOpen(false);
         void loadDocument();
       } else if (error instanceof ApiError && error.code === "NO_CHANGES") {
         toast.info("内容与当前线上版本一致，无需发布");

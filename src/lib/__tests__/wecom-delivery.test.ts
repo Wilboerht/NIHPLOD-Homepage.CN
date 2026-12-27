@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-const { resolveRoutingMock, sendTargetMock, enqueueMock } = vi.hoisted(() => ({
-  resolveRoutingMock: vi.fn(),
-  sendTargetMock: vi.fn(),
-  enqueueMock: vi.fn(),
-}));
+const { resolveRoutingMock, sendTargetMock, enqueueMock, updateDeliveryMock, claimDeliveryMock } =
+  vi.hoisted(() => ({
+    resolveRoutingMock: vi.fn(),
+    sendTargetMock: vi.fn(),
+    enqueueMock: vi.fn(),
+    updateDeliveryMock: vi.fn(),
+    claimDeliveryMock: vi.fn(),
+  }));
 
 vi.mock("@/lib/wecom-routing", () => ({
   resolveWecomEventTargets: (...args: unknown[]) => resolveRoutingMock(...args),
@@ -14,6 +17,10 @@ vi.mock("@/lib/wecom", () => ({
 }));
 vi.mock("@/lib/notification-outbox", () => ({
   enqueueNotificationWithResult: (...args: unknown[]) => enqueueMock(...args),
+}));
+vi.mock("@/lib/notification-delivery", () => ({
+  claimNotificationDelivery: (...args: unknown[]) => claimDeliveryMock(...args),
+  updateNotificationDelivery: (...args: unknown[]) => updateDeliveryMock(...args),
 }));
 vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn(), log: vi.fn() },
@@ -50,6 +57,8 @@ describe("deliverWecomNotification", () => {
     resolveRoutingMock.mockResolvedValue(routing([MAIN]));
     sendTargetMock.mockResolvedValue({ success: true });
     enqueueMock.mockResolvedValue({ id: "outbox-1", created: true });
+    updateDeliveryMock.mockResolvedValue(undefined);
+    claimDeliveryMock.mockResolvedValue("claimed");
   });
 
   it("全部目标成功时返回 sent，不入队", async () => {
@@ -60,6 +69,35 @@ describe("deliverWecomNotification", () => {
     expect(result.status).toBe("sent");
     expect(result.sent).toEqual(["main", "ops"]);
     expect(result.queued).toEqual([]);
+    expect(enqueueMock).not.toHaveBeenCalled();
+    expect(updateDeliveryMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idempotencyKey: "event-1:main",
+        groupKey: "event-1",
+        status: "SENT",
+      })
+    );
+  });
+
+  it("相同幂等键已发送时跳过重复发送", async () => {
+    claimDeliveryMock.mockResolvedValue("already_sent");
+
+    const result = await deliverWecomNotification(baseInput);
+
+    expect(result.status).toBe("sent");
+    expect(result.sent).toEqual(["main"]);
+    expect(sendTargetMock).not.toHaveBeenCalled();
+    expect(enqueueMock).not.toHaveBeenCalled();
+  });
+
+  it("相同幂等键已入队/处理中时不再即时发送", async () => {
+    claimDeliveryMock.mockResolvedValue("already_queued");
+
+    const result = await deliverWecomNotification(baseInput);
+
+    expect(result.status).toBe("queued");
+    expect(result.queued).toEqual(["main"]);
+    expect(sendTargetMock).not.toHaveBeenCalled();
     expect(enqueueMock).not.toHaveBeenCalled();
   });
 

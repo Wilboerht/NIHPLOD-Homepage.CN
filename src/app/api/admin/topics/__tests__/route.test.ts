@@ -27,7 +27,10 @@ vi.mock("@/lib/csrf", () => ({
   csrfForbiddenResponse: () =>
     NextResponse.json({ success: false, error: { code: "CSRF_INVALID" } }, { status: 403 }),
 }));
-vi.mock("@/lib/audit", () => ({ createAuditLog: vi.fn().mockResolvedValue(true) }));
+vi.mock("@/lib/audit", () => ({
+  createAuditLog: vi.fn().mockResolvedValue(true),
+  createAuditLogTx: vi.fn().mockResolvedValue("audit-1"),
+}));
 vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn(), log: vi.fn() },
 }));
@@ -148,6 +151,9 @@ describe("DELETE /api/admin/topics/[id]", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(verifyAuth).mockResolvedValue(OWNER as never);
+    prisma.$transaction.mockImplementation(async (cb: (tx: typeof prisma) => unknown) =>
+      cb(prisma)
+    );
   });
 
   it("专题内仍有文章时返回 409", async () => {
@@ -160,7 +166,9 @@ describe("DELETE /api/admin/topics/[id]", () => {
     prisma.articleCollection.deleteMany.mockResolvedValue({ count: 0 });
 
     const res = await DELETE(
-      jsonRequest(`http://localhost/api/admin/topics/${TOPIC_ID}`, "DELETE"),
+      jsonRequest(`http://localhost/api/admin/topics/${TOPIC_ID}`, "DELETE", {
+        reason: "专题合并清理",
+      }),
       { params: Promise.resolve({ id: TOPIC_ID }) }
     );
 

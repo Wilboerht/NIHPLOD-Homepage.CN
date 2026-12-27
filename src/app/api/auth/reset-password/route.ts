@@ -20,6 +20,10 @@ import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { verifySmsCodeWithLimit, SMS_CODE_MAX_ATTEMPTS } from "@/lib/sms";
 import { enqueueSecuritySmsNotification } from "@/lib/security-notify";
 import { updateUserPassword, checkPasswordHistory } from "@/lib/password-policy";
+import {
+  enqueueBackchannelLogoutForActiveSessions,
+  scheduleBackchannelRedelivery,
+} from "@/lib/backchannel-logout";
 
 // 请求参数验证
 const resetPasswordSchema = z
@@ -240,6 +244,19 @@ export async function POST(request: NextRequest) {
     //（verifyUserToken 比对 token iat < passwordChangedAt 即拒绝）。
     // 不再使用 user 级黑名单：那会连受害者本人重新登录后签发的新 token 一并封锁 15 分钟。
 
+    // 先查询并通知仍活跃的 OAuth 会话：事务撤销后无法再取到 sid（需在撤销前入队 backchannel）
+    const activeOAuthSessions = await prisma.oAuthSession.findMany({
+      where: { userId: user.id, revokedAt: null, expiresAt: { gt: new Date() } },
+      select: { clientId: true },
+    });
+    if (activeOAuthSessions.length > 0) {
+      await enqueueBackchannelLogoutForActiveSessions({ userId: user.id, omitSid: true }).catch(
+        (err) => {
+          apiConsole.warn("[ResetPassword] backchannel 入队失败:", err);
+        }
+      );
+    }
+
     // 密码重置后撤销所有 session，在事务中完成保证一致性
     await prisma.$transaction(async (tx) => {
       await tx.refreshToken.updateMany({
@@ -262,6 +279,10 @@ export async function POST(request: NextRequest) {
         });
       }
     });
+
+    if (activeOAuthSessions.length > 0) {
+      scheduleBackchannelRedelivery();
+    }
 
     // 清除所有类型的失败记录（短信 + 密码）
     await clearLoginAttempts(phone);

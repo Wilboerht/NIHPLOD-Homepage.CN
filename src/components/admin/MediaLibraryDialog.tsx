@@ -12,9 +12,10 @@ import { Pagination } from "@/components/ui/Pagination";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { AdminSearchInput } from "@/components/admin/AdminSearchInput";
 import { useToast } from "@/components/ui/Toast";
-import { apiDelete, apiGet } from "@/lib/api-client";
+import { apiDelete, apiGet, ApiError } from "@/lib/api-client";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { useAdminPermissions } from "@/hooks/useAdminPermissions";
+import { isTotpRequired, useTotpConfirm } from "@/hooks/useTotpConfirm";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -53,6 +54,7 @@ export function MediaLibraryDialog({
 }) {
   const { success, error: showError } = useToast();
   const { can } = useAdminPermissions();
+  const { requireTotp, totpModal } = useTotpConfirm();
   const canDelete = can("articles:delete");
   const [items, setItems] = useState<MediaItem[]>([]);
   const [total, setTotal] = useState(0);
@@ -112,7 +114,15 @@ export function MediaLibraryDialog({
     if (!deleteTarget) return;
     setDeletingId(deleteTarget.id);
     try {
-      await apiDelete(`/api/admin/media/${deleteTarget.id}`);
+      const remove = () => apiDelete(`/api/admin/media/${deleteTarget.id}`);
+      try {
+        await remove();
+      } catch (error) {
+        if (!isTotpRequired(error)) throw error;
+        const verified = await requireTotp(error instanceof ApiError ? error.code : undefined);
+        if (!verified) return;
+        await remove();
+      }
       success("媒体文件已删除");
       setDeleteTarget(null);
       await load(page);
@@ -271,6 +281,7 @@ export function MediaLibraryDialog({
         type="danger"
         loading={deletingId !== null}
       />
+      {totpModal}
     </>
   );
 }

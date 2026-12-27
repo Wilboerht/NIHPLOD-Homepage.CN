@@ -17,6 +17,7 @@ import { cleanupExpiredAdminSsoCodes } from "./admin-sso";
 import { cleanupInternalApiNonces } from "./internal-api";
 import { retryFailedBackchannelLogouts } from "./backchannel-logout";
 import { retryFailedWebhookDeliveries } from "./profile-webhook";
+import { processPendingSubsiteConsentSync } from "./subsite-consent";
 import { retryFailedStatusWebhooks } from "./webhook";
 import { retryFailedSubsiteAdminSessionRevocations } from "./subsites-admin-session";
 import { retryPendingAdminAccountMerges } from "./admin-account-merge";
@@ -36,6 +37,7 @@ import { findSpentOrderConflicts } from "./spent-order-conflicts";
 import { purgeOrphanSpentProofs } from "./spent-proof-orphans";
 import { purgeOrphanAvatarUploads } from "./avatar-assets";
 import { sendRetestReminders } from "./retest-reminder";
+import { pushAdvisorProductSnapshot } from "./advisor-product-sync";
 import { executeDueAccountDeletions } from "./account-deletion";
 import { anonymizeDeletedAdmins } from "./admin-retention";
 import { cleanupExpiredAdminStepUpGrants } from "./admin-step-up";
@@ -60,6 +62,7 @@ import {
 import { apiConsole } from "@/lib/logger";
 import { prisma } from "./prisma";
 import { acquireCronLock, releaseCronLock, startCronLockHeartbeat } from "./cron-lock";
+import { findLatestCronMatch, resolveCronTimeZone } from "./cron-schedule";
 import { runWithTimeout, TaskTimeoutError } from "./task-timeout";
 import { processResumeDeletionTasks } from "./resume-deletion";
 import {
@@ -149,6 +152,7 @@ const TASK_KEYS: Record<string, string> = {
   "Audit Retention Eligibility Alert": "audit-retention-eligibility-alert",
   "Retry Failed Backchannel Logout Notifications": "retry-failed-backchannel-logout-notifications",
   "Retry Failed Webhook Deliveries": "retry-failed-webhook-deliveries",
+  "Retry Subsite Consent Sync": "retry-subsite-consent-sync",
   "Retry Admin Account Merge Subsites": "retry-admin-account-merge-subsites",
   "Grant Birthday Points": "grant-birthday-points",
   "Cancel Stale Point Redemptions": "cancel-stale-point-redemptions",
@@ -166,6 +170,7 @@ const TASK_KEYS: Record<string, string> = {
   "Cleanup Direct Limit Counters": "cleanup-direct-limit-counters",
   "Send Redemption Expiry Reminders": "send-redemption-expiry-reminders",
   "Send Retest Reminders": "send-retest-reminders",
+  "Sync Advisor Products": "sync-advisor-products",
   "Process Media Deletion Tasks": "process-media-deletion-tasks",
   "Publish Due Scheduled Articles": "publish-due-scheduled-articles",
   "Purge Article Recycle Bin": "purge-article-recycle-bin",
@@ -730,6 +735,24 @@ const tasks: ScheduledTask[] = [
     },
   },
   {
+    name: "Retry Subsite Consent Sync",
+    // 周期重放主站→子站法律同意同步失败队列（注册/登录/同意页失败补偿）
+    cronExpression: "*/5 * * * *",
+    handler: async () => {
+      try {
+        const result = await processPendingSubsiteConsentSync({ limit: 20 });
+        if (result.processed > 0) {
+          apiConsole.info(
+            `[Cron] 子站同意同步重放完成: 成功 ${result.synced}，重试 ${result.failed}，丢弃 ${result.dropped}`
+          );
+        }
+      } catch (error) {
+        apiConsole.error("[Cron] 子站同意同步重放失败:", error);
+        throw error;
+      }
+    },
+  },
+  {
     name: "Retry Failed Webhook Deliveries",
     cronExpression: "*/15 * * * *", // 每 15 分钟重投一次（与 Backchannel Logout 重投同周期）
     isCleanup: true,
@@ -1046,7 +1069,7 @@ const tasks: ScheduledTask[] = [
   },
   {
     name: "Send Retest Reminders",
-    // 每天 10 点：向「上次测肤完成满 30 天」的用户发送测肤小程序复测提醒
+    // 每天 10 点：向「上次测肤完成满 28 天」的用户发送测肤小程序复测提醒
     // （子站内部接口出名单 + 微信订阅消息，全程 fail-soft，详见 lib/retest-reminder.ts）
     cronExpression: "0 10 * * *",
     handler: async () => {
@@ -1059,6 +1082,25 @@ const tasks: ScheduledTask[] = [
         }
       } catch (error) {
         apiConsole.error("[Cron] 复测提醒任务失败:", error);
+        throw error;
+      }
+    },
+  },
+  {
+    name: "Sync Advisor Products",
+    // 每天 03:30 全量兜底同步主站产品到测肤子站：补偿保存钩子后台任务失败/进程重启丢失的更新
+    cronExpression: "30 3 * * *",
+    handler: async () => {
+      try {
+        const result = await pushAdvisorProductSnapshot({ trigger: "daily" });
+        if (!result.ok && !result.skipped) {
+          throw new Error(result.message || result.code || "测肤产品同步失败");
+        }
+        if (!result.skipped && (result.productCount ?? 0) > 0) {
+          apiConsole.info(`[Cron] 测肤产品每日同步完成: ${result.productCount ?? 0} 个产品`);
+        }
+      } catch (error) {
+        apiConsole.error("[Cron] 测肤产品每日同步失败:", error);
         throw error;
       }
     },
@@ -1162,12 +1204,12 @@ const tasks: ScheduledTask[] = [
       const stats = await processNotificationOutbox({ limit: 10 });
       if (stats.claimed > 0) {
         apiConsole.info(
-          `[Cron] 通知 Outbox：claimed=${stats.claimed} sent=${stats.sent} retried=${stats.retried} dead=${stats.dead} skipped=${stats.skipped} failed=${stats.failed}`
+          `[Cron] 通知 Outbox：claimed=${stats.claimed} sent=${stats.sent} retried=${stats.retried} deferred=${stats.deferred} dead=${stats.dead} skipped=${stats.skipped} failed=${stats.failed}`
         );
       }
-      if (stats.dead > 0) {
-        apiConsole.error(`[Cron] 通知 Outbox 新增死信 ${stats.dead} 条，请到管理端处理`);
-        notifyNotificationOutboxDead(stats.dead);
+      if (stats.alertableDead > 0) {
+        apiConsole.error(`[Cron] 通知 Outbox 新增死信 ${stats.alertableDead} 条，请到管理端处理`);
+        notifyNotificationOutboxDead(stats.alertableDead);
       }
     },
   },
@@ -1367,14 +1409,15 @@ const tasks: ScheduledTask[] = [
     name: "Process Email Send Queue",
     cronExpression: "* * * * *",
     timeoutMs: 5 * 60 * 1000,
-    suppressFailureAlert: true,
     handler: async () => {
       const results = await processEmailSendJobs(10);
       const sent = results.filter((result) => result.status === "SENT").length;
+      const partial = results.filter((result) => result.status === "PARTIAL").length;
+      const unpersisted = results.filter((result) => result.status === "SENT_UNPERSISTED").length;
       const failed = results.filter((result) => result.status === "FAILED").length;
       if (results.length > 0) {
         apiConsole.info(
-          `[Cron] 邮件发送队列处理 ${results.length} 个任务：成功 ${sent}，失败 ${failed}`
+          `[Cron] 邮件发送队列处理 ${results.length} 个任务：成功 ${sent}，部分送达 ${partial}，留档失败 ${unpersisted}，失败 ${failed}`
         );
       }
     },
@@ -1731,7 +1774,54 @@ export async function reapStaleCronRuns(now = new Date()): Promise<number> {
  * 依次执行全部清理类任务（供外部调度器端点 /api/cron/run 调用）
  * 与进程内 cron / 管理端手动触发共用 runCronTask，运行记录同样落库 CronTaskRun
  */
-export async function runCleanupCronTasks(trigger: CronTaskTrigger = "external"): Promise<
+/**
+ * 外部调度模式批量入口除清理类任务外还必须覆盖的业务周期任务。
+ * 邮件收发相关任务按文档由外部调度器单独高频触发（taskName），不放入批处理。
+ */
+const EXTERNAL_BATCH_EXTRA_TASK_NAMES = new Set<string>([
+  "Verify Audit Integrity",
+  "Audit Daily Digest",
+  "Audit Retention Eligibility Alert",
+  "Grant Birthday Points",
+  "Expire Points",
+  "Check Point Invariants",
+  "Detect Spent Order Conflicts",
+  "Ops Daily Digest",
+  "Job Pending Reminder",
+  "Send Redemption Expiry Reminders",
+  "Send Retest Reminders",
+  "Sync Advisor Products",
+  "Retry Subsite Consent Sync",
+]);
+
+/** 外部批处理因软截止时间延后的任务错误文案（路由不应将其视为失败） */
+export const CRON_BATCH_DEFERRED_MESSAGE = "批处理达到软截止时间，任务留待下次调度";
+/** 外部调度允许的到点宽限：覆盖调度延迟、上一批收尾与截止时间顺延 */
+const EXTERNAL_DUE_GRACE_MINUTES = 15;
+
+async function hasRunSince(task: ScheduledTask, since: Date): Promise<boolean> {
+  if (typeof prisma.cronTaskRun?.findFirst !== "function") return false;
+  try {
+    const existing = await prisma.cronTaskRun.findFirst({
+      where: {
+        taskName: task.name,
+        startedAt: { gte: since },
+        // SKIPPED 通常因锁冲突/未启动，不视为该到期时刻已完成
+        status: { not: "SKIPPED" },
+      },
+      select: { id: true },
+    });
+    return Boolean(existing);
+  } catch (error) {
+    apiConsole.warn(`[Cron] 检查任务 ${task.name} 到期状态失败，按需执行处理:`, error);
+    return false;
+  }
+}
+
+export async function runCleanupCronTasks(
+  trigger: CronTaskTrigger = "external",
+  options: { deadlineAt?: number; now?: Date } = {}
+): Promise<
   {
     name: string;
     key: string;
@@ -1741,6 +1831,22 @@ export async function runCleanupCronTasks(trigger: CronTaskTrigger = "external")
     error?: string;
   }[]
 > {
+  const now = options.now ?? new Date();
+  const timeZone = resolveCronTimeZone();
+  const dueTasks: ScheduledTask[] = [];
+  for (const task of tasks) {
+    if (!task.isCleanup && !EXTERNAL_BATCH_EXTRA_TASK_NAMES.has(task.name)) continue;
+    const scheduledAt = findLatestCronMatch(
+      now,
+      task.cronExpression,
+      timeZone,
+      EXTERNAL_DUE_GRACE_MINUTES
+    );
+    if (!scheduledAt) continue;
+    if (await hasRunSince(task, scheduledAt)) continue;
+    dueTasks.push(task);
+  }
+
   const results: {
     name: string;
     key: string;
@@ -1749,8 +1855,21 @@ export async function runCleanupCronTasks(trigger: CronTaskTrigger = "external")
     runId?: string;
     error?: string;
   }[] = [];
-  for (const task of tasks) {
-    if (!task.isCleanup) continue;
+  for (let index = 0; index < dueTasks.length; index++) {
+    const task = dueTasks[index];
+    if (options.deadlineAt && Date.now() >= options.deadlineAt) {
+      apiConsole.warn("[Cron] 外部批处理接近执行时限，剩余任务留待下次调度");
+      for (const pending of dueTasks.slice(index)) {
+        results.push({
+          name: pending.name,
+          key: getCronTaskKey(pending.name),
+          ok: false,
+          status: "SKIPPED",
+          error: CRON_BATCH_DEFERRED_MESSAGE,
+        });
+      }
+      break;
+    }
     const result = await runCronTask(task.name, trigger);
     results.push({ name: task.name, key: getCronTaskKey(task.name), ...result });
   }

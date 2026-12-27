@@ -7,7 +7,12 @@ import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { createAuditLog } from "@/lib/audit";
 import { apiConsole } from "@/lib/logger";
 import { prisma } from "@/lib/prisma";
-import { processEmailSendJobs, retryEmailSendJob } from "@/lib/email/send-queue";
+import {
+  processEmailSendJobs,
+  repairEmailSendJobPersistence,
+  retryEmailSendJob,
+  retryPartialEmailSendJob,
+} from "@/lib/email/send-queue";
 import { canAccessEmailAccount } from "@/lib/email/access";
 
 export const dynamic = "force-dynamic";
@@ -60,17 +65,25 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         { status: 403, headers: NO_STORE_HEADERS }
       );
     }
-    if (job.status !== "FAILED") {
+    if (!["FAILED", "PARTIAL", "SENT_UNPERSISTED"].includes(job.status)) {
       return NextResponse.json(
         {
           success: false,
-          error: { code: "EMAIL_SEND_JOB_NOT_FAILED", message: "只有失败任务可以重试" },
+          error: {
+            code: "EMAIL_SEND_JOB_NOT_RETRYABLE",
+            message: "只有失败、部分送达或留档失败任务可以处理",
+          },
         },
         { status: 409, headers: NO_STORE_HEADERS }
       );
     }
 
-    const retried = await retryEmailSendJob(id);
+    const retried =
+      job.status === "PARTIAL"
+        ? await retryPartialEmailSendJob(id)
+        : job.status === "SENT_UNPERSISTED"
+          ? await repairEmailSendJobPersistence(id)
+          : await retryEmailSendJob(id);
     if (!retried) {
       return NextResponse.json(
         {
@@ -86,7 +99,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       targetType: "email_message",
       targetId: id,
       targetLabel: job.subject.slice(0, 200),
-      detail: { queued: true, retry: true, jobId: id },
+      detail: { queued: true, retry: true, rejectedOnly: job.status === "PARTIAL", jobId: id },
       actorType: "ADMIN",
       actorEmail: admin.email,
       actorName: admin.name,
@@ -102,7 +115,18 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
     });
 
     return NextResponse.json(
-      { success: true, data: { jobId: id, message: "已重新加入发送队列" } },
+      {
+        success: true,
+        data: {
+          jobId: id,
+          message:
+            job.status === "PARTIAL"
+              ? "已加入拒绝收件人补发队列"
+              : job.status === "SENT_UNPERSISTED"
+                ? "本地留档已修复"
+                : "已重新加入发送队列",
+        },
+      },
       { status: 202, headers: NO_STORE_HEADERS }
     );
   } catch (error) {

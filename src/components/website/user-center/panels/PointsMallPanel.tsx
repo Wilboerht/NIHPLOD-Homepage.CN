@@ -173,8 +173,18 @@ function clearRedeemRequestId(productId: string): void {
   try {
     sessionStorage.removeItem(redeemRequestKey(productId));
   } catch {
-    // 忽略
+    // 隐私模式等场景忽略
   }
+}
+
+const AFTER_SALES_WINDOW_DAYS = 7;
+const RETURN_WINDOW_DAYS = 7;
+
+function isWithinWindow(value: string | null | undefined, days: number): boolean {
+  if (!value) return false;
+  const timestamp = new Date(value).getTime();
+  if (!Number.isFinite(timestamp)) return false;
+  return Date.now() - timestamp <= days * 24 * 60 * 60 * 1000;
 }
 
 interface AddressItem {
@@ -285,6 +295,8 @@ export function PointsMallPanel() {
   // 兑换幂等键：在确认兑换视图时生成，网络超时/重试复用，避免重复扣分
   const [redeemRequestId, setRedeemRequestId] = useState<string | null>(null);
   const redeemRequestRef = useRef<{ productId: string; requestId: string } | null>(null);
+  // 售后申请按订单复用 requestId，超时/重试不会因为换新 id 变成重复申请冲突
+  const afterSalesRequestIdsRef = useRef<Map<string, string>>(new Map());
   const [addresses, setAddresses] = useState<AddressItem[]>([]);
   const [addressesLoading, setAddressesLoading] = useState(false);
   const [selectedAddressId, setSelectedAddressId] = useState<string | null>(null);
@@ -501,13 +513,13 @@ export function PointsMallPanel() {
 
   const refreshAfterSales = useCallback(
     async (redemptionId: string) => {
-      await Promise.all([loadRedemptions(), loadPointsData()]);
+      await Promise.all([loadRedemptions(), loadPointsData(), loadGiftsData()]);
       const detail = await apiGet<RedemptionRecord>(
         `/api/user/points/redemptions/${redemptionId}`
       ).catch(() => null);
       if (detail) setSelectedRedemption(detail);
     },
-    [loadRedemptions, loadPointsData]
+    [loadRedemptions, loadPointsData, loadGiftsData]
   );
 
   const confirmReceipt = async (redemption: RedemptionRecord) => {
@@ -519,6 +531,8 @@ export function PointsMallPanel() {
       await refreshAfterSales(redemption.id);
     } catch (error) {
       showError(error instanceof ApiError ? error.message : "确认收货失败");
+      // 响应丢失/状态已变化时同步真实状态，避免用户停留在旧按钮反复重试
+      await refreshAfterSales(redemption.id).catch(() => undefined);
     } finally {
       setAfterSalesBusy(false);
     }
@@ -561,17 +575,25 @@ export function PointsMallPanel() {
     }
     setAfterSalesBusy(true);
     try {
+      let requestId = afterSalesRequestIdsRef.current.get(redemption.id);
+      if (!requestId) {
+        requestId = createClientRequestId();
+        afterSalesRequestIdsRef.current.set(redemption.id, requestId);
+      }
       await apiPost(`/api/user/points/redemptions/${redemption.id}/after-sales`, {
-        requestId: createClientRequestId(),
+        requestId,
         reason,
         images: afterSalesImagesInput,
       });
+      afterSalesRequestIdsRef.current.delete(redemption.id);
       success("售后申请已提交");
       setAfterSalesReasonInput("");
       setAfterSalesImagesInput([]);
       await refreshAfterSales(redemption.id);
     } catch (error) {
       showError(error instanceof ApiError ? error.message : "售后申请失败");
+      // 首次提交可能已成功但响应丢失；失败后刷新详情与余额，服务端 requestId 重放保持幂等
+      await refreshAfterSales(redemption.id).catch(() => undefined);
     } finally {
       setAfterSalesBusy(false);
     }
@@ -1268,62 +1290,63 @@ export function PointsMallPanel() {
 
                     {(selectedRedemption.status === "FULFILLED" ||
                       selectedRedemption.status === "COMPLETED" ||
-                      selectedRedemption.status === "AFTER_SALES_REJECTED") && (
-                      <div className="space-y-3 border-t border-stone-200/60 pt-4">
-                        <label className="block text-xs text-stone-500">
-                          售后原因
-                          <textarea
-                            value={afterSalesReasonInput}
-                            onChange={(event) => setAfterSalesReasonInput(event.target.value)}
-                            maxLength={500}
-                            rows={3}
-                            placeholder="请描述商品破损、错发或其他问题"
-                            className="mt-1 w-full resize-y rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs text-stone-700"
-                          />
-                        </label>
-                        <div>
-                          <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-300 px-3 py-1.5 text-xs text-stone-600">
-                            <ImagePlus className="h-3.5 w-3.5" />
-                            {afterSalesUploading ? "上传中..." : "上传凭证（最多 3 张）"}
-                            <input
-                              type="file"
-                              accept="image/*"
-                              multiple
-                              className="hidden"
-                              disabled={afterSalesUploading || afterSalesImagesInput.length >= 3}
-                              onChange={(event) => {
-                                void uploadAfterSalesImages(event.target.files);
-                                event.target.value = "";
-                              }}
+                      selectedRedemption.status === "AFTER_SALES_REJECTED") &&
+                      isWithinWindow(selectedRedemption.fulfilledAt, AFTER_SALES_WINDOW_DAYS) && (
+                        <div className="space-y-3 border-t border-stone-200/60 pt-4">
+                          <label className="block text-xs text-stone-500">
+                            售后原因
+                            <textarea
+                              value={afterSalesReasonInput}
+                              onChange={(event) => setAfterSalesReasonInput(event.target.value)}
+                              maxLength={500}
+                              rows={3}
+                              placeholder="请描述商品破损、错发或其他问题"
+                              className="mt-1 w-full resize-y rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs text-stone-700"
                             />
                           </label>
-                          <div className="mt-2 flex flex-wrap gap-2">
-                            {afterSalesImagesInput.map((image, index) => (
-                              <div key={image} className="relative">
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  src={receiptImageSrc(image, "user")}
-                                  alt={`待提交凭证 ${index + 1}`}
-                                  className="h-16 w-16 rounded-lg border border-stone-200 object-cover"
-                                />
-                                <button
-                                  type="button"
-                                  aria-label={`移除凭证 ${index + 1}`}
-                                  onClick={() =>
-                                    setAfterSalesImagesInput((current) =>
-                                      current.filter((value) => value !== image)
-                                    )
-                                  }
-                                  className="absolute -right-1 -top-1 rounded-full bg-stone-700 p-0.5 text-white"
-                                >
-                                  <X className="h-3 w-3" />
-                                </button>
-                              </div>
-                            ))}
+                          <div>
+                            <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-stone-300 px-3 py-1.5 text-xs text-stone-600">
+                              <ImagePlus className="h-3.5 w-3.5" />
+                              {afterSalesUploading ? "上传中..." : "上传凭证（最多 3 张）"}
+                              <input
+                                type="file"
+                                accept="image/*"
+                                multiple
+                                className="hidden"
+                                disabled={afterSalesUploading || afterSalesImagesInput.length >= 3}
+                                onChange={(event) => {
+                                  void uploadAfterSalesImages(event.target.files);
+                                  event.target.value = "";
+                                }}
+                              />
+                            </label>
+                            <div className="mt-2 flex flex-wrap gap-2">
+                              {afterSalesImagesInput.map((image, index) => (
+                                <div key={image} className="relative">
+                                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                                  <img
+                                    src={receiptImageSrc(image, "user")}
+                                    alt={`待提交凭证 ${index + 1}`}
+                                    className="h-16 w-16 rounded-lg border border-stone-200 object-cover"
+                                  />
+                                  <button
+                                    type="button"
+                                    aria-label={`移除凭证 ${index + 1}`}
+                                    onClick={() =>
+                                      setAfterSalesImagesInput((current) =>
+                                        current.filter((value) => value !== image)
+                                      )
+                                    }
+                                    className="absolute -right-1 -top-1 rounded-full bg-stone-700 p-0.5 text-white"
+                                  >
+                                    <X className="h-3 w-3" />
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
                           </div>
                         </div>
-                      </div>
-                    )}
+                      )}
 
                     {(selectedRedemption.status === "FULFILLED" ||
                       selectedRedemption.status === "COMPLETED" ||
@@ -1342,28 +1365,38 @@ export function PointsMallPanel() {
                         )}
                         {(selectedRedemption.status === "FULFILLED" ||
                           selectedRedemption.status === "COMPLETED" ||
-                          selectedRedemption.status === "AFTER_SALES_REJECTED") && (
-                          <button
-                            type="button"
-                            disabled={
-                              afterSalesBusy || afterSalesUploading || !afterSalesReasonInput.trim()
-                            }
-                            onClick={() => void applyAfterSales(selectedRedemption)}
-                            className="rounded-full border border-stone-300 px-3 py-1.5 text-xs text-stone-600 transition-colors hover:bg-stone-50 disabled:opacity-50"
-                          >
-                            申请售后
-                          </button>
-                        )}
-                        {selectedRedemption.status === "AFTER_SALES_APPROVED" && (
-                          <button
-                            type="button"
-                            disabled={afterSalesBusy}
-                            onClick={() => void submitReturnWaybill(selectedRedemption)}
-                            className="rounded-full border border-stone-300 px-3 py-1.5 text-xs text-stone-600 transition-colors hover:bg-stone-50 disabled:opacity-50"
-                          >
-                            填写退回运单
-                          </button>
-                        )}
+                          selectedRedemption.status === "AFTER_SALES_REJECTED") &&
+                          isWithinWindow(
+                            selectedRedemption.fulfilledAt,
+                            AFTER_SALES_WINDOW_DAYS
+                          ) && (
+                            <button
+                              type="button"
+                              disabled={
+                                afterSalesBusy ||
+                                afterSalesUploading ||
+                                !afterSalesReasonInput.trim()
+                              }
+                              onClick={() => void applyAfterSales(selectedRedemption)}
+                              className="rounded-full border border-stone-300 px-3 py-1.5 text-xs text-stone-600 transition-colors hover:bg-stone-50 disabled:opacity-50"
+                            >
+                              申请售后
+                            </button>
+                          )}
+                        {selectedRedemption.status === "AFTER_SALES_APPROVED" &&
+                          isWithinWindow(
+                            selectedRedemption.afterSalesApprovedAt,
+                            RETURN_WINDOW_DAYS
+                          ) && (
+                            <button
+                              type="button"
+                              disabled={afterSalesBusy}
+                              onClick={() => void submitReturnWaybill(selectedRedemption)}
+                              className="rounded-full border border-stone-300 px-3 py-1.5 text-xs text-stone-600 transition-colors hover:bg-stone-50 disabled:opacity-50"
+                            >
+                              填写退回运单
+                            </button>
+                          )}
                       </div>
                     )}
 

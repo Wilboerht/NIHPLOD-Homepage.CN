@@ -35,7 +35,7 @@ import {
 } from "@/lib/internal-api";
 import { POINT_TX_OPTIONS, redeemPoints, withPointTxRetry } from "@/lib/points-ledger";
 import { auditInternalPoints } from "@/lib/internal-points-audit";
-import { POINT_REDEEM_RATES } from "@/lib/membership";
+import { normalizeMembershipLevel, POINT_REDEEM_RATES } from "@/lib/membership";
 import { z } from "zod";
 import { apiConsole } from "@/lib/logger";
 import { readInternalApiBody } from "@/lib/request-body";
@@ -199,10 +199,12 @@ export async function POST(request: NextRequest) {
           if (!fresh || fresh.status !== "ACTIVE") {
             return { kind: "INACTIVE" as const };
           }
-          if (fresh.membershipLevel !== user.membershipLevel) {
-            return { kind: "LEVEL_CHANGED" as const, level: fresh.membershipLevel };
+          const userLevel = normalizeMembershipLevel(user.membershipLevel) ?? "REGULAR";
+          const freshLevel = normalizeMembershipLevel(fresh.membershipLevel) ?? "REGULAR";
+          if (freshLevel !== userLevel) {
+            return { kind: "LEVEL_CHANGED" as const, level: freshLevel };
           }
-          if (POINT_REDEEM_RATES[fresh.membershipLevel] === null) {
+          if (POINT_REDEEM_RATES[freshLevel] === null) {
             return { kind: "NOT_ELIGIBLE" as const };
           }
         }
@@ -293,8 +295,9 @@ export async function POST(request: NextRequest) {
         userId: user.id,
         available: result.available,
         spent: result.spent,
-        redeemRate: POINT_REDEEM_RATES[user.membershipLevel],
-        membershipLevel: user.membershipLevel,
+          redeemRate:
+            POINT_REDEEM_RATES[normalizeMembershipLevel(user.membershipLevel) ?? "REGULAR"],
+          membershipLevel: normalizeMembershipLevel(user.membershipLevel) ?? "REGULAR",
         // 幂等命中：未实际扣减时清空，商城不重复视为兑换成功
         ...(result.spent === 0 ? { duplicated: true } : {}),
       },

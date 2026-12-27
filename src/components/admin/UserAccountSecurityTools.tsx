@@ -54,7 +54,7 @@ export function UserAccountSecurityTools({
                 {canPhoneWrite ? "换绑手机号" : "申请换绑手机号"}
               </Button>
             )}
-            {canSecurityWrite && (
+            {canSecurityWrite && isOwner && (
               <Button size="sm" variant="outline" onClick={() => setDialog("identity")}>
                 绑定外部身份
               </Button>
@@ -391,7 +391,12 @@ function AccountMergeModal({
       );
       if (result === null) return;
       window.dispatchEvent(new Event("admin:nav-counts-refresh"));
-      toast.success(isOwner ? "账户合并完成，源账户已停用" : "合并审批已提交");
+      const mergeResult = result as { subsiteSynced?: boolean } | null;
+      if (isOwner && mergeResult?.subsiteSynced === false) {
+        toast.warning("主站账户已合并并停用源账户；测肤子站同步失败，系统将自动重试");
+      } else {
+        toast.success(isOwner ? "账户合并完成，源账户已停用" : "合并审批已提交");
+      }
       await onChanged();
       onClose();
     } catch (error) {

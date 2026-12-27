@@ -44,15 +44,18 @@ type AlertCountClient = Pick<
   | "cronTaskRun"
   | "adminApprovalRequest"
   | "emailAccount"
+  | "notificationOutbox"
+  | "emailSendJob"
 >;
 
-/** 全局计算 5 类系统告警计数（不考虑当前管理员权限）。 */
+/** 全局计算系统告警计数（不考虑当前管理员权限）。 */
 export async function collectSystemAlertCounts(
   now = new Date(),
   client: AlertCountClient = prisma
 ): Promise<SystemAlertCounts> {
   const expiringBefore = new Date(now.getTime() + APPROVAL_EXPIRING_SOON_MS);
   const last24h = new Date(now.getTime() - DAY_MS);
+  const notificationStaleBefore = new Date(now.getTime() - 30 * 60 * 1000);
 
   const [
     failedAccountDeletions,
@@ -61,6 +64,9 @@ export async function collectSystemAlertCounts(
     cronFailures24h,
     pendingApprovalsExpiringSoon,
     emailSyncFailures,
+    notificationDead,
+    notificationStale,
+    emailSendFailures,
   ] = await Promise.all([
     client.accountDeletionRequest.count({ where: { status: "FAILED" } }),
     client.webhookDeliveryFailure.count(),
@@ -75,13 +81,26 @@ export async function collectSystemAlertCounts(
       where: { status: "PENDING", expiresAt: { gt: now, lte: expiringBefore } },
     }),
     client.emailAccount.count({ where: getEmailSyncAlertWhere(now) }),
+    client.notificationOutbox.count({ where: { status: "DEAD" } }),
+    client.notificationOutbox.count({
+      where: {
+        status: { in: ["PENDING", "SENDING"] },
+        createdAt: { lt: notificationStaleBefore },
+        nextAttemptAt: { lte: now },
+      },
+    }),
+    client.emailSendJob.count({
+      where: { status: { in: ["FAILED", "PARTIAL", "SENT_UNPERSISTED"] } },
+    }),
   ]);
 
   return {
     failedAccountDeletions,
+    notificationFailures: notificationDead + notificationStale,
     webhookFailures: webhookFailures + backchannelFailures,
     cronFailures24h,
     pendingApprovalsExpiringSoon,
+    emailSendFailures,
     emailSyncFailures,
   };
 }

@@ -136,8 +136,7 @@ export async function GET(request: NextRequest) {
       published: product.published,
       effectivePublished: product.published && product.category.visible,
       advisorAiEnabled: product.advisorAiEnabled,
-      advisorAiEffective:
-        product.published && product.category.visible && product.advisorAiEnabled,
+      advisorAiEffective: product.published && product.category.visible && product.advisorAiEnabled,
       order: product.order,
       createdAt: product.createdAt.toISOString(),
       updatedAt: product.updatedAt.toISOString(),
@@ -242,7 +241,7 @@ export async function POST(request: NextRequest) {
       }),
     };
 
-    // 检查 slug 是否重复
+    // 检查 slug 是否重复（当前产品或历史重定向占用都不允许）
     const existingSlug = await prisma.product.findUnique({
       where: { slug: validated.slug },
     });
@@ -250,6 +249,22 @@ export async function POST(request: NextRequest) {
       return NextResponse.json(
         { success: false, error: { code: "DUPLICATE_SLUG", message: "URL别名已存在" } },
         { status: 400 }
+      );
+    }
+    const redirectConflict = await prisma.productSlugRedirect.findUnique({
+      where: { oldSlug: validated.slug },
+      select: { productId: true },
+    });
+    if (redirectConflict) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "SLUG_REDIRECT_CONFLICT",
+            message: "URL别名已被历史重定向占用，请更换",
+          },
+        },
+        { status: 409 }
       );
     }
 
@@ -309,6 +324,14 @@ export async function POST(request: NextRequest) {
         purchaseLinks: { orderBy: { order: "asc" } },
       },
     });
+
+    // 取消上传时登记的延迟孤儿删除任务，避免已落地图片在队列中滞留 24 小时
+    const productImageUrls = collectProductImageUrls(sanitized.images);
+    if (productImageUrls.length > 0 && prisma.mediaDeletionTask?.deleteMany) {
+      await prisma.mediaDeletionTask
+        .deleteMany({ where: { objectKey: { in: productImageUrls } } })
+        .catch((error) => apiConsole.warn("[Products] 清理待删除图片任务失败:", error));
+    }
 
     // 重新验证前台页面缓存 & 管理后台统计缓存
     revalidatePath("/products");

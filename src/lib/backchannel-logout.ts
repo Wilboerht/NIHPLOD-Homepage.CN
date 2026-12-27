@@ -16,6 +16,15 @@ import { recordSsoEvent } from "@/lib/sso-audit";
 import { postPublicHttps } from "@/lib/outbound-http";
 import { notifyWebhookFailureDrop } from "@/lib/admin-alert";
 
+async function deleteBackchannelFailure(id: string): Promise<void> {
+  const model = prisma.backchannelLogoutFailure;
+  if (typeof model.deleteMany === "function") {
+    await model.deleteMany({ where: { id } });
+  } else {
+    await model.delete({ where: { id } });
+  }
+}
+
 const BLOCKED_HOSTS = new Set(["localhost", "127.0.0.1", "0.0.0.0", "::1", "::"]);
 const PRIVATE_IP_PATTERNS = [
   // 整个回环段 127.0.0.0/8（127.0.0.2、127.1.2.3 等同样指向本机）
@@ -182,9 +191,10 @@ export async function sendBackchannelLogout(
           detail: sid ? { reason: failureReason, sid } : { reason: failureReason },
         });
         // 落库补偿队列，由 cron 任务周期重投（fire-and-forget，不阻断撤销流程）
-        prisma.backchannelLogoutFailure
+        await prisma.backchannelLogoutFailure
           .create({
             data: {
+              eventKey: `backchannel_logout:${jti}`,
               userId,
               clientId,
               payload: { sid: sid ?? null, logoutUri, lastError: failureReason },
@@ -216,9 +226,7 @@ export async function sendBackchannelLogout(
     if (!client.backchannelLogoutUri || !isSafeBackchannelUrl(client.backchannelLogoutUri)) {
       continue;
     }
-    const sids = options?.omitSid
-      ? [undefined]
-      : (sidByClient.get(client.clientId) ?? [undefined]);
+    const sids = options?.omitSid ? [undefined] : (sidByClient.get(client.clientId) ?? [undefined]);
     for (const sid of sids) {
       deliveryTasks.push(deliverLogoutToken(client.clientId, client.backchannelLogoutUri, sid));
     }
@@ -244,6 +252,7 @@ export async function enqueueBackchannelLogoutNotifications(
     userId: string;
     clientId: string;
     sid?: string | null;
+    eventId?: string;
     /** 入队时 client 的 backchannelLogoutUri 快照：client 被删除后仍可投递 */
     logoutUri?: string | null;
   }[],
@@ -260,7 +269,13 @@ export async function enqueueBackchannelLogoutNotifications(
   // 默认同一 user+client 只保留一条；perSession=true 时按 sid 分别入队。
   const unique = new Map<
     string,
-    { userId: string; clientId: string; sid?: string | null; logoutUri?: string | null }
+    {
+      userId: string;
+      clientId: string;
+      sid?: string | null;
+      eventId?: string;
+      logoutUri?: string | null;
+    }
   >();
   for (const e of entries) {
     const key = options?.perSession
@@ -269,20 +284,28 @@ export async function enqueueBackchannelLogoutNotifications(
     if (!unique.has(key)) unique.set(key, e);
   }
   const rows = [...unique.values()];
+  const batchEventId = crypto.randomUUID();
+  let inserted = 0;
 
   const CHUNK_SIZE = 500;
   for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
-    await prisma.backchannelLogoutFailure.createMany({
+    const result = await prisma.backchannelLogoutFailure.createMany({
       data: rows.slice(i, i + CHUNK_SIZE).map((e) => ({
+        eventKey:
+          options?.perSession && e.sid
+            ? `backchannel_logout:session:${e.userId}:${e.clientId}:${e.sid}`
+            : `backchannel_logout:${e.eventId ?? batchEventId}:${e.userId}:${e.clientId}:${e.sid ?? ""}`,
         userId: e.userId,
         clientId: e.clientId,
         payload: { sid: e.sid ?? null, logoutUri: e.logoutUri ?? null },
         // 立即到期；实际投递由 cron 在下次运行时批量处理（带指数退避与上限）
         nextRetryAt: new Date(),
       })),
+      skipDuplicates: true,
     });
+    inserted += result.count;
   }
-  return rows.length;
+  return inserted;
 }
 
 /**
@@ -445,7 +468,7 @@ export async function retryFailedBackchannelLogouts(
 
       // client 已删除且无 URI 快照 / 未配置 / 不安全：补偿无意义，直接丢弃
       if (!uri || !isSafeBackchannelUrl(uri)) {
-        await prisma.backchannelLogoutFailure.delete({ where: { id: failure.id } });
+        await deleteBackchannelFailure(failure.id);
         dropped++;
         return;
       }
@@ -467,7 +490,7 @@ export async function retryFailedBackchannelLogouts(
       });
       if (!res.ok) throw new Error(`http_${res.status}`);
 
-      await prisma.backchannelLogoutFailure.delete({ where: { id: failure.id } });
+      await deleteBackchannelFailure(failure.id);
       delivered++;
       recordSsoEvent({
         event: "backchannel_logout",
@@ -480,9 +503,9 @@ export async function retryFailedBackchannelLogouts(
       const attempts = failure.attempts + 1;
       if (attempts >= REDELIVERY_MAX_ATTEMPTS) {
         // 超上限：删除记录并写审计，不再重投
-        await prisma.backchannelLogoutFailure
-          .delete({ where: { id: failure.id } })
-          .catch((e) => apiConsole.warn("[SLO] 删除超限失败记录出错:", e));
+        await deleteBackchannelFailure(failure.id).catch((e) =>
+          apiConsole.warn("[SLO] 删除超限失败记录出错:", e)
+        );
         dropped++;
         recordSsoEvent({
           event: "backchannel_logout",
@@ -500,17 +523,23 @@ export async function retryFailedBackchannelLogouts(
         });
       } else {
         const backoff = Math.min(REDELIVERY_BASE_DELAY_MS * 2 ** attempts, REDELIVERY_MAX_DELAY_MS);
-        await prisma.backchannelLogoutFailure.update({
-          where: { id: failure.id },
-          data: {
-            attempts,
-            nextRetryAt: new Date(Date.now() + backoff),
-            payload: {
-              ...((failure.payload ?? {}) as Record<string, unknown>),
-              lastError: err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500),
+        await prisma.backchannelLogoutFailure
+          .update({
+            where: { id: failure.id },
+            data: {
+              attempts,
+              nextRetryAt: new Date(Date.now() + backoff),
+              payload: {
+                ...((failure.payload ?? {}) as Record<string, unknown>),
+                lastError:
+                  err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500),
+              },
             },
-          },
-        });
+          })
+          .catch((e) => {
+            // 记录可能已被账号注销/管理员并发删除：跳过该条，不中断其余重投
+            apiConsole.warn("[SLO] 更新失败记录出错（可能已删除）:", e);
+          });
         failed++;
         apiConsole.warn(
           `[SLO] Backchannel logout 重投失败 (${failure.clientId})，第 ${attempts} 次:`,
@@ -569,7 +598,7 @@ export async function retryBackchannelFailureById(id: string): Promise<{
   // （client 已被删除时，用创建时的 URI 兜底）
   const uri = client ? client.backchannelLogoutUri : (payload.logoutUri ?? null);
   if (!uri || !isSafeBackchannelUrl(uri)) {
-    await prisma.backchannelLogoutFailure.deleteMany({ where: { id } });
+    await deleteBackchannelFailure(id);
     recordSsoEvent({
       event: "backchannel_logout",
       userId: failure.userId,
@@ -597,7 +626,7 @@ export async function retryBackchannelFailureById(id: string): Promise<{
     });
     if (!res.ok) throw new Error(`http_${res.status}`);
 
-    await prisma.backchannelLogoutFailure.deleteMany({ where: { id } });
+    await deleteBackchannelFailure(id);
     recordSsoEvent({
       event: "backchannel_logout",
       userId: failure.userId,
@@ -609,7 +638,7 @@ export async function retryBackchannelFailureById(id: string): Promise<{
   } catch (err) {
     const attempts = failure.attempts + 1;
     if (attempts >= REDELIVERY_MAX_ATTEMPTS) {
-      await prisma.backchannelLogoutFailure.deleteMany({ where: { id } });
+      await deleteBackchannelFailure(id);
       recordSsoEvent({
         event: "backchannel_logout",
         userId: failure.userId,
@@ -629,8 +658,7 @@ export async function retryBackchannelFailureById(id: string): Promise<{
           nextRetryAt: new Date(Date.now() + backoff),
           payload: {
             ...((failure.payload ?? {}) as Record<string, unknown>),
-            lastError:
-              err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500),
+            lastError: err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500),
           },
         },
       })

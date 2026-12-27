@@ -19,6 +19,7 @@ import {
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { MediaLibraryDialog } from "@/components/admin/MediaLibraryDialog";
@@ -112,6 +113,7 @@ function AdminArticlesContent() {
   const [mediaOpen, setMediaOpen] = useState(false);
   const [restoringId, setRestoringId] = useState<string | null>(null);
   const [purgeTarget, setPurgeTarget] = useState<ArticleRow | null>(null);
+  const [purgeReason, setPurgeReason] = useState("");
   const [purging, setPurging] = useState(false);
 
   const pageParam = Number(searchParams.get("page"));
@@ -216,12 +218,18 @@ function AdminArticlesContent() {
   };
 
   const [deleteTarget, setDeleteTarget] = useState<ArticleRow | null>(null);
+  const [deleteReason, setDeleteReason] = useState("");
   const [deleting, setDeleting] = useState(false);
   const handleDelete = async () => {
     if (!deleteTarget) return;
+    const reason = deleteReason.trim();
+    if (reason.length < 2) {
+      showError("请填写删除原因或工单号");
+      return;
+    }
     setDeleting(true);
     try {
-      const runDelete = () => apiDelete(`/api/admin/articles/${deleteTarget.id}`);
+      const runDelete = () => apiDelete(`/api/admin/articles/${deleteTarget.id}`, { reason });
       try {
         await runDelete();
       } catch (error) {
@@ -232,6 +240,7 @@ function AdminArticlesContent() {
       }
       success("文章已移入回收站");
       setDeleteTarget(null);
+      setDeleteReason("");
       if (articles.length === 1 && page > 1) {
         updateParams({ page: String(page - 1) });
       } else {
@@ -264,9 +273,14 @@ function AdminArticlesContent() {
 
   const handlePurge = async () => {
     if (!purgeTarget || purging) return;
+    const reason = purgeReason.trim();
+    if (reason.length < 2) {
+      showError("请填写彻底删除原因或工单号");
+      return;
+    }
     setPurging(true);
     try {
-      const runPurge = () => apiDelete(`/api/admin/articles/${purgeTarget.id}?purge=1`);
+      const runPurge = () => apiDelete(`/api/admin/articles/${purgeTarget.id}?purge=1`, { reason });
       try {
         await runPurge();
       } catch (error) {
@@ -277,6 +291,7 @@ function AdminArticlesContent() {
       }
       success("文章已彻底删除");
       setPurgeTarget(null);
+      setPurgeReason("");
       if (articles.length === 1 && page > 1) {
         updateParams({ page: String(page - 1) });
       } else {
@@ -705,25 +720,49 @@ function AdminArticlesContent() {
 
       <ConfirmDialog
         open={!!deleteTarget}
-        onClose={() => setDeleteTarget(null)}
+        onClose={() => {
+          setDeleteTarget(null);
+          setDeleteReason("");
+        }}
         onConfirm={handleDelete}
         title="移入回收站"
         description={`确定要把「${deleteTarget?.title ?? ""}」移入回收站吗？文章会立即从公开页面移除，可在回收站恢复；超过 30 天将自动彻底删除。`}
         confirmText="移入回收站"
         loading={deleting}
         type="danger"
-      />
+        confirmDisabled={deleteReason.trim().length < 2}
+      >
+        <Input
+          label="删除原因 / 工单号（必填）"
+          value={deleteReason}
+          onChange={(event) => setDeleteReason(event.target.value)}
+          maxLength={200}
+          placeholder="例如：内容下线 / EDIT-20261227-01"
+        />
+      </ConfirmDialog>
 
       <ConfirmDialog
         open={!!purgeTarget}
-        onClose={() => setPurgeTarget(null)}
+        onClose={() => {
+          setPurgeTarget(null);
+          setPurgeReason("");
+        }}
         onConfirm={handlePurge}
         title="彻底删除文章"
         description={`确定要彻底删除「${purgeTarget?.title ?? ""}」吗？文章、版本历史与未使用的媒体将从数据库中删除，且无法恢复。`}
         confirmText="彻底删除"
         loading={purging}
         type="danger"
-      />
+        confirmDisabled={purgeReason.trim().length < 2}
+      >
+        <Input
+          label="彻底删除原因 / 工单号（必填）"
+          value={purgeReason}
+          onChange={(event) => setPurgeReason(event.target.value)}
+          maxLength={200}
+          placeholder="例如：合规下架清理 / EDIT-20261227-02"
+        />
+      </ConfirmDialog>
 
       <MediaLibraryDialog
         open={mediaOpen}

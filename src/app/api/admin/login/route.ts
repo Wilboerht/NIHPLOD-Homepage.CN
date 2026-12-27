@@ -168,6 +168,8 @@ async function tryAdminTotpRecovery(
       setupToken,
       ADMIN_TOTP_SETUP_COOKIE_OPTIONS
     );
+    // 清掉旧会话 Cookie，避免 proxy 依据旧签名 token 把恢复页重定向回 /admin
+    recoveryResponse.cookies.set(AUTH_COOKIE_NAME, "", { ...COOKIE_OPTIONS, maxAge: 0 });
     recoveryResponse.headers.set("Cache-Control", "no-store, private");
     recoveryResponse.headers.set("Pragma", "no-cache");
     return recoveryResponse;
@@ -628,6 +630,7 @@ export async function POST(request: NextRequest) {
         setupToken,
         ADMIN_TOTP_SETUP_COOKIE_OPTIONS
       );
+      response.cookies.set(AUTH_COOKIE_NAME, "", { ...COOKIE_OPTIONS, maxAge: 0 });
       response.headers.set("Cache-Control", "no-store, private");
       return response;
     }

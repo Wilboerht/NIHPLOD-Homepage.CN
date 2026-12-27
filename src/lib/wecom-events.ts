@@ -54,6 +54,15 @@ export const WECOM_EVENTS = [
     defaultTargets: ["main", "ops"],
   },
   {
+    key: "email.send_failed",
+    label: "邮件发送异常",
+    description: "邮件最终发送失败或仅部分收件人送达",
+    category: "email",
+    type: "admin",
+    defaultTargets: ["alerts"],
+    critical: true,
+  },
+  {
     key: "job.application",
     label: "求职申请",
     description: "招聘职位投递",

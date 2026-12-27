@@ -142,7 +142,7 @@ export interface EmailSettings {
 
 export interface EmailSendJobItem {
   id: string;
-  status: "PENDING" | "PROCESSING" | "SENT" | "FAILED";
+  status: "PENDING" | "PROCESSING" | "SENT" | "PARTIAL" | "SENT_UNPERSISTED" | "FAILED";
   subject: string;
   attempts: number;
   maxAttempts: number;

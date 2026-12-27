@@ -30,7 +30,14 @@ import {
   type UserJWTPayload,
 } from "@/types/auth";
 import { prisma } from "@/lib/prisma";
-import { createHmac, timingSafeEqual, createHash, randomBytes } from "crypto";
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHmac,
+  timingSafeEqual,
+  createHash,
+  randomBytes,
+} from "crypto";
 
 /** 302 重定向同样禁止缓存（避免带 code/state 的 Location 被中间层缓存） */
 function redirectNoStore(url: URL | string): NextResponse {
@@ -86,21 +93,27 @@ function getOAuthParamsHmacKey(): Buffer {
   return createHash("sha256").update(`oauth_params_hmac_key:${secret}`).digest();
 }
 
+function getOAuthParamsEncKey(): Buffer {
+  const secret = process.env.JWT_ACCESS_SECRET;
+  if (!secret) throw new Error("[OAuth Authorize] 缺少 JWT_ACCESS_SECRET 用于 OAuth 参数加密");
+  return createHash("sha256").update(`oauth_params_enc_key:${secret}`).digest();
+}
+
 function storeOAuthParams(params: string, sessionUserId: string): string {
   const expiresAt = Date.now() + PARAMS_STORE_TTL_MS;
   // 载荷格式：expiresAt:sessionUserId:params —— 绑定创建者会话，
-  // 取回时校验当前登录用户一致，防止 oauth_id 被他人读取授权参数
+  // 取回时校验当前登录用户一致；使用 AES-256-GCM 加密，避免 oauth_id 被 base64 解码
+  // 泄露内部 userId、login_hint 手机号等授权参数。
   const payload = `${expiresAt}:${sessionUserId}:${params}`;
-  const encoded = Buffer.from(payload, "utf8").toString("base64url");
-  const sig = createHmac("sha256", getOAuthParamsHmacKey()).update(encoded).digest("base64url");
-  return `${encoded}.${sig}`;
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", getOAuthParamsEncKey(), iv);
+  const encrypted = Buffer.concat([cipher.update(payload, "utf8"), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return `${iv.toString("base64url")}.${tag.toString("base64url")}.${encrypted.toString("base64url")}`;
 }
 
-function getOAuthParams(id: string): { params: string; userId: string } | null {
-  const dotIdx = id.indexOf(".");
-  if (dotIdx === -1) return null;
-  const encoded = id.slice(0, dotIdx);
-  const sig = id.slice(dotIdx + 1);
+function decodeLegacyOAuthParams(encoded: string, sig: string): string | null {
+  // 兼容滚动发布期间仍有效的旧版 base64url + HMAC oauth_id
   const expectedSig = createHmac("sha256", getOAuthParamsHmacKey())
     .update(encoded)
     .digest("base64url");
@@ -111,15 +124,34 @@ function getOAuthParams(id: string): { params: string; userId: string } | null {
     ) {
       return null;
     }
+    return Buffer.from(encoded, "base64url").toString("utf8");
   } catch {
     return null;
   }
-  let payload: string;
-  try {
-    payload = Buffer.from(encoded, "base64url").toString("utf8");
-  } catch {
+}
+
+function getOAuthParams(id: string): { params: string; userId: string } | null {
+  const parts = id.split(".");
+  let payload: string | null = null;
+  if (parts.length === 3) {
+    try {
+      const [ivRaw, tagRaw, encryptedRaw] = parts;
+      const iv = Buffer.from(ivRaw, "base64url");
+      const tag = Buffer.from(tagRaw, "base64url");
+      const encrypted = Buffer.from(encryptedRaw, "base64url");
+      if (iv.length !== 12 || tag.length !== 16 || encrypted.length === 0) return null;
+      const decipher = createDecipheriv("aes-256-gcm", getOAuthParamsEncKey(), iv);
+      decipher.setAuthTag(tag);
+      payload = Buffer.concat([decipher.update(encrypted), decipher.final()]).toString("utf8");
+    } catch {
+      return null;
+    }
+  } else if (parts.length === 2) {
+    payload = decodeLegacyOAuthParams(parts[0], parts[1]);
+  } else {
     return null;
   }
+  if (!payload) return null;
   const firstColon = payload.indexOf(":");
   const secondColon = payload.indexOf(":", firstColon + 1);
   if (firstColon === -1 || secondColon === -1) return null;
@@ -202,10 +234,7 @@ function buildErrorRedirect(
 
 function buildLegalConsentUrl(request: NextRequest): string {
   const url = new URL("/consent", getPublicOrigin(request));
-  url.searchParams.set(
-    "return_to",
-    `${request.nextUrl.pathname}${request.nextUrl.search}`
-  );
+  url.searchParams.set("return_to", `${request.nextUrl.pathname}${request.nextUrl.search}`);
   return url.toString();
 }
 

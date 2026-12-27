@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getTokenFromRequest } from "@/lib/auth";
+import { getTokenFromRequest, isAdminActive, isAdminSessionCurrent } from "@/lib/auth";
 import { verifyToken } from "@/lib/jwt";
 import { revokeAccessToken } from "@/lib/token-blacklist";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
@@ -81,42 +81,8 @@ export async function POST(request: NextRequest) {
     if (token) {
       const payload = await verifyToken(token);
       if (payload) {
-        adminId = payload.id;
-        adminEmail = payload.email;
-        adminName = payload.name;
-        adminRole = payload.role;
-        adminJti = payload.jti;
-        if (payload.jti) {
-          await revokeAccessToken(payload.jti, payload.exp ? payload.exp * 1000 : undefined).catch(
-            (err) => {
-              revocationFailed = true;
-              apiConsole.warn("[AdminLogout] token jti 撤销失败:", err);
-            }
-          );
-        }
-        if (allDevices) {
-          await prisma
-            .$transaction(async (tx) => {
-              await tx.admin.update({
-                where: { id: payload.id },
-                data: { tokenVersion: { increment: 1 } },
-              });
-              await tx.adminStepUpGrant.deleteMany({ where: { adminId: payload.id } });
-              await tx.adminSsoCode.deleteMany({ where: { adminId: payload.id, used: false } });
-            })
-            .catch((err) => {
-              revocationFailed = true;
-              apiConsole.warn("[AdminLogout] 全设备会话版本递增失败:", err);
-            });
-        }
-        await revokeAdminStepUpGrantsForSession(payload.id, payload.jti ?? null).catch((err) => {
-          revocationFailed = true;
-          apiConsole.warn("[AdminLogout] step-up grant 撤销失败:", err);
-        });
-        await prisma.adminSsoCode
-          .deleteMany({ where: { adminId: payload.id, used: false } })
-          .catch((err) => apiConsole.warn("[AdminLogout] 未使用 SSO 授权码清理失败:", err));
-
+        // 只有签名有效且仍代表当前会话的 token 才能触发服务端撤销副作用；
+        // 旧/已失效 token 仍允许清 Cookie，但不能反复把管理员全设备踢下线。
         const dbAdmin = await prisma.admin.findUnique({
           where: { id: payload.id },
           select: {
@@ -125,9 +91,54 @@ export async function POST(request: NextRequest) {
             name: true,
             role: true,
             permissions: true,
+            tokenVersion: true,
+            status: true,
+            deletedAt: true,
           },
         });
-        if (dbAdmin) {
+        const sessionCurrent = Boolean(
+          dbAdmin &&
+          isAdminActive(dbAdmin.status, dbAdmin.deletedAt) &&
+          isAdminSessionCurrent(payload, dbAdmin.tokenVersion)
+        );
+        if (sessionCurrent && dbAdmin) {
+          adminId = payload.id;
+          adminEmail = payload.email;
+          adminName = payload.name;
+          adminRole = payload.role;
+          adminJti = payload.jti;
+          if (payload.jti) {
+            await revokeAccessToken(
+              payload.jti,
+              payload.exp ? payload.exp * 1000 : undefined
+            ).catch((err) => {
+              revocationFailed = true;
+              apiConsole.warn("[AdminLogout] token jti 撤销失败:", err);
+            });
+          }
+          if (allDevices) {
+            await prisma
+              .$transaction(async (tx) => {
+                await tx.admin.update({
+                  where: { id: payload.id },
+                  data: { tokenVersion: { increment: 1 } },
+                });
+                await tx.adminStepUpGrant.deleteMany({ where: { adminId: payload.id } });
+                await tx.adminSsoCode.deleteMany({ where: { adminId: payload.id, used: false } });
+              })
+              .catch((err) => {
+                revocationFailed = true;
+                apiConsole.warn("[AdminLogout] 全设备会话版本递增失败:", err);
+              });
+          }
+          await revokeAdminStepUpGrantsForSession(payload.id, payload.jti ?? null).catch((err) => {
+            revocationFailed = true;
+            apiConsole.warn("[AdminLogout] step-up grant 撤销失败:", err);
+          });
+          await prisma.adminSsoCode
+            .deleteMany({ where: { adminId: payload.id, used: false } })
+            .catch((err) => apiConsole.warn("[AdminLogout] 未使用 SSO 授权码清理失败:", err));
+
           subsiteResults = await revokeSubsiteAdminSessions({
             id: dbAdmin.id,
             email: dbAdmin.email,

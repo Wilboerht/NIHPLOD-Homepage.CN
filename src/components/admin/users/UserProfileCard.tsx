@@ -56,7 +56,9 @@ export function UserProfileCard({
   navigation,
 }: UserProfileCardProps) {
   const deletionActive =
-    user.accountDeletion && !["CANCELLED", "COMPLETED"].includes(user.accountDeletion.status);
+    user.accountDeletion &&
+    !["CANCELLED", "COMPLETED", "FAILED"].includes(user.accountDeletion.status);
+  const deletionFailed = user.accountDeletion?.status === "FAILED";
   const phoneVisible = phoneRevealed && Boolean(revealedPhone);
   const phoneMasked = Boolean(user.phone?.includes("*"));
   const canCopyPhone = Boolean(user.phone) && (!phoneMasked || phoneVisible);
@@ -92,6 +94,11 @@ export function UserProfileCard({
           {user.accountDeletion?.scheduledAt
             ? ` · 计划 ${formatDateTime(user.accountDeletion.scheduledAt)} 执行`
             : ""}
+        </Alert>
+      )}
+      {deletionFailed && (
+        <Alert tone="danger" density="sm" className="mt-3">
+          注销执行失败，请前往「注销申请」队列人工重试
         </Alert>
       )}
 

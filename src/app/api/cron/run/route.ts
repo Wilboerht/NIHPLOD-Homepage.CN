@@ -5,55 +5,50 @@
  *
  * 供多实例部署或 ENABLE_LOCAL_CRON=false 时，由外部调度器
  * （K8s CronJob、系统 crond、云函数定时触发器等）周期性调用，
- * 触发全部清理类定时任务（运行记录与进程内 cron 一样落库 CronTaskRun）。
+ * 触发全部清理类及业务周期任务（运行记录与进程内 cron 一样落库 CronTaskRun）。
  *
  * Body（可选 JSON）：{ "taskName": "<任务名>" } 仅触发指定任务，
- * 与 /api/admin/cron-tasks 的手动触发等价；不传 body 时依次触发全部清理类任务。
+ * 与 /api/admin/cron-tasks 的手动触发等价；不传 body 时依次触发批处理任务。
  *
- * 并发保护：事务级 PostgreSQL advisory lock（跨实例互斥），同一时刻只允许一个
- * 调度在运行；拿不到锁立即返回 409，避免多实例/重复调度并发执行大批 deleteMany。
+ * 并发保护：使用 CronTaskLock 持久锁 + 心跳续租（跨实例互斥），不再把整个批次包进
+ * 数据库事务，避免 280 秒事务超时后锁提前释放、旧批次仍在执行导致重叠，也避免长事务占用连接。
  */
 import { NextRequest, NextResponse } from "next/server";
 import { timingSafeEqual } from "crypto";
-import { runCleanupCronTasks, runCronTask } from "@/lib/cron-tasks";
-import { prisma } from "@/lib/prisma";
+import { CRON_BATCH_DEFERRED_MESSAGE, runCleanupCronTasks, runCronTask } from "@/lib/cron-tasks";
+import { acquireCronLock, releaseCronLock, startCronLockHeartbeat } from "@/lib/cron-lock";
 import { apiConsole } from "@/lib/logger";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import { readTextBody } from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
-// 与 CRON_RUN_TIMEOUT_MS 对齐：避免 serverless 平台默认函数时限在调度途中杀掉进程
+// 与批处理软截止时间对齐：避免 serverless 平台默认函数时限在调度途中杀掉进程
 export const maxDuration = 300;
 
-/** advisory lock key（任意稳定 64 位整数即可；此处取 "NPCRON" 的十六进制值） */
-const CRON_ADVISORY_LOCK_KEY = BigInt("0x4e5043524f4e");
-
-/** 整次调度的事务超时（毫秒）：超时事务回滚并自动释放 advisory lock */
-const CRON_RUN_TIMEOUT_MS = 280_000;
+/** 跨实例批处理锁名称；与 CronTaskLock 单任务锁命名空间隔离 */
+const EXTERNAL_CRON_BATCH_LOCK = "__external_cron_batch__";
+/** 批处理锁 TTL：远小于单任务超时；心跳每约 1/3 TTL 续租，进程崩溃后最多 2 分钟自动恢复 */
+const BATCH_LOCK_TTL_MS = 2 * 60 * 1000;
+/** 提前 60 秒停止启动新任务，为收尾、心跳停止与响应留出时间 */
+const BATCH_DEADLINE_MS = 240_000;
 
 type LockResult<T> = { locked: false } | { locked: true; value: T };
 
-/**
- * 在事务级 advisory lock 保护下执行调度任务：
- * - 锁随事务结束自动释放（无需手动 unlock，且不受连接池影响）
- * - 拿不到锁返回 { locked: false }（其他实例正在执行）
- * - 任务超时/异常时事务回滚，锁释放，异常上抛由调用方转 5xx
- */
-async function runWithCronLock<T>(task: () => Promise<T>): Promise<LockResult<T>> {
-  return prisma.$transaction(
-    async (tx) => {
-      const rows = await tx.$queryRaw<{ locked: boolean }[]>`
-        SELECT pg_try_advisory_xact_lock(${CRON_ADVISORY_LOCK_KEY}) AS locked
-      `;
-      if (!rows[0]?.locked) {
-        return { locked: false as const };
-      }
-      const value = await task();
-      return { locked: true as const, value };
-    },
-    { timeout: CRON_RUN_TIMEOUT_MS, maxWait: 10_000 }
-  );
+async function withExternalCronLock<T>(run: () => Promise<T>): Promise<LockResult<T>> {
+  const owner = await acquireCronLock(EXTERNAL_CRON_BATCH_LOCK, BATCH_LOCK_TTL_MS);
+  if (!owner) return { locked: false };
+  const heartbeat = startCronLockHeartbeat(EXTERNAL_CRON_BATCH_LOCK, owner, BATCH_LOCK_TTL_MS);
+  try {
+    const value = await run();
+    if (heartbeat.hasLostLock()) {
+      throw new Error("批处理锁已丢失，结果可能已被其他实例并发执行");
+    }
+    return { locked: true, value };
+  } finally {
+    await heartbeat.stop();
+    await releaseCronLock(EXTERNAL_CRON_BATCH_LOCK, owner);
+  }
 }
 
 function alreadyRunningResponse() {
@@ -126,7 +121,7 @@ export async function POST(request: NextRequest) {
 
   try {
     if (taskName) {
-      const lockedResult = await runWithCronLock(() => runCronTask(taskName!, "external"));
+      const lockedResult = await withExternalCronLock(() => runCronTask(taskName!, "external"));
       if (!lockedResult.locked) return alreadyRunningResponse();
       const result = lockedResult.value;
       if (!result.ok && result.error === "任务不存在") {
@@ -141,17 +136,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    apiConsole.info("[CronRun] 外部调度器触发全部清理类任务");
-    const lockedResult = await runWithCronLock(() => runCleanupCronTasks());
+    apiConsole.info("[CronRun] 外部调度器触发批处理任务");
+    const deadlineAt = Date.now() + BATCH_DEADLINE_MS;
+    const lockedResult = await withExternalCronLock(() =>
+      runCleanupCronTasks("external", { deadlineAt })
+    );
     if (!lockedResult.locked) return alreadyRunningResponse();
     const results = lockedResult.value;
-    const failed = results.filter((r) => !r.ok);
+    const failed = results.filter(
+      (r) => !r.ok && !(r.status === "SKIPPED" && r.error === CRON_BATCH_DEFERRED_MESSAGE)
+    );
     return NextResponse.json(
       { success: failed.length === 0, data: { results } },
       { status: failed.length === 0 ? 200 : 500 }
     );
   } catch (error) {
-    apiConsole.error("[CronRun] 调度执行异常（可能超时）:", error);
+    apiConsole.error("[CronRun] 调度执行异常:", error);
     return NextResponse.json(
       {
         success: false,

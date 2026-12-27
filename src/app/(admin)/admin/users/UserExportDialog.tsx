@@ -43,10 +43,22 @@ const ADVISOR_GROUPS: UserExportGroup[] = [
   "advisorFullAnalysis",
 ];
 
-function defaultGroups(canReadAdvisor: boolean, canReadAdvisorReport: boolean): UserExportGroup[] {
+const SENSITIVE_ADVISOR_GROUPS: UserExportGroup[] = [
+  "advisorProfile",
+  "advisorSessions",
+  "advisorDiary",
+  "advisorFullAnalysis",
+];
+
+function defaultGroups(
+  canReadAdvisor: boolean,
+  canReadAdvisorReport: boolean,
+  canReadSensitive: boolean
+): UserExportGroup[] {
   return DEFAULT_USER_EXPORT_GROUPS.filter(
     (group) =>
       (canReadAdvisor || !ADVISOR_EXPORT_GROUPS.includes(group)) &&
+      (canReadSensitive || !SENSITIVE_ADVISOR_GROUPS.includes(group)) &&
       (canReadAdvisorReport || (group !== "advisorFullAnalysis" && group !== "advisorDiary"))
   );
 }
@@ -92,8 +104,8 @@ export function UserExportDialog({
   onConfirm,
 }: UserExportDialogProps) {
   const defaults = useMemo(
-    () => defaultGroups(canReadAdvisor, canReadAdvisorReport),
-    [canReadAdvisor, canReadAdvisorReport]
+    () => defaultGroups(canReadAdvisor, canReadAdvisorReport, canReadSensitive),
+    [canReadAdvisor, canReadAdvisorReport, canReadSensitive]
   );
   const [selected, setSelected] = useState<Set<UserExportGroup>>(new Set(defaults));
   const [prevOpen, setPrevOpen] = useState(open);
@@ -123,7 +135,9 @@ export function UserExportDialog({
     const advisorGroups = canReadAdvisor
       ? ADVISOR_GROUPS.filter(
           (group) =>
-            group !== "advisorFullAnalysis" && (canReadAdvisorReport || group !== "advisorDiary")
+            (canReadSensitive || !SENSITIVE_ADVISOR_GROUPS.includes(group)) &&
+            group !== "advisorFullAnalysis" &&
+            (canReadAdvisorReport || group !== "advisorDiary")
         )
       : [];
     setSelected(new Set([...BUSINESS_GROUPS, ...advisorGroups]));
@@ -175,7 +189,7 @@ export function UserExportDialog({
         <Alert tone={canReadSensitive ? "warning" : "neutral"} density="sm">
           {canReadSensitive
             ? "当前账号可导出完整手机号、微信标识、收货信息、订单号等敏感字段，导出会写入审计日志。"
-            : "敏感字段将自动脱敏；如需导出明文，请申请 users:sensitive:read 权限。"}
+            : "敏感字段将自动脱敏，且无法导出测肤会话/日记/完整分析等敏感健康分组；如需导出请申请 users:sensitive:read 权限。"}
         </Alert>
 
         <section>
@@ -235,6 +249,7 @@ export function UserExportDialog({
                   checked={selected.has(group)}
                   disabled={
                     loading ||
+                    (!canReadSensitive && SENSITIVE_ADVISOR_GROUPS.includes(group)) ||
                     ((group === "advisorFullAnalysis" || group === "advisorDiary") &&
                       !canReadAdvisorReport)
                   }

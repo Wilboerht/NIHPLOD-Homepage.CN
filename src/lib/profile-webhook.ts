@@ -20,16 +20,28 @@ import { postPublicHttps } from "@/lib/outbound-http";
 import { resolveSsoAvatar } from "@/lib/default-avatar";
 import { notifyWebhookFailureDrop } from "@/lib/admin-alert";
 
+/** 并发删除（账号注销/管理员丢弃）下优先用 deleteMany 避免 P2025；测试 mock 无 deleteMany 时回退 delete */
+async function deleteWebhookFailure(id: string): Promise<void> {
+  const model = prisma.webhookDeliveryFailure;
+  if (typeof model.deleteMany === "function") {
+    await model.deleteMany({ where: { id } });
+  } else {
+    await model.delete({ where: { id } });
+  }
+}
+
 /** profile_update 事件标识（events claim 的 key） */
 export const PROFILE_UPDATE_EVENT_URI = "https://nihplod.cn/event/profile_update";
 
-/** 变更后的公开资料快照（与 userinfo profile scope 输出一致，不含手机号） */
+/** 变更后的公开资料快照（仅包含已授权字段；phone 仅服务端 webhook 按 scope 下发） */
 export interface ProfileSnapshot {
-  nickname: string | null;
-  avatar: string | null;
-  birthday: string | null; // ISO 字符串
+  nickname?: string | null;
+  avatar?: string | null;
+  birthday?: string | null; // ISO 字符串
   /** OIDC 标准 gender claim；null = 未设置/保密 */
-  gender: "male" | "female" | null;
+  gender?: "male" | "female" | null;
+  /** 真实手机号：仅服务端到服务端 webhook 且 scope 含 phone/phone:write 时下发 */
+  phone?: string | null;
 }
 
 /** 归一化 DB 中的 gender 字段（String?）为快照三态：非法/未设置一律为 null */
@@ -54,14 +66,20 @@ export function trimProfileSnapshotByScopes(
 ): ProfileSnapshot | null {
   const hasProfile = scopes.has("profile");
   const hasBirthday = scopes.has("birthday");
-  if (!hasProfile && !hasBirthday) return null;
-  return {
-    nickname: hasProfile ? profile.nickname : null,
+  const trimmed: ProfileSnapshot = {};
+  if (hasProfile) {
+    trimmed.nickname = profile.nickname ?? null;
     // 未自定义头像时回退默认头像的绝对 URL（与 userinfo / ID Token 口径一致）
-    avatar: hasProfile ? resolveSsoAvatar(profile.avatar) : null,
-    gender: hasProfile ? profile.gender : null,
-    birthday: hasBirthday ? profile.birthday : null,
-  };
+    trimmed.avatar = resolveSsoAvatar(profile.avatar ?? null);
+    trimmed.gender = profile.gender ?? null;
+  }
+  if (hasBirthday) {
+    trimmed.birthday = profile.birthday ?? null;
+  }
+  // 隐私口径：phone scope 仅允许读取脱敏手机号，且 profile_update Webhook 明确不含手机号。
+  // 即使内部 profile 快照带 phone，也不得通过 Webhook 下发明文手机号。
+  // 未授权字段不出现（而非 null 占位），避免子站把“未授权字段=null”误解为清除本地值
+  return Object.keys(trimmed).length > 0 ? trimmed : null;
 }
 
 /**
@@ -74,8 +92,10 @@ export function trimProfileSnapshotByScopes(
 export async function sendProfileUpdateWebhook(
   userId: string,
   profile: ProfileSnapshot,
-  membership?: { level: string; totalSpent: number } | null
+  membership?: { level: string; totalSpent: number } | null,
+  options?: { eventId?: string }
 ): Promise<void> {
+  const eventId = options?.eventId ?? crypto.randomUUID();
   // 普通 OAuth 以 UserConsent 为准；小程序直登没有 consent 交互，以活跃会话的实际 scope 为准。
   const [consents, directSessions] = await Promise.all([
     prisma.userConsent.findMany({
@@ -124,13 +144,9 @@ export async function sendProfileUpdateWebhook(
       const trimmedProfile = trimProfileSnapshotByScopes(profile, effectiveScopes);
       const includeMembership = membership !== undefined && effectiveScopes.has("membership");
       if (!trimmedProfile && !includeMembership) return;
-      // profile claim 为事件结构必需字段；无 profile/birthday scope 时传全 null 占位（不含任何资料）
-      const profileForEvent: ProfileSnapshot = trimmedProfile ?? {
-        nickname: null,
-        avatar: null,
-        birthday: null,
-        gender: null,
-      };
+      // 无 profile/birthday/phone 授权时 profile 为空对象（不携带任何字段，避免误清子站本地值）
+      const profileForEvent: ProfileSnapshot = trimmedProfile ?? {};
+      const eventAt = Math.floor(Date.now() / 1000);
 
       try {
         const eventToken = await signProfileEventToken({
@@ -138,6 +154,7 @@ export async function sendProfileUpdateWebhook(
           aud: client.clientId,
           events: { [PROFILE_UPDATE_EVENT_URI]: {} },
           jti: crypto.randomUUID(),
+          event_at: eventAt,
           profile: profileForEvent,
           ...(includeMembership && { membership }),
         });
@@ -177,20 +194,34 @@ export async function sendProfileUpdateWebhook(
             detail: { reason: failureReason },
           });
           // 落库补偿队列，由 cron 任务周期重投（fire-and-forget，不阻断资料更新流程）
-          prisma.webhookDeliveryFailure
+          await prisma.webhookDeliveryFailure
             .create({
               data: {
+                eventKey: `profile_update:${eventId}:${client.clientId}`,
                 userId,
                 clientId: client.clientId,
                 targetUrl: client.webhookUri,
                 payload: {
                   event: "profile_update",
+                  // 保留原始事件时间：重投签发的 iat 会刷新，但 event_at 不变，子站按原始时间防乱序
+                  event_at: eventAt,
                   // 按该 client scope 裁剪后再落目标载荷，重投时还原签名
                   profile: {
-                    nickname: profileForEvent.nickname,
-                    avatar: profileForEvent.avatar,
-                    birthday: profileForEvent.birthday,
-                    gender: profileForEvent.gender,
+                    ...(profileForEvent.nickname !== undefined
+                      ? { nickname: profileForEvent.nickname }
+                      : {}),
+                    ...(profileForEvent.avatar !== undefined
+                      ? { avatar: profileForEvent.avatar }
+                      : {}),
+                    ...(profileForEvent.birthday !== undefined
+                      ? { birthday: profileForEvent.birthday }
+                      : {}),
+                    ...(profileForEvent.gender !== undefined
+                      ? { gender: profileForEvent.gender }
+                      : {}),
+                    ...(profileForEvent.phone !== undefined
+                      ? { phone: profileForEvent.phone }
+                      : {}),
                   },
                   ...(includeMembership && { membership }),
                   lastError: failureReason,
@@ -321,7 +352,7 @@ export async function retryFailedWebhookDeliveries(
 
       // client 已删除或未配置 webhookUri：补偿无意义，直接丢弃
       if (!uri || !isSafeBackchannelUrl(uri)) {
-        await prisma.webhookDeliveryFailure.delete({ where: { id: failure.id } });
+        await deleteWebhookFailure(failure.id);
         dropped++;
         continue;
       }
@@ -329,7 +360,7 @@ export async function retryFailedWebhookDeliveries(
       // consent 已撤销 / 用户已注销：不得继续投递资料快照，直接丢弃并审计
       const effectiveScopes = await getProfileDeliveryScopes(failure.userId, failure.clientId);
       if (!effectiveScopes) {
-        await prisma.webhookDeliveryFailure.delete({ where: { id: failure.id } });
+        await deleteWebhookFailure(failure.id);
         dropped++;
         recordSsoEvent({
           event: "profile_webhook",
@@ -344,6 +375,7 @@ export async function retryFailedWebhookDeliveries(
       const payload = (failure.payload ?? {}) as {
         profile?: ProfileSnapshot;
         membership?: { level: string; totalSpent: number } | null;
+        event_at?: number;
       };
 
       const trimmedProfile = payload.profile
@@ -352,7 +384,7 @@ export async function retryFailedWebhookDeliveries(
       const includeMembership =
         payload.membership !== undefined && effectiveScopes.has("membership");
       if (!trimmedProfile && !includeMembership) {
-        await prisma.webhookDeliveryFailure.delete({ where: { id: failure.id } });
+        await deleteWebhookFailure(failure.id);
         dropped++;
         recordSsoEvent({
           event: "profile_webhook",
@@ -363,14 +395,16 @@ export async function retryFailedWebhookDeliveries(
         });
         continue;
       }
-      // 重新签发事件 token（原 token 已过期），jti 重新生成；
-      // 会员信息快照随落库 payload 一并读回（旧记录无此字段则不携带）
+      // 重新签发事件 token（原 token 已过期），jti 重新生成；event_at 保留原始事件时间防乱序
       const eventToken = await signProfileEventToken({
         sub: failure.userId,
         aud: failure.clientId,
         events: { [PROFILE_UPDATE_EVENT_URI]: {} },
         jti: crypto.randomUUID(),
-        profile: trimmedProfile ?? { nickname: null, avatar: null, birthday: null, gender: null },
+        ...(typeof payload.event_at === "number" && Number.isFinite(payload.event_at)
+          ? { event_at: payload.event_at }
+          : {}),
+        profile: trimmedProfile ?? {},
         ...(includeMembership && { membership: payload.membership }),
       });
 
@@ -382,7 +416,7 @@ export async function retryFailedWebhookDeliveries(
       });
       if (!res.ok) throw new Error(`http_${res.status}`);
 
-      await prisma.webhookDeliveryFailure.delete({ where: { id: failure.id } });
+      await deleteWebhookFailure(failure.id);
       delivered++;
       recordSsoEvent({
         event: "profile_webhook",
@@ -395,9 +429,9 @@ export async function retryFailedWebhookDeliveries(
       const attempts = failure.attempts + 1;
       if (attempts >= REDELIVERY_MAX_ATTEMPTS) {
         // 超上限：删除记录并写审计，不再重投
-        await prisma.webhookDeliveryFailure
-          .delete({ where: { id: failure.id } })
-          .catch((e) => apiConsole.warn("[ProfileWebhook] 删除超限失败记录出错:", e));
+        await deleteWebhookFailure(failure.id).catch((e) =>
+          apiConsole.warn("[ProfileWebhook] 删除超限失败记录出错:", e)
+        );
         dropped++;
         recordSsoEvent({
           event: "profile_webhook",
@@ -415,18 +449,23 @@ export async function retryFailedWebhookDeliveries(
         });
       } else {
         const backoff = Math.min(REDELIVERY_BASE_DELAY_MS * 2 ** attempts, REDELIVERY_MAX_DELAY_MS);
-        await prisma.webhookDeliveryFailure.update({
-          where: { id: failure.id },
-          data: {
-            attempts,
-            nextRetryAt: new Date(Date.now() + backoff),
-            payload: {
-              ...((failure.payload ?? {}) as Record<string, unknown>),
-              lastError:
-                err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500),
+        await prisma.webhookDeliveryFailure
+          .update({
+            where: { id: failure.id },
+            data: {
+              attempts,
+              nextRetryAt: new Date(Date.now() + backoff),
+              payload: {
+                ...((failure.payload ?? {}) as Record<string, unknown>),
+                lastError:
+                  err instanceof Error ? err.message.slice(0, 500) : String(err).slice(0, 500),
+              },
             },
-          },
-        });
+          })
+          .catch((e) => {
+            // 记录可能被账号注销/管理员并发删除：跳过该条，不中断其余重投
+            apiConsole.warn("[ProfileWebhook] 更新失败记录出错（可能已删除）:", e);
+          });
         failed++;
         apiConsole.warn(`[ProfileWebhook] 重投失败 (${failure.clientId})，第 ${attempts} 次:`, err);
       }
@@ -467,7 +506,7 @@ export async function retryWebhookFailureById(id: string): Promise<ManualRetryRe
   });
   const uri = client?.webhookUri;
   if (!uri || !isSafeBackchannelUrl(uri)) {
-    await prisma.webhookDeliveryFailure.deleteMany({ where: { id } });
+    await deleteWebhookFailure(id);
     recordSsoEvent({
       event: "profile_webhook",
       userId: failure.userId,
@@ -481,7 +520,7 @@ export async function retryWebhookFailureById(id: string): Promise<ManualRetryRe
   // consent 已撤销 / 用户已注销 / client 已停用：不得继续投递资料快照
   const effectiveScopes = await getProfileDeliveryScopes(failure.userId, failure.clientId);
   if (!client?.isActive || !effectiveScopes) {
-    await prisma.webhookDeliveryFailure.deleteMany({ where: { id } });
+    await deleteWebhookFailure(id);
     recordSsoEvent({
       event: "profile_webhook",
       userId: failure.userId,
@@ -496,13 +535,14 @@ export async function retryWebhookFailureById(id: string): Promise<ManualRetryRe
     const payload = (failure.payload ?? {}) as {
       profile?: ProfileSnapshot;
       membership?: { level: string; totalSpent: number } | null;
+      event_at?: number;
     };
     const trimmedProfile = payload.profile
       ? trimProfileSnapshotByScopes(payload.profile, effectiveScopes)
       : null;
     const includeMembership = payload.membership !== undefined && effectiveScopes.has("membership");
     if (!trimmedProfile && !includeMembership) {
-      await prisma.webhookDeliveryFailure.deleteMany({ where: { id } });
+      await deleteWebhookFailure(id);
       recordSsoEvent({
         event: "profile_webhook",
         userId: failure.userId,
@@ -517,7 +557,10 @@ export async function retryWebhookFailureById(id: string): Promise<ManualRetryRe
       aud: failure.clientId,
       events: { [PROFILE_UPDATE_EVENT_URI]: {} },
       jti: crypto.randomUUID(),
-      profile: trimmedProfile ?? { nickname: null, avatar: null, birthday: null, gender: null },
+      ...(typeof payload.event_at === "number" && Number.isFinite(payload.event_at)
+        ? { event_at: payload.event_at }
+        : {}),
+      profile: trimmedProfile ?? {},
       ...(includeMembership && { membership: payload.membership }),
     });
 
@@ -529,7 +572,7 @@ export async function retryWebhookFailureById(id: string): Promise<ManualRetryRe
     });
     if (!res.ok) throw new Error(`http_${res.status}`);
 
-    await prisma.webhookDeliveryFailure.deleteMany({ where: { id } });
+    await deleteWebhookFailure(id);
     recordSsoEvent({
       event: "profile_webhook",
       userId: failure.userId,
@@ -541,7 +584,7 @@ export async function retryWebhookFailureById(id: string): Promise<ManualRetryRe
   } catch (err) {
     const attempts = failure.attempts + 1;
     if (attempts >= REDELIVERY_MAX_ATTEMPTS) {
-      await prisma.webhookDeliveryFailure.deleteMany({ where: { id } });
+      await deleteWebhookFailure(id);
       recordSsoEvent({
         event: "profile_webhook",
         userId: failure.userId,

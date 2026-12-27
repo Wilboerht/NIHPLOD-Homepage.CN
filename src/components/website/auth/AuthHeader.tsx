@@ -44,12 +44,12 @@ export function AuthHeader({
           {title}
         </h1>
         {context && (
-          <div className="mx-auto mt-2.5 max-w-[300px] text-[13px] font-light leading-5 text-brand-charcoal/55">
+          <div className="mx-auto mt-2.5 max-w-[300px] text-[13px] font-light leading-5 text-brand-charcoal-light">
             {context}
           </div>
         )}
         {description && (
-          <p className="mx-auto mt-2 max-w-[320px] text-[13px] leading-5 text-brand-charcoal/55">
+          <p className="mx-auto mt-2 max-w-[320px] text-[13px] leading-5 text-brand-charcoal-light">
             {description}
           </p>
         )}

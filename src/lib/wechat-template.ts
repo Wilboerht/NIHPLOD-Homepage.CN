@@ -44,6 +44,11 @@ async function postWechatTemplate(
   return data;
 }
 
+/** 微信模板 thing 字段上限 20 字符，超长会被微信 47003 拒绝 */
+function truncateTemplateValue(value: string, max = 20): string {
+  return Array.from(value).slice(0, max).join("");
+}
+
 export interface SendTemplateMessageInput {
   userId: string;
   score: number;
@@ -66,6 +71,7 @@ export interface SendTemplateMessageResult {
   error?: {
     code: string;
     message: string;
+    providerCode?: number;
   };
 }
 
@@ -130,7 +136,7 @@ export async function sendWechatTemplateMessage(
     data: {
       result: { value: "深度面部分析已完成", color: "#171717" },
       score: { value: score.toString(), color: "#d97706" },
-      concern: { value: primaryConcern, color: "#dc2626" },
+      concern: { value: truncateTemplateValue(primaryConcern, 20), color: "#dc2626" },
       time: {
         value: new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }),
         color: "#6b7280",
@@ -159,7 +165,11 @@ export async function sendWechatTemplateMessage(
     return {
       success: false,
       sent: false,
-      error: { code: "WECHAT_API_ERROR", message: wxData.errmsg || "发送失败" },
+      error: {
+        code: "WECHAT_API_ERROR",
+        message: wxData.errmsg || "发送失败",
+        providerCode: wxData.errcode,
+      },
     };
   } catch (error) {
     apiConsole.error("[WechatInternal] 微信请求异常:", error);
@@ -176,6 +186,88 @@ export async function sendWechatTemplateMessage(
  * 模板 ID 通过 WECHAT_TEMPLATE_ID_SPENT_ADJUSTMENT 配置；
  * 未配置时优雅降级（返回 sent: false），不阻断审核主流程。
  */
+export type SkinLifecycleTemplateType =
+  "retest" | "lifecycle_day1" | "lifecycle_day3" | "lifecycle_day7" | "season_change";
+
+export interface SkinLifecycleMessageInput {
+  templateType: SkinLifecycleTemplateType;
+  userId: string;
+  reportUrl?: string;
+  feedbackUrl?: string;
+  productName?: string;
+  season?: string;
+}
+
+const LIFECYCLE_TEMPLATE_IDS: Record<SkinLifecycleTemplateType, string> = {
+  retest: "WECHAT_TEMPLATE_ID_RETEST_REMINDER",
+  lifecycle_day1: "WECHAT_TEMPLATE_ID_LIFECYCLE_DAY1",
+  lifecycle_day3: "WECHAT_TEMPLATE_ID_LIFECYCLE_DAY3",
+  lifecycle_day7: "WECHAT_TEMPLATE_ID_LIFECYCLE_DAY7",
+  season_change: "WECHAT_TEMPLATE_ID_SEASON_CHANGE",
+};
+
+export async function sendWechatLifecycleTemplateMessage(
+  input: SkinLifecycleMessageInput
+): Promise<SendTemplateMessageResult> {
+  const user = await prisma.user.findUnique({
+    where: { id: input.userId },
+    select: { wechatOpenId: true, status: true },
+  });
+  if (!user?.wechatOpenId) {
+    return { success: true, sent: false, reason: "用户未绑定微信" };
+  }
+  if (user.status !== "ACTIVE") {
+    return { success: true, sent: false, reason: "用户账户不可用" };
+  }
+
+  const templateId = process.env[LIFECYCLE_TEMPLATE_IDS[input.templateType]]?.trim();
+  if (!templateId) {
+    return { success: true, sent: false, reason: "公众号生命周期模板未配置" };
+  }
+  const content = {
+    retest: ["AI 肤质复测提醒", "距上次测肤已28天，建议复测了解现状"],
+    lifecycle_day1: ["AI 测肤报告回顾", "查看您的报告与护理建议"],
+    lifecycle_day3: ["专属护肤建议", input.productName || "查看您的护肤建议"],
+    lifecycle_day7: ["使用反馈邀请", "欢迎分享您的使用感受"],
+    season_change: [`${input.season || "换季"}护肤提醒`, "查看当季护肤建议"],
+  }[input.templateType];
+  const reportUrl =
+    input.reportUrl ??
+    input.feedbackUrl ??
+    `${process.env.NEXT_PUBLIC_ADVISOR_URL || "https://smart.nihplod.cn"}/`;
+
+  try {
+    const wxData = await postWechatTemplate({
+      touser: user.wechatOpenId,
+      template_id: templateId,
+      url: reportUrl,
+      data: {
+        thing1: { value: truncateTemplateValue(content[0], 20) },
+        thing2: { value: truncateTemplateValue(content[1], 20) },
+        time3: {
+          value: new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }),
+        },
+      },
+    });
+    if (wxData.errcode === 0) return { success: true, sent: true };
+    return {
+      success: false,
+      sent: false,
+      error: {
+        code: "WECHAT_API_ERROR",
+        message: wxData.errmsg || "发送失败",
+        providerCode: wxData.errcode,
+      },
+    };
+  } catch {
+    return {
+      success: false,
+      sent: false,
+      error: { code: "WECHAT_REQUEST_ERROR", message: "微信请求超时或失败" },
+    };
+  }
+}
+
 export async function sendSpentAdjustmentReviewMessage(
   input: SendSpentAdjustmentMessageInput
 ): Promise<SendTemplateMessageResult> {
@@ -259,7 +351,11 @@ export async function sendSpentAdjustmentReviewMessage(
     return {
       success: false,
       sent: false,
-      error: { code: "WECHAT_API_ERROR", message: wxData.errmsg || "发送失败" },
+      error: {
+        code: "WECHAT_API_ERROR",
+        message: wxData.errmsg || "发送失败",
+        providerCode: wxData.errcode,
+      },
     };
   } catch (error) {
     apiConsole.error("[SpentAdjustment] 微信请求异常:", error);
@@ -334,7 +430,11 @@ export async function sendSpentAdjustmentSubmittedMessage(input: {
     return {
       success: false,
       sent: false,
-      error: { code: "WECHAT_API_ERROR", message: wxData.errmsg || "发送失败" },
+      error: {
+        code: "WECHAT_API_ERROR",
+        message: wxData.errmsg || "发送失败",
+        providerCode: wxData.errcode,
+      },
     };
   } catch (error) {
     apiConsole.error("[SpentAdjustment] 代提交微信请求异常:", error);

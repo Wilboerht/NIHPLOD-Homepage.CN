@@ -56,20 +56,17 @@ describe("ProductsContent", () => {
     mockSwitchMobileView.mockClear();
   });
 
-  it("shows only the first three products", () => {
+  it("shows all published products instead of truncating to three", () => {
     render(<ProductsContent categories={[]} products={makeProducts(5)} />);
 
     expect(screen.getAllByRole("heading", { name: "当季热卖" })).toHaveLength(2);
 
-    for (let index = 1; index <= 3; index += 1) {
+    for (let index = 1; index <= 5; index += 1) {
       expect(screen.getAllByText(`示例产品 ${index}`).length).toBeGreaterThan(0);
     }
-
-    expect(screen.queryByText("示例产品 4")).not.toBeInTheDocument();
-    expect(screen.queryByText("示例产品 5")).not.toBeInTheDocument();
   });
 
-  it("reports only the displayed products in the view_item_list event", () => {
+  it("reports all displayed products in the view_item_list event", () => {
     render(<ProductsContent categories={[]} products={makeProducts(5)} />);
 
     const viewItemListCall = mockTrackEvent.mock.calls.find(
@@ -81,11 +78,12 @@ describe("ProductsContent", () => {
       expect.objectContaining({
         item_list_id: "products",
         item_list_name: "产品列表",
-        items: [
-          expect.objectContaining({ item_id: "product-1", item_name: "示例产品 1" }),
-          expect.objectContaining({ item_id: "product-2", item_name: "示例产品 2" }),
-          expect.objectContaining({ item_id: "product-3", item_name: "示例产品 3" }),
-        ],
+        items: makeProducts(5).map((product) =>
+          expect.objectContaining({
+            item_id: product.id,
+            item_name: product.name,
+          })
+        ),
       })
     );
   });

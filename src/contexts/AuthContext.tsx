@@ -28,6 +28,7 @@ interface User {
   nickname?: string;
   avatar?: string;
   birthday?: string | null;
+  birthdayLocked?: boolean;
   /** 性别（male/female），null/未设置=保密；会员身份属性，可随时自助修改 */
   gender?: "male" | "female" | null;
   membershipLevel?: string;
@@ -36,6 +37,8 @@ interface User {
 
 /** 进行中的账号注销申请（冷静期），供全局横幅与安全中心面板展示 */
 export interface AccountDeletionPending {
+  /** PENDING 冷静期可撤回；RUNNING 执行中不可撤回 */
+  status?: string;
   /** 冷静期结束时间（ISO 字符串，届时由定时任务执行匿名化） */
   scheduledAt: string;
   /** 剩余天数（服务端计算） */

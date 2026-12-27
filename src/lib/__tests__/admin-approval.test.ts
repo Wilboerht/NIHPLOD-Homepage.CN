@@ -308,6 +308,7 @@ describe("retryApprovalRequest", () => {
       })
     );
     expect(createAuditLogMock).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({ action: "admin_approval_retried" })
     );
     expect(createAuditLogMock).toHaveBeenCalledWith(
@@ -376,6 +377,7 @@ describe("expirePendingApprovals", () => {
       })
     );
     expect(createAuditLogMock).toHaveBeenCalledWith(
+      expect.anything(),
       expect.objectContaining({ action: "admin_approval_execution_failed" })
     );
   });

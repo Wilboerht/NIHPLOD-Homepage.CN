@@ -57,6 +57,29 @@ export function toDeletionRequestPayload(request: {
   };
 }
 
+/** 注销未履约权益提示：申请提交与状态查询共用同一口径 */
+export async function getDeletionWarnings(userId: string): Promise<string[]> {
+  try {
+    const [pendingRedemptions, pointBalance] = await Promise.all([
+      prisma.pointRedemption.count({ where: { userId, status: "PENDING" } }),
+      prisma.pointBalance.findUnique({
+        where: { userId },
+        select: { available: true },
+      }),
+    ]);
+    const warnings: string[] = [];
+    if (pendingRedemptions > 0) {
+      warnings.push(`您有 ${pendingRedemptions} 笔积分兑换尚未履约，注销后相关权益将作废`);
+    }
+    if (pointBalance && pointBalance.available > 0) {
+      warnings.push(`您当前有 ${pointBalance.available} 积分未使用，注销后积分将作废`);
+    }
+    return warnings;
+  } catch {
+    return [];
+  }
+}
+
 /** 查询进行中的注销申请（PENDING/RUNNING），无则 null */
 export async function getDeletionStatus(userId: string): Promise<DeletionRequestPayload | null> {
   const request = await prisma.accountDeletionRequest.findUnique({
@@ -204,20 +227,7 @@ export async function submitDeletionRequest(params: {
   }
 
   // 未履约权益提示（不阻断，仅提示）：待履约的积分兑换 / 未使用的积分余额
-  const [pendingRedemptions, pointBalance] = await Promise.all([
-    prisma.pointRedemption.count({ where: { userId, status: "PENDING" } }),
-    prisma.pointBalance.findUnique({
-      where: { userId },
-      select: { available: true },
-    }),
-  ]);
-  const warnings: string[] = [];
-  if (pendingRedemptions > 0) {
-    warnings.push(`您有 ${pendingRedemptions} 笔积分兑换尚未履约，注销后相关权益将作废`);
-  }
-  if (pointBalance && pointBalance.available > 0) {
-    warnings.push(`您当前有 ${pointBalance.available} 积分未使用，注销后积分将作废`);
-  }
+  const warnings = await getDeletionWarnings(userId);
 
   await createAuditLog({
     action: "account_deletion_request",

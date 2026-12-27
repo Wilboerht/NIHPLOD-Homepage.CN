@@ -8,6 +8,7 @@ const mockCreate = vi.fn();
 const mockUpdate = vi.fn();
 const mockUpdateMany = vi.fn();
 const mockDelete = vi.fn();
+const mockNotifyDrop = vi.fn();
 
 vi.mock("@/lib/advisor-internal", () => ({
   advisorRequest: (...args: unknown[]) => mockAdvisorRequest(...args),
@@ -26,6 +27,9 @@ vi.mock("@/lib/prisma", () => ({
       delete: (...args: unknown[]) => mockDelete(...args),
     },
   },
+}));
+vi.mock("@/lib/admin-alert", () => ({
+  notifyWebhookFailureDrop: (...args: unknown[]) => mockNotifyDrop(...args),
 }));
 vi.mock("@/lib/logger", () => ({
   apiConsole: { warn: vi.fn(), error: vi.fn() },
@@ -185,5 +189,31 @@ describe("subsite admin session revocation", () => {
       data: { nextRetryAt: expect.any(Date) },
     });
     expect(mockDelete).toHaveBeenCalledWith({ where: { id: "failure-1" } });
+  });
+
+  it("重试耗尽时发送子站会话撤销死信告警", async () => {
+    mockFindMany.mockResolvedValue([
+      {
+        id: "failure-dead",
+        userId: admin.id,
+        clientId: "admin-subsite:advisor",
+        payload: { event: "admin_subsite_session_revoke", target: "advisor", admin },
+        attempts: 7,
+        nextRetryAt: new Date(Date.now() - 1000),
+      },
+    ]);
+    mockAdvisorRequest.mockResolvedValue({ ok: false, code: "HTTP_500", message: "down" });
+
+    const result = await retryFailedSubsiteAdminSessionRevocations();
+
+    expect(result).toEqual({ delivered: 0, failed: 0, dropped: 1 });
+    expect(mockNotifyDrop).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: "admin_subsite_session_revoke",
+        clientId: "admin-subsite:advisor",
+        userId: admin.id,
+        attempts: 8,
+      })
+    );
   });
 });

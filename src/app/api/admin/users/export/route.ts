@@ -148,7 +148,8 @@ export async function GET(request: NextRequest) {
       canReadAdvisor,
       canReadAdvisorReport,
       canReadAdvisorProfile,
-      canReadSupportChat
+      canReadSupportChat,
+      canReadSensitive
     );
     if (normalized.invalid.length > 0) {
       return NextResponse.json(
@@ -192,6 +193,22 @@ export async function GET(request: NextRequest) {
         {
           success: false,
           error: { code: "FORBIDDEN", message: "权限不足：完整测肤报告导出" },
+        },
+        { status: 403, headers: NO_STORE_HEADERS }
+      );
+    }
+    if (
+      !canReadSensitive &&
+      normalized.groups.some((group) =>
+        ["advisorSessions", "advisorDiary", "advisorFullAnalysis", "advisorProfile"].includes(
+          group
+        )
+      )
+    ) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "FORBIDDEN", message: "权限不足：测肤敏感健康数据导出" },
         },
         { status: 403, headers: NO_STORE_HEADERS }
       );

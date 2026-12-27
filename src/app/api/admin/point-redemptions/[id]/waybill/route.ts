@@ -113,7 +113,7 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         return NextResponse.json(
           {
             success: false,
-            error: { code: "INVALID_STATUS", message: "仅已履约的兑换单可维护运单号" },
+            error: { code: "INVALID_STATUS", message: "仅已履约或已完成的兑换单可维护运单号" },
           },
           { status: 409 }
         );

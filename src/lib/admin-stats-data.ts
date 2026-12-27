@@ -114,10 +114,14 @@ export interface AdminStatsData {
   pendingBaComplaints?: number;
   /** 注销失败人工队列数（users:read + users:security:write，与告警入口/页面权限一致） */
   failedAccountDeletions?: number;
+  /** 事务通知死信与长期积压（notifications:read） */
+  notificationFailures?: number;
   /** Webhook 失败队列条数（webhooks:read） */
   webhookFailures?: number;
   /** 近 24 小时定时任务失败次数（cron:read） */
   cronFailures24h?: number;
+  /** 邮件发送失败或部分送达数（email:read） */
+  emailSendFailures?: number;
   /** 已启用邮箱账号的同步异常数（email:read） */
   emailSyncFailures?: number;
   /** 待审批/待执行数量（approvals:review 或 approvals:request） */
@@ -379,9 +383,7 @@ export function buildAdminStatsData(
       "AFTER_SALES_CLOSED",
     ]);
     const canViewAfterSales = can("redemptions:after-sales");
-    const visibleOrder = canViewAfterSales
-      ? order
-      : order.filter((key) => !afterSales.has(key));
+    const visibleOrder = canViewAfterSales ? order : order.filter((key) => !afterSales.has(key));
     const rows = visibleOrder.map((key) => ({
       key,
       count: counts.redemptionStatusCounts.find((row) => row.key === key)?.count ?? 0,

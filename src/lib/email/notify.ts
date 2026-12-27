@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { deliverWecomNotification } from "@/lib/wecom-delivery";
 import { truncateUtf8Bytes, type WecomTargetId } from "@/lib/wecom";
 import { SITE_URL } from "@/lib/site-url";
@@ -18,19 +19,15 @@ const TARGET_ELIGIBLE_ROLES: Record<"main" | "ops", readonly string[]> = {
 
 function resolveTargets(targets: string[], allowedRoles?: string[] | null): WecomTargetId[] {
   const roles = Array.isArray(allowedRoles) ? allowedRoles : [];
+  if (roles.length === 0) return [];
   return (["main", "ops"] as const).filter((target) => {
     if (!targets.includes(target)) return false;
-    // 账号限制到具体角色时，通知目标也必须与该账号的可访问角色匹配，避免把
-    // 仅限 hr/finance 等受限邮箱的内容推送到综合管理群/运营群。
-    if (roles.length === 0) return true;
     return roles.some((role) => TARGET_ELIGIBLE_ROLES[target].includes(role));
   });
 }
 
 function escapeMarkdown(value: string): string {
-  return value
-    .replace(/[\r\n]+/g, " ")
-    .replace(/([\\`*_{}[\]()#+\-.!|>~])/g, "\\$1");
+  return value.replace(/[\r\n]+/g, " ").replace(/([\\`*_{}[\]()#+\-.!|>~])/g, "\\$1");
 }
 
 function formatSender(message: NotifiableEmail): string {
@@ -58,9 +55,7 @@ function buildContent(address: string, messages: NotifiableEmail[]): string {
 
   const lines = [`## ${safeAddress} 收到 ${messages.length} 封新邮件`];
   for (const message of messages.slice(0, 8)) {
-    lines.push(
-      `- ${escapeMarkdown(message.subject || "（无主题）")} — ${formatSender(message)}`
-    );
+    lines.push(`- ${escapeMarkdown(message.subject || "（无主题）")} — ${formatSender(message)}`);
   }
   if (messages.length > 8) {
     lines.push(`- 其余 ${messages.length - 8} 封请在控制中台查看`);
@@ -85,17 +80,21 @@ export async function notifyNewEmailMessages(input: {
   const targets = resolveTargets(account.notifyTargets, account.allowedRoles);
   if (targets.length === 0) return;
 
-  const maxId = messages.reduce(
-    (max, message) => (message.receivedAt > max ? message.receivedAt : max),
-    messages[0].receivedAt
-  );
+  const batchHash = createHash("sha256")
+    .update(
+      messages
+        .map((message) => message.id)
+        .sort()
+        .join("\n")
+    )
+    .digest("hex");
   const content = truncateUtf8Bytes(buildContent(account.address, messages), 3800);
 
   await deliverWecomNotification({
     content,
     type: "ops",
     eventKey: "email.received",
-    idempotencyKey: `email.received:${account.id}:${maxId.toISOString()}:${messages.length}`,
+    idempotencyKey: `email.received:${account.id}:${batchHash}`,
     eventType: "email_received",
     aggregateType: "email_account",
     aggregateId: account.id,

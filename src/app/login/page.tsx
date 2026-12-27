@@ -123,8 +123,8 @@ function SessionExpiredNotice() {
       <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
       <div>
         <p className="text-sm text-brand-charcoal/80">登录已过期，请重新登录</p>
-        <p className="mt-0.5 text-xs text-brand-charcoal/50">
-          {hint || "为保障账号安全，请重新验证身份后继续"}
+        <p className="mt-0.5 text-xs leading-5 text-brand-charcoal-light">
+          {hint || "为了保障账号安全，请重新验证身份后继续"}
         </p>
       </div>
     </m.div>
@@ -154,7 +154,7 @@ function AuthSuccessView({ message, hint }: { message: string; hint: string }) {
           className="text-brand-charcoal/20"
           initial={reduceMotion ? false : { pathLength: 0 }}
           animate={{ pathLength: 1 }}
-          transition={{ duration: 0.45, ease: "easeOut" }}
+          transition={{ duration: 0.36, ease: [0.22, 1, 0.36, 1] }}
         />
         <m.path
           d="M15 24.5 21.5 31 33 18.5"
@@ -165,11 +165,18 @@ function AuthSuccessView({ message, hint }: { message: string; hint: string }) {
           className="text-brand-charcoal"
           initial={reduceMotion ? false : { pathLength: 0 }}
           animate={{ pathLength: 1 }}
-          transition={{ duration: 0.35, delay: reduceMotion ? 0 : 0.3, ease: "easeOut" }}
+          transition={{ duration: 0.26, delay: reduceMotion ? 0 : 0.18, ease: [0.22, 1, 0.36, 1] }}
         />
       </svg>
       <p className="text-lg font-light tracking-[0.2em] text-brand-charcoal">{message}</p>
-      <p className="text-xs font-light tracking-[0.1em] text-brand-charcoal/50">{hint}</p>
+      <m.p
+        initial={reduceMotion ? false : { opacity: 0 }}
+        animate={{ opacity: 1 }}
+        transition={{ duration: 0.2, delay: reduceMotion ? 0 : 0.2 }}
+        className="text-xs font-light tracking-[0.04em] text-brand-charcoal-light"
+      >
+        {hint}
+      </m.p>
     </div>
   );
 }
@@ -178,6 +185,7 @@ function LoginPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const isMobile = useIsMobile();
+  const prefersReducedMotion = useReducedMotion();
   const { user, isLoading: authLoading, refreshUser } = useAuth();
 
   const returnTo = searchParams.get("return_to");
@@ -988,6 +996,17 @@ function LoginPageContent() {
         window.location.href = data.data.redirectUrl;
         return;
       }
+      // oauth_id 过期/无效时切换到已过期态，提供取消授权/返回应用出口，避免死循环点按钮
+      const description = String(data?.error_description || "");
+      if (
+        oauthId &&
+        (data?.error === "invalid_request" || data?.error === "invalid_grant") &&
+        /oauth_id|过期|无效/.test(description)
+      ) {
+        setOauthParams("");
+        setOauthParamsError("expired");
+        return;
+      }
       setConsentError(friendlyConsentError(data));
     } catch {
       setConsentError("网络错误");
@@ -1078,7 +1097,7 @@ function LoginPageContent() {
                 <strong className="font-medium text-brand-charcoal">{clientName}</strong>
               </p>
               {reauth && (
-                <p className="mt-1 text-xs text-brand-charcoal/60">
+                <p className="mt-1 text-xs leading-5 text-brand-charcoal-light">
                   应用要求重新验证身份，请重新登录
                 </p>
               )}
@@ -1256,11 +1275,13 @@ function LoginPageContent() {
     if (!oauthId && !oauthParams) {
       return (
         <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-brand-charcoal/10 bg-white/70 px-4 py-10 text-center">
-          <p className="text-[13px] leading-5 text-red-600">授权链接无效，请返回应用重新发起授权</p>
+          <p className="text-[13px] leading-5 text-status-danger-fg">
+            授权链接无效，请返回应用重新发起授权
+          </p>
           <button
             type="button"
             onClick={() => router.push("/")}
-            className="inline-flex h-11 min-w-[160px] items-center justify-center rounded-xl border border-brand-charcoal/15 bg-white/70 px-5 text-sm text-brand-charcoal/75 transition-colors hover:bg-white"
+            className="inline-flex h-11 min-w-[160px] items-center justify-center rounded-xl border border-brand-charcoal/25 bg-white px-5 text-sm font-normal text-brand-charcoal/85 transition-colors hover:border-brand-charcoal/35 hover:bg-brand-cream/60"
           >
             返回首页
           </button>
@@ -1298,7 +1319,7 @@ function LoginPageContent() {
                 onClick={handleCancelExpired}
                 className={
                   isSessionExpired
-                    ? "flex h-12 w-full items-center justify-center rounded-xl border border-brand-charcoal/15 bg-white/75 text-sm font-normal text-brand-charcoal/75 transition-colors hover:bg-white"
+                    ? "flex h-12 w-full items-center justify-center rounded-xl border border-brand-charcoal/25 bg-white text-sm font-normal text-brand-charcoal/85 transition-colors hover:border-brand-charcoal/35 hover:bg-brand-cream/60"
                     : "flex h-12 w-full items-center justify-center rounded-xl bg-brand-primary text-sm font-normal text-white transition-colors hover:bg-brand-primary-dark"
                 }
               >
@@ -1307,7 +1328,7 @@ function LoginPageContent() {
               <button
                 type="button"
                 onClick={() => router.push("/")}
-                className="flex h-12 w-full items-center justify-center rounded-xl border border-brand-charcoal/15 bg-white/75 text-sm font-normal text-brand-charcoal/75 transition-colors hover:bg-white"
+                className="flex h-12 w-full items-center justify-center rounded-xl border border-brand-charcoal/25 bg-white text-sm font-normal text-brand-charcoal/85 transition-colors hover:border-brand-charcoal/35 hover:bg-brand-cream/60"
               >
                 返回首页
               </button>
@@ -1318,7 +1339,7 @@ function LoginPageContent() {
       return (
         <div className="flex flex-col items-center justify-center gap-3 py-14">
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-brand-charcoal/15 border-t-brand-charcoal/55" />
-          <p className="text-[13px] text-brand-charcoal/55">正在加载授权信息...</p>
+          <p className="text-[13px] leading-5 text-brand-charcoal-light">正在加载授权信息...</p>
         </div>
       );
     }
@@ -1358,16 +1379,16 @@ function LoginPageContent() {
         <div className="space-y-4">
           {/* 当前登录用户身份 + 切换账号 */}
           {consentUser && (
-            <div className="flex items-center gap-3 rounded-2xl border border-brand-charcoal/10 bg-white/65 px-4 py-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-charcoal/[0.05] text-brand-charcoal/60">
+            <div className="flex items-center gap-3 rounded-2xl border border-brand-charcoal/[0.12] bg-white/80 px-4 py-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-charcoal/[0.06] text-brand-charcoal/70">
                 <UserRound className="h-4 w-4" strokeWidth={1.7} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] leading-4 text-brand-charcoal/45">当前账号</p>
+                <p className="text-[11px] leading-4 text-brand-charcoal-light">当前账号</p>
                 <p className="mt-0.5 truncate text-[13px] font-medium leading-5 text-brand-charcoal">
                   {consentUser.nickname || maskPhone(consentUser.phone)}
                   {consentUser.nickname && consentUser.phone && (
-                    <span className="ml-1.5 text-[11px] font-normal text-brand-charcoal/45">
+                    <span className="ml-1.5 text-[11px] font-normal text-brand-charcoal-light">
                       {maskPhone(consentUser.phone)}
                     </span>
                   )}
@@ -1376,21 +1397,21 @@ function LoginPageContent() {
               <button
                 type="button"
                 onClick={handleSwitchAccount}
-                className="inline-flex h-10 shrink-0 items-center rounded-full px-2.5 text-xs text-brand-charcoal/55 transition-colors hover:bg-white hover:text-brand-charcoal"
+                className="inline-flex h-10 shrink-0 items-center rounded-full px-2.5 text-xs text-brand-charcoal-light transition-[background-color,color,transform] duration-150 hover:bg-white hover:text-brand-charcoal active:scale-[0.97]"
               >
                 切换账号
               </button>
             </div>
           )}
 
-          <div className="rounded-2xl border border-brand-charcoal/10 bg-white/70 p-4">
+          <div className="rounded-2xl border border-brand-charcoal/[0.12] bg-white/80 p-4">
             <div className="flex items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 text-[12px] leading-5 text-brand-charcoal/65">
+              <p className="flex items-center gap-1.5 text-[12px] leading-5 text-brand-charcoal-light">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 请求以下权限
-                <span className="text-brand-charcoal/40">共 {visibleScopeCount} 项</span>
+                <span className="text-brand-charcoal-light">共 {visibleScopeCount} 项</span>
               </p>
-              <span className="shrink-0 text-[11px] text-brand-charcoal/40">点击展开</span>
+              <span className="shrink-0 text-[11px] text-brand-charcoal-light">点击展开</span>
             </div>
             <div className="mt-3 space-y-2">
               {scopeGroups.map((group, groupIndex) => {
@@ -1412,12 +1433,24 @@ function LoginPageContent() {
                   >
                     <button
                       type="button"
+                      id={`consent-scope-trigger-${groupIndex}`}
                       aria-expanded={isOpen}
                       aria-controls={groupId}
-                      onClick={() =>
-                        setExpandedScopeGroup((prev) => (prev === group.title ? null : group.title))
-                      }
-                      className="flex min-h-11 w-full items-start justify-between gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-white/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/25"
+                      onClick={() => {
+                        const next = expandedScopeGroup === group.title ? null : group.title;
+                        setExpandedScopeGroup(next);
+                        if (next) {
+                          window.requestAnimationFrame(() => {
+                            document
+                              .getElementById(`consent-scope-trigger-${groupIndex}`)
+                              ?.scrollIntoView({
+                                block: "nearest",
+                                behavior: prefersReducedMotion ? "auto" : "smooth",
+                              });
+                          });
+                        }
+                      }}
+                      className="flex min-h-11 w-full items-start justify-between gap-3 px-3.5 py-2.5 text-left transition-[background-color] duration-150 hover:bg-white/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/25 active:bg-white/75"
                     >
                       <span className="min-w-0 flex-1">
                         <span className="flex min-w-0 items-center gap-2">
@@ -1435,7 +1468,7 @@ function LoginPageContent() {
                             className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] leading-4 ${
                               group.sensitive
                                 ? "bg-amber-600/10 text-amber-800"
-                                : "bg-brand-charcoal/[0.05] text-brand-charcoal/50"
+                                : "bg-brand-charcoal/[0.06] text-brand-charcoal-light"
                             }`}
                           >
                             {group.scopes.length} 项
@@ -1444,7 +1477,7 @@ function LoginPageContent() {
                         {!isOpen && (
                           <span
                             className={`mt-0.5 block truncate text-[11px] font-light leading-4 ${
-                              group.sensitive ? "text-amber-800/70" : "text-brand-charcoal/45"
+                              group.sensitive ? "text-amber-800" : "text-brand-charcoal-light"
                             }`}
                           >
                             {groupSummary}
@@ -1453,45 +1486,54 @@ function LoginPageContent() {
                       </span>
                       <ChevronDown
                         aria-hidden="true"
-                        className={`mt-1 h-4 w-4 shrink-0 text-brand-charcoal/40 transition-transform duration-200 ${
+                        className={`mt-1 h-4 w-4 shrink-0 text-brand-charcoal-light transition-transform duration-200 ease-emphasized ${
                           isOpen ? "rotate-180" : ""
                         }`}
                         strokeWidth={1.8}
                       />
                     </button>
-                    {isOpen && (
-                      <ul
-                        id={groupId}
-                        className="animate-fade-scale-in space-y-1.5 border-t border-brand-charcoal/[0.07] px-3.5 pb-3 pt-2.5"
-                      >
-                        {group.scopes.map((scope) => (
-                          <li
-                            key={scope}
-                            className={`flex items-start gap-2 text-[13px] leading-[1.6] ${
-                              group.sensitive ? "text-amber-900" : "text-brand-charcoal/75"
-                            }`}
-                          >
-                            <span
-                              className={`mt-[7px] h-1 w-1 shrink-0 rounded-full ${
-                                group.sensitive ? "bg-amber-600" : "bg-brand-charcoal/35"
-                              }`}
-                            />
-                            <span>{scopeDescriptions[scope].replace(/^高敏感：/, "")}</span>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
+                        <m.div
+                          key={groupId}
+                          id={groupId}
+                          initial={{ height: 0, opacity: 0 }}
+                          animate={{ height: "auto", opacity: 1 }}
+                          exit={{ height: 0, opacity: 0 }}
+                          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                          className="overflow-hidden"
+                        >
+                          <ul className="space-y-1.5 border-t border-brand-charcoal/[0.07] px-3.5 pb-3 pt-2.5">
+                            {group.scopes.map((scope) => (
+                              <li
+                                key={scope}
+                                className={`flex items-start gap-2 text-[13px] leading-[1.6] ${
+                                  group.sensitive ? "text-amber-900" : "text-brand-charcoal/75"
+                                }`}
+                              >
+                                <span
+                                  className={`mt-[7px] h-1 w-1 shrink-0 rounded-full ${
+                                    group.sensitive ? "bg-amber-600" : "bg-brand-charcoal/35"
+                                  }`}
+                                />
+                                <span>{scopeDescriptions[scope].replace(/^高敏感：/, "")}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </m.div>
+                      )}
+                    </AnimatePresence>
                   </section>
                 );
               })}
             </div>
-            <p className="mt-4 border-t border-brand-charcoal/10 pt-3 text-[11.5px] leading-[1.65] text-brand-charcoal/50">
+            <p className="mt-4 border-t border-brand-charcoal/10 pt-3 text-[11.5px] leading-[1.65] text-brand-charcoal-light">
               后续可在用户中心「安全中心 → 授权管理」随时撤销授权。
             </p>
           </div>
 
           {consentError && (
-            <div className="rounded-xl border border-red-200/70 bg-red-50/60 p-3 text-[13px] leading-5 text-red-600">
+            <div className="rounded-xl border border-status-danger-line/70 bg-status-danger-soft/70 p-3 text-[13px] leading-5 text-status-danger-fg">
               {consentError}
             </div>
           )}
@@ -1508,18 +1550,32 @@ function LoginPageContent() {
               onClick={() => handleConsent("deny")}
               disabled={consentLoading}
               aria-busy={consentAction === "deny"}
-              className="flex h-12 flex-1 items-center justify-center rounded-xl border border-brand-charcoal/15 bg-white/75 text-sm font-normal tracking-[0.04em] text-brand-charcoal/75 transition-colors hover:bg-white disabled:opacity-40"
+              className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-brand-charcoal/25 bg-white text-sm font-normal tracking-[0.04em] text-brand-charcoal/85 shadow-[0_1px_2px_rgba(0,38,62,0.04)] transition-[background-color,border-color,color,transform] duration-150 hover:border-brand-charcoal/35 hover:bg-brand-cream/60 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100"
             >
-              {consentAction === "deny" ? "处理中…" : "取消授权"}
+              {consentAction === "deny" ? (
+                <>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-charcoal/20 border-t-brand-charcoal/65" />
+                  处理中…
+                </>
+              ) : (
+                "取消授权"
+              )}
             </button>
             <button
               type="button"
               onClick={() => handleConsent("approve")}
               disabled={consentLoading}
               aria-busy={consentAction === "approve"}
-              className="flex h-12 flex-1 items-center justify-center rounded-xl bg-brand-primary text-sm font-normal tracking-[0.04em] text-white transition-colors hover:bg-brand-primary-dark disabled:opacity-45"
+              className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-primary text-sm font-normal tracking-[0.04em] text-white shadow-[0_1px_2px_rgba(0,38,62,0.12)] transition-[background-color,box-shadow,transform] duration-150 hover:bg-brand-primary-dark active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100"
             >
-              {consentAction === "approve" ? "处理中…" : "同意并继续"}
+              {consentAction === "approve" ? (
+                <>
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                  处理中…
+                </>
+              ) : (
+                "同意并继续"
+              )}
             </button>
           </div>
         </div>
@@ -1538,7 +1594,7 @@ function LoginPageContent() {
               initial={{ opacity: 0 }}
               animate={{ opacity: 1 }}
               exit={{ opacity: 0 }}
-              transition={{ duration: 0.2, ease: [0.4, 0, 0.2, 1] }}
+              transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
               className="fixed inset-0 z-[99998] bg-black/20 backdrop-blur-md"
             />
           )}
@@ -1550,7 +1606,7 @@ function LoginPageContent() {
               initial={{ x: "100%" }}
               animate={{ x: 0 }}
               exit={{ x: "100%" }}
-              transition={{ duration: 0.25, ease: [0.4, 0, 0.2, 1] }}
+              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
               className="fixed inset-y-0 right-0 z-[99999] hidden w-full flex-col bg-white lg:flex"
             >
               {/* Back button：login 模式返回 return_to（默认首页）；SSO 授权场景走取消授权（access_denied）；reset/register 返回登录；成功过渡期间隐藏避免误触中断 */}
@@ -1578,10 +1634,10 @@ function LoginPageContent() {
                   <AnimatePresence mode="wait">
                     <m.div
                       key={authSuccess ? "auth-success" : mode}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0 }}
-                      transition={{ duration: 0.12 }}
+                      transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
                     >
                       {authSuccess ? (
                         <AuthSuccessView
@@ -1606,14 +1662,14 @@ function LoginPageContent() {
           {isMobile && (
             <m.div
               key="mobile-panel"
-              initial={{ y: "100%" }}
-              animate={{ y: 0 }}
-              exit={{ y: "100%" }}
-              transition={{ duration: 0.3, ease: [0.4, 0, 0.2, 1] }}
+              initial={{ opacity: 0, y: 18 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 12 }}
+              transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
               className="fixed inset-0 z-[99999] flex flex-col bg-[#F8F7F3] pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
             >
               {/* Mobile top bar：与测肤子站移动端顶部栏一致（64px + 居中 Logo h-7） */}
-              <div className="bg-brand-header relative shrink-0 pt-[env(safe-area-inset-top,0px)]">
+              <div className="relative shrink-0 bg-[#FBF8F1] pt-[env(safe-area-inset-top,0px)]">
                 <div className="relative flex h-16 w-full items-center justify-center">
                   {/* consent 模式使用右上/左上取消入口，避免只能滚到底部拒绝；成功过渡期间隐藏 */}
                   {!authSuccess && mode === "consent" && oauthParams && (
@@ -1624,7 +1680,7 @@ function LoginPageContent() {
                         if (!consentLoading) void handleConsent("deny");
                       }}
                       disabled={consentLoading}
-                      className="absolute left-0 top-0 flex h-16 w-14 items-center justify-center text-brand-charcoal/60 transition-colors hover:bg-brand-charcoal/[0.04] hover:text-brand-charcoal active:bg-brand-charcoal/[0.06] disabled:opacity-40"
+                      className="absolute left-0 top-0 flex h-16 w-14 items-center justify-center text-brand-charcoal/70 transition-[background-color,color,transform] duration-150 hover:bg-brand-charcoal/[0.04] hover:text-brand-charcoal active:scale-95 active:bg-brand-charcoal/[0.06] disabled:opacity-40"
                     >
                       <X className="h-5 w-5" strokeWidth={1.8} />
                     </button>
@@ -1649,7 +1705,7 @@ function LoginPageContent() {
                               }
                             : handleClose
                       }
-                      className="absolute left-0 top-0 flex h-16 w-14 items-center justify-center text-brand-charcoal/75 transition-colors hover:bg-brand-charcoal/[0.04] hover:text-brand-charcoal active:bg-brand-charcoal/[0.06]"
+                      className="absolute left-0 top-0 flex h-16 w-14 items-center justify-center text-brand-charcoal/75 transition-[background-color,color,transform] duration-150 hover:bg-brand-charcoal/[0.04] hover:text-brand-charcoal active:scale-95 active:bg-brand-charcoal/[0.06]"
                     >
                       <ChevronLeft className="h-6 w-6" strokeWidth={1.8} />
                     </button>
@@ -1671,10 +1727,10 @@ function LoginPageContent() {
                   <AnimatePresence mode="wait">
                     <m.div
                       key={authSuccess ? "auth-success" : mode}
-                      initial={{ opacity: 0 }}
-                      animate={{ opacity: 1 }}
+                      initial={{ opacity: 0, y: 4 }}
+                      animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0 }}
-                      transition={{ duration: 0.12 }}
+                      transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
                       className="w-full"
                     >
                       {authSuccess ? (
@@ -1696,7 +1752,7 @@ function LoginPageContent() {
 
               {/* Mobile footer */}
               <div className="shrink-0 px-5 pb-3 pt-1 text-center [@media(max-height:700px)]:hidden">
-                <p className="text-[10px] font-normal tracking-[0.08em] text-brand-charcoal/45">
+                <p className="text-[10px] font-normal tracking-[0.08em] text-brand-charcoal-light">
                   &copy; {new Date().getFullYear()} NIHPLOD. All Rights Reserved.
                 </p>
               </div>

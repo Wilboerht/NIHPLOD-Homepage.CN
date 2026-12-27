@@ -234,6 +234,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   admin_stats_refresh: "手动刷新后台统计缓存",
   legal_document_seeded: "导入法务文档初始内容",
   email_send: "发送邮件",
+  email_send_persistence_repair: "修复邮件本地留档",
   email_account_create: "新增邮箱账号",
   email_account_update: "更新邮箱账号",
   email_account_disable: "停用邮箱账号",

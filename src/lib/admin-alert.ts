@@ -70,11 +70,16 @@ const WEBHOOK_KIND_LABELS: Record<string, string> = {
   profile_update: "资料变更 Webhook",
   account_status_change: "账户状态 Webhook",
   backchannel_logout: "Backchannel Logout",
+  admin_subsite_session_revoke: "子站管理员会话撤销",
 };
 
 /** 投递重试耗尽、记录被丢弃 */
 export function notifyWebhookFailureDrop(params: {
-  kind: "profile_update" | "account_status_change" | "backchannel_logout";
+  kind:
+    | "profile_update"
+    | "account_status_change"
+    | "backchannel_logout"
+    | "admin_subsite_session_revoke";
   clientId: string;
   userId: string;
   attempts: number;

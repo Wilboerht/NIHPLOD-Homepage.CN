@@ -5,7 +5,7 @@ import { z } from "zod";
 import { withUserAuth } from "@/lib/auth";
 import { getClientIP } from "@/lib/client-ip";
 import { getConsentStatus, recordConsent, revokeConsent } from "@/lib/privacy-consent";
-import { revokeSubsiteConsent } from "@/lib/subsite-consent";
+import { grantSubsiteConsent, revokeSubsiteConsent } from "@/lib/subsite-consent";
 import { createAuditLog } from "@/lib/audit";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { apiConsole } from "@/lib/logger";
@@ -88,6 +88,27 @@ export const POST = withUserAuth(async (request: NextRequest, payload) => {
       });
     } else if (parsed.data.marketing === false) {
       await revokeConsent(payload.id, "MARKETING", null);
+    }
+
+    // 主站网页重新同意 PRIVACY/TERMS 后同步子站授予，避免子站停留在撤回状态；
+    // 同步失败返回可重试 502（主站已落库，重试幂等），避免单边同意长期不一致。
+    const subsiteSynced = await grantSubsiteConsent(payload.id, ["PRIVACY", "TERMS"]).catch(
+      (error) => {
+        apiConsole.warn("[UserConsent] 子站同意授予同步异常:", error);
+        return false;
+      }
+    );
+    if (!subsiteSynced) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "SUBSITE_SYNC_FAILED",
+            message: "同意已保存，但数据服务同步失败，请重试",
+          },
+        },
+        { status: 502 }
+      );
     }
 
     const status = await getConsentStatus(payload.id);

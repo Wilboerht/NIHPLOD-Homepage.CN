@@ -8,7 +8,9 @@ import { z } from "zod";
 import { ProductSchema } from "@/schemas/product";
 import { sanitizeHtml } from "@/lib/html-sanitize";
 import { enqueueMediaDeletions } from "@/lib/media-deletion";
-import { createAuditLog } from "@/lib/audit";
+
+import { createAuditLog, createAuditLogTx } from "@/lib/audit";
+import { adminAuditContext } from "@/lib/audit-context";
 import { apiConsole } from "@/lib/logger";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
@@ -19,6 +21,7 @@ import { pushSearchEngines } from "@/lib/search-push";
 import { JOURNAL_TAG, LLMS_DOCS_TAG, PRODUCTS_TAG } from "@/lib/cache-tags";
 import { scheduleAdvisorProductSync } from "@/lib/advisor-product-sync";
 import {
+  PRODUCT_IMAGE_MEDIA_DELETION_DELAY_MS,
   collectProductImageUrls,
   filterDeletableProductImageUrls,
   findReusedProductImageUrl,
@@ -173,10 +176,8 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
       data: updateData,
     });
 
-    // 下架时清理旧 slug 重定向，避免旧链接 308 到已下架产品
-    if (validated.published === false) {
-      await prisma.productSlugRedirect.deleteMany({ where: { productId: id } });
-    }
+    // 下架/草稿期间保留旧 slug 重定向：前台解析时已要求目标产品已发布，
+    // 提前删除会导致重新发布后永久丢失旧 URL。
 
     // 刷新前台缓存；发布/排序变化时主动推送搜索引擎
     revalidatePath("/products");
@@ -285,6 +286,25 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       );
     }
 
+    if (!validated.expectedUpdatedAt) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "STALE_PRODUCT", message: "缺少产品版本信息，请刷新页面后重试" },
+        },
+        { status: 409 }
+      );
+    }
+    if (existing.updatedAt.toISOString() !== new Date(validated.expectedUpdatedAt).toISOString()) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "STALE_PRODUCT", message: "产品已被其他管理员修改，请刷新后重试" },
+        },
+        { status: 409 }
+      );
+    }
+
     // 检查 slug 是否重复（排除自身）
     const existingSlug = await prisma.product.findFirst({
       where: { slug: validated.slug, id: { not: id } },
@@ -294,6 +314,24 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         { success: false, error: { code: "DUPLICATE_SLUG", message: "URL别名已存在" } },
         { status: 400 }
       );
+    }
+    if (validated.slug !== existing.slug) {
+      const redirectConflict = await prisma.productSlugRedirect.findUnique({
+        where: { oldSlug: validated.slug },
+        select: { productId: true },
+      });
+      if (redirectConflict && redirectConflict.productId !== id) {
+        return NextResponse.json(
+          {
+            success: false,
+            error: {
+              code: "SLUG_REDIRECT_CONFLICT",
+              message: "URL别名已被其他产品的历史重定向占用，请更换",
+            },
+          },
+          { status: 409 }
+        );
+      }
     }
 
     // 获取现有图片 ID
@@ -357,7 +395,8 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           tx,
           filterDeletableProductImageUrls(
             removedImages.flatMap((image) => [image.url, ...image.derivedUrls])
-          )
+          ),
+          { delayMs: PRODUCT_IMAGE_MEDIA_DELETION_DELAY_MS }
         );
         await tx.image.deleteMany({
           where: { id: { in: imagesToDelete } },
@@ -371,9 +410,9 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
         });
       }
 
-      // 更新产品
-      const updated = await tx.product.update({
-        where: { id },
+      // 事务内用 updatedAt 做原子版本 CAS，防止两个并发保存都通过事务外预检后互相覆盖
+      const updated = await tx.product.updateMany({
+        where: { id, updatedAt: existing.updatedAt },
         data: {
           name: validated.name,
           nameEn: validated.nameEn,
@@ -388,10 +427,13 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           order: validated.order,
           published: validated.published,
           advisorAiEnabled: validated.advisorAiEnabled,
-          category: { connect: { id: validated.categoryId } },
+          categoryId: validated.categoryId,
           geoFaqs: toGeoFaqsJson(validated.geoFaqs),
         },
       });
+      if (updated.count === 0) {
+        throw new Error("STALE_PRODUCT");
+      }
 
       // slug 变更：记录旧 slug，后续以 308 永久重定向到当前产品页
       if (slugChanged) {
@@ -399,6 +441,10 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           where: { oldSlug: existing.slug },
           create: { oldSlug: existing.slug, productId: id },
           update: { productId: id },
+        });
+        // 改回本产品历史 slug 时，当前 slug 不再需要重定向到自身
+        await tx.productSlugRedirect.deleteMany({
+          where: { oldSlug: validated.slug, productId: id },
         });
       }
 
@@ -470,8 +516,6 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
           });
         }
       }
-
-      return updated;
     });
 
     // 获取更新后的完整产品
@@ -522,6 +566,15 @@ export async function PUT(request: NextRequest, { params }: { params: Promise<{ 
       },
     });
   } catch (error) {
+    if (error instanceof Error && error.message === "STALE_PRODUCT") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "STALE_PRODUCT", message: "产品已被其他管理员修改，请刷新后重试" },
+        },
+        { status: 409 }
+      );
+    }
     apiConsole.error("更新产品失败:", error);
     if (error instanceof z.ZodError) {
       return NextResponse.json(
@@ -575,6 +628,25 @@ export async function DELETE(
       return invalidIdResponse();
     }
 
+    const bodyResult = await parseAdminJsonBody(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsedBody = z
+      .object({ reason: z.string().trim().min(2, "请填写删除原因").max(200) })
+      .safeParse(bodyResult.data);
+    if (!parsedBody.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "REASON_REQUIRED",
+            message: parsedBody.error.issues[0]?.message || "请填写删除原因",
+          },
+        },
+        { status: 400 }
+      );
+    }
+    const reason = parsedBody.data.reason;
+
     // 检查产品是否存在
     const existing = await prisma.product.findUnique({
       where: { id },
@@ -592,9 +664,19 @@ export async function DELETE(
         tx,
         filterDeletableProductImageUrls(
           existing.images.flatMap((image) => [image.url, ...image.derivedUrls])
-        )
+        ),
+        { delayMs: PRODUCT_IMAGE_MEDIA_DELETION_DELAY_MS }
       );
       await tx.product.delete({ where: { id } });
+      await createAuditLogTx(tx, {
+        action: "delete_product",
+        targetType: "product",
+        targetId: id,
+        targetLabel: existing.name,
+        detail: { name: existing.name, slug: existing.slug, reason },
+        reason,
+        ...adminAuditContext(admin, request, { authMethod: "step_up" }),
+      });
     });
 
     // 重新验证前台页面缓存 & 管理后台统计缓存
@@ -609,16 +691,6 @@ export async function DELETE(
     pushSearchEngines(["/products"]);
 
     scheduleAdvisorProductSync("save");
-
-    // 记录审计日志
-    createAuditLog({
-      action: "delete_product",
-      targetType: "product",
-      targetId: id,
-      detail: { name: existing.name, slug: existing.slug },
-      adminId: admin.id,
-      request,
-    }).catch((error) => apiConsole.error("[AuditLog] 审计写入失败:", error));
 
     return NextResponse.json({
       success: true,

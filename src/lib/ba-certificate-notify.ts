@@ -1,7 +1,7 @@
 /**
  * BA 证书企业微信通知：
- * - 核发成功：立即通知综合管理群与运营群，走告警历史与 Outbox 重试；
- * - 每日扫描：生效当天提醒 + 30/7/1 天到期与已过期汇总提醒（综合管理群与运营群）。
+ * - 核发成功：立即通知综合管理群，走告警历史与 Outbox 重试；
+ * - 每日扫描：生效当天提醒 + 30/7/1 天到期与已过期汇总提醒（综合管理群）。
  *
  * 扫描通过主站内部 API 使用签名 actor（必须是 BA 已同步的真实管理员），
  * 不依赖 BA 侧额外推送；BA 未配置时静默跳过，上游异常进入扫描失败告警。
@@ -16,13 +16,14 @@ import {
   isBaCertificateAlertEnabled,
 } from "./ba-certificate-message";
 import { getStatusLabel } from "./admin-status";
+import { escapeWecomInline } from "./wecom";
 import { getUtc8DateKey } from "./timezone";
 import { SITE_URL } from "./site-url";
 import { apiConsole } from "./logger";
 
 const LIST_PATH = "/api/internal/admin/certificates";
 const PAGE_SIZE = 100;
-const MAX_PAGES = 5;
+const MAX_PAGES = 100;
 const DAY_MS = 24 * 60 * 60 * 1000;
 const EXPIRY_COOLDOWN_MS = 24 * 60 * 60 * 1000;
 const EXPIRY_REMINDER_COOLDOWN_MS = 7 * DAY_MS;
@@ -45,12 +46,7 @@ export interface BaCertificateAlertResult {
 }
 
 function safe(value: string | null | undefined): string {
-  // 结构化字段不转义 Markdown，避免把日期/证书编号中的 - 转成 \-
-  return (
-    String(value ?? "")
-      .trim()
-      .replace(/\s+/g, " ") || "-"
-  );
+  return escapeWecomInline(value) || "-";
 }
 
 function nowText(now = new Date()): string {
@@ -170,6 +166,7 @@ async function fetchAllCertificates(): Promise<
 
   apiConsole.info(`[BaCertificateAlert] 使用扫描 actor: ${actor.email} (${actor.id})`);
   const items: BaCertificateListItem[] = [];
+  let complete = false;
   for (let page = 1; page <= MAX_PAGES; page += 1) {
     const result = await baCertificateRequest<BaCertificateListData>(actor, LIST_PATH, {
       query: { page, pageSize: PAGE_SIZE, status: "ALL" },
@@ -179,9 +176,24 @@ async function fetchAllCertificates(): Promise<
       return { ok: false, code: result.code, status: result.status, message: result.message };
     }
     const pageItems = Array.isArray(result.data?.items) ? result.data.items : [];
+    const total = result.data?.total;
     items.push(...pageItems);
-    // 不假设 BA 严格遵守 pageSize 上限：按 total / 空页判断结束
-    if (pageItems.length === 0 || items.length >= (result.data?.total ?? 0)) break;
+    if (pageItems.length === 0 || (typeof total === "number" && items.length >= total)) {
+      complete = true;
+      break;
+    }
+    if (typeof total !== "number" && pageItems.length < PAGE_SIZE) {
+      complete = true;
+      break;
+    }
+  }
+  if (!complete) {
+    return {
+      ok: false,
+      code: "SCAN_TRUNCATED",
+      status: 502,
+      message: `证书数量超过单次扫描安全上限 ${MAX_PAGES * PAGE_SIZE}，请分页扩容后再执行提醒`,
+    };
   }
   return { ok: true, items };
 }

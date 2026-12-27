@@ -43,10 +43,7 @@ vi.mock("@/lib/logger", () => ({
   apiConsole: { info: vi.fn(), warn: vi.fn(), error: vi.fn() },
 }));
 
-import {
-  retryFailedStatusWebhooks,
-  retryStatusWebhookFailureById,
-} from "@/lib/webhook";
+import { retryFailedStatusWebhooks, retryStatusWebhookFailureById } from "@/lib/webhook";
 
 const targetUrl = "https://smart.nihplod.cn/api/auth/status-webhook";
 
@@ -72,15 +69,37 @@ describe("status webhook retry target", () => {
     mocks.delete.mockResolvedValue({});
   });
 
-  it("优先使用 targetUrl 重投，不再依赖 OAuthClient", async () => {
+  it("自动重投使用 targetUrl 前复核 client 仍启用", async () => {
     mocks.findMany.mockResolvedValue([failure()]);
+    mocks.oAuthFindUnique.mockResolvedValue({
+      clientId: "smart.nihplod.cn",
+      name: "Advisor",
+      webhookUri: targetUrl,
+      isActive: true,
+    });
 
     const delivered = await retryFailedStatusWebhooks();
 
     expect(delivered).toBe(1);
     expect(mocks.fetch).toHaveBeenCalledTimes(1);
     expect(mocks.fetch.mock.calls[0][0]).toBe(targetUrl);
-    expect(mocks.oAuthFindUnique).not.toHaveBeenCalled();
+    expect(mocks.oAuthFindUnique).toHaveBeenCalled();
+    expect(mocks.delete).toHaveBeenCalledWith({ where: { id: "failure-1" } });
+  });
+
+  it("client 已停用时自动重投直接丢弃且不发送", async () => {
+    mocks.findMany.mockResolvedValue([failure()]);
+    mocks.oAuthFindUnique.mockResolvedValue({
+      clientId: "smart.nihplod.cn",
+      name: "Advisor",
+      webhookUri: targetUrl,
+      isActive: false,
+    });
+
+    const delivered = await retryFailedStatusWebhooks();
+
+    expect(delivered).toBe(0);
+    expect(mocks.fetch).not.toHaveBeenCalled();
     expect(mocks.delete).toHaveBeenCalledWith({ where: { id: "failure-1" } });
   });
 
@@ -103,14 +122,36 @@ describe("status webhook retry target", () => {
     expect(mocks.fetch.mock.calls[0][0]).toBe(targetUrl);
   });
 
-  it("手动重投同样优先使用 targetUrl", async () => {
+  it("手动重投使用 targetUrl 前复核 client 仍启用", async () => {
     mocks.findUnique.mockResolvedValue(failure());
+    mocks.oAuthFindUnique.mockResolvedValue({
+      clientId: "smart.nihplod.cn",
+      name: "Advisor",
+      webhookUri: targetUrl,
+      isActive: true,
+    });
 
     const result = await retryStatusWebhookFailureById("failure-1");
 
     expect(result).toMatchObject({ ok: true, status: "delivered" });
     expect(mocks.fetch.mock.calls[0][0]).toBe(targetUrl);
-    expect(mocks.oAuthFindUnique).not.toHaveBeenCalled();
+    expect(mocks.oAuthFindUnique).toHaveBeenCalled();
+    expect(mocks.delete).toHaveBeenCalledWith({ where: { id: "failure-1" } });
+  });
+
+  it("client 已停用时手动重投直接丢弃且不发送", async () => {
+    mocks.findUnique.mockResolvedValue(failure());
+    mocks.oAuthFindUnique.mockResolvedValue({
+      clientId: "smart.nihplod.cn",
+      name: "Advisor",
+      webhookUri: targetUrl,
+      isActive: false,
+    });
+
+    const result = await retryStatusWebhookFailureById("failure-1");
+
+    expect(result).toMatchObject({ ok: true, status: "dropped" });
+    expect(mocks.fetch).not.toHaveBeenCalled();
     expect(mocks.delete).toHaveBeenCalledWith({ where: { id: "failure-1" } });
   });
 });

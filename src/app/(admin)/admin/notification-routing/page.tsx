@@ -784,7 +784,7 @@ function NotificationRoutingContent() {
           <div>
             <h2 className="text-sm font-semibold text-ink">最近 WeCom 队列（最近 8 条）</h2>
             <p className="mt-0.5 text-xs text-ink-muted">
-              仅展示最近入队/失败记录；成功即时发送请到「事务通知」与「告警历史」查看。
+              仅展示最近入队/失败记录；告警投递结果请到「告警历史」查看。
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">

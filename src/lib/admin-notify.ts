@@ -15,14 +15,16 @@ import { formatRedemptionToWecom, formatSpentApplicationToWecom } from "./wecom"
 import { sendWecomWithOutboxFallback } from "./wecom-notify";
 
 function notifyAfterResponse(task: () => Promise<void>): void {
-  const run = () => {
-    void task().catch((error) => apiConsole.warn("[AdminNotify] 企业微信通知异常:", error));
-  };
+  // 返回 Promise 让 Next.js after() 等待任务完成，避免响应后被运行时冻结截断
+  const run = () =>
+    task().catch((error) => {
+      apiConsole.warn("[AdminNotify] 企业微信通知异常:", error);
+    });
   try {
     after(run);
   } catch {
     // 非请求上下文（测试等）：直接 fire-and-forget
-    run();
+    void run();
   }
 }
 

@@ -6,6 +6,7 @@
  */
 import { createAuditLog } from "./audit";
 import { apiConsole } from "./logger";
+import { maskAuditText } from "./audit-sanitize";
 import type { WecomNotificationType } from "./wecom";
 
 export type NotificationDelivery = "sent" | "queued" | "failed" | "suppressed";
@@ -32,8 +33,8 @@ export async function recordAlertSent(input: RecordAlertSentInput): Promise<void
       ruleKey: input.ruleKey,
       type: input.type,
       ...(input.eventKey ? { eventKey: input.eventKey } : {}),
-      title: input.title,
-      lines: input.lines,
+      title: maskAuditText(input.title),
+      lines: input.lines.map((line) => maskAuditText(line)),
       delivery: input.delivery,
       ...(input.idempotencyKey ? { idempotencyKey: input.idempotencyKey } : {}),
       ...(input.targets && input.targets.length > 0 ? { targets: input.targets } : {}),
@@ -57,7 +58,12 @@ export function recordAlertDeliveryFailure(
     action: "alert_delivery_failed",
     targetType: "notification",
     targetId: ruleKey ?? undefined,
-    detail: { title, type, error: error ?? "unknown", ruleKey: ruleKey ?? null },
+    detail: {
+      title: maskAuditText(title),
+      type,
+      error: maskAuditText(error ?? "unknown"),
+      ruleKey: ruleKey ?? null,
+    },
     outcome: "FAILURE",
     source: "SYSTEM",
   }).catch((auditError) =>

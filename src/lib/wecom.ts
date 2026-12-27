@@ -9,7 +9,7 @@
  * 同一 webhook 配置多次时自动去重，避免重复推送。
  */
 import { apiConsole } from "@/lib/logger";
-import { maskPhone } from "@/lib/mask-phone";
+import { maskIdentifier, maskPhone } from "@/lib/mask-phone";
 import { SITE_URL } from "@/lib/site-url";
 
 interface WecomBotMessage {
@@ -284,6 +284,18 @@ function displayPhone(phone: string): string {
   return redactPiiEnabled() ? maskPhone(phone) : phone;
 }
 
+function displayContactInfo(contactInfo: string): string {
+  if (!redactPiiEnabled()) return contactInfo;
+  const email = /^([^\s@]+)@([^\s@]+)$/.exec(contactInfo);
+  if (email) {
+    const local = email[1];
+    return `${local.slice(0, Math.min(2, local.length))}***@${email[2]}`;
+  }
+  const compactPhone = contactInfo.replace(/[\s-]/g, "");
+  if (/^\+?\d{7,15}$/.test(compactPhone)) return maskPhone(compactPhone);
+  return maskIdentifier(contactInfo) ?? "";
+}
+
 /**
  * 格式化联系表单消息为 WeCom Markdown 格式
  */
@@ -338,7 +350,7 @@ export function formatBaComplaintToWecom(data: {
   const lines = [
     `> **举报编号**: ${escapeWecomMarkdown(data.id.slice(0, 8))}`,
     `> **违规渠道**: ${escapeWecomMarkdown(data.channel || "未填写")}`,
-    `> **联系方式**: ${escapeWecomMarkdown(data.contactInfo || "未填写")}`,
+    `> **联系方式**: ${escapeWecomMarkdown(data.contactInfo ? displayContactInfo(data.contactInfo) : "未填写")}`,
     `> **提交时间**: ${data.createdAt ? new Date(data.createdAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" }) : new Date().toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}`,
     "",
     `**摘要**: ${escapeWecomMarkdown(data.description.slice(0, 100))}`,

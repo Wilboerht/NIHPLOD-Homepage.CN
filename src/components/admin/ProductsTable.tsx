@@ -9,6 +9,7 @@ import { DataTable, Column, IconButton } from "@/components/admin";
 import { Badge, DotBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { Input } from "@/components/ui/Input";
 import { useToast } from "@/components/ui/Toast";
 import { AdminTooltip as Tooltip } from "@/components/admin/AdminTooltip";
 import { apiPost, apiPatch, apiDelete, ApiError } from "@/lib/api-client";
@@ -114,6 +115,7 @@ export function ProductsTable({
     name?: string;
     batch?: boolean;
   }>({ open: false });
+  const [deleteReason, setDeleteReason] = useState("");
   const [publishConfirm, setPublishConfirm] = useState<{
     open: boolean;
     id?: string;
@@ -177,14 +179,23 @@ export function ProductsTable({
   // 删除产品
   const handleDelete = async () => {
     const { id, batch } = deleteConfirm;
+    const reason = deleteReason.trim();
+    if (reason.length < 2) {
+      showError("请填写删除原因或工单号");
+      return;
+    }
     setActionLoading("delete");
     try {
       const runDelete = async () => {
         if (batch) {
-          await apiPost("/api/admin/products/batch", { ids: selectedIds, action: "delete" });
+          await apiPost("/api/admin/products/batch", {
+            ids: selectedIds,
+            action: "delete",
+            reason,
+          });
           selection.clear();
         } else if (id) {
-          await apiDelete(`/api/admin/products/${id}`);
+          await apiDelete(`/api/admin/products/${id}`, { reason });
         }
       };
       try {
@@ -205,6 +216,7 @@ export function ProductsTable({
         onRefresh();
       }
       setDeleteConfirm({ open: false });
+      setDeleteReason("");
     } catch (error) {
       showError(error instanceof ApiError ? error.message : "删除失败，请重试");
     } finally {
@@ -732,7 +744,10 @@ export function ProductsTable({
       {/* 删除确认对话框 */}
       <ConfirmDialog
         open={deleteConfirm.open}
-        onClose={() => setDeleteConfirm({ open: false })}
+        onClose={() => {
+          setDeleteConfirm({ open: false });
+          setDeleteReason("");
+        }}
         onConfirm={handleDelete}
         title={deleteConfirm.batch ? "批量删除产品" : "删除产品"}
         description={
@@ -742,8 +757,17 @@ export function ProductsTable({
         }
         type="danger"
         confirmText="删除"
+        confirmDisabled={deleteReason.trim().length < 2}
         loading={actionLoading === "delete"}
-      />
+      >
+        <Input
+          label="删除原因 / 工单号（必填）"
+          value={deleteReason}
+          onChange={(event) => setDeleteReason(event.target.value)}
+          maxLength={200}
+          placeholder="例如：产品下架停售 / OPS-20261227-01"
+        />
+      </ConfirmDialog>
       {totpModal}
     </div>
   );

@@ -6,7 +6,8 @@ import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { z } from "zod";
 import { apiConsole } from "@/lib/logger";
 import { hasAdminPermission } from "@/lib/admin-permissions";
-import { createAuditLog } from "@/lib/audit";
+import { createAuditLog, createAuditLogTx } from "@/lib/audit";
+import { adminAuditContext } from "@/lib/audit-context";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
@@ -578,6 +579,25 @@ export async function DELETE(
     if (!validateCUID(id)) return invalidIdResponse();
 
     const purge = request.nextUrl.searchParams.get("purge") === "1";
+    const bodyResult = await parseAdminBody(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsedBody = z
+      .object({ reason: z.string().trim().min(2, "请填写删除原因").max(200) })
+      .safeParse(bodyResult.data);
+    if (!parsedBody.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "REASON_REQUIRED",
+            message: parsedBody.error.issues[0]?.message || "请填写删除原因",
+          },
+        },
+        { status: 400 }
+      );
+    }
+    const reason = parsedBody.data.reason;
+
     const existing = await prisma.article.findUnique({
       where: { id },
       select: { id: true, title: true, slug: true, deletedAt: true },
@@ -599,9 +619,30 @@ export async function DELETE(
       );
     }
 
+    const auditInTx = async (tx: Prisma.TransactionClient) => {
+      await createAuditLogTx(tx, {
+        action: "delete_article",
+        targetType: "article",
+        targetId: id,
+        targetLabel: existing.title,
+        detail: {
+          title: existing.title,
+          slug: existing.slug,
+          softDelete: !purge,
+          purged: purge,
+          reason,
+        },
+        reason,
+        ...adminAuditContext(admin, request, { authMethod: "step_up" }),
+      });
+    };
     const result = purge
-      ? await purgeArticle(id)
-      : await softDeleteArticle(id, { editorId: admin.id, editorName: admin.name });
+      ? await purgeArticle(id, { inTransaction: auditInTx })
+      : await softDeleteArticle(
+          id,
+          { editorId: admin.id, editorName: admin.name },
+          { inTransaction: auditInTx }
+        );
     if (!result) {
       return NextResponse.json(
         { success: false, error: { code: "NOT_FOUND", message: "文章不存在" } },
@@ -610,20 +651,6 @@ export async function DELETE(
     }
 
     pushSearchEngines(["/journal", ...result.topicSlugs.map((slug) => journalTopicPath(slug))]);
-
-    createAuditLog({
-      action: "delete_article",
-      targetType: "article",
-      targetId: id,
-      detail: {
-        title: existing.title,
-        slug: existing.slug,
-        softDelete: !purge,
-        purged: purge,
-      },
-      adminId: admin.id,
-      request,
-    }).catch((error) => apiConsole.error("[AuditLog] 审计写入失败:", error));
 
     return NextResponse.json({
       success: true,

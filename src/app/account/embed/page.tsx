@@ -25,7 +25,7 @@ import { Suspense, useState, useEffect, useCallback } from "react";
 import { useSearchParams } from "next/navigation";
 import { deferInEffect } from "@/hooks/deferInEffect";
 import { levelDisplay } from "@/lib/membership";
-import { apiGet, apiPost, apiPut } from "@/lib/api-client";
+import { apiGet, apiPost, apiPut, ApiError } from "@/lib/api-client";
 import { AuthorizationsPanel } from "@/components/website/user-center/panels/AuthorizationsPanel";
 import { PointsMallPanel } from "@/components/website/user-center/panels/PointsMallPanel";
 import { ToastProvider } from "@/components/ui/Toast";
@@ -90,6 +90,7 @@ function EmbedAccountContent() {
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<Tab>(() => parseInitialTab(searchParams.get("tab")));
   const [error, setError] = useState("");
+  const [authRequired, setAuthRequired] = useState(false);
   const [nickname, setNickname] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveHint, setSaveHint] = useState("");
@@ -100,8 +101,16 @@ function EmbedAccountContent() {
       const data = await apiGet<{ user: UserProfile }>("/api/user/profile");
       setUser(data.user);
       setNickname(data.user.nickname || "");
-    } catch {
-      setError("请先登录");
+      setError("");
+      setAuthRequired(false);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) {
+        setError("请先登录");
+        setAuthRequired(true);
+      } else {
+        setError("加载用户信息失败，请稍后重试");
+        setAuthRequired(false);
+      }
     } finally {
       setLoading(false);
     }
@@ -163,7 +172,7 @@ function EmbedAccountContent() {
       // 通知父窗口用户已登出
       postToParent({ type: "NIHPLOD_SSO_LOGOUT" });
     } catch {
-      // 登出失败保持现状，不通知父窗口
+      setError("退出登录失败，请稍后重试");
     } finally {
       setLoggingOut(false);
     }
@@ -174,7 +183,27 @@ function EmbedAccountContent() {
   }
 
   if (!user) {
-    const loginHref = `/login?return_to=${encodeURIComponent("/account/embed")}`;
+    const query = searchParams.toString();
+    const returnTo = `/account/embed${query ? `?${query}` : ""}`;
+    const loginHref = `/login?return_to=${encodeURIComponent(returnTo)}`;
+    if (!authRequired) {
+      return (
+        <div className="p-8 text-center">
+          <p className="text-sm text-red-500">{error || "加载失败"}</p>
+          <button
+            type="button"
+            onClick={() => {
+              setLoading(true);
+              setError("");
+              void fetchProfile();
+            }}
+            className="mt-3 rounded-lg border border-gray-300 px-4 py-1.5 text-sm text-gray-700 hover:bg-gray-50"
+          >
+            重试
+          </button>
+        </div>
+      );
+    }
     return (
       <div className="p-8 text-center">
         <p className="text-sm text-gray-500">{error || "请先登录"}</p>

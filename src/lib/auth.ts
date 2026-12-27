@@ -33,7 +33,7 @@ const verifiedAdminIds = new WeakMap<NextRequest, string>();
 /**
  * 检查管理员账号是否有效
  */
-function isAdminActive(status: AdminStatus, deletedAt: Date | null): boolean {
+export function isAdminActive(status: AdminStatus, deletedAt: Date | null): boolean {
   return status === "ACTIVE" && deletedAt === null;
 }
 
@@ -41,7 +41,7 @@ function isAdminActive(status: AdminStatus, deletedAt: Date | null): boolean {
  * 会话版本是否仍然有效。
  * 兼容本次上线前签发的旧 token（无 ver 视为 0）。
  */
-function isAdminSessionCurrent(
+export function isAdminSessionCurrent(
   payload: AdminJWTPayload,
   currentVersion: number | null | undefined
 ): boolean {

@@ -81,6 +81,16 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         { status: 403 }
       );
     }
+    // 密码重置可直接接管用户账号，与手机号换绑/合并同级，仅允许 owner 直接执行
+    if (admin.role !== "owner") {
+      return NextResponse.json(
+        {
+          success: false,
+          error: { code: "OWNER_ONLY", message: "重置用户密码仅限主管理员执行" },
+        },
+        { status: 403 }
+      );
+    }
 
     const rateLimitResponse = await checkAdminRateLimit(request, "user:reset-password");
     if (rateLimitResponse) return rateLimitResponse;
@@ -143,7 +153,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       actorEmail: admin.email,
       actorName: admin.name,
       actorRole: admin.role,
-      authMethod: "session",
+      authMethod: "step_up",
+      sessionJti: admin.jti ?? null,
       adminId: admin.id,
       request,
     });

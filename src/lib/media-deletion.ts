@@ -5,8 +5,8 @@ import { deleteUploadedFile } from "@/lib/upload";
 import { deleteSupportChatImageObject } from "@/lib/support-chat-media";
 import { notifyWithCooldown } from "@/lib/alert-notify";
 
-export function mediaDeletionData(objectKey: string) {
-  return { objectKey, nextRetryAt: new Date() };
+export function mediaDeletionData(objectKey: string, delayMs = 0) {
+  return { objectKey, nextRetryAt: new Date(Date.now() + Math.max(0, delayMs)) };
 }
 
 /** 归一化存储路径，用于判断头像引用（兼容 /uploads 相对路径与完整 URL） */
@@ -78,7 +78,23 @@ export async function processMediaDeletionTasks(limit = 50): Promise<number> {
         { url: task.objectKey },
         { derivedUrls: { has: task.objectKey } },
       ] as const;
-      const [productImage, articleAsset, articleUsage] = await Promise.all([
+      const storagePath = storagePathOf(task.objectKey);
+      let absoluteCoverUrl: string | null = null;
+      if (process.env.NEXT_PUBLIC_APP_URL) {
+        try {
+          absoluteCoverUrl = new URL(storagePath, process.env.NEXT_PUBLIC_APP_URL).href;
+        } catch {
+          absoluteCoverUrl = null;
+        }
+      }
+      const coverCandidates = Array.from(
+        new Set(
+          [task.objectKey, storagePath, absoluteCoverUrl].filter((value): value is string =>
+            Boolean(value)
+          )
+        )
+      );
+      const [productImage, articleAsset, articleUsage, collectionCover] = await Promise.all([
         prisma.image.findFirst({ where: { OR: [...referenceOr] }, select: { id: true } }),
         prisma.articleMediaAsset.findFirst({
           where: { OR: [...referenceOr] },
@@ -88,6 +104,12 @@ export async function processMediaDeletionTasks(limit = 50): Promise<number> {
           where: { asset: { OR: [...referenceOr] } },
           select: { assetId: true },
         }),
+        typeof prisma.articleCollection?.findFirst === "function"
+          ? prisma.articleCollection.findFirst({
+              where: { coverImage: { in: coverCandidates } },
+              select: { id: true },
+            })
+          : Promise.resolve(null),
       ]);
       // 头像对象：仍有用户头像引用同一路径（相对/绝对、CDN 别名）时放弃删除，
       // 避免账户合并、管理员复用同一 URL 等场景误删仍在展示的头像。
@@ -99,7 +121,7 @@ export async function processMediaDeletionTasks(limit = 50): Promise<number> {
         });
         avatarReferenced = Boolean(user);
       }
-      if (productImage || articleAsset || articleUsage || avatarReferenced) {
+      if (productImage || articleAsset || articleUsage || collectionCover || avatarReferenced) {
         await prisma.mediaDeletionTask.delete({ where: { id: task.id } });
         continue;
       }
@@ -140,11 +162,27 @@ export async function processMediaDeletionTasks(limit = 50): Promise<number> {
 
 export async function enqueueMediaDeletions(
   tx: Prisma.TransactionClient,
-  objectKeys: string[]
+  objectKeys: string[],
+  options: { delayMs?: number } = {}
 ): Promise<void> {
   const unique = [...new Set(objectKeys.filter(Boolean))];
   if (unique.length === 0) return;
+  const delayMs = options.delayMs ?? 0;
+  const rows = unique.map((objectKey) => mediaDeletionData(objectKey, delayMs));
   await tx.mediaDeletionTask.createMany({
-    data: unique.map(mediaDeletionData),
+    data: rows,
+    skipDuplicates: true,
   });
+  // 已存在任务时 skipDuplicates 会忽略新请求：复活已耗尽重试的死任务，
+  // 并把更晚的延迟任务提前到本次请求的到期时间（如从 365 天提前为立即删除）。
+  if (typeof tx.mediaDeletionTask.updateMany === "function" && rows.length > 0) {
+    const nextRetryAt = rows[0].nextRetryAt;
+    await tx.mediaDeletionTask.updateMany({
+      where: {
+        objectKey: { in: unique },
+        OR: [{ attempts: { gte: 8 } }, { nextRetryAt: { gt: nextRetryAt } }],
+      },
+      data: { attempts: 0, lastError: null, nextRetryAt },
+    });
+  }
 }

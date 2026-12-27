@@ -6,7 +6,7 @@ import { requireAdminStepUp } from "@/lib/admin-totp";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
-import { createAuditLogStrict } from "@/lib/audit";
+import { createAuditLog, createAuditLogStrict } from "@/lib/audit";
 import { adminAuditContext } from "@/lib/audit-context";
 import { isValidEmailAddress, normalizeEmailAddress, splitEmailList } from "@/lib/email/address";
 import { sanitizeEmailComposeHtml } from "@/lib/html-sanitize";
@@ -14,6 +14,7 @@ import { sendEmailMessage, type OutgoingAttachment } from "@/lib/email/smtp-send
 import {
   cancelQueuedEmailSendJob,
   enqueueEmailSendJob,
+  notifyEmailSendIncident,
   processEmailSendJobs,
 } from "@/lib/email/send-queue";
 import { canAccessEmailAccount } from "@/lib/email/access";
@@ -233,24 +234,65 @@ export async function POST(request: NextRequest) {
     });
 
     success = true;
-    await createAuditLogStrict({
-      action: "email_send",
-      targetType: "email_message",
-      targetId: result.messageId || inReplyToId || "email-sent",
-      targetLabel: subject.slice(0, 200),
-      detail: {
-        account: normalizeEmailAddress(account.address),
-        to: to.length,
-        cc: cc.length,
-        bcc: bcc.length,
-        attachments: attachments.length,
-        persisted: result.persisted !== false,
-        ...(result.rejectedRecipients && result.rejectedRecipients.length > 0
-          ? { rejectedRecipients: result.rejectedRecipients }
-          : {}),
-      },
-      ...adminAuditContext(admin, request),
-    });
+    let auditWarning: string | null = null;
+    let deliveryWarning: string | null = null;
+    const directRejected = result.rejectedRecipients ?? [];
+    const directUnpersisted = result.persisted === false;
+    if (directRejected.length > 0 || directUnpersisted) {
+      deliveryWarning = directUnpersisted
+        ? "SMTP 已接收邮件，但本地已发送记录写入失败，请联系管理员核查"
+        : `部分收件人被 SMTP 拒绝：${directRejected.join(", ")}`;
+      await notifyEmailSendIncident({
+        jobId: `direct:${result.internetMessageId ?? result.messageId ?? Date.now()}`,
+        account: account.address,
+        subject,
+        kind: directUnpersisted ? "unpersisted" : "partial",
+        error: deliveryWarning,
+      }).catch((alertError) => {
+        apiConsole.warn("[AdminEmail] 直接发送异常告警失败:", alertError);
+      });
+    }
+    try {
+      await createAuditLogStrict({
+        action: "email_send",
+        targetType: "email_message",
+        targetId: result.messageId || inReplyToId || "email-sent",
+        targetLabel: subject.slice(0, 200),
+        detail: {
+          account: normalizeEmailAddress(account.address),
+          to: to.length,
+          cc: cc.length,
+          bcc: bcc.length,
+          attachments: attachments.length,
+          persisted: result.persisted !== false,
+          ...(result.rejectedRecipients && result.rejectedRecipients.length > 0
+            ? { rejectedRecipients: result.rejectedRecipients }
+            : {}),
+        },
+        ...adminAuditContext(admin, request),
+      });
+    } catch (auditError) {
+      // 邮件已被 SMTP 接受，不能再返回失败诱导管理员重试导致重复发信
+      apiConsole.error("[AdminEmail] 邮件已发送但审计写入失败:", auditError);
+      auditWarning = "邮件已发送，但审计日志写入失败，请联系管理员核查";
+      await createAuditLog({
+        action: "email_send",
+        targetType: "email_message",
+        targetId: result.messageId || inReplyToId || "email-sent",
+        targetLabel: subject.slice(0, 200),
+        outcome: "SUCCESS",
+        detail: {
+          account: normalizeEmailAddress(account.address),
+          to: to.length,
+          cc: cc.length,
+          bcc: bcc.length,
+          attachments: attachments.length,
+          persisted: result.persisted !== false,
+          auditFallback: true,
+        },
+        ...adminAuditContext(admin, request),
+      }).catch(() => undefined);
+    }
 
     if (draftId) {
       await consumeEmailDraft(draftId, admin).catch((error) => {
@@ -265,9 +307,10 @@ export async function POST(request: NextRequest) {
           queued: false,
           messageId: result.messageId || null,
           internetMessageId: result.internetMessageId,
-          ...(result.rejectedRecipients && result.rejectedRecipients.length > 0
-            ? { rejectedRecipients: result.rejectedRecipients }
+          ...([auditWarning, deliveryWarning].filter(Boolean).length > 0
+            ? { warning: [auditWarning, deliveryWarning].filter(Boolean).join("；") }
             : {}),
+          ...(directRejected.length > 0 ? { rejectedRecipients: directRejected } : {}),
         },
       },
       { headers: NO_STORE_HEADERS }

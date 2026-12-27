@@ -156,6 +156,8 @@ export const ProductSchema = z
     advisorAiEnabled: z.boolean().default(false),
     // GEO FAQ 数据
     geoFaqs: GeoFaqsSchema.optional().nullable(),
+    /** 编辑保存时的乐观锁版本（创建时可省略） */
+    expectedUpdatedAt: z.string().datetime().optional(),
   })
   .superRefine((data, ctx) => {
     const seen = new Map<string, number>();

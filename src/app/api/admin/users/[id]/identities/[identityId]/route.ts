@@ -18,6 +18,10 @@ import { WECHAT_PLACEHOLDER_PHONE_PREFIX } from "@/types/auth";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { requireAdminStepUp } from "@/lib/admin-totp";
 import { enqueueSecurityActionNotification } from "@/lib/security-notify";
+import {
+  enqueueBackchannelLogoutForActiveSessions,
+  scheduleBackchannelRedelivery,
+} from "@/lib/backchannel-logout";
 
 export const dynamic = "force-dynamic";
 
@@ -61,7 +65,15 @@ export async function DELETE(
 
     const identity = await prisma.externalIdentity.findUnique({
       where: { id: identityId },
-      select: { id: true, userId: true, provider: true, subjectId: true, unionId: true },
+      select: {
+        id: true,
+        userId: true,
+        provider: true,
+        subjectId: true,
+        unionId: true,
+        identityNamespace: true,
+        metadata: true,
+      },
     });
     if (!identity || identity.userId !== id) {
       return NextResponse.json(
@@ -121,6 +133,12 @@ export async function DELETE(
         subjectId: identity.subjectId,
         reason: parsed.data.reason,
       },
+      actorType: "ADMIN",
+      actorEmail: admin.email,
+      actorName: admin.name,
+      actorRole: admin.role,
+      authMethod: "step_up",
+      sessionJti: admin.jti ?? null,
       adminId: admin.id,
       request,
     });
@@ -134,7 +152,14 @@ export async function DELETE(
       );
     }
 
-    // 事务：删除身份 + 清理失去身份支撑的微信旧列（双写一致性）。
+    const metadata = (identity.metadata ?? null) as { mpClientId?: string | null } | null;
+    const mpClientId =
+      identity.provider === "wechat_miniprogram"
+        ? identity.identityNamespace || metadata?.mpClientId || null
+        : null;
+    const revocationStartedAt = new Date();
+
+    // 事务：删除身份 + 撤销由该身份派生的会话/令牌 + 清理失去身份支撑的微信旧列。
     // 若不清旧列，微信开放平台/服务号回调仅按旧列查找用户，会绕过解绑直接登录并重建身份。
     const clearedLegacy = await prisma.$transaction(async (tx) => {
       try {
@@ -144,6 +169,20 @@ export async function DELETE(
           throw new Error("IDENTITY_GONE");
         }
         throw error;
+      }
+
+      if (mpClientId) {
+        await tx.oAuthSession.updateMany({
+          where: { userId: id, clientId: mpClientId, revokedAt: null },
+          data: { revokedAt: revocationStartedAt },
+        });
+        await tx.refreshToken.updateMany({
+          where: { userId: id, clientId: mpClientId, revokedAt: null },
+          data: { revokedAt: revocationStartedAt, revokedReason: "admin_identity_unbind" },
+        });
+        await tx.oAuthAuthorizationCode.deleteMany({
+          where: { userId: id, clientId: mpClientId, used: false },
+        });
       }
 
       const cleared: { wechatOpenId?: true; wechatUnionId?: true } = {};
@@ -188,7 +227,22 @@ export async function DELETE(
       provider: identity.provider,
       subjectId: identity.subjectId,
       clearedLegacy,
+      revokedClientId: mpClientId,
     });
+
+    if (mpClientId) {
+      try {
+        await enqueueBackchannelLogoutForActiveSessions({
+          userId: id,
+          clientId: mpClientId,
+          omitSid: true,
+          revokedSince: revocationStartedAt,
+        });
+        scheduleBackchannelRedelivery();
+      } catch (error) {
+        apiConsole.warn("[AdminIdentityUnbind] Backchannel Logout 入队失败:", error);
+      }
+    }
 
     await enqueueSecurityActionNotification({
       userId: id,

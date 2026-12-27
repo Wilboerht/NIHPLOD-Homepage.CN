@@ -25,6 +25,9 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       rateLimitKey: "user:identity-bind",
     });
     if (!access.ok) return access.response;
+    if (access.admin.role !== "owner") {
+      return supportError("OWNER_ONLY", "绑定外部身份仅限主管理员执行", 403);
+    }
     const { id } = await params;
     if (!validateCUID(id)) return invalidIdResponse();
     const parsed = schema.safeParse(await readJsonBodyCappedOrNull(request));
@@ -70,6 +73,27 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       const writesLegacyWechatOpenId =
         input.provider === "wechat_open" || input.provider === "wechat_mp";
       const isWechatProvider = input.provider.startsWith("wechat");
+      if (isWechatProvider && input.unionId) {
+        // 与微信首登/绑定使用同一把 UnionID 锁，确保“一个 UnionID 只归属一个账户”
+        if (typeof tx.$queryRaw === "function") {
+          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('wechat_binding'), hashtext(${`union:${input.unionId}`}))`;
+        }
+        const [unionIdentity, legacyUnionUser] = await Promise.all([
+          typeof tx.externalIdentity.findFirst === "function"
+            ? tx.externalIdentity.findFirst({
+                where: { unionId: input.unionId, userId: { not: id } },
+                select: { id: true },
+              })
+            : Promise.resolve(null),
+          typeof tx.user.findFirst === "function"
+            ? tx.user.findFirst({
+                where: { wechatUnionId: input.unionId, id: { not: id } },
+                select: { id: true },
+              })
+            : Promise.resolve(null),
+        ]);
+        if (unionIdentity || legacyUnionUser) throw new Error("UNION_ID_OCCUPIED");
+      }
       if (writesLegacyWechatOpenId && user.wechatOpenId && user.wechatOpenId !== input.subjectId) {
         throw new Error("LEGACY_IDENTITY_CONFLICT");
       }
@@ -147,6 +171,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
           409,
         ],
         UNION_ID_CONFLICT: ["UNION_ID_CONFLICT", "UnionID 与账户现有值不一致", 409],
+        UNION_ID_OCCUPIED: ["UNION_ID_OCCUPIED", "该 UnionID 已归属其他账户", 409],
       };
       const matched = responses[error.message];
       if (matched) return supportError(...matched);

@@ -46,6 +46,7 @@ export async function GET(request: NextRequest) {
     const canReadWebhooks = hasAdminPermission(admin, "webhooks:read");
     const canReadCron = hasAdminPermission(admin, "cron:read");
     const canReadEmail = hasAdminPermission(admin, "email:read");
+    const canReadNotifications = hasAdminPermission(admin, "notifications:read");
     const emailAccountRoleScope =
       admin.role === "owner" ? {} : { allowedRoles: { has: admin.role } };
     const now = new Date();
@@ -67,6 +68,9 @@ export async function GET(request: NextRequest) {
       cronFailures,
       emailUnread,
       emailSyncFailures,
+      notificationDead,
+      notificationStale,
+      emailSendFailures,
     ] = await Promise.all([
       canReadMessages ? prisma.contactMessage.count({ where: { read: false } }) : 0,
       canReadSupport
@@ -138,13 +142,33 @@ export async function GET(request: NextRequest) {
             where: { AND: [getEmailSyncAlertWhere(now), emailAccountRoleScope] },
           })
         : 0,
+      canReadNotifications ? prisma.notificationOutbox.count({ where: { status: "DEAD" } }) : 0,
+      canReadNotifications
+        ? prisma.notificationOutbox.count({
+            where: {
+              status: { in: ["PENDING", "SENDING"] },
+              createdAt: { lt: new Date(now.getTime() - 30 * 60 * 1000) },
+              nextAttemptAt: { lte: now },
+            },
+          })
+        : 0,
+      canReadEmail
+        ? prisma.emailSendJob.count({
+            where: {
+              status: { in: ["FAILED", "PARTIAL", "SENT_UNPERSISTED"] },
+              account: emailAccountRoleScope,
+            },
+          })
+        : 0,
     ]);
 
     const systemAlerts = buildSystemAlerts({
       failedAccountDeletions: canReadDeletionFailures ? accountDeletions : undefined,
+      notificationFailures: canReadNotifications ? notificationDead + notificationStale : undefined,
       webhookFailures,
       cronFailures24h: cronFailures,
       pendingApprovalsExpiringSoon: approvalsExpiringSoon,
+      emailSendFailures,
       emailSyncFailures,
     });
     // 忽略只影响当前管理员自己的提醒；计数继续增长时重新出现。

@@ -27,6 +27,7 @@ import { logAuthEvent } from "@/lib/auth-logger";
 import { apiConsole } from "@/lib/logger";
 import {
   getDeletionStatus,
+  getDeletionWarnings,
   submitDeletionRequest,
   cancelDeletionRequest,
 } from "@/lib/account-deletion-requests";
@@ -42,7 +43,8 @@ const requestSchema = z.object({
 export const GET = withUserAuth(async (_request: NextRequest, payload) => {
   try {
     const request = await getDeletionStatus(payload.id);
-    return NextResponse.json({ success: true, data: { request } });
+    const warnings = request ? await getDeletionWarnings(payload.id) : [];
+    return NextResponse.json({ success: true, data: { request, warnings } });
   } catch (error) {
     apiConsole.error("[AccountDeletion] 查询异常:", error);
     return NextResponse.json(

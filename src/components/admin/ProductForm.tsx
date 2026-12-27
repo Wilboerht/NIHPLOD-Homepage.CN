@@ -91,6 +91,7 @@ interface Category {
 // 产品数据（编辑时）
 interface ProductData extends FormData {
   id: string;
+  updatedAt: string;
 }
 
 interface ProductFormProps {
@@ -503,6 +504,7 @@ export function ProductForm({ mode, initialData, categories }: ProductFormProps)
         ingredients: formData.ingredients || null,
         usage: formData.usage || null,
         published: publish,
+        ...(mode === "edit" && initialData ? { expectedUpdatedAt: initialData.updatedAt } : {}),
       };
 
       const submitProduct = () =>

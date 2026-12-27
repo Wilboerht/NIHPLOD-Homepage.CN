@@ -119,7 +119,6 @@ export function sanitizeAdvisorProductCards(
     const price = text(item.price, 40);
     if (!name || !category || !price) continue;
     const image = imageUrl(item.image);
-    if (!image) continue;
     seen.add(id);
     items.push({
       id,
@@ -127,7 +126,7 @@ export function sanitizeAdvisorProductCards(
       category,
       price,
       ...(item.capacity ? { capacity: text(item.capacity, 60) } : {}),
-      image,
+      ...(image ? { image } : {}),
       benefits: stringList(item.benefits, 4, 60),
       keyIngredients: stringList(item.keyIngredients, 5, 60),
       ...(item.description ? { description: text(item.description, 220) } : {}),

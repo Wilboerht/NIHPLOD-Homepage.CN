@@ -6,7 +6,8 @@ import { verifyAuth, checkAdminRateLimit } from "@/lib/auth";
 import { z } from "zod";
 import { apiConsole } from "@/lib/logger";
 import { validateCUID, invalidIdResponse } from "@/lib/validation";
-import { createAuditLog } from "@/lib/audit";
+import { createAuditLog, createAuditLogTx } from "@/lib/audit";
+import { adminAuditContext } from "@/lib/audit-context";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { hasAdminPermission } from "@/lib/admin-permissions";
 import { requireAdminStepUp } from "@/lib/admin-totp";
@@ -251,7 +252,26 @@ export async function DELETE(
       return invalidIdResponse();
     }
 
-    // 使用事务原子性检查并删除
+    const bodyResult = await parseAdminJsonBody(request);
+    if (!bodyResult.ok) return bodyResult.response;
+    const parsedBody = z
+      .object({ reason: z.string().trim().min(2, "请填写删除原因").max(200) })
+      .safeParse(bodyResult.data);
+    if (!parsedBody.success) {
+      return NextResponse.json(
+        {
+          success: false,
+          error: {
+            code: "REASON_REQUIRED",
+            message: parsedBody.error.issues[0]?.message || "请填写删除原因",
+          },
+        },
+        { status: 400 }
+      );
+    }
+    const reason = parsedBody.data.reason;
+
+    // 使用事务原子性检查、删除并写入强审计
     try {
       await prisma.$transaction(async (tx) => {
         const existing = await tx.category.findUnique({
@@ -272,6 +292,15 @@ export async function DELETE(
         }
 
         await tx.category.delete({ where: { id } });
+        await createAuditLogTx(tx, {
+          action: "delete_category",
+          targetType: "category",
+          targetId: id,
+          targetLabel: existing.name,
+          detail: { name: existing.name, slug: existing.slug, reason },
+          reason,
+          ...adminAuditContext(admin, request, { authMethod: "step_up" }),
+        });
       });
     } catch (error: unknown) {
       if (error instanceof Error) {
@@ -307,15 +336,6 @@ export async function DELETE(
     revalidatePath("/guide");
     revalidatePath("/sitemap.xml");
     pushSearchEngines(["/products"]);
-
-    createAuditLog({
-      action: "delete_category",
-      targetType: "category",
-      targetId: id,
-      detail: {},
-      adminId: admin.id,
-      request,
-    }).catch((error) => apiConsole.error("[AuditLog] 审计写入失败:", error));
 
     return NextResponse.json({
       success: true,

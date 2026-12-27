@@ -36,11 +36,11 @@ export function SecurityCenterPanel() {
       </div>
 
       {/* 分段标签 */}
-      <div className="flex-shrink-0 px-6 pt-4 md:px-16">
+      <div className="flex-shrink-0 overflow-x-auto px-6 pt-4 md:px-16">
         <div
           role="tablist"
           aria-label="安全中心分段"
-          className="inline-flex rounded-full border border-stone-200 bg-white/40 p-1"
+          className="inline-flex w-max whitespace-nowrap rounded-full border border-stone-200 bg-white/40 p-1"
         >
           {SECURITY_SECTIONS.map((section) => (
             <button
@@ -49,7 +49,7 @@ export function SecurityCenterPanel() {
               role="tab"
               aria-selected={securitySection === section}
               onClick={() => setSecuritySection(section)}
-              className={`rounded-full px-4 py-2 text-xs transition-colors active:opacity-70 ${
+              className={`shrink-0 rounded-full px-3.5 py-2 text-xs transition-colors active:opacity-70 sm:px-4 ${
                 securitySection === section
                   ? "bg-brand-primary/10 font-medium text-brand-primary"
                   : "text-stone-500 hover:text-stone-800"

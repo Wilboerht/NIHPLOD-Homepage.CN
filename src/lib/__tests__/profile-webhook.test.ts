@@ -113,7 +113,15 @@ describe("profile-webhook", () => {
     await sendProfileUpdateWebhook("user-1", PROFILE);
 
     expect(mockSignProfileEventToken).toHaveBeenCalledWith(
-      expect.objectContaining({ aud: "mini-client", profile: PROFILE })
+      expect.objectContaining({
+        aud: "mini-client",
+        event_at: expect.any(Number),
+        profile: {
+          nickname: PROFILE.nickname,
+          avatar: PROFILE.avatar,
+          gender: PROFILE.gender,
+        },
+      })
     );
     expect(globalFetch).toHaveBeenCalledTimes(1);
   });
@@ -154,6 +162,7 @@ describe("profile-webhook", () => {
         aud: "client-a",
         events: { [PROFILE_UPDATE_EVENT_URI]: {} },
         jti: expect.any(String),
+        event_at: expect.any(Number),
         profile: PROFILE,
       })
     );
@@ -194,9 +203,6 @@ describe("profile-webhook", () => {
     expect(mockSignProfileEventToken).toHaveBeenCalledWith(
       expect.objectContaining({
         profile: {
-          nickname: null,
-          avatar: null,
-          gender: null,
           birthday: "1990-01-01T00:00:00.000Z",
         },
       })
@@ -214,7 +220,7 @@ describe("profile-webhook", () => {
 
     expect(mockSignProfileEventToken).toHaveBeenCalledWith(
       expect.objectContaining({
-        profile: { nickname: null, avatar: null, gender: null, birthday: null },
+        profile: {},
         membership: { level: "GOLD", totalSpent: 1000 },
       })
     );
@@ -235,8 +241,8 @@ describe("profile-webhook", () => {
       nickname: PROFILE.nickname,
       avatar: PROFILE.avatar,
       gender: PROFILE.gender,
-      birthday: null,
     });
+    expect(callArg.profile).not.toHaveProperty("birthday");
   });
 
   it("RP 返回非 2xx 时应重试、记录失败审计并落库补偿队列", async () => {
@@ -249,7 +255,7 @@ describe("profile-webhook", () => {
     mockSignProfileEventToken.mockResolvedValue("event-token-jwt");
     globalFetch.mockResolvedValue({ ok: false, status: 500 });
 
-    await sendProfileUpdateWebhook("user-1", PROFILE);
+    await sendProfileUpdateWebhook("user-1", PROFILE, undefined, { eventId: "profile-event-1" });
 
     // 非 2xx 视为投递失败：初次 + 1 次重试
     expect(globalFetch).toHaveBeenCalledTimes(2);
@@ -266,11 +272,13 @@ describe("profile-webhook", () => {
     expect(mockFailureCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
+          eventKey: "profile_update:profile-event-1:client-a",
           userId: "user-1",
           clientId: "client-a",
           targetUrl: "https://a.example.com/webhook",
           payload: {
             event: "profile_update",
+            event_at: expect.any(Number),
             profile: PROFILE,
             lastError: "http_500_after_retry",
           },
@@ -333,14 +341,21 @@ describe("profile-webhook", () => {
 
     // 事件 token 载荷携带 membership
     expect(mockSignProfileEventToken).toHaveBeenCalledWith(
-      expect.objectContaining({ sub: "user-1", aud: "client-a", profile: PROFILE, membership })
+      expect.objectContaining({
+        sub: "user-1",
+        aud: "client-a",
+        event_at: expect.any(Number),
+        profile: PROFILE,
+        membership,
+      })
     );
-    // 失败落库 payload 补存 membership，供 cron 重投时读回
+    // 失败落库 payload 补存 membership 与 event_at，供 cron 重投时读回
     expect(mockFailureCreate).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
           payload: {
             event: "profile_update",
+            event_at: expect.any(Number),
             profile: PROFILE,
             membership,
             lastError: "http_500_after_retry",
@@ -369,6 +384,7 @@ describe("profile-webhook", () => {
         data: expect.objectContaining({
           payload: {
             event: "profile_update",
+            event_at: expect.any(Number),
             profile: PROFILE,
             lastError: "http_500_after_retry",
           },

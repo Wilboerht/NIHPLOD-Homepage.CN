@@ -13,6 +13,11 @@ import {
   validateFolder,
 } from "@/lib/upload";
 import { registerArticleMediaAsset } from "@/lib/article-media-assets";
+import { prisma } from "@/lib/prisma";
+import { enqueueMediaDeletions } from "@/lib/media-deletion";
+
+/** 产品图片上传后若未随产品保存，24 小时后由媒体删除队列自动清理（仍需引用检查保护） */
+const PRODUCT_UPLOAD_ORPHAN_GRACE_MS = 24 * 60 * 60 * 1000;
 
 // POST /api/upload - 上传图片
 // 强制动态渲染，禁止静态预渲染
@@ -201,6 +206,25 @@ export async function POST(request: NextRequest) {
         derivedUrls: imageResult.thumbnailUrl ? [imageResult.thumbnailUrl] : [],
         createdBy: admin.id,
       });
+    }
+
+    // 产品图片上传发生在保存产品之前：先登记延迟孤儿删除任务，
+    // 若随产品成功保存，媒体删除队列执行时会因 Image 引用而放弃删除；
+    // 若保存失败或放弃编辑，宽限期满后自动清理原图与缩略图，避免永久孤儿。
+    // 仅限 products 目录，避免误删可能被其他内容复用的通用 images 文件。
+    if (folder === "products" && mimeType !== "application/pdf") {
+      const imageResult = result as { url: string; thumbnailUrl?: string };
+      try {
+        await prisma.$transaction((tx) =>
+          enqueueMediaDeletions(
+            tx,
+            [imageResult.url, ...(imageResult.thumbnailUrl ? [imageResult.thumbnailUrl] : [])],
+            { delayMs: PRODUCT_UPLOAD_ORPHAN_GRACE_MS }
+          )
+        );
+      } catch (error) {
+        apiConsole.error("[Upload] 登记产品图片延迟孤儿清理任务失败:", error);
+      }
     }
 
     return NextResponse.json({

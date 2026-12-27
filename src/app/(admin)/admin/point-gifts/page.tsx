@@ -209,6 +209,7 @@ function AdminPointGiftsContent() {
   const [cancelTarget, setCancelTarget] = useState<RedemptionItem | null>(null);
   const [cancelNote, setCancelNote] = useState("");
   const [cancelling, setCancelling] = useState(false);
+  const [cumulativeApprovalIds, setCumulativeApprovalIds] = useState<Set<string>>(() => new Set());
   const [timelineId, setTimelineId] = useState<string | null>(null);
 
   const {
@@ -593,6 +594,12 @@ function AdminPointGiftsContent() {
       setCancelNote("");
       refreshRedemptionsAfterMutation(true);
     } catch (e) {
+      if (e instanceof ApiError && e.code === "APPROVAL_REQUIRED") {
+        const targetId = cancelTarget.id;
+        setCumulativeApprovalIds((prev) => new Set(prev).add(targetId));
+        setCancelTarget(null);
+        setCancelNote("");
+      }
       showError(e instanceof ApiError ? e.message : "取消失败");
     } finally {
       setCancelling(false);
@@ -864,7 +871,8 @@ function AdminPointGiftsContent() {
             ))}
           {!isOwnerActor &&
             canRequestApproval &&
-            redemption.points >= APPROVAL_THRESHOLDS.redemptionCancel && (
+            (redemption.points >= APPROVAL_THRESHOLDS.redemptionCancel ||
+              cumulativeApprovalIds.has(redemption.id)) && (
               <ApprovalRequestAction
                 policyKey="redemption.cancel"
                 initialValues={{ redemptionId: redemption.id }}
@@ -874,8 +882,10 @@ function AdminPointGiftsContent() {
               />
             )}
           {canCancelRedemption &&
-            (isOwnerActor || redemption.points < APPROVAL_THRESHOLDS.redemptionCancel) && (
-              <AdminTooltip content="取消退分">
+            (isOwnerActor ||
+              (redemption.points < APPROVAL_THRESHOLDS.redemptionCancel &&
+                !cumulativeApprovalIds.has(redemption.id))) && (
+              <AdminTooltip content="取消退款">
                 <IconButton
                   label={`取消 ${redemption.productName} 并退还积分`}
                   variant="danger"
@@ -889,7 +899,7 @@ function AdminPointGiftsContent() {
             <span className="px-1 text-xs text-ink-muted">只读</span>
           )}
         </>
-      ) : redemption.status === "FULFILLED" ? (
+      ) : redemption.status === "FULFILLED" || redemption.status === "COMPLETED" ? (
         canFulfill ? (
           <AdminTooltip content={redemption.waybillNo ? "修改运单号" : "补录运单号"}>
             <IconButton

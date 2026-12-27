@@ -24,7 +24,7 @@ export function AuthFieldError({ id, message }: { id?: string; message?: string 
           animate={{ opacity: 1, y: 0 }}
           exit={reduceMotion ? undefined : { opacity: 0 }}
           transition={{ duration: 0.18 }}
-          className="mt-1.5 text-xs tracking-wide text-red-500/90"
+          className="mt-1.5 text-xs leading-5 text-status-danger-fg"
         >
           {message}
         </m.p>

@@ -37,18 +37,23 @@ interface AuthorizationsPanelProps {
 export function AuthorizationsPanel({ onRevoked, hideTitle, embedded }: AuthorizationsPanelProps) {
   const [sessions, setSessions] = useState<OAuthSession[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [revoking, setRevoking] = useState<string | null>(null);
   const { error: showError } = useToast();
 
   const fetchSessions = useCallback(async () => {
+    setLoading(true);
+    setLoadError(false);
     try {
       const res = await fetchWithAuth("/api/user/oauth/sessions");
       const data = await res.json();
       if (data.success && Array.isArray(data.data)) {
         setSessions(data.data);
+      } else {
+        setLoadError(true);
       }
     } catch {
-      // 授权列表加载失败不阻断主流程（与原 /account、embed 行为一致，静默失败）
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -101,6 +106,17 @@ export function AuthorizationsPanel({ onRevoked, hideTitle, embedded }: Authoriz
       {loading ? (
         <div className="flex justify-center py-10">
           <Loader2 className="h-5 w-5 animate-spin text-stone-300" />
+        </div>
+      ) : loadError ? (
+        <div className="py-10 text-center text-sm text-stone-400">
+          <p>加载已授权应用失败，请稍后重试</p>
+          <button
+            type="button"
+            onClick={() => void fetchSessions()}
+            className="mt-3 rounded-full border border-stone-300 px-4 py-1.5 text-xs text-stone-600 hover:bg-white/60"
+          >
+            重试
+          </button>
         </div>
       ) : sessions.length === 0 ? (
         <p className="py-10 text-center text-sm text-stone-400">暂无已授权应用</p>

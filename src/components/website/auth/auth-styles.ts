@@ -7,28 +7,28 @@ export const pcBtnClass =
 
 /** 移动端表单通用样式：柔和填充输入框 + 清晰主按钮 */
 export const mobileInputBase =
-  "h-12 min-w-0 rounded-xl border border-brand-charcoal/12 bg-white/75 px-4 text-[16px] leading-6 text-brand-charcoal placeholder:text-[14px] placeholder:tracking-normal placeholder:text-brand-charcoal/40 shadow-[inset_0_1px_2px_rgba(0,38,62,0.03)] transition-[border-color,box-shadow,background-color] focus:border-brand-primary/55 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-primary/[0.07]";
+  "h-12 min-w-0 rounded-xl border border-brand-charcoal/12 bg-white/75 px-4 text-[16px] leading-6 text-brand-charcoal placeholder:text-[14px] placeholder:tracking-normal placeholder:text-brand-charcoal/65 shadow-[inset_0_1px_2px_rgba(0,38,62,0.03)] transition-[border-color,box-shadow,background-color] focus:border-brand-primary/55 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-primary/[0.07]";
 
 export const mobileInputClass = `w-full ${mobileInputBase}`;
 export const mobileInputFlexClass = `flex-1 ${mobileInputBase}`;
 
 export const mobileInputErrorBase =
-  "h-12 min-w-0 rounded-xl border border-red-400/70 bg-red-50/35 px-4 text-[16px] leading-6 text-brand-charcoal placeholder:text-[14px] placeholder:tracking-normal placeholder:text-brand-charcoal/40 transition-[border-color,box-shadow,background-color] focus:border-red-500/80 focus:bg-white focus:outline-none focus:ring-4 focus:ring-red-500/10";
+  "h-12 min-w-0 rounded-xl border border-red-400/70 bg-red-50/35 px-4 text-[16px] leading-6 text-brand-charcoal placeholder:text-[14px] placeholder:tracking-normal placeholder:text-brand-charcoal/65 transition-[border-color,box-shadow,background-color] focus:border-red-500/80 focus:bg-white focus:outline-none focus:ring-4 focus:ring-red-500/10";
 
 export const mobileInputErrorClass = `w-full ${mobileInputErrorBase}`;
 export const mobileInputErrorFlexClass = `flex-1 ${mobileInputErrorBase}`;
 
 export const mobileBtnClass =
-  "flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-normal tracking-[0.08em] text-white transition-all hover:bg-brand-primary-dark active:scale-[0.99] disabled:cursor-not-allowed disabled:opacity-45";
+  "flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-brand-primary px-4 text-sm font-normal tracking-[0.08em] text-white transition-[background-color,box-shadow,transform] duration-150 hover:bg-brand-primary-dark active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100";
 
 export const mobileSecondaryBtnClass =
-  "flex h-12 items-center justify-center rounded-xl border border-brand-charcoal/15 bg-white/65 px-4 text-sm font-normal tracking-[0.06em] text-brand-charcoal/75 transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40";
+  "flex h-12 items-center justify-center rounded-xl border border-brand-charcoal/25 bg-white px-4 text-sm font-normal tracking-[0.06em] text-brand-charcoal/80 transition-[background-color,border-color,color,transform] duration-150 hover:border-brand-charcoal/35 hover:bg-brand-cream/60 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100";
 
 export const mobileCodeBtnClass =
-  "inline-flex h-12 shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-brand-charcoal/12 bg-white/70 px-3.5 text-xs font-normal tracking-[0.02em] text-brand-charcoal/75 transition-colors hover:bg-white disabled:cursor-not-allowed disabled:opacity-40";
+  "inline-flex h-12 shrink-0 items-center justify-center whitespace-nowrap rounded-xl border border-brand-charcoal/20 bg-white px-3.5 text-xs font-normal tracking-[0.02em] text-brand-charcoal/80 transition-[background-color,border-color,color,transform] duration-150 hover:border-brand-charcoal/30 hover:bg-brand-cream/60 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100";
 
 export const mobilePasswordToggleClass =
-  "absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-brand-charcoal/55 transition-colors hover:bg-brand-charcoal/[0.05] hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30";
+  "absolute right-1 top-1/2 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-full text-brand-charcoal/65 transition-[background-color,color,transform] duration-150 hover:bg-brand-charcoal/[0.05] hover:text-brand-charcoal active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30";
 
 /** PC 端输入错误态（下划线变红） */
 export const pcInputErrorClass =

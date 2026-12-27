@@ -15,6 +15,8 @@ const { prismaMock, hasPermissionMock } = vi.hoisted(() => ({
     cronTaskRun: { count: vi.fn() },
     emailMessage: { count: vi.fn() },
     emailAccount: { count: vi.fn() },
+    notificationOutbox: { count: vi.fn() },
+    emailSendJob: { count: vi.fn() },
     systemAlertDismissal: { findMany: vi.fn() },
   },
   hasPermissionMock: vi.fn(),
@@ -59,6 +61,8 @@ describe("GET /api/admin/nav-counts", () => {
     prismaMock.cronTaskRun.count.mockResolvedValue(0);
     prismaMock.emailMessage.count.mockResolvedValue(0);
     prismaMock.emailAccount.count.mockResolvedValue(0);
+    prismaMock.notificationOutbox.count.mockResolvedValue(0);
+    prismaMock.emailSendJob.count.mockResolvedValue(0);
     prismaMock.systemAlertDismissal.findMany.mockResolvedValue([]);
     hasPermissionMock.mockReturnValue(true);
   });
@@ -158,6 +162,29 @@ describe("GET /api/admin/nav-counts", () => {
     expect(prismaMock.jobApplication.count).not.toHaveBeenCalled();
     expect(prismaMock.adminApprovalRequest.count).not.toHaveBeenCalled();
     expect(fetchBaPendingComplaintsCount).not.toHaveBeenCalled();
+  });
+
+  it("事务通知死信与长期积压合并进入系统告警", async () => {
+    hasPermissionMock.mockImplementation((_admin: unknown, permission: string) => {
+      return permission === "notifications:read";
+    });
+    prismaMock.notificationOutbox.count.mockResolvedValueOnce(2).mockResolvedValueOnce(3);
+
+    const res = await GET(new NextRequest("http://localhost/api/admin/nav-counts"));
+    const body = await res.json();
+
+    expect(prismaMock.notificationOutbox.count.mock.calls[1][0]).toMatchObject({
+      where: { nextAttemptAt: { lte: expect.any(Date) } },
+    });
+    expect(body.data.systemAlerts).toEqual([
+      {
+        key: "notification-outbox",
+        label: "事务通知死信或积压",
+        count: 5,
+        href: "/admin/notification-outbox",
+        severity: "danger",
+      },
+    ]);
   });
 
   it("邮件同步异常进入系统告警", async () => {

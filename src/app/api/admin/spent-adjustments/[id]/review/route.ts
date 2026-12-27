@@ -185,6 +185,8 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
         reviewAmount,
         reviewNote: reviewNote || undefined,
         allowSelfReview: admin.role === "owner",
+        // owner 可直接执行；累计上限只约束需要走审批的非 owner 直连操作
+        ...(admin.role === "owner" ? { allowCumulativeOverride: true } : {}),
       });
     } catch (error) {
       await finishAuditLog(auditId, "FAILURE", { decision, error: "EXCEPTION" });
