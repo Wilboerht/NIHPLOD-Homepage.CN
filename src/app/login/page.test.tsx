@@ -359,9 +359,15 @@ describe("LoginPage", () => {
     );
     render(<LoginPage />);
 
-    expect(await screen.findByRole("button", { name: "取消授权" })).toBeInTheDocument();
+    const cancelButton = await screen.findByRole("button", { name: "取消授权" });
+    expect(cancelButton).toBeInTheDocument();
     expect(screen.getAllByRole("button", { name: "取消授权" })).toHaveLength(1);
-    expect(screen.getByRole("button", { name: "同意并继续" })).toBeInTheDocument();
+    const approveButton = screen.getByRole("button", { name: "同意并继续" });
+    expect(approveButton).toBeInTheDocument();
+    // 按钮栏必须是内容区外层的直接子元素，才能被 flex-1 推到手机视口底部；
+    // 若被包进 space-y-4 内容区，内容较短时下方会留下整块空白。
+    const actionBar = approveButton.parentElement;
+    expect(actionBar?.parentElement).toHaveClass("flex", "flex-1", "flex-col");
   });
 
   it("授权参数网络失败时可重新加载并恢复权限列表", async () => {

@@ -1736,6 +1736,7 @@ function LoginPageContent() {
               {consentError}
             </div>
           )}
+        </div>
 
           <div
             className={
@@ -1777,7 +1778,6 @@ function LoginPageContent() {
               )}
             </button>
           </div>
-        </div>
       </div>
     );
   };
