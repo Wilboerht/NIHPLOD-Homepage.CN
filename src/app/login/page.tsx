@@ -145,9 +145,19 @@ function SessionExpiredNotice() {
   );
 }
 
+function AuthCopyright({ className = "" }: { className?: string }) {
+  return (
+    <footer className={`shrink-0 px-6 text-center ${className}`}>
+      <p className="text-[10px] font-normal tracking-[0.08em] text-brand-charcoal-light">
+        &copy; {new Date().getFullYear()} NIHPLOD. All Rights Reserved.
+      </p>
+    </footer>
+  );
+}
+
 /**
  * 登录/注册/绑定成功过渡视图
- * 面板内容淡出后淡入：圆环 + 对勾描边动画 + 文案，替代成功 toast。
+ * 面板内容淡出后淡入：圆环 + 对勾描边动画 + 文案，替代成�?toast�?
  */
 function AuthSuccessView({ message, hint }: { message: string; hint: string }) {
   const reduceMotion = useReducedMotion();
@@ -2160,6 +2170,9 @@ function LoginPageContent() {
                   </AnimatePresence>
                 </main>
               </div>
+
+              {/* PC footer：内容不足一屏时也固定在面板底部 */}
+              <AuthCopyright className="pb-4 pt-1" />
             </m.div>
           )}
 
@@ -2250,12 +2263,8 @@ function LoginPageContent() {
                 </main>
               </div>
 
-              {/* Mobile footer */}
-              <div className="shrink-0 px-6 pb-3 pt-1 text-center [@media(max-height:700px)]:hidden">
-                <p className="text-[10px] font-normal tracking-[0.08em] text-brand-charcoal-light">
-                  &copy; {new Date().getFullYear()} NIHPLOD. All Rights Reserved.
-                </p>
-              </div>
+              {/* Mobile footer：不再因屏幕高度隐藏，内容不足一屏时保持在底部 */}
+              <AuthCopyright className="pb-3 pt-1" />
             </m.div>
           )}
         </>
