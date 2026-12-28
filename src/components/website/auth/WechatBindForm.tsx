@@ -265,7 +265,7 @@ export function WechatBindForm({
         <AuthFormNotice message={formError} />
         <button type="submit" disabled={loading} className={mobileBtnClass}>
           {loading ? (
-            <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+            <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#00263e]/20 border-t-[#00263e]" />
           ) : (
             "绑定手机"
           )}

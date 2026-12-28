@@ -259,7 +259,7 @@ export function apiGet<T = unknown>(
 export function apiPost<T = unknown>(
   path: string,
   body?: unknown,
-  options?: { timeoutMs?: number }
+  options?: { timeoutMs?: number; signal?: AbortSignal }
 ): Promise<T> {
   return apiRequest<T>(path, { method: "POST", body, ...options });
 }

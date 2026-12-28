@@ -21,6 +21,7 @@ import {
   ChevronDown,
   ChevronLeft,
   Clock,
+  LogIn,
   ShieldCheck,
   UserRound,
 } from "lucide-react";
@@ -393,6 +394,20 @@ function LoginPageContent() {
     forgotPhone?: string;
   } | null>(null);
   const authRequestIdRef = useRef(0);
+  const loginSubmitRef = useRef(false);
+  const registerSubmitRef = useRef(false);
+  const wechatBindSubmitRef = useRef(false);
+  const loginAbortRef = useRef<AbortController | null>(null);
+  const registerAbortRef = useRef<AbortController | null>(null);
+  const loginCodeSendingRef = useRef(false);
+  const regCodeSendingRef = useRef(false);
+  const bindCodeSendingRef = useRef(false);
+  const loginCodeRequestRef = useRef(0);
+  const regCodeRequestRef = useRef(0);
+  const bindCodeRequestRef = useRef(0);
+  const loginCodeDeadlineRef = useRef(0);
+  const regDeadlineRef = useRef(0);
+  const resetDeadlineRef = useRef(0);
 
   const isSafeReturnTo = useCallback((url: string): boolean => {
     // 统一走 src/lib/url-safety：拒绝反斜杠/控制字符（"/\evil.com" 会被浏览器解析为跨站）
@@ -470,6 +485,8 @@ function LoginPageContent() {
   }, [searchParams, isSafeReturnTo]);
 
   const handleClose = useCallback(() => {
+    loginAbortRef.current?.abort();
+    registerAbortRef.current?.abort();
     // 从授权页"切换账号"进入登录：返回应回到原授权页，而不是直接取消授权
     if (mode === "login") {
       const consentReturn = getConsentReturnTarget();
@@ -515,6 +532,8 @@ function LoginPageContent() {
 
   const switchMode = useCallback(
     (nextMode: AuthMode) => {
+      loginAbortRef.current?.abort();
+      registerAbortRef.current?.abort();
       // 模式切换只保留 oauth_id（新格式），不再把完整 oauth_params 写回 URL
       const extra: Record<string, string> = {};
       if (mode === "consent" && oauthId) {
@@ -537,6 +556,18 @@ function LoginPageContent() {
   if (prevMode !== mode) {
     setPrevMode(mode);
     authRequestIdRef.current += 1;
+    loginSubmitRef.current = false;
+    registerSubmitRef.current = false;
+    wechatBindSubmitRef.current = false;
+    loginCodeSendingRef.current = false;
+    regCodeSendingRef.current = false;
+    bindCodeSendingRef.current = false;
+    loginCodeRequestRef.current += 1;
+    regCodeRequestRef.current += 1;
+    bindCodeRequestRef.current += 1;
+    loginCodeDeadlineRef.current = 0;
+    regDeadlineRef.current = 0;
+    resetDeadlineRef.current = 0;
     setLoading(false);
     setForgotSubmitted(false);
     setRegCodeSending(false);
@@ -604,6 +635,82 @@ function LoginPageContent() {
     clearFieldError("agreement");
   };
 
+  const focusFirstAuthError = (form: "login" | "register", errors: AuthFieldErrors) => {
+    const prefix = isMobile ? "mobile" : "pc";
+    const order: (keyof AuthFieldErrors)[] = [
+      "phone",
+      "code",
+      "password",
+      "confirmPassword",
+      "agreement",
+    ];
+    const ids: Record<string, string> =
+      form === "login"
+        ? {
+            phone: `${prefix}-login-phone`,
+            code: `${prefix}-login-code`,
+            password: `${prefix}-login-password`,
+            agreement: "login-agreement",
+          }
+        : {
+            phone: `${prefix}-register-phone`,
+            code: `${prefix}-register-code`,
+            password: `${prefix}-register-password`,
+            confirmPassword: `${prefix}-register-confirm`,
+            agreement: "register-agreement",
+          };
+    for (const key of order) {
+      if (!errors[key]) continue;
+      const el = document.getElementById(ids[key]);
+      if (el) {
+        el.focus();
+        el.scrollIntoView?.({ block: "center" });
+        return;
+      }
+    }
+  };
+
+  const handleLoginPhoneChange = (value: string) => {
+    if (value !== loginPhone) {
+      setLoginCode("");
+      setLoginCodeCountdown(0);
+      loginCodeDeadlineRef.current = 0;
+      loginCodeRequestRef.current += 1;
+      loginCodeSendingRef.current = false;
+      setLoginCodeSending(false);
+      clearFieldError("code");
+    }
+    fieldChange(setLoginPhone, "phone")(value);
+  };
+
+  const handleRegPhoneChange = (value: string) => {
+    if (value !== regPhone) {
+      setRegCode("");
+      setRegCountdown(0);
+      regDeadlineRef.current = 0;
+      setRegCodeSending(false);
+      regCodeSendingRef.current = false;
+      bindCodeSendingRef.current = false;
+      regCodeRequestRef.current += 1;
+      bindCodeRequestRef.current += 1;
+      clearFieldError("code");
+    }
+    fieldChange(setRegPhone, "phone")(value);
+  };
+
+  const startRegCountdown = (seconds = 60) => {
+    regDeadlineRef.current = Date.now() + seconds * 1000;
+    setRegCountdown(seconds);
+  };
+  const startResetCountdown = (seconds = 60) => {
+    resetDeadlineRef.current = Date.now() + seconds * 1000;
+    setResetCountdown(seconds);
+  };
+  const startLoginCodeCountdown = (seconds = 60) => {
+    loginCodeDeadlineRef.current = Date.now() + seconds * 1000;
+    setLoginCodeCountdown(seconds);
+  };
+
   // PoW 人机验证（无感求解）：提交时后台求解，求解期间被点击的按钮原位显示「核验中…」。
   // 按流程区分（login=密码登录提交 / login-code=登录发码 / reg=注册·绑定发码 / reset=找回发码），
   // 避免共享态导致同屏其它按钮也误显示「核验中…」
@@ -623,30 +730,56 @@ function LoginPageContent() {
     }
   };
 
-  // Countdown timers
-  useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (regCountdown > 0) {
-      timer = setTimeout(() => setRegCountdown((prev) => prev - 1), 1000);
-    }
-    return () => clearTimeout(timer);
-  }, [regCountdown]);
+  // Countdown 定时器：以截止时间戳计算剩余秒数，避免切后台节流导致倒计时漂移
+  const regCountdownActive = regCountdown > 0;
+  const resetCountdownActive = resetCountdown > 0;
+  const loginCodeCountdownActive = loginCodeCountdown > 0;
 
   useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (resetCountdown > 0) {
-      timer = setTimeout(() => setResetCountdown((prev) => prev - 1), 1000);
-    }
-    return () => clearTimeout(timer);
-  }, [resetCountdown]);
+    if (!regCountdownActive) return;
+    const tick = () => {
+      const remaining =
+        regDeadlineRef.current > 0
+          ? Math.max(0, Math.ceil((regDeadlineRef.current - Date.now()) / 1000))
+          : 0;
+      setRegCountdown(remaining);
+    };
+    const timer = setInterval(tick, 500);
+    return () => clearInterval(timer);
+  }, [regCountdownActive]);
 
   useEffect(() => {
-    let timer: NodeJS.Timeout;
-    if (loginCodeCountdown > 0) {
-      timer = setTimeout(() => setLoginCodeCountdown((prev) => prev - 1), 1000);
-    }
-    return () => clearTimeout(timer);
-  }, [loginCodeCountdown]);
+    if (!resetCountdownActive) return;
+    const tick = () => {
+      const remaining =
+        resetDeadlineRef.current > 0
+          ? Math.max(0, Math.ceil((resetDeadlineRef.current - Date.now()) / 1000))
+          : 0;
+      setResetCountdown(remaining);
+    };
+    const timer = setInterval(tick, 500);
+    return () => clearInterval(timer);
+  }, [resetCountdownActive]);
+
+  useEffect(() => {
+    if (!loginCodeCountdownActive) return;
+    const tick = () => {
+      const remaining =
+        loginCodeDeadlineRef.current > 0
+          ? Math.max(0, Math.ceil((loginCodeDeadlineRef.current - Date.now()) / 1000))
+          : 0;
+      setLoginCodeCountdown(remaining);
+    };
+    const timer = setInterval(tick, 500);
+    return () => clearInterval(timer);
+  }, [loginCodeCountdownActive]);
+
+  useEffect(() => {
+    return () => {
+      loginAbortRef.current?.abort();
+      registerAbortRef.current?.abort();
+    };
+  }, []);
 
   // Lock body scroll on mobile (same as modal)
   useEffect(() => {
@@ -701,15 +834,35 @@ function LoginPageContent() {
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (loginSubmitRef.current) return;
     setFieldErrors({});
     setFormError("");
     setLoginNotice("");
+    const validationErrors: AuthFieldErrors = {};
+    if (!/^1[3-9]\d{9}$/.test(loginPhone)) {
+      validationErrors.phone = "请输入正确的 11 位手机号";
+    }
+    if (loginMethod === "code") {
+      if (!/^\d{6}$/.test(loginCode)) {
+        validationErrors.code = "请输入 6 位短信验证码";
+      }
+    } else if (!loginPassword) {
+      validationErrors.password = "请输入密码";
+    }
     if (!mobileAgreed) {
+      validationErrors.agreement = "请先阅读并同意《服务条款》和《隐私政策》";
       setAgreementShake((n) => n + 1);
-      setFieldErrors({ agreement: "请先阅读并同意《服务条款》和《隐私政策》" });
+    }
+    if (Object.values(validationErrors).some(Boolean)) {
+      setFieldErrors(validationErrors);
+      focusFirstAuthError("login", validationErrors);
       return;
     }
+    loginSubmitRef.current = true;
     const requestId = ++authRequestIdRef.current;
+    const controller = new AbortController();
+    loginAbortRef.current?.abort();
+    loginAbortRef.current = controller;
     try {
       let result: {
         user: { passwordChangeRequired?: boolean; consentRequired?: boolean };
@@ -717,25 +870,34 @@ function LoginPageContent() {
       if (loginMethod === "code") {
         // 验证码登录：短信码即凭证，无需人机验证
         setLoading(true);
-        result = await apiPost("/api/auth/login", {
-          phone: loginPhone,
-          code: loginCode,
-          privacyConsent: mobileAgreed,
-          termsConsent: mobileAgreed,
-          marketingConsent: false,
-        });
+        result = await apiPost(
+          "/api/auth/login",
+          {
+            phone: loginPhone,
+            code: loginCode,
+            privacyConsent: mobileAgreed,
+            termsConsent: mobileAgreed,
+            marketingConsent: false,
+          },
+          { signal: controller.signal }
+        );
       } else {
         // 密码登录先过 PoW 人机验证，提交期间按钮显示“登录中”
         const captchaToken = await runWithCaptcha("login");
+        if (requestId !== authRequestIdRef.current || controller.signal.aborted) return;
         setLoading(true);
-        result = await apiPost("/api/auth/login-password", {
-          phone: loginPhone,
-          password: loginPassword,
-          captchaToken,
-          privacyConsent: mobileAgreed,
-          termsConsent: mobileAgreed,
-          marketingConsent: false,
-        });
+        result = await apiPost(
+          "/api/auth/login-password",
+          {
+            phone: loginPhone,
+            password: loginPassword,
+            captchaToken,
+            privacyConsent: mobileAgreed,
+            termsConsent: mobileAgreed,
+            marketingConsent: false,
+          },
+          { signal: controller.signal }
+        );
       }
       if (requestId !== authRequestIdRef.current) return;
       if (result.user?.passwordChangeRequired) {
@@ -760,6 +922,7 @@ function LoginPageContent() {
       await handleAuthSuccess("登录成功", requestId);
     } catch (error) {
       if (requestId !== authRequestIdRef.current) return;
+      if (error instanceof ApiError && error.code === "REQUEST_ABORTED") return;
       // 密码过期（密码登录/短信登录均可能）：引导进入"忘记密码"短信重置闭环。
       // 同时提示短信不可用时的兜底渠道（生产 mock 短信场景下短信重置走不通）。
       if (error instanceof ApiError && error.code === "PASSWORD_EXPIRED") {
@@ -772,70 +935,112 @@ function LoginPageContent() {
         setFormError(getErrorMessage(error, "登录失败，请检查账号密码"));
       }
     } finally {
+      if (loginAbortRef.current === controller) {
+        loginAbortRef.current = null;
+        loginSubmitRef.current = false;
+      }
       if (requestId === authRequestIdRef.current) setLoading(false);
     }
   };
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (registerSubmitRef.current) return;
     setFieldErrors({});
     setFormError("");
-    if (regPassword !== regConfirmPassword) {
-      setFieldErrors({ confirmPassword: "两次密码输入不一致，请重新输入" });
-      return;
+    const validationErrors: AuthFieldErrors = {};
+    if (!/^1[3-9]\d{9}$/.test(regPhone)) {
+      validationErrors.phone = "请输入正确的 11 位手机号";
+    }
+    if (!/^\d{6}$/.test(regCode)) {
+      validationErrors.code = "请输入 6 位短信验证码";
     }
     const passwordCheck = validatePasswordStrength(regPassword);
     if (!passwordCheck.valid) {
-      setFieldErrors({ password: passwordCheck.message || "密码不符合要求" });
-      return;
+      validationErrors.password = passwordCheck.message || "密码不符合要求";
+    }
+    if (regPassword !== regConfirmPassword) {
+      validationErrors.confirmPassword = "两次密码输入不一致，请重新输入";
     }
     if (!mobileAgreed) {
+      validationErrors.agreement = "请先阅读并同意《服务条款》和《隐私政策》";
       setAgreementShake((n) => n + 1);
-      setFieldErrors({ agreement: "请先阅读并同意《服务条款》和《隐私政策》" });
+    }
+    if (Object.values(validationErrors).some(Boolean)) {
+      setFieldErrors(validationErrors);
+      if (isMobile && (validationErrors.phone || validationErrors.code)) {
+        setFormError(validationErrors.phone || validationErrors.code || "");
+        return;
+      }
+      focusFirstAuthError("register", validationErrors);
       return;
     }
+    registerSubmitRef.current = true;
     setLoading(true);
     const requestId = ++authRequestIdRef.current;
+    const controller = new AbortController();
+    registerAbortRef.current?.abort();
+    registerAbortRef.current = controller;
     try {
-      await apiPost("/api/auth/register", {
-        name: regName,
-        phone: regPhone,
-        code: regCode,
-        password: regPassword,
-        confirmPassword: regConfirmPassword,
-        privacyConsent: mobileAgreed,
-        termsConsent: mobileAgreed,
-        marketingConsent: false,
-      });
+      await apiPost(
+        "/api/auth/register",
+        {
+          name: regName,
+          phone: regPhone,
+          code: regCode,
+          password: regPassword,
+          confirmPassword: regConfirmPassword,
+          privacyConsent: mobileAgreed,
+          termsConsent: mobileAgreed,
+          marketingConsent: false,
+        },
+        { signal: controller.signal }
+      );
       if (requestId !== authRequestIdRef.current) return;
       await handleAuthSuccess("注册成功", requestId);
     } catch (error) {
-      if (requestId === authRequestIdRef.current) {
-        setFormError(getErrorMessage(error, "注册失败，请稍后重试"));
-      }
+      if (requestId !== authRequestIdRef.current) return;
+      if (error instanceof ApiError && error.code === "REQUEST_ABORTED") return;
+      setFormError(getErrorMessage(error, "注册失败，请稍后重试"));
     } finally {
+      if (registerAbortRef.current === controller) {
+        registerAbortRef.current = null;
+        registerSubmitRef.current = false;
+      }
       if (requestId === authRequestIdRef.current) setLoading(false);
     }
   };
 
   const handleWechatBind = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (wechatBindSubmitRef.current) return;
     setFieldErrors({});
     setFormError("");
+    const validationErrors: AuthFieldErrors = {};
+    if (!/^1[3-9]\d{9}$/.test(regPhone)) {
+      validationErrors.phone = "请输入正确的 11 位手机号";
+    }
+    if (!/^\d{6}$/.test(regCode)) {
+      validationErrors.code = "请输入 6 位短信验证码";
+    }
     // 密码可选：留空由服务端自动生成（用户之后可通过短信验证码登录/重置密码）
     if (regPassword.length > 0) {
       const passwordCheck = validatePasswordStrength(regPassword);
       if (!passwordCheck.valid) {
-        setFieldErrors({ password: passwordCheck.message || "密码不符合要求" });
-        return;
+        validationErrors.password = passwordCheck.message || "密码不符合要求";
       }
     }
     if (!mobileAgreed) {
+      validationErrors.agreement = "请先阅读并同意《服务条款》和《隐私政策》";
       setAgreementShake((n) => n + 1);
-      setFieldErrors({ agreement: "请先阅读并同意《服务条款》和《隐私政策》" });
+    }
+    if (Object.values(validationErrors).some(Boolean)) {
+      setFieldErrors(validationErrors);
       return;
     }
+    wechatBindSubmitRef.current = true;
     setLoading(true);
+    const requestId = ++authRequestIdRef.current;
     try {
       const bindResult = await apiPost<{ passwordGenerated?: boolean }>("/api/auth/wechat/bind", {
         phone: regPhone,
@@ -846,7 +1051,9 @@ function LoginPageContent() {
         termsConsent: mobileAgreed,
         marketingConsent: false,
       });
+      if (requestId !== authRequestIdRef.current) return;
       const consent = await apiGet<{ required?: boolean }>("/api/user/consent").catch(() => null);
+      if (requestId !== authRequestIdRef.current) return;
       if (consent?.required) {
         await refreshUser(true).catch(() => undefined);
         router.push(`/consent?return_to=${encodeURIComponent(returnTo ?? "/")}`);
@@ -856,25 +1063,42 @@ function LoginPageContent() {
         bindResult?.passwordGenerated ? "绑定成功，已自动生成登录密码" : "绑定成功"
       );
     } catch (error) {
+      if (requestId !== authRequestIdRef.current) return;
       setFormError(getErrorMessage(error, "绑定失败，请稍后重试"));
     } finally {
-      setLoading(false);
+      wechatBindSubmitRef.current = false;
+      if (requestId === authRequestIdRef.current) setLoading(false);
     }
   };
 
   const handleSendRegCode = async () => {
+    if (regCodeSendingRef.current) return;
     if (!/^1[3-9]\d{9}$/.test(regPhone)) {
       setFieldErrors((prev) => ({ ...prev, phone: "请输入正确的手机号" }));
+      document.getElementById(isMobile ? "mobile-register-phone" : "pc-register-phone")?.focus();
       return;
     }
     setFormError("");
+    const requestToken = ++regCodeRequestRef.current;
+    const authSnapshot = authRequestIdRef.current;
+    regCodeSendingRef.current = true;
     try {
       const captchaToken = await runWithCaptcha("reg");
+      if (requestToken !== regCodeRequestRef.current || authSnapshot !== authRequestIdRef.current) {
+        return;
+      }
       setRegCodeSending(true);
       await apiPost("/api/auth/send-code", { phone: regPhone, type: "register", captchaToken });
+      if (requestToken !== regCodeRequestRef.current || authSnapshot !== authRequestIdRef.current) {
+        return;
+      }
       // 服务商真实受理后开始倒计时并提示已发送
-      setRegCountdown(60);
+      startRegCountdown(60);
     } catch (error) {
+      if (requestToken !== regCodeRequestRef.current || authSnapshot !== authRequestIdRef.current) {
+        return;
+      }
+      if (error instanceof ApiError && error.code === "REQUEST_ABORTED") return;
       // SMS_UNAVAILABLE：生产环境 mock 短信，未真实发送，不能提示"已发送"也不进倒计时
       setFieldErrors((prev) => ({
         ...prev,
@@ -883,7 +1107,10 @@ function LoginPageContent() {
           : getErrorMessage(error, "发送失败，请稍后重试"),
       }));
     } finally {
-      setRegCodeSending(false);
+      if (requestToken === regCodeRequestRef.current) {
+        regCodeSendingRef.current = false;
+        setRegCodeSending(false);
+      }
     }
   };
 
@@ -892,17 +1119,41 @@ function LoginPageContent() {
    * 授权失效时直接提示重新授权，不进入重发倒计时。
    */
   const handleSendBindCode = async () => {
+    if (bindCodeSendingRef.current) return;
     if (!/^1[3-9]\d{9}$/.test(regPhone)) {
       setFieldErrors((prev) => ({ ...prev, phone: "请输入正确的手机号" }));
+      document.getElementById(isMobile ? "mobile-register-phone" : "pc-register-phone")?.focus();
       return;
     }
     setFormError("");
+    const requestToken = ++bindCodeRequestRef.current;
+    const authSnapshot = authRequestIdRef.current;
+    bindCodeSendingRef.current = true;
     try {
       const captchaToken = await runWithCaptcha("reg");
+      if (
+        requestToken !== bindCodeRequestRef.current ||
+        authSnapshot !== authRequestIdRef.current
+      ) {
+        return;
+      }
       setRegCodeSending(true);
       await apiPost("/api/auth/send-code", { phone: regPhone, type: "bind", captchaToken });
-      setRegCountdown(60);
+      if (
+        requestToken !== bindCodeRequestRef.current ||
+        authSnapshot !== authRequestIdRef.current
+      ) {
+        return;
+      }
+      startRegCountdown(60);
     } catch (error) {
+      if (
+        requestToken !== bindCodeRequestRef.current ||
+        authSnapshot !== authRequestIdRef.current
+      ) {
+        return;
+      }
+      if (error instanceof ApiError && error.code === "REQUEST_ABORTED") return;
       setFieldErrors((prev) => ({
         ...prev,
         code: isSmsUnavailable(error)
@@ -910,7 +1161,10 @@ function LoginPageContent() {
           : getErrorMessage(error, "发送失败，请稍后重试"),
       }));
     } finally {
-      setRegCodeSending(false);
+      if (requestToken === bindCodeRequestRef.current) {
+        bindCodeSendingRef.current = false;
+        setRegCodeSending(false);
+      }
     }
   };
 
@@ -923,7 +1177,7 @@ function LoginPageContent() {
       await apiPost("/api/auth/send-code", { phone: forgotPhone, type: "reset", captchaToken });
       // 服务商真实受理后进入验证码输入步骤
       setForgotSubmitted(true);
-      setResetCountdown(60);
+      startResetCountdown(60);
     } catch (error) {
       setFormError(
         isSmsUnavailable(error)
@@ -945,7 +1199,7 @@ function LoginPageContent() {
       const captchaToken = await runWithCaptcha("reset");
       setLoading(true);
       await apiPost("/api/auth/send-code", { phone: forgotPhone, type: "reset", captchaToken });
-      setResetCountdown(60);
+      startResetCountdown(60);
       setMobileForgotStep("code");
     } catch (error) {
       setFormError(
@@ -1029,17 +1283,41 @@ function LoginPageContent() {
   };
 
   const handleSendLoginCode = async () => {
+    if (loginCodeSendingRef.current) return;
     if (!/^1[3-9]\d{9}$/.test(loginPhone)) {
       setFieldErrors((prev) => ({ ...prev, phone: "请输入正确的手机号" }));
+      document.getElementById(isMobile ? "mobile-login-phone" : "pc-login-phone")?.focus();
       return;
     }
     setFormError("");
+    const requestToken = ++loginCodeRequestRef.current;
+    const authSnapshot = authRequestIdRef.current;
+    loginCodeSendingRef.current = true;
     try {
       const captchaToken = await runWithCaptcha("login-code");
+      if (
+        requestToken !== loginCodeRequestRef.current ||
+        authSnapshot !== authRequestIdRef.current
+      ) {
+        return;
+      }
       setLoginCodeSending(true);
       await apiPost("/api/auth/send-code", { phone: loginPhone, type: "login", captchaToken });
-      setLoginCodeCountdown(60);
+      if (
+        requestToken !== loginCodeRequestRef.current ||
+        authSnapshot !== authRequestIdRef.current
+      ) {
+        return;
+      }
+      startLoginCodeCountdown(60);
     } catch (error) {
+      if (
+        requestToken !== loginCodeRequestRef.current ||
+        authSnapshot !== authRequestIdRef.current
+      ) {
+        return;
+      }
+      if (error instanceof ApiError && error.code === "REQUEST_ABORTED") return;
       setFieldErrors((prev) => ({
         ...prev,
         code: isSmsUnavailable(error)
@@ -1047,7 +1325,10 @@ function LoginPageContent() {
           : getErrorMessage(error, "发送失败，请稍后重试"),
       }));
     } finally {
-      setLoginCodeSending(false);
+      if (requestToken === loginCodeRequestRef.current) {
+        loginCodeSendingRef.current = false;
+        setLoginCodeSending(false);
+      }
     }
   };
 
@@ -1216,6 +1497,9 @@ function LoginPageContent() {
       description = "临时密码仅用于本次身份验证，且有效期为 24 小时。设置新密码后再继续使用账户。";
     } else if (mode === "register") {
       title = "注册会员";
+      description = clientNameParam
+        ? `注册 NIHPLOD 账号，继续使用 ${clientName} 并保存你的肌肤档案`
+        : "创建 NIHPLOD 账号，保存你的肌肤档案与测肤记录";
     } else if (mode === "reset") {
       title =
         (variant === "pc" && forgotSubmitted) ||
@@ -1302,7 +1586,7 @@ function LoginPageContent() {
             notice={loginNotice}
             submitVerifying={captchaSolving === "login"}
             codeVerifying={captchaSolving === "login-code"}
-            onLoginPhoneChange={fieldChange(setLoginPhone, "phone")}
+            onLoginPhoneChange={handleLoginPhoneChange}
             onLoginPasswordChange={fieldChange(setLoginPassword, "password")}
             onLoginCodeChange={fieldChange(setLoginCode, "code")}
             onShowPasswordToggle={() => setShowPassword(!showPassword)}
@@ -1545,11 +1829,13 @@ function LoginPageContent() {
     const scopeGroups = [
       {
         title: "基础登录",
+        icon: LogIn,
         scopes: requestedScopes.filter((scope) => scope === "openid"),
         sensitive: false,
       },
       {
         title: "账户资料与操作",
+        icon: UserRound,
         scopes: requestedScopes.filter(
           (scope) =>
             scope !== "openid" &&
@@ -1560,6 +1846,7 @@ function LoginPageContent() {
       },
       {
         title: "高敏感权限",
+        icon: AlertTriangle,
         scopes: requestedScopes.filter((scope) => scopeDescriptions[scope]?.startsWith("高敏感：")),
         sensitive: true,
       },
@@ -1612,6 +1899,7 @@ function LoginPageContent() {
                 if (group.scopes.length === 0) return null;
                 const groupId = `consent-scope-group-${groupIndex}`;
                 const isOpen = expandedScopeGroup === group.title;
+                const GroupIcon = group.icon;
                 const groupSummary = group.scopes
                   .map(
                     (scope) =>
@@ -1641,40 +1929,43 @@ function LoginPageContent() {
                           });
                         }
                       }}
-                      className="-mx-4 flex min-h-11 w-[calc(100%+2rem)] scroll-mb-24 items-center justify-between gap-3 px-4 py-3 text-left transition-[background-color] duration-150 hover:bg-brand-charcoal/[0.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/25 active:bg-brand-charcoal/[0.035]"
+                      className="-mx-4 flex min-h-11 w-[calc(100%+2rem)] scroll-mb-24 items-center justify-between gap-3 px-4 py-2.5 text-left transition-[background-color] duration-150 hover:bg-brand-charcoal/[0.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/25 active:bg-brand-charcoal/[0.035]"
                     >
-                      <span className="min-w-0 flex-1">
-                        <span className="flex min-w-0 items-center gap-2">
-                          {group.sensitive && (
-                            <AlertTriangle
-                              className="h-3.5 w-3.5 shrink-0 text-amber-600"
-                              strokeWidth={1.8}
-                            />
-                          )}
-                          <span
-                            className={`truncate text-[13px] font-normal ${
-                              group.sensitive ? "text-amber-800" : "text-brand-charcoal/80"
-                            }`}
-                          >
-                            {group.title}
-                          </span>
-                          <span
-                            className={`shrink-0 text-[11px] font-light ${
-                              group.sensitive ? "text-amber-800/80" : "text-brand-charcoal-light"
-                            }`}
-                          >
-                            {group.scopes.length} 项
-                          </span>
+                      <span className="flex min-w-0 flex-1 items-start gap-2.5">
+                        <span
+                          className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center ${
+                            group.sensitive ? "text-amber-600" : "text-brand-ink-soft/65"
+                          }`}
+                        >
+                          <GroupIcon className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
                         </span>
-                        {!isOpen && (
-                          <span
-                            className={`mt-1 block truncate text-[11.5px] font-light leading-4 ${
-                              group.sensitive ? "text-amber-800/90" : "text-brand-charcoal-light"
-                            }`}
-                          >
-                            {groupSummary}
+                        <span className="min-w-0 flex-1">
+                          <span className="flex min-w-0 items-center gap-2">
+                            <span
+                              className={`truncate text-[13px] font-normal ${
+                                group.sensitive ? "text-amber-800" : "text-brand-charcoal/80"
+                              }`}
+                            >
+                              {group.title}
+                            </span>
+                            <span
+                              className={`shrink-0 text-[11px] font-light ${
+                                group.sensitive ? "text-amber-800/80" : "text-brand-charcoal-light"
+                              }`}
+                            >
+                              {group.scopes.length} 项
+                            </span>
                           </span>
-                        )}
+                          {!isOpen && (
+                            <span
+                              className={`mt-1 block truncate text-[11.5px] font-light leading-4 ${
+                                group.sensitive ? "text-amber-800/90" : "text-brand-charcoal-light"
+                              }`}
+                            >
+                              {groupSummary}
+                            </span>
+                          )}
+                        </span>
                       </span>
                       <ChevronDown
                         aria-hidden="true"
@@ -1699,7 +1990,7 @@ function LoginPageContent() {
                           }
                           className="overflow-hidden"
                         >
-                          <ul className="space-y-1.5 pb-4 pr-2">
+                          <ul className="space-y-1.5 pb-3.5 pl-[30px] pr-2">
                             {group.scopes.map((scope) => (
                               <li
                                 key={scope}
@@ -1723,10 +2014,12 @@ function LoginPageContent() {
                 );
               })}
             </div>
-            <p className="border-t border-brand-charcoal/[0.08] px-4 py-3 text-[11px] font-light leading-[1.7] text-brand-charcoal-light">
-              后续可在用户中心「安全中心 → 授权管理」随时撤销授权。
-            </p>
           </div>
+
+          <p className="flex items-center justify-center gap-1.5 px-1 text-center text-[11px] font-light leading-[1.7] text-brand-ink-soft/80">
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.6} aria-hidden="true" />
+            授权后可在用户中心「安全中心 → 授权管理」随时撤销
+          </p>
 
           {consentError && (
             <div
@@ -1923,7 +2216,9 @@ function LoginPageContent() {
                       className={
                         mode === "consent" && !authSuccess
                           ? "flex w-full flex-1 flex-col"
-                          : "w-full"
+                          : authSuccess || mode === "login"
+                            ? "my-auto w-full"
+                            : "w-full"
                       }
                     >
                       {authSuccess ? (

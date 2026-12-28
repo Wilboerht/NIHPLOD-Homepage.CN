@@ -40,13 +40,24 @@ describe("移动端分步注册", () => {
     vi.clearAllMocks();
   });
 
-  it("第一步仅收集手机号信息，第二步设置密码并提交", () => {
+  it("第一步仅收集手机号信息，第二步设置密码并提交", async () => {
     const props = createProps();
     const { rerender } = render(<RegisterForm {...props} />);
 
-    expect(screen.getByRole("button", { name: "下一步" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "下一步" })).not.toBeDisabled();
+    expect(screen.getByRole("list", { name: "注册进度" })).toBeInTheDocument();
     expect(screen.queryByPlaceholderText("确认密码")).not.toBeInTheDocument();
     expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+
+    // 未填写手机号/验证码时点击下一步给出内联提示，而不是无反馈
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("请填写正确的 11 位手机号");
+    expect(screen.queryByPlaceholderText("确认密码")).not.toBeInTheDocument();
+
+    const phoneOnlyProps = createProps({ regPhone: "13800138000" });
+    rerender(<RegisterForm {...phoneOnlyProps} />);
+    fireEvent.click(screen.getByRole("button", { name: "下一步" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("请输入 6 位短信验证码");
 
     const contactProps = createProps({ regPhone: "13800138000", regCode: "123456" });
     rerender(<RegisterForm {...contactProps} />);
