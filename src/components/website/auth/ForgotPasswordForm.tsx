@@ -258,7 +258,7 @@ export function ForgotPasswordForm({
             <button
               type="button"
               onClick={onMobileSendResetCode}
-              disabled={loading || forgotPhone.length !== 11 || captchaSolving}
+              disabled={loading || captchaSolving}
               className={mobileBtnClass}
             >
               {captchaSolving ? "核验中…" : loading ? "发送中..." : "找回密码"}

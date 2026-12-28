@@ -7,13 +7,13 @@ export const pcBtnClass =
 
 /** 移动端表单通用样式：柔和填充输入框 + 清晰主按钮 */
 export const mobileInputBase =
-  "h-12 min-w-0 rounded-xl border border-brand-charcoal/12 bg-white/75 px-4 text-[16px] leading-6 text-brand-charcoal placeholder:text-[14px] placeholder:tracking-normal placeholder:text-brand-charcoal/65 shadow-[inset_0_1px_2px_rgba(0,38,62,0.03)] transition-[border-color,box-shadow,background-color] focus:border-brand-primary/55 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-primary/[0.07]";
+  "h-12 min-w-0 rounded-[10px] border border-brand-charcoal/15 bg-white/70 px-4 text-[16px] leading-6 text-brand-charcoal placeholder:text-[14px] placeholder:tracking-normal placeholder:text-brand-charcoal/65 shadow-[inset_0_1px_2px_rgba(0,38,62,0.03)] transition-[border-color,box-shadow,background-color] focus:border-brand-primary/55 focus:bg-white focus:outline-none focus:ring-4 focus:ring-brand-primary/[0.07]";
 
 export const mobileInputClass = `w-full ${mobileInputBase}`;
 export const mobileInputFlexClass = `flex-1 ${mobileInputBase}`;
 
 export const mobileInputErrorBase =
-  "h-12 min-w-0 rounded-xl border border-red-400/70 bg-red-50/35 px-4 text-[16px] leading-6 text-brand-charcoal placeholder:text-[14px] placeholder:tracking-normal placeholder:text-brand-charcoal/65 transition-[border-color,box-shadow,background-color] focus:border-red-500/80 focus:bg-white focus:outline-none focus:ring-4 focus:ring-red-500/10";
+  "h-12 min-w-0 rounded-[10px] border border-red-400/70 bg-red-50/35 px-4 text-[16px] leading-6 text-brand-charcoal placeholder:text-[14px] placeholder:tracking-normal placeholder:text-brand-charcoal/65 transition-[border-color,box-shadow,background-color] focus:border-red-500/80 focus:bg-white focus:outline-none focus:ring-4 focus:ring-red-500/10";
 
 export const mobileInputErrorClass = `w-full ${mobileInputErrorBase}`;
 export const mobileInputErrorFlexClass = `flex-1 ${mobileInputErrorBase}`;

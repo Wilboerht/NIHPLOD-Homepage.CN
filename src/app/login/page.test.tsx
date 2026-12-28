@@ -169,6 +169,37 @@ describe("LoginPage", () => {
     expect(mockApiPost).not.toHaveBeenCalled();
   });
 
+  it("登录表单统一内联校验：空字段不弹原生提示并聚焦首个错误输入框", async () => {
+    render(<LoginPage />);
+
+    fireEvent.submit(document.getElementById("pc-login-form")!);
+
+    expect(await screen.findByText("请输入正确的 11 位手机号")).toBeInTheDocument();
+    expect(screen.getByText("请输入密码")).toBeInTheDocument();
+    expect(screen.getByText("请先阅读并同意《服务条款》和《隐私政策》")).toBeInTheDocument();
+    expect(mockApiPost).not.toHaveBeenCalled();
+    expect(document.getElementById("pc-login-phone")).toHaveFocus();
+  });
+
+  it("修改手机号会清空验证码并重置发码倒计时", async () => {
+    mockApiPost.mockResolvedValue({});
+    render(<LoginPage />);
+
+    switchToCodeLogin();
+    fireEvent.click(screen.getByRole("button", { name: "获取验证码" }));
+    expect(await screen.findByRole("button", { name: "60s" })).toBeInTheDocument();
+    expect(screen.getByText(SMS_CODE_REQUEST_ACCEPTED_MESSAGE)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByPlaceholderText("验证码"), { target: { value: "123456" } });
+    fireEvent.change(screen.getByPlaceholderText("手机号"), {
+      target: { value: "13900139000" },
+    });
+
+    expect(screen.getByRole("button", { name: "获取验证码" })).toBeInTheDocument();
+    expect(screen.queryByText(SMS_CODE_REQUEST_ACCEPTED_MESSAGE)).not.toBeInTheDocument();
+    expect((screen.getByPlaceholderText("验证码") as HTMLInputElement).value).toBe("");
+  });
+
   it("登录成功后淡入打勾成功态，最短展示后再跳转", async () => {
     mockApiPost.mockResolvedValue({});
     render(<LoginPage />);

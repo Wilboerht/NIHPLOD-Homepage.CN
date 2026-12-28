@@ -212,9 +212,7 @@ export function WechatBindForm({
             <button
               type="button"
               onClick={onSendRegCode}
-              disabled={
-                regCodeSending || regCountdown > 0 || regPhone.length !== 11 || captchaSolving
-              }
+              disabled={regCodeSending || regCountdown > 0 || captchaSolving}
               className={mobileCodeBtnClass}
             >
               {captchaSolving ? "核验中…" : regCountdown > 0 ? `${regCountdown}s` : "获取验证码"}
@@ -263,9 +261,20 @@ export function WechatBindForm({
           error={errors?.agreement}
         />
         <AuthFormNotice message={formError} />
-        <button type="submit" disabled={loading} className={mobileBtnClass}>
+        <button
+          type="submit"
+          disabled={loading}
+          aria-busy={loading || undefined}
+          className={mobileBtnClass}
+        >
           {loading ? (
-            <div className="h-5 w-5 animate-spin rounded-full border-2 border-[#00263e]/20 border-t-[#00263e]" />
+            <>
+              <span
+                aria-hidden="true"
+                className="h-5 w-5 animate-spin rounded-full border-2 border-[#00263e]/20 border-t-[#00263e]"
+              />
+              <span className="sr-only">绑定中…</span>
+            </>
           ) : (
             "绑定手机"
           )}

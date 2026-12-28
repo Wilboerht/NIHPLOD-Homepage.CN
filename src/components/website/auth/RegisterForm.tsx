@@ -457,7 +457,7 @@ export function RegisterForm({
         </form>
       ) : (
         <form onSubmit={onSubmit} noValidate className="animate-fade-scale-in w-full space-y-4">
-          <div className="flex items-center gap-2.5 rounded-[10px] border border-brand-charcoal/12 bg-white/60 px-3.5 py-1.5 text-[13px]">
+          <div className="flex items-center gap-2.5 rounded-[10px] border border-brand-charcoal/15 bg-white/70 px-3.5 py-1.5 text-[13px]">
             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-charcoal/[0.06] text-brand-charcoal/75">
               <Check className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
             </span>

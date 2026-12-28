@@ -1487,6 +1487,8 @@ function LoginPageContent() {
     mode === "login" &&
     searchParams.get("from_consent") === "1" &&
     !!searchParams.get("consent_return_to");
+  const authBusy =
+    loading || captchaSolving !== null || loginCodeSending || regCodeSending;
 
   const renderAuthHeader = (variant: "pc" | "mobile") => {
     let title = "登录";
@@ -1624,7 +1626,7 @@ function LoginPageContent() {
             formError={formError}
             captchaSolving={captchaSolving === "reg"}
             onRegNameChange={fieldChange(setRegName)}
-            onRegPhoneChange={fieldChange(setRegPhone, "phone")}
+            onRegPhoneChange={handleRegPhoneChange}
             onRegCodeChange={fieldChange(setRegCode, "code")}
             onRegPasswordChange={fieldChange(setRegPassword, "password")}
             onRegConfirmPasswordChange={fieldChange(setRegConfirmPassword, "confirmPassword")}
@@ -1687,7 +1689,7 @@ function LoginPageContent() {
             errors={fieldErrors}
             formError={formError}
             captchaSolving={captchaSolving === "reg"}
-            onRegPhoneChange={fieldChange(setRegPhone, "phone")}
+            onRegPhoneChange={handleRegPhoneChange}
             onRegCodeChange={fieldChange(setRegCode, "code")}
             onRegPasswordChange={fieldChange(setRegPassword, "password")}
             onShowPasswordToggle={() => setShowPassword(!showPassword)}
@@ -2104,8 +2106,9 @@ function LoginPageContent() {
               {/* Back button：login 模式返回 return_to（默认首页）；SSO 授权场景走取消授权（access_denied）；reset/register 返回登录；成功过渡期间隐藏避免误触中断 */}
               {!authSuccess && mode !== "wechat-bind" && mode !== "consent" && (
                 <button
+                  type="button"
                   onClick={mode === "login" ? handleClose : handleSwitchToLogin}
-                  disabled={loading}
+                  disabled={authBusy}
                   aria-label={
                     mode === "login"
                       ? isReturningToConsent
@@ -2115,7 +2118,7 @@ function LoginPageContent() {
                           : "返回首页"
                       : "返回登录"
                   }
-                  className="absolute left-8 top-8 z-20 flex h-10 items-center gap-1.5 text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/90"
+                  className="absolute left-8 top-8 z-20 flex h-10 items-center gap-1.5 text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/90 disabled:cursor-not-allowed disabled:opacity-40"
                 >
                   <ArrowLeft size={20} strokeWidth={1.5} />
                   <span className="text-[14px] font-light tracking-[0.15em]">返回</span>
@@ -2168,6 +2171,7 @@ function LoginPageContent() {
                   {!authSuccess && mode !== "consent" && (
                     <button
                       type="button"
+                      disabled={authBusy}
                       aria-label={
                         mode === "reset"
                           ? "返回登录"
@@ -2187,7 +2191,7 @@ function LoginPageContent() {
                               }
                             : handleClose
                       }
-                      className="absolute left-0 top-0 flex h-16 w-14 items-center justify-center text-brand-charcoal/75 transition-[background-color,color,transform] duration-150 hover:bg-brand-charcoal/[0.04] hover:text-brand-charcoal active:scale-95 active:bg-brand-charcoal/[0.06]"
+                      className="absolute left-0 top-0 flex h-16 w-14 items-center justify-center text-brand-charcoal/75 transition-[background-color,color,transform] duration-150 hover:bg-brand-charcoal/[0.04] hover:text-brand-charcoal active:scale-95 active:bg-brand-charcoal/[0.06] disabled:cursor-not-allowed disabled:opacity-40 disabled:active:scale-100"
                     >
                       <ChevronLeft className="h-6 w-6" strokeWidth={1.8} />
                     </button>
