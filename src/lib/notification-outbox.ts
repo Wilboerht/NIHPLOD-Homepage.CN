@@ -13,6 +13,7 @@ import { Prisma } from "@/generated/prisma/client";
 import type { NotificationChannel } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
 import { apiConsole } from "@/lib/logger";
+import { advisorJson } from "@/lib/advisor-internal";
 import {
   initializeNotificationDelivery,
   updateNotificationDelivery,
@@ -338,6 +339,35 @@ export interface ProcessOutboxResult {
   failed: number;
 }
 
+const SKIN_NOTIFICATION_TOPICS: Record<string, string> = {
+  skin_report_ready: "report_ready",
+  skin_retest_reminder: "retest",
+  lifecycle_day1: "lifecycle_day1",
+  lifecycle_day3: "lifecycle_day3",
+  lifecycle_day7: "lifecycle_day7",
+  season_change: "season_change",
+};
+
+/**
+ * 测肤类通知偏好存储在子站（独立数据库），主站 Outbox 发送前向子站复核一次；
+ * 子站不可达/响应异常时按允许发送降级，避免通知链路整体阻塞。
+ */
+async function isSkinNotificationEnabled(row: ClaimedRow): Promise<boolean> {
+  const topic = SKIN_NOTIFICATION_TOPICS[row.eventType];
+  if (!topic || !row.userId) return true;
+  const data = await advisorJson<{ enabled?: unknown }>("/api/internal/notification-preference", {
+    query: { userId: row.userId, topic },
+    signQuery: true,
+    timeoutMs: 3000,
+  });
+  if (typeof data?.enabled === "boolean") return data.enabled;
+  apiConsole.warn("[NotificationOutbox] 通知偏好查询失败，按允许发送处理", {
+    id: row.id,
+    eventType: row.eventType,
+  });
+  return true;
+}
+
 function shouldAlertDead(row: ClaimedRow): boolean {
   // 告警通知本身（alert_notification）失败不得再触发“事务通知死信”告警，避免告警通道故障时递归放大。
   // 告警通道的失败通过告警发送状态/管理端系统告警展示，而不是继续写入业务死信告警。
@@ -382,6 +412,15 @@ export async function processNotificationOutbox(
       payload: row.payload,
     };
     try {
+      if (!(await isSkinNotificationEnabled(row))) {
+        const status = await finishFailure(row, leaseToken, {
+          ok: false,
+          skipped: true,
+          error: "用户已关闭此类通知",
+        });
+        if (status === "SKIPPED") stats.skipped += 1;
+        return;
+      }
       const result = await dispatchNotificationOutbox(job);
       if (result.ok) {
         const finalized = await finishSuccess(row, leaseToken, result);

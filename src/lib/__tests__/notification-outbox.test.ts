@@ -25,6 +25,11 @@ vi.mock("@/lib/notification-adapters", () => ({
   dispatchNotificationOutbox: (...args: unknown[]) => mockDispatch(...args),
 }));
 
+const mockAdvisorJson = vi.fn();
+vi.mock("@/lib/advisor-internal", () => ({
+  advisorJson: (...args: unknown[]) => mockAdvisorJson(...args),
+}));
+
 vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), log: vi.fn(), debug: vi.fn() },
 }));
@@ -52,6 +57,7 @@ describe("notification outbox", () => {
     mockQueryRaw.mockResolvedValue([]);
     mockExecuteRaw.mockResolvedValue(0);
     mockDispatch.mockResolvedValue({ ok: true });
+    mockAdvisorJson.mockResolvedValue({ success: true, enabled: true });
   });
 
   it("enqueue 写入唯一幂等键", async () => {
@@ -128,6 +134,42 @@ describe("notification outbox", () => {
           status: "PENDING",
           nextAttemptAt: expect.any(Date),
         }),
+      })
+    );
+  });
+
+  it("发送前复核子站偏好：用户已关闭时跳过测肤通知", async () => {
+    mockQueryRaw.mockResolvedValue([
+      {
+        id: "outbox-skin",
+        idempotencyKey: "skin:1",
+        channel: "MINIPROGRAM",
+        eventType: "skin_report_ready",
+        userId: "user-1",
+        recipient: { userId: "user-1" },
+        templateKey: "skin_report_ready",
+        payload: { sessionId: "s1" },
+        attempts: 1,
+        maxAttempts: 6,
+      },
+    ]);
+    mockAdvisorJson.mockResolvedValue({ success: true, enabled: false });
+
+    const stats = await processNotificationOutbox({ limit: 10 });
+
+    expect(stats).toMatchObject({ claimed: 1, skipped: 1, sent: 0 });
+    expect(mockAdvisorJson).toHaveBeenCalledWith(
+      "/api/internal/notification-preference",
+      expect.objectContaining({
+        query: { userId: "user-1", topic: "report_ready" },
+        signQuery: true,
+      })
+    );
+    expect(mockDispatch).not.toHaveBeenCalled();
+    expect(mockUpdateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: "outbox-skin", status: "SENDING" }),
+        data: expect.objectContaining({ status: "SKIPPED", lastError: "用户已关闭此类通知" }),
       })
     );
   });
