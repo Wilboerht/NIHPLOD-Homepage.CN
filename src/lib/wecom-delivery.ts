@@ -161,7 +161,11 @@ export async function deliverWecomNotification(
       }
 
       const result = await sendWecomNotificationToTarget(input.content, target.id).catch(
-        (error: unknown) => ({ success: false as const, error: errorMessage(error) })
+        (error: unknown) => ({
+          success: false as const,
+          error: errorMessage(error),
+          retryable: true,
+        })
       );
       if (result.success) {
         await updateNotificationDelivery({
@@ -170,6 +174,19 @@ export async function deliverWecomNotification(
           lastError: null,
         });
         return { target: target.id, outcome: "sent" as const, error: null };
+      }
+      if (result.retryable === false) {
+        // Webhook 已停用/未配置等永久配置错误：不进入重试 Outbox，标记终态并记录失败，避免告警风暴和死信堆积
+        await updateNotificationDelivery({
+          ...projectionInput,
+          status: "SKIPPED",
+          lastError: result.error ?? "WeCom 永久配置错误",
+        });
+        return {
+          target: target.id,
+          outcome: "failed" as const,
+          error: result.error ?? "WeCom 永久配置错误",
+        };
       }
       try {
         await enqueueNotificationWithResult(enqueuePayload(input, target.id));

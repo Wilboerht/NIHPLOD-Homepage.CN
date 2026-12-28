@@ -81,10 +81,15 @@ export async function collectSystemAlertCounts(
       where: { status: "PENDING", expiresAt: { gt: now, lte: expiringBefore } },
     }),
     client.emailAccount.count({ where: getEmailSyncAlertWhere(now) }),
-    client.notificationOutbox.count({ where: { status: "DEAD" } }),
+    // 告警通知（alert_notification）自身的失败不计入业务通知队列积压，避免告警通道故障与系统告警
+    // 互相触发形成循环；告警通道问题由告警发送状态与管理端告警配置页单独呈现。
+    client.notificationOutbox.count({
+      where: { status: "DEAD", eventType: { not: "alert_notification" } },
+    }),
     client.notificationOutbox.count({
       where: {
         status: { in: ["PENDING", "SENDING"] },
+        eventType: { not: "alert_notification" },
         createdAt: { lt: notificationStaleBefore },
         nextAttemptAt: { lte: now },
       },

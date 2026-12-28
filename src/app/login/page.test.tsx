@@ -19,7 +19,10 @@ vi.mock("next/navigation", () => ({
 }));
 
 vi.mock("@/hooks/useMounted", () => ({ useMounted: () => true }));
-vi.mock("@/hooks/useMediaQuery", () => ({ useIsMobile: () => false }));
+const { mockUseIsMobile } = vi.hoisted(() => ({
+  mockUseIsMobile: vi.fn(() => false),
+}));
+vi.mock("@/hooks/useMediaQuery", () => ({ useIsMobile: mockUseIsMobile }));
 
 vi.mock("@/contexts/AuthContext", () => ({
   useAuth: vi.fn(),
@@ -65,6 +68,7 @@ function switchToCodeLogin() {
 describe("LoginPage", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUseIsMobile.mockReturnValue(false);
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ json: async () => ({}) }));
     mockRefreshUser.mockResolvedValue(undefined);
     setupLoggedOut();
@@ -317,5 +321,262 @@ describe("LoginPage", () => {
 
     expect(screen.queryByRole("button", { name: /微信登录/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /抖音登录/ })).not.toBeInTheDocument();
+  });
+
+  it("授权页权限摘要使用短标签，折叠态不再展示截断长描述", async () => {
+    const oauthParams = new URLSearchParams({
+      client_id: "client-1",
+      redirect_uri: "https://app.example.com/callback",
+      scope: "openid profile phone membership birthday profile:write phone:write security:manage account:delete password:write",
+      state: "a".repeat(32),
+    }).toString();
+    mockUseSearchParams.mockReturnValue(
+      new URLSearchParams({ mode: "consent", client_name: "测试应用", oauth_params: oauthParams })
+    );
+    render(<LoginPage />);
+
+    await screen.findByRole("button", { name: /账户资料与操作/ });
+    expect(screen.getByText("识别您的账号（用于登录）")).toBeInTheDocument();
+    expect(
+      screen.getByText("昵称头像 · 手机号 · 会员积分 · 生日 · 修改资料")
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText("换绑手机号 · 安全管理 · 账号注销 · 修改密码")
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/读取昵称、头像、性别及是否已设置密码、读取脱/)).not.toBeInTheDocument();
+  });
+
+  it("手机端授权页不重复展示顶部取消入口，只保留底部按钮", async () => {
+    mockUseIsMobile.mockReturnValue(true);
+    const oauthParams = new URLSearchParams({
+      client_id: "client-1",
+      redirect_uri: "https://app.example.com/callback",
+      scope: "openid profile",
+      state: "a".repeat(32),
+    }).toString();
+    mockUseSearchParams.mockReturnValue(
+      new URLSearchParams({ mode: "consent", client_name: "测试应用", oauth_params: oauthParams })
+    );
+    render(<LoginPage />);
+
+    expect(await screen.findByRole("button", { name: "取消授权" })).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: "取消授权" })).toHaveLength(1);
+    expect(screen.getByRole("button", { name: "同意并继续" })).toBeInTheDocument();
+  });
+
+  it("授权参数网络失败时可重新加载并恢复权限列表", async () => {
+    let authorizeLoadAttempts = 0;
+    const oauthParams = new URLSearchParams({
+      client_id: "client-1",
+      redirect_uri: "https://app.example.com/callback",
+      scope: "openid profile",
+      state: "a".repeat(32),
+    }).toString();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url.startsWith("/api/oauth/authorize?oauth_id=")) {
+          authorizeLoadAttempts += 1;
+          if (authorizeLoadAttempts === 1) {
+            return Promise.resolve({
+              ok: false,
+              status: 503,
+              json: async () => {
+                throw new Error("bad gateway");
+              },
+            });
+          }
+          return Promise.resolve({
+            ok: true,
+            status: 200,
+            json: async () => ({ success: true, data: { params: oauthParams } }),
+          });
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ success: true }) });
+      })
+    );
+    mockUseSearchParams.mockReturnValue(
+      new URLSearchParams({
+        mode: "consent",
+        client_name: "测试应用",
+        oauth_id: "oauth-id-1",
+        client_id: "client-1",
+        redirect_uri: "https://app.example.com/callback",
+        state: "a".repeat(32),
+      })
+    );
+    render(<LoginPage />);
+
+    expect(
+      await screen.findByText("网络异常或服务暂时不可用，请检查网络后重试")
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /基础登录/ })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "重新加载" }));
+    expect(await screen.findByRole("button", { name: /基础登录/ })).toBeInTheDocument();
+    expect(authorizeLoadAttempts).toBe(2);
+  });
+
+  it("授权提交返回 401 时切换到重新登录态，避免停留在报错死胡同", async () => {
+    const oauthParams = new URLSearchParams({
+      client_id: "client-1",
+      redirect_uri: "https://app.example.com/callback",
+      scope: "openid profile",
+      state: "a".repeat(32),
+    }).toString();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/oauth/authorize" && init?.method === "POST") {
+          return Promise.resolve({
+            ok: false,
+            status: 401,
+            headers: { get: () => null },
+            json: async () => ({ error: "unauthorized", error_description: "请先登录" }),
+          });
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ success: true }) });
+      })
+    );
+    mockUseSearchParams.mockReturnValue(
+      new URLSearchParams({ mode: "consent", client_name: "测试应用", oauth_params: oauthParams })
+    );
+    render(<LoginPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "同意并继续" }));
+    expect(await screen.findByRole("button", { name: "重新登录" })).toBeInTheDocument();
+    expect(screen.getByText("登录状态已过期，请重新登录后继续授权")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "取消并返回应用" })).toBeInTheDocument();
+  });
+
+  it("授权提交错误使用 role=alert 提示并恢复按钮可点击", async () => {
+    const oauthParams = new URLSearchParams({
+      client_id: "client-1",
+      redirect_uri: "https://app.example.com/callback",
+      scope: "openid profile",
+      state: "a".repeat(32),
+    }).toString();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url === "/api/oauth/authorize" && init?.method === "POST") {
+          return Promise.resolve({
+            ok: false,
+            status: 500,
+            headers: { get: () => null },
+            json: async () => ({ error: "server_error" }),
+          });
+        }
+        return Promise.resolve({ ok: true, status: 200, json: async () => ({ success: true }) });
+      })
+    );
+    mockUseSearchParams.mockReturnValue(
+      new URLSearchParams({ mode: "consent", client_name: "测试应用", oauth_params: oauthParams })
+    );
+    render(<LoginPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "同意并继续" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("服务器繁忙，请稍后重试");
+    expect(screen.getByRole("button", { name: "同意并继续" })).not.toBeDisabled();
+    expect(screen.getByRole("button", { name: "取消授权" })).not.toBeDisabled();
+  });
+
+  it("授权提交超时后提示可重试并恢复按钮状态", async () => {
+    vi.useFakeTimers();
+    try {
+      const oauthParams = new URLSearchParams({
+        client_id: "client-1",
+        redirect_uri: "https://app.example.com/callback",
+        scope: "openid profile",
+        state: "a".repeat(32),
+      }).toString();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((input: RequestInfo | URL, init?: RequestInit) => {
+          const url = String(input);
+          if (url === "/api/oauth/authorize" && init?.method === "POST") {
+            return new Promise((_resolve, reject) => {
+              init.signal?.addEventListener("abort", () => {
+                const error = new Error("Aborted");
+                error.name = "AbortError";
+                reject(error);
+              });
+            });
+          }
+          return Promise.resolve({ ok: true, status: 200, json: async () => ({ success: true }) });
+        })
+      );
+      mockUseSearchParams.mockReturnValue(
+        new URLSearchParams({ mode: "consent", client_name: "测试应用", oauth_params: oauthParams })
+      );
+      render(<LoginPage />);
+      const approve = screen.getByRole("button", { name: "同意并继续" });
+      fireEvent.click(approve);
+      expect(screen.getByRole("button", { name: "处理中…" })).toBeDisabled();
+
+      await act(async () => {
+        vi.advanceTimersByTime(15_000);
+        await Promise.resolve();
+      });
+      expect(screen.getByRole("alert")).toHaveTextContent("请求超时，请检查网络后重试");
+      expect(screen.getByRole("button", { name: "同意并继续" })).not.toBeDisabled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("切换账号后返回回到原授权页而不是直接取消授权", async () => {
+    const oauthParams = new URLSearchParams({
+      client_id: "client-1",
+      redirect_uri: "https://app.example.com/callback",
+      scope: "openid profile",
+      state: "a".repeat(32),
+    }).toString();
+    const consentSearch = new URLSearchParams({
+      mode: "consent",
+      client_name: "测试应用",
+      oauth_params: oauthParams,
+    }).toString();
+    window.history.replaceState({}, "", `/login?${consentSearch}`);
+    try {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn((input: RequestInfo | URL) => {
+          if (String(input) === "/api/user/profile") {
+            return Promise.resolve({
+              ok: true,
+              status: 200,
+              json: async () => ({
+                success: true,
+                data: { user: { nickname: "小美", phone: "13800138000" } },
+              }),
+            });
+          }
+          return Promise.resolve({ ok: true, status: 200, json: async () => ({ success: true }) });
+        })
+      );
+      mockUseSearchParams.mockReturnValue(new URLSearchParams(consentSearch));
+      const first = render(<LoginPage />);
+
+      fireEvent.click(await screen.findByRole("button", { name: "切换账号" }));
+      await waitFor(() => expect(mockPush).toHaveBeenCalledTimes(1));
+      const pushed = mockPush.mock.calls[0][0] as string;
+      const pushedUrl = new URL(pushed, "http://localhost");
+      expect(pushedUrl.searchParams.get("from_consent")).toBe("1");
+      expect(pushedUrl.searchParams.get("return_to")).toContain("/api/oauth/authorize?");
+      expect(pushedUrl.searchParams.get("consent_return_to")).toBe(`/login?${consentSearch}`);
+
+      first.unmount();
+      mockPush.mockClear();
+      mockUseSearchParams.mockReturnValue(pushedUrl.searchParams);
+      render(<LoginPage />);
+      fireEvent.click(await screen.findByRole("button", { name: "返回授权页" }));
+      await waitFor(() => expect(mockPush).toHaveBeenCalledWith(`/login?${consentSearch}`));
+    } finally {
+      window.history.replaceState({}, "", "/");
+    }
   });
 });

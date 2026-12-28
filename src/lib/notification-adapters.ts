@@ -504,20 +504,30 @@ async function sendWecomJob(job: NotificationOutboxJob): Promise<NotificationSen
   const wecomType = (str(payload.wecomType) || "admin") as WecomNotificationType;
   const eventDefinition = isWecomEventKey(eventKey) ? getWecomEventDefinition(eventKey) : null;
 
+  const isPermanentResult = (result: {
+    success: boolean;
+    error?: string;
+    retryable?: boolean;
+  }): boolean =>
+    !result.success &&
+    (result.retryable === false || nonRetryable(result.error ?? ""));
+
   const sendToTargets = async (
     targets: Array<{ id: Parameters<typeof sendWecomNotificationToTarget>[1] }>
   ) => {
     const results = await Promise.all(
       targets.map((routedTarget) => sendWecomNotificationToTarget(content, routedTarget.id))
     );
-    const errors = results
-      .map((result) => (result.success ? null : (result.error ?? "WeCom 发送失败")))
-      .filter((error): error is string => Boolean(error));
+    const failures = results.filter((result) => !result.success);
+    const errors = failures
+      .map((result) => result.error ?? "WeCom 发送失败")
+      .filter(Boolean);
     if (errors.length === 0) return { ok: true as const };
+    const permanent = failures.every(isPermanentResult);
     return {
       ok: false as const,
-      skipped: errors.every((error) => nonRetryable(error)),
-      retryable: errors.some((error) => !nonRetryable(error)),
+      skipped: permanent,
+      retryable: !permanent,
       error: errors.join("; "),
     };
   };
@@ -572,20 +582,22 @@ async function sendWecomJob(job: NotificationOutboxJob): Promise<NotificationSen
     }
     const result = await sendWecomNotificationToTarget(content, target);
     if (result.success) return { ok: true };
+    const permanent = isPermanentResult(result);
     return {
       ok: false,
-      skipped: nonRetryable(result.error ?? ""),
-      retryable: !nonRetryable(result.error ?? ""),
+      skipped: permanent,
+      retryable: !permanent,
       error: result.error ?? "WeCom 发送失败",
     };
   }
 
   const result = await sendWecomNotification(content, wecomType);
   if (result.success) return { ok: true };
+  const permanent = isPermanentResult(result);
   return {
     ok: false,
-    skipped: nonRetryable(result.error ?? ""),
-    retryable: !nonRetryable(result.error ?? ""),
+    skipped: permanent,
+    retryable: !permanent,
     error: result.error ?? "WeCom 发送失败",
   };
 }

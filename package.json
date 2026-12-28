@@ -42,6 +42,7 @@
     "avatars:reconcile": "tsx scripts/avatar-storage-reconcile.ts",
     "applications:purge": "tsx scripts/purge-job-applications.ts",
     "check:production-env": "tsx scripts/check-production-env.ts",
+    "check:wecom": "tsx scripts/check-wecom-webhooks.ts",
     "check:sso-config": "tsx scripts/check-sso-production-config.ts",
     "check:unionid": "tsx scripts/check-unionid-coverage.ts",
     "unionid:backfill": "tsx scripts/backfill-wechat-unionid.ts",

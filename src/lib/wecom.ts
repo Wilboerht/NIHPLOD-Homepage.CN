@@ -94,6 +94,41 @@ export interface WecomTarget {
   url: string;
 }
 
+export interface WecomSendResult {
+  success: boolean;
+  error?: string;
+  errorCode?: number;
+  retryable?: boolean;
+}
+
+const PERMANENT_WECOM_CONFIG_ERRCODES = new Set([93000, 93004]);
+const PERMANENT_WECOM_CONFIG_PATTERN =
+  /webhook\s+is\s+stopped|invalid\s+webhook|webhook.*not\s+exist|not\s+configured/i;
+
+/** 企业微信 Webhook 配置类永久错误（如机器人已停用/被移除）：重试无意义，应跳过而非制造死信 */
+export function isWecomPermanentConfigError(error?: string | null, errorCode?: number | null): boolean {
+  if (typeof errorCode === "number" && PERMANENT_WECOM_CONFIG_ERRCODES.has(errorCode)) return true;
+  return typeof error === "string" && PERMANENT_WECOM_CONFIG_PATTERN.test(error);
+}
+
+const TARGET_CIRCUIT_COOLDOWN_MS = 30 * 60 * 1000;
+const targetCircuitUntil = new Map<WecomTargetId, number>();
+
+export function isWecomTargetCircuitOpen(id: WecomTargetId, now = Date.now()): boolean {
+  const until = targetCircuitUntil.get(id);
+  if (!until) return false;
+  if (until <= now) {
+    targetCircuitUntil.delete(id);
+    return false;
+  }
+  return true;
+}
+
+export function resetWecomTargetCircuit(id?: WecomTargetId): void {
+  if (id) targetCircuitUntil.delete(id);
+  else targetCircuitUntil.clear();
+}
+
 /** 目标角色对应的环境变量，只在服务端解析；控制页只返回是否配置，不返回 URL。alerts 与 main 同 URL 时视为未配置。 */
 export function getWecomTargetUrl(id: WecomTargetId): string | undefined {
   const url = process.env[WECOM_TARGET_ENV_NAMES[id]]?.trim() || undefined;
@@ -161,7 +196,7 @@ export function resolveWecomWebhookUrls(type: WecomNotificationType): string[] {
 async function postWecomMarkdown(
   webhookUrl: string,
   content: string
-): Promise<{ success: boolean; error?: string }> {
+): Promise<WecomSendResult> {
   // 10秒超时控制，防止接口由于网络原因挂起请求
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), 10000);
@@ -194,8 +229,16 @@ async function postWecomMarkdown(
     if (data.errcode === 0) {
       return { success: true };
     }
-    apiConsole.error("企业微信通知发送失败:", data.errmsg);
-    return { success: false, error: data.errmsg };
+    const errorCode = typeof data.errcode === "number" ? data.errcode : undefined;
+    const errmsg = typeof data.errmsg === "string" && data.errmsg ? data.errmsg : "企业微信通知发送失败";
+    const retryable = !isWecomPermanentConfigError(errmsg, errorCode);
+    apiConsole.error("企业微信通知发送失败:", data.errmsg, data.errcode);
+    return {
+      success: false,
+      error: errorCode !== undefined ? `${errmsg} (errcode ${errorCode})` : errmsg,
+      ...(errorCode !== undefined ? { errorCode } : {}),
+      retryable,
+    };
   } catch (error) {
     clearTimeout(timeoutId);
     apiConsole.error("企业微信通知请求异常:", error);
@@ -205,7 +248,7 @@ async function postWecomMarkdown(
           ? "请求超时 (10s)"
           : error.message
         : String(error);
-    return { success: false, error: errorMsg };
+    return { success: false, error: errorMsg, retryable: true };
   }
 }
 
@@ -217,12 +260,12 @@ async function postWecomMarkdown(
 export async function sendWecomNotification(
   content: string,
   type: WecomNotificationType = "admin"
-): Promise<{ success: boolean; error?: string }> {
+): Promise<WecomSendResult> {
   const webhookUrls = resolveWecomWebhookUrls(type);
   if (webhookUrls.length === 0) {
     // 记录日志告警：生产环境不应静默丢失通知
     apiConsole.warn(`[WeCom] ${TYPE_LABELS[type]}机器人 Webhook 未配置，通知不会发送`);
-    return { success: false, error: "WECOM_BOT_WEBHOOK not configured" };
+    return { success: false, error: "WECOM_BOT_WEBHOOK not configured", retryable: false };
   }
   if (!process.env.WECOM_BOT_WEBHOOK?.trim()) {
     apiConsole.warn("[WeCom] WECOM_BOT_WEBHOOK 未配置，综合管理群将收不到通知");
@@ -234,8 +277,15 @@ export async function sendWecomNotification(
       result.success ? null : `目标${index + 1}: ${result.error ?? "unknown"}`
     )
     .filter((error): error is string => error !== null);
-
-  return errors.length === 0 ? { success: true } : { success: false, error: errors.join("; ") };
+  if (errors.length === 0) return { success: true };
+  const retryable = results.some((result) => !result.success && result.retryable !== false);
+  const firstErrorCode = results.find((result) => !result.success && result.errorCode !== undefined)?.errorCode;
+  return {
+    success: false,
+    error: errors.join("; "),
+    ...(firstErrorCode !== undefined ? { errorCode: firstErrorCode } : {}),
+    retryable,
+  };
 }
 
 /**
@@ -246,12 +296,26 @@ export async function sendWecomNotification(
 export async function sendWecomNotificationToTarget(
   content: string,
   target: WecomTargetId
-): Promise<{ success: boolean; error?: string }> {
+): Promise<WecomSendResult> {
   const url = getWecomTargetUrl(target);
   if (!url) {
-    return { success: false, error: `WeCom target ${target} not configured` };
+    return { success: false, error: `WeCom target ${target} not configured`, retryable: false };
   }
-  return postWecomMarkdown(url, content);
+  if (isWecomTargetCircuitOpen(target)) {
+    return {
+      success: false,
+      error: `WeCom target ${target} 临时熔断中（Webhook 已停用或配置错误）`,
+      retryable: false,
+    };
+  }
+  const result = await postWecomMarkdown(url, content);
+  if (!result.success && result.retryable === false) {
+    // 配置类永久错误（93004 webhook stopped / 93000 invalid 等）：熔断该目标 30 分钟，
+    // 避免告警群停用后每条告警都请求一次并反复重试制造死信。
+    targetCircuitUntil.set(target, Date.now() + TARGET_CIRCUIT_COOLDOWN_MS);
+    apiConsole.error(`[WeCom] 目标 ${target} 连续配置错误，熔断 ${Math.round(TARGET_CIRCUIT_COOLDOWN_MS / 60000)} 分钟`, result.error);
+  }
+  return result;
 }
 
 /**

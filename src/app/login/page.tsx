@@ -23,7 +23,6 @@ import {
   Clock,
   ShieldCheck,
   UserRound,
-  X,
 } from "lucide-react";
 import { useIsMobile } from "@/hooks/useMediaQuery";
 import { useAuth } from "@/contexts/AuthContext";
@@ -93,6 +92,20 @@ function buildLoginUrl(
 
 /** 成功过渡视图最短展示时长：打勾描边 + 文案停留，避免网络快时一闪而过 */
 const MIN_AUTH_SUCCESS_MS = 800;
+
+/** 授权提交超时：避免接口挂起时按钮一直停在「处理中…」 */
+const CONSENT_SUBMIT_TIMEOUT_MS = 15_000;
+
+function readCsrfTokenFromCookie(): string {
+  if (typeof document === "undefined") return "";
+  const match = document.cookie.match(/(?:^|;\s*)__Host-csrf_token=([^;]*)/);
+  if (!match) return "";
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return "";
+  }
+}
 
 /**
  * 会话过期内嵌提示
@@ -206,34 +219,98 @@ function LoginPageContent() {
 
   const mounted = useMounted();
   const [oauthParams, setOauthParams] = useState(oauthParamsFromUrl);
-  // 授权参数拉取失败原因：session=登录态已过期（401，可重新登录继续）；expired=参数过期（需回应用重新发起）
-  const [oauthParamsError, setOauthParamsError] = useState<"session" | "expired" | null>(null);
+  // 授权参数拉取失败原因：session=登录态已过期（401，可重新登录继续）；
+  // network=网络/服务暂时不可用（可重试）；expired=参数过期（需回应用重新发起）
+  const [oauthParamsError, setOauthParamsError] = useState<
+    "session" | "network" | "expired" | null
+  >(null);
+
+  const retryOAuthParams = useCallback(() => {
+    setOauthParamsError(null);
+  }, []);
 
   // 新格式（oauth_id）：从服务端取回 OAuth 参数；旧格式（oauth_params）：直接使用 URL 值
   useEffect(() => {
-    if (oauthParams) return;
-    if (!oauthId) return;
-    fetch(`/api/oauth/authorize?oauth_id=${encodeURIComponent(oauthId)}`)
+    if (oauthParams || oauthParamsError || !oauthId) return;
+    const controller = new AbortController();
+    fetch(`/api/oauth/authorize?oauth_id=${encodeURIComponent(oauthId)}`, {
+      credentials: "same-origin",
+      signal: controller.signal,
+    })
       .then(async (r) => {
         let d: { success?: boolean; data?: { params?: string } } = {};
+        let parsed = false;
         try {
           d = await r.json();
+          parsed = true;
         } catch {
           // 响应非 JSON（网关错误等）
         }
+        if (controller.signal.aborted) return;
         if (d.success && d.data?.params) {
           setOauthParams(d.data.params as string);
           return;
         }
-        // 401：登录会话已失效（authorize GET 要求登录态）；其余：参数过期/无效
-        setOauthParamsError(r.status === 401 ? "session" : "expired");
+        if (r.status === 401) {
+          setOauthParamsError("session");
+        } else if (!parsed || r.status >= 500 || r.status === 429 || r.status === 408) {
+          setOauthParamsError("network");
+        } else {
+          setOauthParamsError("expired");
+        }
       })
-      .catch(() => setOauthParamsError("expired"));
-  }, [oauthId, oauthParams]);
-  // 确保 CSRF Cookie 已设置（首次访问 consent 页时可能缺失）
-  useEffect(() => {
-    fetch("/api/auth/csrf").catch(() => {});
+      .catch((error: unknown) => {
+        if ((error as { name?: string } | null)?.name === "AbortError") return;
+        setOauthParamsError("network");
+      });
+    return () => controller.abort();
+  }, [oauthId, oauthParams, oauthParamsError]);
+  const csrfRequestRef = useRef<Promise<void> | null>(null);
+  const ensureCsrfCookie = useCallback(async (signal?: AbortSignal): Promise<string> => {
+    const existing = readCsrfTokenFromCookie();
+    if (existing) return existing;
+    if (!csrfRequestRef.current) {
+      csrfRequestRef.current = fetch("/api/auth/csrf", { credentials: "same-origin" })
+        .then(() => undefined)
+        .catch(() => undefined)
+        .finally(() => {
+          csrfRequestRef.current = null;
+        });
+    }
+    const pending = csrfRequestRef.current;
+    if (signal) {
+      await new Promise<void>((resolve, reject) => {
+        const abortError = () => {
+          const error = new Error("Aborted");
+          error.name = "AbortError";
+          return error;
+        };
+        if (signal.aborted) {
+          reject(abortError());
+          return;
+        }
+        const onAbort = () => reject(abortError());
+        signal.addEventListener("abort", onAbort, { once: true });
+        pending.then(
+          () => {
+            signal.removeEventListener("abort", onAbort);
+            resolve();
+          },
+          (error) => {
+            signal.removeEventListener("abort", onAbort);
+            reject(error);
+          }
+        );
+      });
+    } else {
+      await pending;
+    }
+    return readCsrfTokenFromCookie();
   }, []);
+  // 确保 CSRF Cookie 已设置（首次访问 consent 页时可能缺失；与提交共用同一请求避免并发覆盖）
+  useEffect(() => {
+    void ensureCsrfCookie();
+  }, [ensureCsrfCookie]);
 
   // consent 模式：拉取当前登录用户（authorize GET 已验证登录态，此处走会话接口取展示信息）
   const [consentUser, setConsentUser] = useState<{
@@ -298,6 +375,7 @@ function LoginPageContent() {
   const [consentAction, setConsentAction] = useState<"approve" | "deny" | null>(null);
   const [consentError, setConsentError] = useState("");
   const [expandedScopeGroup, setExpandedScopeGroup] = useState<string | null>(null);
+  const consentSubmittingRef = useRef(false);
   const consentLoading = consentAction !== null;
 
   // 内联错误提示（替代浮动 toast，同一时刻只有一个模式可见，故各模式共用）
@@ -372,7 +450,34 @@ function LoginPageContent() {
     navigateToReturnTo,
   ]);
 
+  const getConsentReturnTarget = useCallback((): string | null => {
+    if (searchParams.get("from_consent") !== "1") return null;
+    const raw = searchParams.get("consent_return_to");
+    if (!raw || !isSafeReturnTo(raw)) return null;
+    try {
+      const target = new URL(raw, window.location.origin);
+      if (
+        target.origin !== window.location.origin ||
+        target.pathname !== "/login" ||
+        target.searchParams.get("mode") !== "consent"
+      ) {
+        return null;
+      }
+      return `${target.pathname}${target.search}`;
+    } catch {
+      return null;
+    }
+  }, [searchParams, isSafeReturnTo]);
+
   const handleClose = useCallback(() => {
+    // 从授权页"切换账号"进入登录：返回应回到原授权页，而不是直接取消授权
+    if (mode === "login") {
+      const consentReturn = getConsentReturnTarget();
+      if (consentReturn) {
+        router.push(consentReturn);
+        return;
+      }
+    }
     // 返回时目标页抽屉保持收起
     try {
       sessionStorage.setItem("nihplod_drawer_return_collapsed", "1");
@@ -406,7 +511,7 @@ function LoginPageContent() {
       }
     }
     navigateToReturnTo(returnTo);
-  }, [navigateToReturnTo, returnTo]);
+  }, [navigateToReturnTo, returnTo, mode, getConsentReturnTarget, router]);
 
   const switchMode = useCallback(
     (nextMode: AuthMode) => {
@@ -415,9 +520,16 @@ function LoginPageContent() {
       if (mode === "consent" && oauthId) {
         extra.oauth_id = oauthId;
       }
+      // 保留"从授权页切换账号"标记，确保登录/注册/找回之间切换后返回仍回授权页
+      const fromConsent = searchParams.get("from_consent");
+      const consentReturnTo = searchParams.get("consent_return_to");
+      if (fromConsent === "1" && consentReturnTo) {
+        extra.from_consent = "1";
+        extra.consent_return_to = consentReturnTo;
+      }
       router.replace(buildLoginUrl(nextMode, returnTo, extra));
     },
-    [mode, oauthId, returnTo, router]
+    [mode, oauthId, returnTo, router, searchParams]
   );
 
   // 模式切换时重置表单状态与字段数据（渲染阶段同步，避免 effect 内 setState）
@@ -949,17 +1061,18 @@ function LoginPageContent() {
   };
 
   const handleConsent = async (action: "approve" | "deny") => {
+    if (consentSubmittingRef.current) return;
+    consentSubmittingRef.current = true;
     setConsentAction(action);
     setConsentError("");
+    const controller = new AbortController();
+    const timeoutId = window.setTimeout(() => controller.abort(), CONSENT_SUBMIT_TIMEOUT_MS);
     try {
       const params = new URLSearchParams(oauthParams);
-      const csrfMatch =
-        typeof document !== "undefined"
-          ? document.cookie.match(/(?:^|;\s*)__Host-csrf_token=([^;]*)/)
-          : null;
-      const csrfToken = csrfMatch ? decodeURIComponent(csrfMatch[1]) : "";
+      const csrfToken = await ensureCsrfCookie(controller.signal);
       const res = await fetch("/api/oauth/authorize", {
         method: "POST",
+        credentials: "same-origin",
         headers: {
           "Content-Type": "application/json",
           // 标识 AJAX 请求：服务端将以 200 JSON 返回 redirectUrl（fetch 读不到 302 的 Location）
@@ -980,6 +1093,7 @@ function LoginPageContent() {
           popup_nonce: params.get("popup_nonce"),
         }),
         redirect: "manual",
+        signal: controller.signal,
       });
 
       if (res.status >= 300 && res.status < 400) {
@@ -990,10 +1104,34 @@ function LoginPageContent() {
         }
       }
 
-      const data = await res.json();
+      if (res.status === 401) {
+        setOauthParams("");
+        setOauthParamsError("session");
+        return;
+      }
+
+      let data: {
+        success?: boolean;
+        data?: { redirectUrl?: string };
+        error?: string;
+        error_description?: string;
+      } = {};
+      try {
+        data = await res.json();
+      } catch {
+        setConsentError(
+          res.status >= 500 ? CONSENT_ERROR_MESSAGES.server_error : "操作失败，请稍后重试"
+        );
+        return;
+      }
       // AJAX 模式下服务端以 200 JSON 返回 redirectUrl（approve/deny 均是）
       if (data.success && data.data?.redirectUrl) {
         window.location.href = data.data.redirectUrl;
+        return;
+      }
+      if (data.error === "unauthorized") {
+        setOauthParams("");
+        setOauthParamsError("session");
         return;
       }
       // oauth_id 过期/无效时切换到已过期态，提供取消授权/返回应用出口，避免死循环点按钮
@@ -1008,17 +1146,35 @@ function LoginPageContent() {
         return;
       }
       setConsentError(friendlyConsentError(data));
-    } catch {
-      setConsentError("网络错误");
+    } catch (error) {
+      if ((error as { name?: string } | null)?.name === "AbortError") {
+        setConsentError("请求超时，请检查网络后重试");
+      } else {
+        setConsentError("网络异常，请检查网络后重试");
+      }
     } finally {
+      window.clearTimeout(timeoutId);
+      consentSubmittingRef.current = false;
       setConsentAction(null);
     }
   };
 
-  // consent 页"切换账号"：回到登录模式，登录成功后经 return_to 重新走 authorize（会生成新的 oauth_id）
+  // consent 页"切换账号"：回到登录模式，登录成功后经 return_to 重新走 authorize（会生成新的 oauth_id）；
+  // 同时携带原授权页地址，用户未登录直接返回时回到授权页而非取消授权。
   const handleSwitchAccount = () => {
     const authorizeReturnTo = oauthParams ? `/api/oauth/authorize?${oauthParams}` : returnTo;
-    router.push(buildLoginUrl("login", authorizeReturnTo, { client_name: clientName }));
+    const consentReturnTo =
+      typeof window !== "undefined"
+        ? `${window.location.pathname}${window.location.search}`
+        : "";
+    router.push(
+      buildLoginUrl("login", authorizeReturnTo, {
+        client_name: clientName,
+        ...(consentReturnTo
+          ? { from_consent: "1", consent_return_to: consentReturnTo }
+          : {}),
+      })
+    );
   };
 
   // consent 参数过期错误态"取消并返回应用"：oauth_id 已过期无法取回参数，
@@ -1045,6 +1201,11 @@ function LoginPageContent() {
 
   const handleSwitchToLogin = () => switchMode("login");
   const handleSwitchToRegister = () => switchMode("register");
+
+  const isReturningToConsent =
+    mode === "login" &&
+    searchParams.get("from_consent") === "1" &&
+    !!searchParams.get("consent_return_to");
 
   const renderAuthHeader = (variant: "pc" | "mobile") => {
     let title = "登录";
@@ -1270,9 +1431,22 @@ function LoginPageContent() {
     "password:write": "高敏感：通过原密码或短信验证修改、设置登录密码",
   };
 
+  const scopeShortLabels: Record<string, string> = {
+    openid: "识别您的账号（用于登录）",
+    profile: "昵称头像",
+    phone: "手机号",
+    membership: "会员积分",
+    birthday: "生日",
+    "profile:write": "修改资料",
+    "security:manage": "安全管理",
+    "phone:write": "换绑手机号",
+    "account:delete": "账号注销",
+    "password:write": "修改密码",
+  };
+
   const renderConsent = (variant: "pc" | "mobile") => {
     // 直接访问 /login?mode=consent（无 oauth_id / oauth_params）：参数缺失，显示错误态而非假 consent 页
-    if (!oauthId && !oauthParams) {
+    if (!oauthId && !oauthParams && !oauthParamsError) {
       return (
         <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-brand-charcoal/10 bg-white/70 px-4 py-10 text-center">
           <p className="text-[13px] leading-5 text-status-danger-fg">
@@ -1290,15 +1464,22 @@ function LoginPageContent() {
     }
 
     // oauth_id 参数仍在加载中或已失效
-    if (oauthId && !oauthParams) {
+    if (!oauthParams) {
       if (oauthParamsError) {
         const isSessionExpired = oauthParamsError === "session";
+        const isNetworkError = oauthParamsError === "network";
+        const primaryAction = isSessionExpired || isNetworkError;
         return (
-          <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-brand-charcoal/10 bg-white/70 px-4 py-10 text-center">
+          <div
+            role="alert"
+            className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-brand-charcoal/10 bg-white/70 px-4 py-10 text-center"
+          >
             <p className="text-[13px] leading-5 text-brand-charcoal/70">
               {isSessionExpired
                 ? "登录状态已过期，请重新登录后继续授权"
-                : "授权参数已过期或不存在，请返回应用重新发起授权"}
+                : isNetworkError
+                  ? "网络异常或服务暂时不可用，请检查网络后重试"
+                  : "授权参数已过期或不存在，请返回应用重新发起授权"}
             </p>
             <div className="flex w-full max-w-[280px] flex-col gap-3">
               {isSessionExpired && (
@@ -1314,11 +1495,20 @@ function LoginPageContent() {
                   重新登录
                 </button>
               )}
+              {isNetworkError && (
+                <button
+                  type="button"
+                  onClick={retryOAuthParams}
+                  className="flex h-12 w-full items-center justify-center rounded-xl bg-brand-primary text-sm font-normal text-white transition-colors hover:bg-brand-primary-dark"
+                >
+                  重新加载
+                </button>
+              )}
               <button
                 type="button"
                 onClick={handleCancelExpired}
                 className={
-                  isSessionExpired
+                  primaryAction
                     ? "flex h-12 w-full items-center justify-center rounded-xl border border-brand-charcoal/25 bg-white text-sm font-normal text-brand-charcoal/85 transition-colors hover:border-brand-charcoal/35 hover:bg-brand-cream/60"
                     : "flex h-12 w-full items-center justify-center rounded-xl bg-brand-primary text-sm font-normal text-white transition-colors hover:bg-brand-primary-dark"
                 }
@@ -1337,7 +1527,10 @@ function LoginPageContent() {
         );
       }
       return (
-        <div className="flex flex-col items-center justify-center gap-3 py-14">
+        <div
+          role="status"
+          className="flex flex-col items-center justify-center gap-3 py-14"
+        >
           <span className="h-5 w-5 animate-spin rounded-full border-2 border-brand-charcoal/15 border-t-brand-charcoal/55" />
           <p className="text-[13px] leading-5 text-brand-charcoal-light">正在加载授权信息...</p>
         </div>
@@ -1375,8 +1568,8 @@ function LoginPageContent() {
     const visibleScopeCount = scopeGroups.reduce((sum, group) => sum + group.scopes.length, 0);
 
     return (
-      <div>
-        <div className="space-y-4">
+      <div className={variant === "mobile" ? "flex flex-1 flex-col" : undefined}>
+        <div className={variant === "mobile" ? "flex-1 space-y-4" : "space-y-4"}>
           {/* 当前登录用户身份 + 切换账号 */}
           {consentUser && (
             <div className="flex items-center gap-3 rounded-2xl border border-brand-charcoal/[0.12] bg-white/80 px-4 py-2.5">
@@ -1404,33 +1597,31 @@ function LoginPageContent() {
             </div>
           )}
 
-          <div className="rounded-2xl border border-brand-charcoal/[0.12] bg-white/80 p-4">
-            <div className="flex items-center justify-between gap-2">
-              <p className="flex items-center gap-1.5 text-[12px] leading-5 text-brand-charcoal-light">
-                <ShieldCheck className="h-3.5 w-3.5" />
+          <div className="overflow-hidden rounded-2xl border border-brand-charcoal/[0.12] bg-white/80">
+            <div className="flex items-center justify-between gap-3 px-4 pb-3 pt-3.5">
+              <p className="flex items-center gap-1.5 text-[13px] leading-5 text-brand-charcoal/85">
+                <ShieldCheck className="h-4 w-4 text-brand-charcoal/55" strokeWidth={1.6} />
                 请求以下权限
-                <span className="text-brand-charcoal-light">共 {visibleScopeCount} 项</span>
               </p>
-              <span className="shrink-0 text-[11px] text-brand-charcoal-light">点击展开</span>
+              <span className="shrink-0 text-[11px] font-light text-brand-charcoal-light">
+                共 {visibleScopeCount} 项
+              </span>
             </div>
-            <div className="mt-3 space-y-2">
+            <div className="divide-y divide-brand-charcoal/[0.08] border-t border-brand-charcoal/[0.08] px-4">
               {scopeGroups.map((group, groupIndex) => {
                 if (group.scopes.length === 0) return null;
                 const groupId = `consent-scope-group-${groupIndex}`;
                 const isOpen = expandedScopeGroup === group.title;
                 const groupSummary = group.scopes
-                  .map((scope) => scopeDescriptions[scope]?.replace(/^高敏感：/, "") ?? scope)
-                  .join("、");
+                  .map(
+                    (scope) =>
+                      scopeShortLabels[scope] ??
+                      scopeDescriptions[scope]?.replace(/^高敏感：/, "") ??
+                      scope
+                  )
+                  .join(" · ");
                 return (
-                  <section
-                    key={group.title}
-                    aria-label={group.title}
-                    className={`overflow-hidden rounded-xl border ${
-                      group.sensitive
-                        ? "border-amber-200/70 bg-amber-50/40"
-                        : "border-brand-charcoal/10 bg-brand-charcoal/[0.02]"
-                    }`}
-                  >
+                  <section key={group.title} aria-label={group.title}>
                     <button
                       type="button"
                       id={`consent-scope-trigger-${groupIndex}`}
@@ -1443,32 +1634,33 @@ function LoginPageContent() {
                           window.requestAnimationFrame(() => {
                             document
                               .getElementById(`consent-scope-trigger-${groupIndex}`)
-                              ?.scrollIntoView({
+                              ?.scrollIntoView?.({
                                 block: "nearest",
                                 behavior: prefersReducedMotion ? "auto" : "smooth",
                               });
                           });
                         }
                       }}
-                      className="flex min-h-11 w-full items-start justify-between gap-3 px-3.5 py-2.5 text-left transition-[background-color] duration-150 hover:bg-white/45 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/25 active:bg-white/75"
+                      className="-mx-4 flex min-h-11 w-[calc(100%+2rem)] scroll-mb-24 items-center justify-between gap-3 px-4 py-3 text-left transition-[background-color] duration-150 hover:bg-brand-charcoal/[0.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/25 active:bg-brand-charcoal/[0.035]"
                     >
                       <span className="min-w-0 flex-1">
                         <span className="flex min-w-0 items-center gap-2">
                           {group.sensitive && (
-                            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-700" />
+                            <AlertTriangle
+                              className="h-3.5 w-3.5 shrink-0 text-amber-600"
+                              strokeWidth={1.8}
+                            />
                           )}
                           <span
                             className={`truncate text-[13px] font-normal ${
-                              group.sensitive ? "text-amber-900" : "text-brand-charcoal/75"
+                              group.sensitive ? "text-amber-800" : "text-brand-charcoal/80"
                             }`}
                           >
                             {group.title}
                           </span>
                           <span
-                            className={`shrink-0 rounded-full px-1.5 py-0.5 text-[11px] leading-4 ${
-                              group.sensitive
-                                ? "bg-amber-600/10 text-amber-800"
-                                : "bg-brand-charcoal/[0.06] text-brand-charcoal-light"
+                            className={`shrink-0 text-[11px] font-light ${
+                              group.sensitive ? "text-amber-800/80" : "text-brand-charcoal-light"
                             }`}
                           >
                             {group.scopes.length} 项
@@ -1476,8 +1668,8 @@ function LoginPageContent() {
                         </span>
                         {!isOpen && (
                           <span
-                            className={`mt-0.5 block truncate text-[11px] font-light leading-4 ${
-                              group.sensitive ? "text-amber-800" : "text-brand-charcoal-light"
+                            className={`mt-1 block truncate text-[11.5px] font-light leading-4 ${
+                              group.sensitive ? "text-amber-800/90" : "text-brand-charcoal-light"
                             }`}
                           >
                             {groupSummary}
@@ -1486,10 +1678,10 @@ function LoginPageContent() {
                       </span>
                       <ChevronDown
                         aria-hidden="true"
-                        className={`mt-1 h-4 w-4 shrink-0 text-brand-charcoal-light transition-transform duration-200 ease-emphasized ${
+                        className={`h-4 w-4 shrink-0 text-brand-charcoal-light transition-transform duration-200 ease-emphasized ${
                           isOpen ? "rotate-180" : ""
                         }`}
-                        strokeWidth={1.8}
+                        strokeWidth={1.6}
                       />
                     </button>
                     <AnimatePresence initial={false}>
@@ -1497,23 +1689,27 @@ function LoginPageContent() {
                         <m.div
                           key={groupId}
                           id={groupId}
-                          initial={{ height: 0, opacity: 0 }}
+                          initial={prefersReducedMotion ? false : { height: 0, opacity: 0 }}
                           animate={{ height: "auto", opacity: 1 }}
                           exit={{ height: 0, opacity: 0 }}
-                          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
+                          transition={
+                            prefersReducedMotion
+                              ? { duration: 0 }
+                              : { duration: 0.2, ease: [0.22, 1, 0.36, 1] }
+                          }
                           className="overflow-hidden"
                         >
-                          <ul className="space-y-1.5 border-t border-brand-charcoal/[0.07] px-3.5 pb-3 pt-2.5">
+                          <ul className="space-y-1.5 pb-4 pr-2">
                             {group.scopes.map((scope) => (
                               <li
                                 key={scope}
-                                className={`flex items-start gap-2 text-[13px] leading-[1.6] ${
-                                  group.sensitive ? "text-amber-900" : "text-brand-charcoal/75"
+                                className={`flex items-start gap-2 text-[12.5px] leading-[1.7] ${
+                                  group.sensitive ? "text-amber-900/85" : "text-brand-charcoal/70"
                                 }`}
                               >
                                 <span
                                   className={`mt-[7px] h-1 w-1 shrink-0 rounded-full ${
-                                    group.sensitive ? "bg-amber-600" : "bg-brand-charcoal/35"
+                                    group.sensitive ? "bg-amber-600/75" : "bg-brand-charcoal/30"
                                   }`}
                                 />
                                 <span>{scopeDescriptions[scope].replace(/^高敏感：/, "")}</span>
@@ -1527,13 +1723,16 @@ function LoginPageContent() {
                 );
               })}
             </div>
-            <p className="mt-4 border-t border-brand-charcoal/10 pt-3 text-[11.5px] leading-[1.65] text-brand-charcoal-light">
+            <p className="border-t border-brand-charcoal/[0.08] px-4 py-3 text-[11px] font-light leading-[1.7] text-brand-charcoal-light">
               后续可在用户中心「安全中心 → 授权管理」随时撤销授权。
             </p>
           </div>
 
           {consentError && (
-            <div className="rounded-xl border border-status-danger-line/70 bg-status-danger-soft/70 p-3 text-[13px] leading-5 text-status-danger-fg">
+            <div
+              role="alert"
+              className="rounded-xl border border-status-danger-line/70 bg-status-danger-soft/70 p-3 text-[13px] leading-5 text-status-danger-fg"
+            >
               {consentError}
             </div>
           )}
@@ -1541,7 +1740,7 @@ function LoginPageContent() {
           <div
             className={
               variant === "mobile"
-                ? "sticky bottom-0 z-10 -mx-5 mt-1 flex gap-3 border-t border-brand-charcoal/[0.07] bg-[#F8F7F3]/95 px-5 pb-1 pt-3 shadow-[0_-10px_22px_-20px_rgba(0,38,62,0.28)] backdrop-blur-sm"
+                ? "sticky bottom-0 z-10 -mx-5 mt-3 flex shrink-0 gap-3 border-t border-brand-charcoal/[0.07] bg-[#F8F7F3]/95 px-5 pb-2 pt-3 shadow-[0_-10px_22px_-20px_rgba(0,38,62,0.28)] backdrop-blur-sm"
                 : "flex gap-3 pt-1"
             }
           >
@@ -1550,11 +1749,11 @@ function LoginPageContent() {
               onClick={() => handleConsent("deny")}
               disabled={consentLoading}
               aria-busy={consentAction === "deny"}
-              className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl border border-brand-charcoal/25 bg-white text-sm font-normal tracking-[0.04em] text-brand-charcoal/85 shadow-[0_1px_2px_rgba(0,38,62,0.04)] transition-[background-color,border-color,color,transform] duration-150 hover:border-brand-charcoal/35 hover:bg-brand-cream/60 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100"
+              className="flex h-12 flex-1 items-center justify-center gap-2 rounded-none border border-[rgba(0,38,62,0.32)] bg-transparent text-[15px] font-light tracking-[0.15em] text-[#00263e]/70 transition-[border-color,color,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[rgba(0,38,62,0.7)] hover:text-[#00263e] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[3px] focus-visible:outline-[#00263e] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100"
             >
               {consentAction === "deny" ? (
                 <>
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-brand-charcoal/20 border-t-brand-charcoal/65" />
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#00263e]/20 border-t-[#00263e]" />
                   处理中…
                 </>
               ) : (
@@ -1566,11 +1765,11 @@ function LoginPageContent() {
               onClick={() => handleConsent("approve")}
               disabled={consentLoading}
               aria-busy={consentAction === "approve"}
-              className="flex h-12 flex-1 items-center justify-center gap-2 rounded-xl bg-brand-primary text-sm font-normal tracking-[0.04em] text-white shadow-[0_1px_2px_rgba(0,38,62,0.12)] transition-[background-color,box-shadow,transform] duration-150 hover:bg-brand-primary-dark active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100"
+              className="flex h-12 flex-1 items-center justify-center gap-2 rounded-none border border-[rgba(0,38,62,0.75)] bg-transparent text-[15px] font-light tracking-[0.15em] text-[#00263e] transition-[border-color,color,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#00263e] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[3px] focus-visible:outline-[#00263e] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100"
             >
               {consentAction === "approve" ? (
                 <>
-                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/30 border-t-white" />
+                  <span className="h-4 w-4 animate-spin rounded-full border-2 border-[#00263e]/20 border-t-[#00263e]" />
                   处理中…
                 </>
               ) : (
@@ -1616,9 +1815,11 @@ function LoginPageContent() {
                   disabled={loading}
                   aria-label={
                     mode === "login"
-                      ? returnTo?.startsWith("/api/oauth/authorize")
-                        ? "取消登录"
-                        : "返回首页"
+                      ? isReturningToConsent
+                        ? "返回授权页"
+                        : returnTo?.startsWith("/api/oauth/authorize")
+                          ? "取消登录"
+                          : "返回首页"
                       : "返回登录"
                   }
                   className="absolute left-8 top-8 z-20 flex h-10 items-center gap-1.5 text-brand-charcoal/70 transition-colors hover:text-brand-charcoal/90"
@@ -1671,29 +1872,17 @@ function LoginPageContent() {
               {/* Mobile top bar：与测肤子站移动端顶部栏一致（64px + 居中 Logo h-7） */}
               <div className="relative shrink-0 bg-[#FBF8F1] pt-[env(safe-area-inset-top,0px)]">
                 <div className="relative flex h-16 w-full items-center justify-center">
-                  {/* consent 模式使用右上/左上取消入口，避免只能滚到底部拒绝；成功过渡期间隐藏 */}
-                  {!authSuccess && mode === "consent" && oauthParams && (
-                    <button
-                      type="button"
-                      aria-label="取消授权"
-                      onClick={() => {
-                        if (!consentLoading) void handleConsent("deny");
-                      }}
-                      disabled={consentLoading}
-                      className="absolute left-0 top-0 flex h-16 w-14 items-center justify-center text-brand-charcoal/70 transition-[background-color,color,transform] duration-150 hover:bg-brand-charcoal/[0.04] hover:text-brand-charcoal active:scale-95 active:bg-brand-charcoal/[0.06] disabled:opacity-40"
-                    >
-                      <X className="h-5 w-5" strokeWidth={1.8} />
-                    </button>
-                  )}
                   {!authSuccess && mode !== "consent" && (
                     <button
                       type="button"
                       aria-label={
                         mode === "reset"
                           ? "返回登录"
-                          : returnTo?.startsWith("/api/oauth/authorize")
-                            ? "取消登录"
-                            : "返回"
+                          : isReturningToConsent
+                            ? "返回授权页"
+                            : returnTo?.startsWith("/api/oauth/authorize")
+                              ? "取消登录"
+                              : "返回"
                       }
                       onClick={
                         mode === "wechat-bind"
@@ -1731,7 +1920,11 @@ function LoginPageContent() {
                       animate={{ opacity: 1, y: 0 }}
                       exit={{ opacity: 0 }}
                       transition={{ duration: 0.15, ease: [0.22, 1, 0.36, 1] }}
-                      className="w-full"
+                      className={
+                        mode === "consent" && !authSuccess
+                          ? "flex w-full flex-1 flex-col"
+                          : "w-full"
+                      }
                     >
                       {authSuccess ? (
                         <AuthSuccessView

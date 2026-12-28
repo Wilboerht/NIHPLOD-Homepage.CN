@@ -167,6 +167,30 @@ describe("deliverWecomNotification", () => {
     );
   });
 
+  it("Webhook 已停用等永久配置错误不入队，直接终态 SKIPPED 并返回 failed", async () => {
+    sendTargetMock.mockResolvedValue({
+      success: false,
+      error: "webhook is stopped, hint: [x] (errcode 93004)",
+      errorCode: 93004,
+      retryable: false,
+    });
+
+    const result = await deliverWecomNotification(baseInput);
+
+    expect(result.status).toBe("failed");
+    expect(result.failed).toEqual([
+      { target: "main", error: "webhook is stopped, hint: [x] (errcode 93004)" },
+    ]);
+    expect(enqueueMock).not.toHaveBeenCalled();
+    expect(updateDeliveryMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        idempotencyKey: "event-1:main",
+        status: "SKIPPED",
+        lastError: "webhook is stopped, hint: [x] (errcode 93004)",
+      })
+    );
+  });
+
   it("入队失败时返回 failed 并携带错误", async () => {
     sendTargetMock.mockResolvedValue({ success: false, error: "http_500" });
     enqueueMock.mockRejectedValue(new Error("db down"));

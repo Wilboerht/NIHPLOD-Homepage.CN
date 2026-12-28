@@ -231,6 +231,28 @@ describe("notification outbox", () => {
     expect(stats).toMatchObject({ dead: 1, alertableDead: 0 });
   });
 
+  it("任意 alert_notification 告警自身成为死信时不再触发新的死信告警", async () => {
+    mockQueryRaw.mockResolvedValue([
+      {
+        id: "alert-dead-row",
+        idempotencyKey: "alert:webhook-drop",
+        channel: "WECOM",
+        eventType: "alert_notification",
+        userId: null,
+        recipient: null,
+        templateKey: null,
+        payload: { content: "alert", eventKey: "webhook.drop", target: "alerts" },
+        attempts: 6,
+        maxAttempts: 6,
+      },
+    ]);
+    mockDispatch.mockResolvedValue({ ok: false, retryable: true, error: "network" });
+
+    const stats = await processNotificationOutbox();
+
+    expect(stats).toMatchObject({ dead: 1, alertableDead: 0 });
+  });
+
   it("临时静音延迟投递且返还本次重试额度", async () => {
     const deferredUntil = new Date(Date.now() + 60_000);
     mockQueryRaw.mockResolvedValue([

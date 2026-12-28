@@ -184,6 +184,21 @@ describe("notification adapters WeCom", () => {
     expect(sendTargetMock).toHaveBeenCalledWith("ba", "main");
     expect(sendAllMock).not.toHaveBeenCalled();
   });
+  it("target 返回永久配置错误（如 webhook stopped）时跳过而非重试", async () => {
+    sendTargetMock.mockResolvedValue({
+      success: false,
+      error: "webhook is stopped, hint: [x] (errcode 93004)",
+      errorCode: 93004,
+      retryable: false,
+    });
+
+    const result = await dispatchNotificationOutbox(
+      job({ content: "alert", wecomType: "admin", target: "alerts" })
+    );
+
+    expect(result).toMatchObject({ ok: false, skipped: true, retryable: false });
+  });
+
   it("已按 target 入队的记录在路由关闭后不再发送", async () => {
     targetStateMock.mockReturnValue({ enabled: false, source: "override", mutedUntil: null });
 

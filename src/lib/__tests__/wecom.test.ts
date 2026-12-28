@@ -19,6 +19,8 @@ import {
   resolveWecomWebhookUrls,
   sendWecomNotification,
   sendWecomNotificationToTarget,
+  resetWecomTargetCircuit,
+  isWecomPermanentConfigError,
   truncateUtf8Bytes,
   WECOM_MARKDOWN_MAX_BYTES,
 } from "@/lib/wecom";
@@ -162,6 +164,7 @@ describe("sendWecomNotificationToTarget", () => {
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.unstubAllGlobals();
+    resetWecomTargetCircuit();
   });
 
   it("按角色只向对应 webhook 发送", async () => {
@@ -181,7 +184,35 @@ describe("sendWecomNotificationToTarget", () => {
 
     expect(result.success).toBe(false);
     expect(result.error).toContain("not configured");
+    expect(result.retryable).toBe(false);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("企业微信 93004（webhook is stopped）标记为永久配置错误并熔断目标", async () => {
+    stubWebhooks({ boss: BOSS });
+    vi.stubEnv("WECOM_ALERTS_WEBHOOK", "https://qyapi.weixin.qq.com/cgi-bin/webhook/send?key=alerts");
+    fetchMock.mockResolvedValue({
+      json: async () => ({ errcode: 93004, errmsg: "webhook is stopped, hint: abc" }),
+    });
+
+    const first = await sendWecomNotificationToTarget("alert", "alerts");
+    expect(first.success).toBe(false);
+    expect(first.retryable).toBe(false);
+    expect(first.errorCode).toBe(93004);
+    expect(first.error).toContain("webhook is stopped");
+
+    const second = await sendWecomNotificationToTarget("alert2", "alerts");
+    expect(second.success).toBe(false);
+    expect(second.retryable).toBe(false);
+    expect(second.error).toContain("熔断");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("isWecomPermanentConfigError 识别 stopped/invalid 配置错误与瞬时错误", () => {
+    expect(isWecomPermanentConfigError("webhook is stopped", 93004)).toBe(true);
+    expect(isWecomPermanentConfigError("invalid webhook url", 93000)).toBe(true);
+    expect(isWecomPermanentConfigError("request timeout", undefined)).toBe(false);
+    expect(isWecomPermanentConfigError("system busy", 45009)).toBe(false);
   });
 });
 

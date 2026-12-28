@@ -339,6 +339,9 @@ export interface ProcessOutboxResult {
 }
 
 function shouldAlertDead(row: ClaimedRow): boolean {
+  // 告警通知本身（alert_notification）失败不得再触发“事务通知死信”告警，避免告警通道故障时递归放大。
+  // 告警通道的失败通过告警发送状态/管理端系统告警展示，而不是继续写入业务死信告警。
+  if (row.eventType === "alert_notification") return false;
   if (!row.payload || typeof row.payload !== "object" || Array.isArray(row.payload)) return true;
   return (row.payload as Record<string, unknown>).eventKey !== "outbox.dead";
 }
