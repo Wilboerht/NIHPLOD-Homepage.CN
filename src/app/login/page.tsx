@@ -1734,14 +1734,14 @@ function LoginPageContent() {
     // 直接访问 /login?mode=consent（无 oauth_id / oauth_params）：参数缺失，显示错误态而非假 consent 页
     if (!oauthId && !oauthParams && !oauthParamsError) {
       return (
-        <div className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-brand-charcoal/10 bg-white/70 px-4 py-10 text-center">
-          <p className="text-[13px] leading-5 text-status-danger-fg">
+        <div className="flex flex-col items-center justify-center gap-4 rounded-[24px] border border-brand-border/55 bg-card/55 px-4 py-9 text-center">
+          <p className="text-[13px] leading-[1.7] text-status-danger-fg">
             授权链接无效，请返回应用重新发起授权
           </p>
           <button
             type="button"
             onClick={() => router.push("/")}
-            className="inline-flex h-11 min-w-[160px] items-center justify-center rounded-xl border border-brand-charcoal/25 bg-white px-5 text-sm font-normal text-brand-charcoal/85 transition-colors hover:border-brand-charcoal/35 hover:bg-brand-cream/60"
+            className="inline-flex h-11 min-w-[160px] cursor-pointer items-center justify-center rounded-full border border-brand-border/70 bg-card/60 px-5 text-[13px] font-normal text-brand-charcoal transition-colors hover:bg-brand-surface-warm active:scale-[0.98]"
           >
             返回首页
           </button>
@@ -1758,16 +1758,16 @@ function LoginPageContent() {
         return (
           <div
             role="alert"
-            className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-brand-charcoal/10 bg-white/70 px-4 py-10 text-center"
+            className="flex flex-col items-center justify-center gap-4 rounded-[24px] border border-brand-border/55 bg-card/55 px-4 py-9 text-center"
           >
-            <p className="text-[13px] leading-5 text-brand-charcoal/70">
+            <p className="text-[13px] leading-[1.7] text-brand-ink-soft">
               {isSessionExpired
                 ? "登录状态已过期，请重新登录后继续授权"
                 : isNetworkError
                   ? "网络异常或服务暂时不可用，请检查网络后重试"
                   : "授权参数已过期或不存在，请返回应用重新发起授权"}
             </p>
-            <div className="flex w-full max-w-[280px] flex-col gap-3">
+            <div className="flex w-full max-w-[280px] flex-col gap-2.5">
               {isSessionExpired && (
                 <button
                   type="button"
@@ -1776,7 +1776,7 @@ function LoginPageContent() {
                     const consentPath = window.location.pathname + window.location.search;
                     router.push(`/login?return_to=${encodeURIComponent(consentPath)}`);
                   }}
-                  className="flex h-12 w-full items-center justify-center rounded-xl bg-brand-primary text-sm font-normal text-white transition-colors hover:bg-brand-primary-dark"
+                  className="flex h-11 w-full cursor-pointer items-center justify-center rounded-full bg-brand-selected px-5 text-[13.5px] font-medium text-brand-charcoal transition-colors hover:bg-brand-selected/85 active:scale-[0.98]"
                 >
                   重新登录
                 </button>
@@ -1785,7 +1785,7 @@ function LoginPageContent() {
                 <button
                   type="button"
                   onClick={retryOAuthParams}
-                  className="flex h-12 w-full items-center justify-center rounded-xl bg-brand-primary text-sm font-normal text-white transition-colors hover:bg-brand-primary-dark"
+                  className="flex h-11 w-full cursor-pointer items-center justify-center rounded-full bg-brand-selected px-5 text-[13.5px] font-medium text-brand-charcoal transition-colors hover:bg-brand-selected/85 active:scale-[0.98]"
                 >
                   重新加载
                 </button>
@@ -1795,8 +1795,8 @@ function LoginPageContent() {
                 onClick={handleCancelExpired}
                 className={
                   primaryAction
-                    ? "flex h-12 w-full items-center justify-center rounded-xl border border-brand-charcoal/25 bg-white text-sm font-normal text-brand-charcoal/85 transition-colors hover:border-brand-charcoal/35 hover:bg-brand-cream/60"
-                    : "flex h-12 w-full items-center justify-center rounded-xl bg-brand-primary text-sm font-normal text-white transition-colors hover:bg-brand-primary-dark"
+                    ? "flex h-11 w-full cursor-pointer items-center justify-center rounded-full border border-brand-border/70 bg-card/60 px-5 text-[13px] font-normal text-brand-charcoal transition-colors hover:bg-brand-surface-warm active:scale-[0.98]"
+                    : "flex h-11 w-full cursor-pointer items-center justify-center rounded-full bg-brand-selected px-5 text-[13.5px] font-medium text-brand-charcoal transition-colors hover:bg-brand-selected/85 active:scale-[0.98]"
                 }
               >
                 取消并返回应用
@@ -1804,7 +1804,7 @@ function LoginPageContent() {
               <button
                 type="button"
                 onClick={() => router.push("/")}
-                className="flex h-12 w-full items-center justify-center rounded-xl border border-brand-charcoal/25 bg-white text-sm font-normal text-brand-charcoal/85 transition-colors hover:border-brand-charcoal/35 hover:bg-brand-cream/60"
+                className="flex h-11 w-full cursor-pointer items-center justify-center rounded-full border border-brand-border/70 bg-card/60 px-5 text-[13px] font-normal text-brand-charcoal transition-colors hover:bg-brand-surface-warm active:scale-[0.98]"
               >
                 返回首页
               </button>
@@ -1858,19 +1858,19 @@ function LoginPageContent() {
 
     return (
       <div className={variant === "mobile" ? "flex flex-1 flex-col" : undefined}>
-        <div className={variant === "mobile" ? "flex-1 space-y-4" : "space-y-4"}>
+        <div className={variant === "mobile" ? "flex-1 space-y-3.5" : "space-y-4"}>
           {/* 当前登录用户身份 + 切换账号 */}
           {consentUser && (
-            <div className="flex items-center gap-3 rounded-2xl border border-brand-charcoal/[0.12] bg-white/80 px-4 py-2.5">
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-brand-charcoal/[0.06] text-brand-charcoal/70">
+            <div className="flex items-center gap-3 rounded-[20px] border border-brand-border/55 bg-card/55 px-4 py-3">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-surface-warm/75 text-brand-ink-soft">
                 <UserRound className="h-4 w-4" strokeWidth={1.7} />
               </span>
               <div className="min-w-0 flex-1">
-                <p className="text-[11px] leading-4 text-brand-charcoal-light">当前账号</p>
-                <p className="mt-0.5 truncate text-[13px] font-medium leading-5 text-brand-charcoal">
+                <p className="text-[12px] leading-[1.5] text-brand-ink-soft">当前账号</p>
+                <p className="mt-0.5 truncate text-[14px] font-medium leading-[1.5] text-brand-charcoal">
                   {consentUser.nickname || maskPhone(consentUser.phone)}
                   {consentUser.nickname && consentUser.phone && (
-                    <span className="ml-1.5 text-[11px] font-normal text-brand-charcoal-light">
+                    <span className="ml-1.5 text-[12px] font-normal text-brand-ink-soft">
                       {maskPhone(consentUser.phone)}
                     </span>
                   )}
@@ -1879,24 +1879,24 @@ function LoginPageContent() {
               <button
                 type="button"
                 onClick={handleSwitchAccount}
-                className="inline-flex h-10 shrink-0 items-center rounded-full px-2.5 text-xs text-brand-charcoal-light transition-[background-color,color,transform] duration-150 hover:bg-white hover:text-brand-charcoal active:scale-[0.97]"
+                className="inline-flex h-11 shrink-0 items-center rounded-full px-3 text-[12.5px] text-brand-ink-soft transition-colors hover:bg-brand-surface-warm/70 hover:text-brand-charcoal active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-charcoal/25"
               >
                 切换账号
               </button>
             </div>
           )}
 
-          <div className="overflow-hidden rounded-2xl border border-brand-charcoal/[0.12] bg-white/80">
+          <div className="overflow-hidden rounded-[24px] border border-brand-border/55 bg-card/55">
             <div className="flex items-center justify-between gap-3 px-4 pb-3 pt-3.5">
-              <p className="flex items-center gap-1.5 text-[13px] leading-5 text-brand-charcoal/85">
-                <ShieldCheck className="h-4 w-4 text-brand-charcoal/55" strokeWidth={1.6} />
+              <p className="flex items-center gap-2 text-[14px] font-medium leading-[1.5] text-brand-charcoal">
+                <ShieldCheck className="h-4 w-4 text-brand-bronze-dark/85" strokeWidth={1.6} />
                 请求以下权限
               </p>
-              <span className="shrink-0 text-[11px] font-light text-brand-charcoal-light">
+              <span className="shrink-0 text-[12px] font-normal text-brand-ink-soft">
                 共 {visibleScopeCount} 项
               </span>
             </div>
-            <div className="divide-y divide-brand-charcoal/[0.08] border-t border-brand-charcoal/[0.08] px-4">
+            <div className="divide-y divide-brand-border/45 border-t border-brand-border/45 px-4">
               {scopeGroups.map((group, groupIndex) => {
                 if (group.scopes.length === 0) return null;
                 const groupId = `consent-scope-group-${groupIndex}`;
@@ -1931,12 +1931,12 @@ function LoginPageContent() {
                           });
                         }
                       }}
-                      className="-mx-4 flex min-h-11 w-[calc(100%+2rem)] scroll-mb-24 items-center justify-between gap-3 px-4 py-2.5 text-left transition-[background-color] duration-150 hover:bg-brand-charcoal/[0.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-primary/25 active:bg-brand-charcoal/[0.035]"
+                      className="-mx-4 flex min-h-11 w-[calc(100%+2rem)] scroll-mb-24 items-center justify-between gap-3 px-4 py-3 text-left transition-[background-color] duration-150 hover:bg-brand-surface-warm/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-charcoal/20 active:bg-brand-surface-warm/45"
                     >
                       <span className="flex min-w-0 flex-1 items-start gap-2.5">
                         <span
                           className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center ${
-                            group.sensitive ? "text-amber-600" : "text-brand-ink-soft/65"
+                            group.sensitive ? "text-amber-600" : "text-brand-ink-soft/70"
                           }`}
                         >
                           <GroupIcon className="h-4 w-4" strokeWidth={1.7} aria-hidden="true" />
@@ -1944,15 +1944,15 @@ function LoginPageContent() {
                         <span className="min-w-0 flex-1">
                           <span className="flex min-w-0 items-center gap-2">
                             <span
-                              className={`truncate text-[13px] font-normal ${
-                                group.sensitive ? "text-amber-800" : "text-brand-charcoal/80"
+                              className={`truncate text-[14px] font-normal ${
+                                group.sensitive ? "text-amber-800" : "text-brand-charcoal"
                               }`}
                             >
                               {group.title}
                             </span>
                             <span
-                              className={`shrink-0 text-[11px] font-light ${
-                                group.sensitive ? "text-amber-800/80" : "text-brand-charcoal-light"
+                              className={`shrink-0 text-[12px] font-normal ${
+                                group.sensitive ? "text-amber-800/80" : "text-brand-ink-soft/80"
                               }`}
                             >
                               {group.scopes.length} 项
@@ -1960,8 +1960,8 @@ function LoginPageContent() {
                           </span>
                           {!isOpen && (
                             <span
-                              className={`mt-1 block truncate text-[11.5px] font-light leading-4 ${
-                                group.sensitive ? "text-amber-800/90" : "text-brand-charcoal-light"
+                              className={`mt-1 block truncate text-[12.5px] font-light leading-[1.7] ${
+                                group.sensitive ? "text-amber-800/90" : "text-brand-ink-soft"
                               }`}
                             >
                               {groupSummary}
@@ -1996,8 +1996,8 @@ function LoginPageContent() {
                             {group.scopes.map((scope) => (
                               <li
                                 key={scope}
-                                className={`flex items-start gap-2 text-[12.5px] leading-[1.7] ${
-                                  group.sensitive ? "text-amber-900/85" : "text-brand-charcoal/70"
+                                className={`flex items-start gap-2 text-[13px] leading-[1.75] ${
+                                  group.sensitive ? "text-amber-900/85" : "text-brand-charcoal-light"
                                 }`}
                               >
                                 <span
@@ -2018,7 +2018,7 @@ function LoginPageContent() {
             </div>
           </div>
 
-          <p className="flex items-center justify-center gap-1.5 px-1 text-center text-[11px] font-light leading-[1.7] text-brand-ink-soft/80">
+          <p className="flex items-center justify-center gap-1.5 px-1 text-center text-[12px] leading-[1.7] text-brand-ink-soft/85">
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" strokeWidth={1.6} aria-hidden="true" />
             授权后可在用户中心「安全中心 → 授权管理」随时撤销
           </p>
@@ -2026,7 +2026,7 @@ function LoginPageContent() {
           {consentError && (
             <div
               role="alert"
-              className="rounded-xl border border-status-danger-line/70 bg-status-danger-soft/70 p-3 text-[13px] leading-5 text-status-danger-fg"
+              className="rounded-[14px] border border-status-danger-line/70 bg-status-danger-soft/70 p-3 text-[13px] leading-[1.7] text-status-danger-fg"
             >
               {consentError}
             </div>
@@ -2036,7 +2036,7 @@ function LoginPageContent() {
           <div
             className={
               variant === "mobile"
-                ? "sticky bottom-0 z-10 -mx-5 mt-3 flex shrink-0 gap-3 border-t border-brand-charcoal/[0.07] bg-[#F8F7F3]/95 px-5 pb-2 pt-3 shadow-[0_-10px_22px_-20px_rgba(0,38,62,0.28)] backdrop-blur-sm"
+                ? "sticky bottom-0 z-10 -mx-6 mt-4 flex shrink-0 gap-2.5 border-t border-brand-border/45 bg-[#FBF8F1]/95 px-6 pb-3 pt-3 backdrop-blur-sm"
                 : "flex gap-3 pt-1"
             }
           >
@@ -2045,7 +2045,11 @@ function LoginPageContent() {
               onClick={() => handleConsent("deny")}
               disabled={consentLoading}
               aria-busy={consentAction === "deny"}
-              className="flex h-12 flex-1 items-center justify-center gap-2 rounded-none border border-[rgba(0,38,62,0.32)] bg-transparent text-[15px] font-light tracking-[0.15em] text-[#00263e]/70 transition-[border-color,color,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[rgba(0,38,62,0.7)] hover:text-[#00263e] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[3px] focus-visible:outline-[#00263e] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100"
+              className={
+                variant === "mobile"
+                  ? "flex h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-brand-border/70 bg-card/60 text-[13px] font-normal text-brand-charcoal transition-colors hover:bg-brand-surface-warm active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-charcoal/25 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100"
+                  : "flex h-12 flex-1 items-center justify-center gap-2 rounded-none border border-[rgba(0,38,62,0.32)] bg-transparent text-[15px] font-light tracking-[0.15em] text-[#00263e]/70 transition-[border-color,color,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[rgba(0,38,62,0.7)] hover:text-[#00263e] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[3px] focus-visible:outline-[#00263e] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100"
+              }
             >
               {consentAction === "deny" ? (
                 <>
@@ -2061,7 +2065,11 @@ function LoginPageContent() {
               onClick={() => handleConsent("approve")}
               disabled={consentLoading}
               aria-busy={consentAction === "approve"}
-              className="flex h-12 flex-1 items-center justify-center gap-2 rounded-none border border-[rgba(0,38,62,0.75)] bg-transparent text-[15px] font-light tracking-[0.15em] text-[#00263e] transition-[border-color,color,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#00263e] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[3px] focus-visible:outline-[#00263e] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100"
+              className={
+                variant === "mobile"
+                  ? "flex h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-brand-selected text-[13.5px] font-medium tracking-[0.02em] text-brand-charcoal transition-colors hover:bg-brand-selected/85 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-charcoal/25 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100"
+                  : "flex h-12 flex-1 items-center justify-center gap-2 rounded-none border border-[rgba(0,38,62,0.75)] bg-transparent text-[15px] font-light tracking-[0.15em] text-[#00263e] transition-[border-color,color,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[#00263e] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[3px] focus-visible:outline-[#00263e] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100"
+              }
             >
               {consentAction === "approve" ? (
                 <>
@@ -2163,7 +2171,7 @@ function LoginPageContent() {
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 12 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-              className="fixed inset-0 z-[99999] flex flex-col bg-[#F8F7F3] pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
+              className="fixed inset-0 z-[99999] flex flex-col bg-[#FBF8F1] pb-[env(safe-area-inset-bottom,0px)] lg:hidden"
             >
               {/* Mobile top bar：与测肤子站移动端顶部栏一致（64px + 居中 Logo h-7） */}
               <div className="relative shrink-0 bg-[#FBF8F1] pt-[env(safe-area-inset-top,0px)]">
@@ -2209,7 +2217,7 @@ function LoginPageContent() {
               </div>
 
               <div className="auth-scroll flex flex-1 flex-col overflow-y-auto overscroll-contain">
-                <main className="mx-auto flex w-full max-w-[480px] flex-1 flex-col px-5 pb-3 pt-5">
+                <main className="mx-auto flex w-full max-w-md flex-1 flex-col px-6 pb-3 pt-5">
                   <AnimatePresence mode="wait">
                     <m.div
                       key={authSuccess ? "auth-success" : mode}
@@ -2243,7 +2251,7 @@ function LoginPageContent() {
               </div>
 
               {/* Mobile footer */}
-              <div className="shrink-0 px-5 pb-3 pt-1 text-center [@media(max-height:700px)]:hidden">
+              <div className="shrink-0 px-6 pb-3 pt-1 text-center [@media(max-height:700px)]:hidden">
                 <p className="text-[10px] font-normal tracking-[0.08em] text-brand-charcoal-light">
                   &copy; {new Date().getFullYear()} NIHPLOD. All Rights Reserved.
                 </p>
@@ -2260,7 +2268,7 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-[#F8F7F3]">
+        <div className="fixed inset-0 z-[99999] flex items-center justify-center bg-[#FBF8F1]">
           <div className="h-8 w-8 animate-spin rounded-full border-2 border-brand-charcoal/20 border-t-brand-charcoal" />
         </div>
       }

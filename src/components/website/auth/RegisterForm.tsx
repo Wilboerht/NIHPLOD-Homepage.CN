@@ -13,6 +13,7 @@ import {
   mobileBtnClass,
   mobileSecondaryBtnClass,
   mobileCodeBtnClass,
+  mobileLabelClass,
   mobilePasswordToggleClass,
 } from "./auth-styles";
 import { PASSWORD_MIN_LENGTH, PASSWORD_MAX_LENGTH } from "./auth-utils";
@@ -306,27 +307,24 @@ export function RegisterForm({
       <p className="sr-only" role="status" aria-live="polite">
         第 {currentStepIndex + 1} 步，共 2 步：{mobileSteps[currentStepIndex].label}
       </p>
-      <ol className="grid grid-cols-2 gap-2.5" aria-label="注册进度">
+      <ol
+        className="grid grid-cols-2 gap-1 rounded-full border border-brand-border/70 bg-brand-surface-warm/45 p-1"
+        aria-label="注册进度"
+      >
         {mobileSteps.map((step, index) => {
           const active = mobileStep === step.key;
           return (
             <li
               key={step.key}
               aria-current={active ? "step" : undefined}
-              className="space-y-2"
+              className={`flex items-center justify-center gap-1.5 rounded-full py-2 text-[12px] transition-colors ${
+                active
+                  ? "bg-brand-selected font-medium text-brand-charcoal"
+                  : "font-normal text-brand-ink-soft"
+              }`}
             >
-              <span
-                className={`flex items-center gap-1.5 text-[12px] ${
-                  active ? "font-normal text-brand-charcoal" : "font-light text-brand-ink-soft"
-                }`}
-              >
-                <span className="tabular-nums tracking-[0.06em]">0{index + 1}</span>
-                {step.label}
-              </span>
-              <span
-                aria-hidden="true"
-                className={`block h-px ${active ? "bg-brand-charcoal/70" : "bg-brand-charcoal/15"}`}
-              />
+              <span className="tabular-nums tracking-[0.04em]">0{index + 1}</span>
+              {step.label}
             </li>
           );
         })}
@@ -339,6 +337,9 @@ export function RegisterForm({
           className="animate-fade-scale-in w-full space-y-4"
         >
           <div>
+            <label htmlFor="mobile-register-name" className={mobileLabelClass}>
+              昵称（选填）
+            </label>
             {/* 姓名后端为 optional，前端不强制必填（与后端对齐） */}
             <input
               id="mobile-register-name"
@@ -353,6 +354,9 @@ export function RegisterForm({
             />
           </div>
           <div>
+            <label htmlFor="mobile-register-phone" className={mobileLabelClass}>
+              手机号<span className="ml-0.5 text-destructive">*</span>
+            </label>
             <input
               id="mobile-register-phone"
               name="phone"
@@ -386,6 +390,9 @@ export function RegisterForm({
             <AuthFieldError id="auth-phone-error" message={errors?.phone} />
           </div>
           <div>
+            <label htmlFor="mobile-register-code" className={mobileLabelClass}>
+              验证码<span className="ml-0.5 text-destructive">*</span>
+            </label>
             <div className="flex gap-2">
               <input
                 id="mobile-register-code"
@@ -441,7 +448,7 @@ export function RegisterForm({
             <p
               id="register-step-error"
               role="alert"
-              className="flex items-start gap-2.5 rounded-lg border border-status-danger-line/70 bg-status-danger-soft/70 p-3 text-sm leading-relaxed text-status-danger-fg"
+              className="flex items-start gap-2.5 rounded-[14px] border border-status-danger-line/70 bg-status-danger-soft/70 p-3 text-[13px] leading-[1.7] text-status-danger-fg"
             >
               {stepError.message}
             </p>
@@ -457,7 +464,7 @@ export function RegisterForm({
         </form>
       ) : (
         <form onSubmit={onSubmit} noValidate className="animate-fade-scale-in w-full space-y-4">
-          <div className="flex items-center gap-2.5 rounded-[10px] border border-brand-charcoal/15 bg-white/70 px-3.5 py-1.5 text-[13px]">
+          <div className="flex items-center gap-2.5 rounded-[14px] border border-brand-border/70 bg-brand-surface-warm/45 px-3.5 py-2 text-[13px]">
             <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-brand-charcoal/[0.06] text-brand-charcoal/75">
               <Check className="h-3.5 w-3.5" strokeWidth={1.8} aria-hidden="true" />
             </span>
@@ -477,6 +484,9 @@ export function RegisterForm({
             </button>
           </div>
           <div>
+            <label htmlFor="mobile-register-password" className={mobileLabelClass}>
+              登录密码<span className="ml-0.5 text-destructive">*</span>
+            </label>
             <div className="relative">
               <input
                 id="mobile-register-password"
@@ -508,6 +518,9 @@ export function RegisterForm({
             <PasswordRulesChecklist password={regPassword} className="mt-1.5" />
           </div>
           <div>
+            <label htmlFor="mobile-register-confirm" className={mobileLabelClass}>
+              确认密码<span className="ml-0.5 text-destructive">*</span>
+            </label>
             <div className="relative">
               <input
                 id="mobile-register-confirm"
@@ -541,7 +554,7 @@ export function RegisterForm({
           </div>
           {agreementCheckbox}
           <AuthFormNotice message={formError} />
-          <div className="flex gap-3">
+          <div className="flex gap-2.5">
             <button
               type="button"
               onClick={goToContactStep}
@@ -576,7 +589,7 @@ export function RegisterForm({
         <button
           type="button"
           onClick={onSwitchToLogin}
-          className="inline-flex h-10 min-h-10 items-center justify-center text-[13px] text-brand-charcoal-light transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30 focus-visible:ring-offset-2"
+          className="inline-flex h-11 min-h-11 items-center justify-center rounded-full text-[13px] text-brand-ink-soft transition-colors hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-charcoal/25 focus-visible:ring-offset-2"
         >
           已有账号？
           <span className="ml-1 font-normal text-brand-charcoal">返回登录</span>

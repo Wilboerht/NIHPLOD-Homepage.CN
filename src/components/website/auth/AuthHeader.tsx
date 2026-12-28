@@ -21,7 +21,7 @@ export function AuthHeader({
 
   if (mobile) {
     return (
-      <div className="mb-5 text-center">
+      <div className={cn("mb-4", !hideLogo && "text-center")}>
         {!hideLogo && (
           <div className="flex justify-center">
             <Image
@@ -37,19 +37,19 @@ export function AuthHeader({
         )}
         <h1
           className={cn(
-            "text-[22px] font-light leading-tight tracking-[0.12em] text-brand-charcoal",
+            "text-[20px] font-medium leading-[1.4] tracking-[0.01em] text-brand-charcoal",
             !hideLogo && "mt-4"
           )}
         >
           {title}
         </h1>
         {context && (
-          <div className="mx-auto mt-2.5 max-w-[300px] text-[13px] font-light leading-5 text-brand-charcoal-light">
+          <div className="mt-2.5 rounded-[14px] bg-brand-surface-warm/55 px-3.5 py-2.5 text-[12.5px] font-light leading-[1.75] text-brand-ink-soft">
             {context}
           </div>
         )}
         {description && (
-          <p className="mx-auto mt-2 max-w-[320px] text-[13px] leading-5 text-brand-charcoal-light">
+          <p className="mt-2 text-[13px] font-light leading-[1.8] text-brand-ink-soft">
             {description}
           </p>
         )}

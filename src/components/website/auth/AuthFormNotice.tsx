@@ -27,7 +27,7 @@ export function AuthFormNotice({
           exit={reduceMotion ? undefined : { opacity: 0 }}
           transition={{ duration: 0.2 }}
           className={cn(
-            "flex items-start gap-2.5 rounded-lg border p-3",
+            "flex items-start gap-2.5 rounded-[14px] border p-3",
             tone === "error"
               ? "border-status-danger-line/70 bg-status-danger-soft/70"
               : "border-emerald-200/70 bg-emerald-50/60"
@@ -41,7 +41,7 @@ export function AuthFormNotice({
           />
           <p
             className={cn(
-              "text-sm leading-relaxed",
+              "text-[13px] leading-[1.7]",
               tone === "error" ? "text-status-danger-fg" : "text-emerald-700"
             )}
           >

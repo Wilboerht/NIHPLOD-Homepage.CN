@@ -12,6 +12,7 @@ import {
   mobileInputErrorFlexClass,
   mobileBtnClass,
   mobileCodeBtnClass,
+  mobileLabelClass,
   mobilePasswordToggleClass,
 } from "./auth-styles";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -324,6 +325,9 @@ export function LoginForm({
       <form id="mobile-login-form" onSubmit={onSubmit} noValidate className="w-full space-y-4">
         <AuthFormNotice message={notice} tone="success" />
         <div>
+          <label htmlFor="mobile-login-phone" className={mobileLabelClass}>
+            手机号
+          </label>
           <input
             id="mobile-login-phone"
             name="phone"
@@ -346,6 +350,9 @@ export function LoginForm({
 
         {loginMethod === "code" && (
           <div className="animate-fade-scale-in">
+            <label htmlFor="mobile-login-code" className={mobileLabelClass}>
+              验证码
+            </label>
             <div className="flex gap-2">
               <input
                 id="mobile-login-code"
@@ -392,6 +399,9 @@ export function LoginForm({
 
         {loginMethod === "password" && (
           <div className="animate-fade-scale-in">
+            <label htmlFor="mobile-login-password" className={mobileLabelClass}>
+              密码
+            </label>
             <div className="relative">
               <input
                 id="mobile-login-password"
@@ -422,14 +432,14 @@ export function LoginForm({
           </div>
         )}
 
-        <div className="-mt-2 flex items-center justify-between">
+        <div className="-mt-1 flex items-center justify-between">
           <button
             type="button"
             onClick={onLoginMethodToggle}
-            className={`inline-flex h-11 min-h-11 items-center gap-1.5 text-[12px] transition-colors active:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30 focus-visible:ring-offset-2 ${
+            className={`inline-flex h-11 min-h-11 items-center gap-1.5 text-[12.5px] transition-colors active:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-charcoal/25 focus-visible:ring-offset-2 ${
               loginMethod === "code"
                 ? "text-brand-charcoal"
-                : "text-brand-charcoal-light hover:text-brand-charcoal"
+                : "text-brand-ink-soft hover:text-brand-charcoal"
             }`}
           >
             <ArrowLeftRight className="h-3 w-3" strokeWidth={2} />
@@ -439,7 +449,7 @@ export function LoginForm({
             <button
               type="button"
               onClick={onForgotPassword}
-              className="inline-flex h-11 min-h-11 items-center text-[12px] text-brand-charcoal-light transition-colors hover:text-brand-charcoal active:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30 focus-visible:ring-offset-2"
+              className="inline-flex h-11 min-h-11 items-center text-[12.5px] text-brand-ink-soft transition-colors hover:text-brand-charcoal active:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-charcoal/25 focus-visible:ring-offset-2"
             >
               找回密码
             </button>
@@ -481,7 +491,7 @@ export function LoginForm({
         <button
           type="button"
           onClick={onSwitchToRegister}
-          className="inline-flex h-10 min-h-10 items-center justify-center text-[13px] text-brand-charcoal-light transition-colors hover:text-brand-charcoal active:text-brand-charcoal active:opacity-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-primary/30 focus-visible:ring-offset-2"
+          className="inline-flex h-11 min-h-11 items-center justify-center rounded-full text-[13px] text-brand-ink-soft transition-colors hover:text-brand-charcoal active:text-brand-charcoal active:opacity-75 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-charcoal/25 focus-visible:ring-offset-2"
         >
           还没有账号？
           <span className="ml-1 font-normal text-brand-charcoal">立即注册</span>
