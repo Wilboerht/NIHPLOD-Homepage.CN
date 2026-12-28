@@ -12,12 +12,20 @@ const config = {
       colors: {
         background: "var(--background)",
         foreground: "var(--foreground)",
+        card: "#FFFFFF",
         brand: {
           primary: "rgb(var(--brand-primary-rgb) / <alpha-value>)",
           "primary-dark": "rgb(var(--brand-primary-dark-rgb) / <alpha-value>)",
           cream: "#FBF8F0",
           charcoal: "rgb(var(--brand-charcoal-rgb) / <alpha-value>)",
           "charcoal-light": "rgb(var(--brand-charcoal-light-rgb) / <alpha-value>)",
+          /* 与子站个人中心/测肤报告一致的暖色与辅助色 */
+          selected: "#EAE0D4",
+          border: "#DCD8CE",
+          "surface-warm": "#F5F0E7",
+          "ink-soft": "#4F6B7A",
+          bronze: "#8B7355",
+          "bronze-dark": "#6F5A41",
           beige: "#E4DFD9",
           /* 护肤档案（子站同源）暖色系：打卡/重试等实心按钮与选中态 */
           cocoa: "#5c4937",

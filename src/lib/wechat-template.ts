@@ -194,6 +194,7 @@ export interface SkinLifecycleMessageInput {
   userId: string;
   reportUrl?: string;
   feedbackUrl?: string;
+  recommendUrl?: string;
   productName?: string;
   season?: string;
 }
@@ -231,16 +232,17 @@ export async function sendWechatLifecycleTemplateMessage(
     lifecycle_day7: ["使用反馈邀请", "欢迎分享您的使用感受"],
     season_change: [`${input.season || "换季"}护肤提醒`, "查看当季护肤建议"],
   }[input.templateType];
-  const reportUrl =
-    input.reportUrl ??
-    input.feedbackUrl ??
+  const targetUrl =
+    input.recommendUrl ||
+    input.reportUrl ||
+    input.feedbackUrl ||
     `${process.env.NEXT_PUBLIC_ADVISOR_URL || "https://smart.nihplod.cn"}/`;
 
   try {
     const wxData = await postWechatTemplate({
       touser: user.wechatOpenId,
       template_id: templateId,
-      url: reportUrl,
+      url: targetUrl,
       data: {
         thing1: { value: truncateTemplateValue(content[0], 20) },
         thing2: { value: truncateTemplateValue(content[1], 20) },

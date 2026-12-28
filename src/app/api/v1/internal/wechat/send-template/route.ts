@@ -154,6 +154,7 @@ export async function POST(request: NextRequest) {
             score: input.score,
             reportUrl: input.reportUrl,
             feedbackUrl: input.feedbackUrl,
+            recommendUrl: input.recommendUrl,
             productName: input.productName,
             season: input.season,
           });

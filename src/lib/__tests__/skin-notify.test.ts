@@ -218,4 +218,28 @@ describe("skin notifications", () => {
     expect(result.accepted).toBe(false);
     expect(mocks.enqueue).not.toHaveBeenCalled();
   });
+
+  it("换季通知入队携带季节与推荐跳转链接", async () => {
+    vi.stubEnv("MP_SKIN_TEMPLATE_SEASON_CHANGE", "season-template");
+    vi.stubEnv("WECHAT_TEMPLATE_ID_SEASON_CHANGE", "official-season");
+
+    const result = await notifySkinLifecycleMessage({
+      templateType: "season_change",
+      userId: "user-1",
+      dedupeKey: "season-change:2026:spring:user-1",
+      season: "春季",
+      recommendUrl: "https://smart.nihplod.cn/season",
+    });
+
+    expect(result.accepted).toBe(true);
+    expect(mocks.enqueue).toHaveBeenCalledWith(
+      expect.objectContaining({
+        eventType: "season_change",
+        payload: expect.objectContaining({
+          season: "春季",
+          recommendUrl: "https://smart.nihplod.cn/season",
+        }),
+      })
+    );
+  });
 });

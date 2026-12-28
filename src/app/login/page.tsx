@@ -132,12 +132,12 @@ function SessionExpiredNotice() {
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.2 }}
       role="alert"
-      className="mb-5 flex items-start gap-2.5 rounded-xl border border-amber-200/70 bg-amber-50/60 p-3"
+      className="mb-3.5 flex items-start gap-2.5 rounded-[14px] border border-amber-200/70 bg-[#FBF4E6] px-3.5 py-2.5"
     >
-      <Clock className="mt-0.5 h-4 w-4 shrink-0 text-amber-500" />
-      <div>
-        <p className="text-sm text-brand-charcoal/80">登录已过期，请重新登录</p>
-        <p className="mt-0.5 text-xs leading-5 text-brand-charcoal-light">
+      <Clock className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600" strokeWidth={1.8} aria-hidden="true" />
+      <div className="min-w-0">
+        <p className="text-[13px] font-medium leading-[1.5] text-brand-charcoal">登录已过期，请重新登录</p>
+        <p className="mt-0.5 text-[12px] font-light leading-[1.65] text-brand-ink-soft">
           {hint || "为了保障账号安全，请重新验证身份后继续"}
         </p>
       </div>
@@ -1734,14 +1734,14 @@ function LoginPageContent() {
     // 直接访问 /login?mode=consent（无 oauth_id / oauth_params）：参数缺失，显示错误态而非假 consent 页
     if (!oauthId && !oauthParams && !oauthParamsError) {
       return (
-        <div className="flex flex-col items-center justify-center gap-4 rounded-[24px] border border-brand-border/55 bg-card/55 px-4 py-9 text-center">
+        <div className="flex flex-col items-center justify-center gap-4 rounded-[24px] border border-brand-border/55 bg-white/55 px-4 py-9 text-center">
           <p className="text-[13px] leading-[1.7] text-status-danger-fg">
             授权链接无效，请返回应用重新发起授权
           </p>
           <button
             type="button"
             onClick={() => router.push("/")}
-            className="inline-flex h-11 min-w-[160px] cursor-pointer items-center justify-center rounded-full border border-brand-border/70 bg-card/60 px-5 text-[13px] font-normal text-brand-charcoal transition-colors hover:bg-brand-surface-warm active:scale-[0.98]"
+            className="inline-flex h-11 min-w-[160px] cursor-pointer items-center justify-center rounded-full border border-brand-border/70 bg-white/60 px-5 text-[13px] font-normal text-brand-charcoal transition-colors hover:bg-brand-surface-warm active:scale-[0.98]"
           >
             返回首页
           </button>
@@ -1758,7 +1758,7 @@ function LoginPageContent() {
         return (
           <div
             role="alert"
-            className="flex flex-col items-center justify-center gap-4 rounded-[24px] border border-brand-border/55 bg-card/55 px-4 py-9 text-center"
+            className="flex flex-col items-center justify-center gap-4 rounded-[24px] border border-brand-border/55 bg-white/55 px-4 py-9 text-center"
           >
             <p className="text-[13px] leading-[1.7] text-brand-ink-soft">
               {isSessionExpired
@@ -1795,7 +1795,7 @@ function LoginPageContent() {
                 onClick={handleCancelExpired}
                 className={
                   primaryAction
-                    ? "flex h-11 w-full cursor-pointer items-center justify-center rounded-full border border-brand-border/70 bg-card/60 px-5 text-[13px] font-normal text-brand-charcoal transition-colors hover:bg-brand-surface-warm active:scale-[0.98]"
+                    ? "flex h-11 w-full cursor-pointer items-center justify-center rounded-full border border-brand-border/70 bg-white/60 px-5 text-[13px] font-normal text-brand-charcoal transition-colors hover:bg-brand-surface-warm active:scale-[0.98]"
                     : "flex h-11 w-full cursor-pointer items-center justify-center rounded-full bg-brand-selected px-5 text-[13.5px] font-medium text-brand-charcoal transition-colors hover:bg-brand-selected/85 active:scale-[0.98]"
                 }
               >
@@ -1804,7 +1804,7 @@ function LoginPageContent() {
               <button
                 type="button"
                 onClick={() => router.push("/")}
-                className="flex h-11 w-full cursor-pointer items-center justify-center rounded-full border border-brand-border/70 bg-card/60 px-5 text-[13px] font-normal text-brand-charcoal transition-colors hover:bg-brand-surface-warm active:scale-[0.98]"
+                className="flex h-11 w-full cursor-pointer items-center justify-center rounded-full border border-brand-border/70 bg-white/60 px-5 text-[13px] font-normal text-brand-charcoal transition-colors hover:bg-brand-surface-warm active:scale-[0.98]"
               >
                 返回首页
               </button>
@@ -1861,7 +1861,7 @@ function LoginPageContent() {
         <div className={variant === "mobile" ? "flex-1 space-y-3.5" : "space-y-4"}>
           {/* 当前登录用户身份 + 切换账号 */}
           {consentUser && (
-            <div className="flex items-center gap-3 rounded-[20px] border border-brand-border/55 bg-card/55 px-4 py-3">
+            <div className="flex items-center gap-3 rounded-[20px] border border-brand-border/55 bg-white/55 px-4 py-3">
               <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-surface-warm/75 text-brand-ink-soft">
                 <UserRound className="h-4 w-4" strokeWidth={1.7} />
               </span>
@@ -1886,7 +1886,7 @@ function LoginPageContent() {
             </div>
           )}
 
-          <div className="overflow-hidden rounded-[24px] border border-brand-border/55 bg-card/55">
+          <div className="overflow-hidden rounded-[24px] border border-brand-border/55 bg-white/55">
             <div className="flex items-center justify-between gap-3 px-4 pb-3 pt-3.5">
               <p className="flex items-center gap-2 text-[14px] font-medium leading-[1.5] text-brand-charcoal">
                 <ShieldCheck className="h-4 w-4 text-brand-bronze-dark/85" strokeWidth={1.6} />
@@ -2047,7 +2047,7 @@ function LoginPageContent() {
               aria-busy={consentAction === "deny"}
               className={
                 variant === "mobile"
-                  ? "flex h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-brand-border/70 bg-card/60 text-[13px] font-normal text-brand-charcoal transition-colors hover:bg-brand-surface-warm active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-charcoal/25 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100"
+                  ? "flex h-11 flex-1 cursor-pointer items-center justify-center gap-1.5 rounded-full border border-brand-border/70 bg-white/60 text-[13px] font-normal text-brand-charcoal transition-colors hover:bg-brand-surface-warm active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-charcoal/25 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100"
                   : "flex h-12 flex-1 items-center justify-center gap-2 rounded-none border border-[rgba(0,38,62,0.32)] bg-transparent text-[15px] font-light tracking-[0.15em] text-[#00263e]/70 transition-[border-color,color,transform] duration-300 ease-[cubic-bezier(0.16,1,0.3,1)] hover:border-[rgba(0,38,62,0.7)] hover:text-[#00263e] focus-visible:outline focus-visible:outline-1 focus-visible:outline-offset-[3px] focus-visible:outline-[#00263e] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45 disabled:active:scale-100"
               }
             >
@@ -2151,8 +2151,8 @@ function LoginPageContent() {
                         />
                       ) : (
                         <>
-                          {sessionExpired && mode === "login" && <SessionExpiredNotice />}
                           {renderAuthHeader("pc")}
+                          {sessionExpired && mode === "login" && <SessionExpiredNotice />}
                           {mode === "consent" ? renderConsent("pc") : renderForm("pc")}
                         </>
                       )}
@@ -2240,8 +2240,8 @@ function LoginPageContent() {
                         />
                       ) : (
                         <>
-                          {sessionExpired && mode === "login" && <SessionExpiredNotice />}
                           {renderAuthHeader("mobile")}
+                          {sessionExpired && mode === "login" && <SessionExpiredNotice />}
                           {mode === "consent" ? renderConsent("mobile") : renderForm("mobile")}
                         </>
                       )}

@@ -29,10 +29,10 @@ export const mobileBtnClass =
   "flex h-11 w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-brand-selected px-5 text-[13.5px] font-medium tracking-[0.02em] text-brand-charcoal transition-colors hover:bg-brand-selected/85 active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-charcoal/25 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100";
 
 export const mobileSecondaryBtnClass =
-  "flex h-11 cursor-pointer items-center justify-center rounded-full border border-brand-border/70 bg-card/60 px-4 text-[13px] font-normal text-brand-charcoal transition-colors hover:bg-brand-surface-warm active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-charcoal/25 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100";
+  "flex h-11 cursor-pointer items-center justify-center rounded-full border border-brand-border/70 bg-white/60 px-4 text-[13px] font-normal text-brand-charcoal transition-colors hover:bg-brand-surface-warm active:scale-[0.98] motion-reduce:transition-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-charcoal/25 disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100";
 
 export const mobileCodeBtnClass =
-  "inline-flex h-11 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-brand-border/70 bg-card/60 px-3.5 text-[12.5px] font-normal text-brand-charcoal transition-colors hover:bg-brand-surface-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-charcoal/25 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100";
+  "inline-flex h-11 shrink-0 cursor-pointer items-center justify-center whitespace-nowrap rounded-full border border-brand-border/70 bg-white/60 px-3.5 text-[12.5px] font-normal text-brand-charcoal transition-colors hover:bg-brand-surface-warm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-charcoal/25 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-50 disabled:active:scale-100";
 
 export const mobilePasswordToggleClass =
   "absolute right-1.5 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full text-brand-ink-soft transition-colors hover:bg-brand-charcoal/[0.05] hover:text-brand-charcoal focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-charcoal/25";

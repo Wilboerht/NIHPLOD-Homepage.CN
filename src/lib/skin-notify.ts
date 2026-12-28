@@ -252,6 +252,7 @@ export interface SkinLifecycleNotifyInput {
   score?: number;
   reportUrl?: string;
   feedbackUrl?: string;
+  recommendUrl?: string;
   productName?: string;
   season?: string;
 }
@@ -293,6 +294,7 @@ export async function notifySkinLifecycleMessage(
     sessionId: input.sessionId ?? null,
     reportUrl: input.reportUrl ?? null,
     feedbackUrl: input.feedbackUrl ?? null,
+    recommendUrl: input.recommendUrl ?? null,
     productName: input.productName ?? null,
     season: input.season ?? null,
   };

@@ -293,6 +293,7 @@ async function sendWechatJob(job: NotificationOutboxJob): Promise<NotificationSe
       userId: job.userId,
       reportUrl: str(payload.reportUrl),
       feedbackUrl: str(payload.feedbackUrl),
+      recommendUrl: str(payload.recommendUrl),
       productName: str(payload.productName),
       season: str(payload.season),
     });

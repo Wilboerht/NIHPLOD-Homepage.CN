@@ -355,7 +355,7 @@ export function RegisterForm({
           </div>
           <div>
             <label htmlFor="mobile-register-phone" className={mobileLabelClass}>
-              手机号<span className="ml-0.5 text-destructive">*</span>
+              手机号<span className="ml-0.5 text-status-danger-fg">*</span>
             </label>
             <input
               id="mobile-register-phone"
@@ -391,7 +391,7 @@ export function RegisterForm({
           </div>
           <div>
             <label htmlFor="mobile-register-code" className={mobileLabelClass}>
-              验证码<span className="ml-0.5 text-destructive">*</span>
+              验证码<span className="ml-0.5 text-status-danger-fg">*</span>
             </label>
             <div className="flex gap-2">
               <input
@@ -485,7 +485,7 @@ export function RegisterForm({
           </div>
           <div>
             <label htmlFor="mobile-register-password" className={mobileLabelClass}>
-              登录密码<span className="ml-0.5 text-destructive">*</span>
+              登录密码<span className="ml-0.5 text-status-danger-fg">*</span>
             </label>
             <div className="relative">
               <input
@@ -519,7 +519,7 @@ export function RegisterForm({
           </div>
           <div>
             <label htmlFor="mobile-register-confirm" className={mobileLabelClass}>
-              确认密码<span className="ml-0.5 text-destructive">*</span>
+              确认密码<span className="ml-0.5 text-status-danger-fg">*</span>
             </label>
             <div className="relative">
               <input
