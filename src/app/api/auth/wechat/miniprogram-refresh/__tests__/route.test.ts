@@ -73,6 +73,14 @@ function createRequest(body: unknown): NextRequest {
   } as never);
 }
 
+function createRawRequest(rawBody: string): NextRequest {
+  return new NextRequest(new URL("/api/auth/wechat/miniprogram-refresh", "http://localhost:3000"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: rawBody,
+  } as never);
+}
+
 // 新版 refresh token payload 不再携带明文手机号 claim
 const basePayload = { id: "user-1", iat: 1700000000 };
 
@@ -97,6 +105,13 @@ describe("POST /api/auth/wechat/miniprogram-refresh", () => {
     const res = await POST(createRequest({ refreshToken: "rt" }));
 
     expect(res.status).toBe(429);
+  });
+
+  it("非法 JSON 请求体应返回 400 INVALID_JSON", async () => {
+    const res = await POST(createRawRequest("{not-json"));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("INVALID_JSON");
   });
 
   it("缺少 refreshToken 应返回 400", async () => {

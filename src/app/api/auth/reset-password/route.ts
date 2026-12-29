@@ -13,7 +13,13 @@ import { logAuthEvent } from "@/lib/auth-logger";
 import { getClientIP } from "@/lib/client-ip";
 import { rateLimit, getClientIP as getRateLimitClientIP } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
-import { isBodyTooLargeError, payloadTooLargeResponse, readJsonBody } from "@/lib/request-body";
+import {
+  invalidJsonResponse,
+  isBodyTooLargeError,
+  isInvalidJsonError,
+  payloadTooLargeResponse,
+  readJsonBody,
+} from "@/lib/request-body";
 import { recordLoginAttempt, clearLoginAttempts } from "@/lib/auth-security";
 import { checkUserStatus } from "@/lib/auth";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
@@ -310,13 +316,14 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);
+    if (isInvalidJsonError(error)) return invalidJsonResponse();
     apiConsole.error("[ResetPassword] 异常:", error);
     return NextResponse.json(
       {
         success: false,
         error: {
           code: "INTERNAL_ERROR",
-          message: "服务器错误",
+          message: "服务暂时不可用，请稍后重试",
         },
       },
       { status: 500 }

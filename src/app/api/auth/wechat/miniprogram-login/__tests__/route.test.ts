@@ -129,6 +129,14 @@ function createRequest(body: unknown): NextRequest {
   } as never);
 }
 
+function createRawRequest(rawBody: string): NextRequest {
+  return new NextRequest(new URL("/api/auth/wechat/miniprogram-login", "http://localhost:3000"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: rawBody,
+  } as never);
+}
+
 describe("POST /api/auth/wechat/miniprogram-login", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -158,6 +166,17 @@ describe("POST /api/auth/wechat/miniprogram-login", () => {
 
     expect(res.status).toBe(400);
     expect((await res.json()).error.code as string).toBe("INVALID_PARAMS");
+  });
+
+  it("非法 JSON 请求体应返回 400 INVALID_JSON（不能兜成 500 服务器内部错误）", async () => {
+    const res = await POST(createRawRequest("{not-json"));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toEqual({
+      code: "INVALID_JSON",
+      message: "请求体不是合法的 JSON",
+    });
+    expect(mockCode2session).not.toHaveBeenCalled();
   });
 
   it("code2session 失败应返回 401 WECHAT_AUTH_FAILED", async () => {

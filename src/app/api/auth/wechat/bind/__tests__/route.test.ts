@@ -81,6 +81,14 @@ function createRequest(body: unknown, options?: { headers?: Record<string, strin
   } as never);
 }
 
+function createRawRequest(rawBody: string): NextRequest {
+  return new NextRequest(new URL("/api/auth/wechat/bind", "http://localhost:3000"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: rawBody,
+  } as never);
+}
+
 const validBody = {
   phone: "13800138000",
   code: "123456",
@@ -118,6 +126,15 @@ describe("POST /api/auth/wechat/bind CSRF 豁免", () => {
         message: "ok",
       },
     });
+  });
+
+  it("非法 JSON 请求体应返回 400 INVALID_JSON（不能兜成 500 服务器内部错误）", async () => {
+    const res = await POST(createRawRequest("{not-json"));
+    const data = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(data.error.code).toBe("INVALID_JSON");
+    expect(mockResolve).not.toHaveBeenCalled();
   });
 
   it("body 携带 bindToken（非浏览器通道）应豁免 CSRF 并正常绑定", async () => {

@@ -31,7 +31,13 @@ import { checkUserStatus } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
-import { isBodyTooLargeError, payloadTooLargeResponse, readJsonBody } from "@/lib/request-body";
+import {
+  invalidJsonResponse,
+  isBodyTooLargeError,
+  isInvalidJsonError,
+  payloadTooLargeResponse,
+  readJsonBody,
+} from "@/lib/request-body";
 import { logAuthEvent } from "@/lib/auth-logger";
 import { apiConsole } from "@/lib/logger";
 
@@ -66,6 +72,7 @@ export async function POST(request: NextRequest) {
       body = await readJsonBody(request, BODY_LIMITS.authJson);
     } catch (error) {
       if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);
+      if (isInvalidJsonError(error)) return invalidJsonResponse();
       return NextResponse.json(
         { success: false, error: { code: "INVALID_PARAMS", message: "参数错误" } },
         { status: 400 }
@@ -234,9 +241,10 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);
+    if (isInvalidJsonError(error)) return invalidJsonResponse();
     apiConsole.error("[MiniprogramRefresh] 异常:", error);
     return NextResponse.json(
-      { success: false, error: { code: "INTERNAL_ERROR", message: "服务器内部错误" } },
+      { success: false, error: { code: "INTERNAL_ERROR", message: "服务暂时不可用，请稍后重试" } },
       { status: 500 }
     );
   }

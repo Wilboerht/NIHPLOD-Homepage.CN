@@ -103,6 +103,14 @@ function createRequest(body: unknown, extraHeaders?: Record<string, string>): Ne
   } as never);
 }
 
+function createRawRequest(rawBody: string): NextRequest {
+  return new NextRequest(new URL("/api/auth/send-code", "http://localhost:3000"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: rawBody,
+  } as never);
+}
+
 const bindBody = { phone: "13800138000", type: "bind" };
 
 describe("POST /api/auth/send-code type=bind", () => {
@@ -116,6 +124,16 @@ describe("POST /api/auth/send-code type=bind", () => {
     mockSendLoginCode.mockResolvedValue({ success: true, messageId: "mock_1" });
     mockVerifyUserToken.mockResolvedValue(null);
     mockVerifyBindToken.mockResolvedValue(null);
+  });
+
+  it("非法 JSON 请求体应返回 400 INVALID_JSON（不能兜成 500 服务器错误）", async () => {
+    const res = await POST(createRawRequest("{not-json"));
+    const data = await res.json();
+
+    expect(res.status).toBe(400);
+    expect(data.error.code).toBe("INVALID_JSON");
+    expect(data.error.message).toBe("请求体不是合法的 JSON");
+    expect(mockPrisma.smsCode.findFirst).not.toHaveBeenCalled();
   });
 
   it("type=bind 无凭证时明确提示重新授权", async () => {

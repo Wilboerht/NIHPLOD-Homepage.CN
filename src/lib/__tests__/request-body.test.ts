@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
   BodyTooLargeError,
+  InvalidJsonError,
+  invalidJsonResponse,
+  isInvalidJsonError,
   parseAdminJsonBody,
   readJsonBody,
   readJsonBodyOrDefault,
@@ -28,6 +31,34 @@ describe("request-body", () => {
       headers: { "content-type": "application/json" },
     });
     await expect(readJsonBody(request, 1024)).resolves.toEqual({ ok: true });
+  });
+
+  it("非法 JSON 抛 InvalidJsonError（不冒充服务器错误）", async () => {
+    const request = new Request("http://localhost/test", {
+      method: "POST",
+      body: "not-json",
+      headers: { "content-type": "application/json" },
+    });
+    await expect(readJsonBody(request, 1024)).rejects.toBeInstanceOf(InvalidJsonError);
+  });
+
+  it("invalidJsonResponse 返回 400 INVALID_JSON 且可被 isInvalidJsonError 识别", async () => {
+    let thrown: unknown;
+    try {
+      await readJsonBody(
+        new Request("http://localhost/test", { method: "POST", body: "{bad" }),
+        1024
+      );
+    } catch (error) {
+      thrown = error;
+    }
+    expect(isInvalidJsonError(thrown)).toBe(true);
+    const response = invalidJsonResponse();
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({
+      success: false,
+      error: { code: "INVALID_JSON", message: "请求体不是合法的 JSON" },
+    });
   });
 
   it("Content-Length 超限时拒绝，不读取 body", async () => {

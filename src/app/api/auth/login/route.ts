@@ -25,7 +25,13 @@ import {
 } from "@/lib/auth-security";
 import { rateLimit, getClientIP as getRateLimitClientIP } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
-import { isBodyTooLargeError, payloadTooLargeResponse, readJsonBody } from "@/lib/request-body";
+import {
+  invalidJsonResponse,
+  isBodyTooLargeError,
+  isInvalidJsonError,
+  payloadTooLargeResponse,
+  readJsonBody,
+} from "@/lib/request-body";
 import { verifySmsCodeWithLimit, SMS_CODE_MAX_ATTEMPTS } from "@/lib/sms";
 import { apiConsole } from "@/lib/logger";
 import { maskPhone } from "@/lib/mask-phone";
@@ -308,13 +314,14 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (error) {
     if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);
+    if (isInvalidJsonError(error)) return invalidJsonResponse();
     apiConsole.error("[Login] 异常:", error);
     return NextResponse.json(
       {
         success: false,
         error: {
           code: "INTERNAL_ERROR",
-          message: "服务器错误",
+          message: "服务暂时不可用，请稍后重试",
         },
       },
       { status: 500 }

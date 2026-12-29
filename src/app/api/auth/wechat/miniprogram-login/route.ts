@@ -46,7 +46,13 @@ import { resolveSsoAvatar } from "@/lib/default-avatar";
 import { WECHAT_PLACEHOLDER_PHONE_PREFIX } from "@/types/auth";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
-import { isBodyTooLargeError, payloadTooLargeResponse, readJsonBody } from "@/lib/request-body";
+import {
+  invalidJsonResponse,
+  isBodyTooLargeError,
+  isInvalidJsonError,
+  payloadTooLargeResponse,
+  readJsonBody,
+} from "@/lib/request-body";
 import { logAuthEvent } from "@/lib/auth-logger";
 import { apiConsole } from "@/lib/logger";
 import { warnMiniprogramUnionIdMissing } from "@/lib/wechat-unionid-warning";
@@ -419,9 +425,10 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);
+    if (isInvalidJsonError(error)) return invalidJsonResponse();
     apiConsole.error("[MiniprogramLogin] 异常:", error);
     return NextResponse.json(
-      { success: false, error: { code: "INTERNAL_ERROR", message: "服务器内部错误" } },
+      { success: false, error: { code: "INTERNAL_ERROR", message: "服务暂时不可用，请稍后重试" } },
       { status: 500 }
     );
   }

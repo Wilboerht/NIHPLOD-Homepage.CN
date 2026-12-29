@@ -8,7 +8,13 @@ import { sendLoginCode, generateVerifyCode, hashVerifyCode } from "@/lib/sms";
 import { z } from "zod";
 import { rateLimit, getClientIP as getClientIPFromRateLimit } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
-import { isBodyTooLargeError, payloadTooLargeResponse, readJsonBody } from "@/lib/request-body";
+import {
+  invalidJsonResponse,
+  isBodyTooLargeError,
+  isInvalidJsonError,
+  payloadTooLargeResponse,
+  readJsonBody,
+} from "@/lib/request-body";
 import { getSubsiteProxiedClientIP } from "@/lib/client-ip";
 import { logAuthEvent } from "@/lib/auth-logger";
 import { apiConsole } from "@/lib/logger";
@@ -343,6 +349,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);
+    if (isInvalidJsonError(error)) return invalidJsonResponse();
     // 并发请求导致的唯一约束冲突 → 返回友好提示（并发请求中只有一个能成功）
     if (
       error &&
@@ -367,7 +374,7 @@ export async function POST(request: NextRequest) {
         success: false,
         error: {
           code: "INTERNAL_ERROR",
-          message: "服务器错误",
+          message: "服务暂时不可用，请稍后重试",
         },
       },
       { status: 500 }

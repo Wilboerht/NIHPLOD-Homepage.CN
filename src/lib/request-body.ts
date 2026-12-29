@@ -20,8 +20,32 @@ export class BodyTooLargeError extends Error {
   }
 }
 
+export class InvalidJsonError extends Error {
+  readonly code = "INVALID_JSON";
+  readonly status = 400;
+
+  constructor() {
+    super("请求体不是合法的 JSON");
+    this.name = "InvalidJsonError";
+  }
+}
+
 export function isBodyTooLargeError(error: unknown): error is BodyTooLargeError {
   return error instanceof BodyTooLargeError;
+}
+
+export function isInvalidJsonError(error: unknown): error is InvalidJsonError {
+  return error instanceof InvalidJsonError;
+}
+
+export function invalidJsonResponse(): NextResponse {
+  return NextResponse.json(
+    {
+      success: false,
+      error: { code: "INVALID_JSON", message: "请求体不是合法的 JSON" },
+    },
+    { status: 400 }
+  );
 }
 
 export function payloadTooLargeResponse(limit?: number): NextResponse {
@@ -92,7 +116,11 @@ export function readInternalApiBody(request: Request): Promise<string> {
 
 export async function readJsonBody<T = unknown>(request: Request, maxBytes: number): Promise<T> {
   const text = await readTextBody(request, maxBytes);
-  return JSON.parse(text) as T;
+  try {
+    return JSON.parse(text) as T;
+  } catch {
+    throw new InvalidJsonError();
+  }
 }
 
 export type AdminJsonBodyResult<T> = { ok: true; data: T } | { ok: false; response: NextResponse };
@@ -115,13 +143,7 @@ export async function parseAdminJsonBody<T = unknown>(
     }
     return {
       ok: false,
-      response: NextResponse.json(
-        {
-          success: false,
-          error: { code: "INVALID_JSON", message: "请求体不是合法的 JSON" },
-        },
-        { status: 400 }
-      ),
+      response: invalidJsonResponse(),
     };
   }
 }

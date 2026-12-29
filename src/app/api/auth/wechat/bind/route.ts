@@ -26,7 +26,13 @@ import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { hasBrowserOrigin } from "@/lib/request-origin";
 import { rateLimit } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
-import { isBodyTooLargeError, payloadTooLargeResponse, readJsonBody } from "@/lib/request-body";
+import {
+  invalidJsonResponse,
+  isBodyTooLargeError,
+  isInvalidJsonError,
+  payloadTooLargeResponse,
+  readJsonBody,
+} from "@/lib/request-body";
 
 /**
  * 微信绑定表单
@@ -344,13 +350,14 @@ export async function POST(request: NextRequest) {
     return response;
   } catch (error) {
     if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);
+    if (isInvalidJsonError(error)) return invalidJsonResponse();
     apiConsole.error("[WechatBind] Error:", error);
     return NextResponse.json(
       {
         success: false,
         error: {
           code: "INTERNAL_ERROR",
-          message: "服务器内部错误",
+          message: "服务暂时不可用，请稍后重试",
         },
       },
       { status: 500 }
