@@ -135,7 +135,7 @@ export async function claimSupportConversation(
 ): Promise<TransitionedConversation> {
   const now = input.now ?? new Date();
   const staleBefore = new Date(now.getTime() - SUPPORT_CLAIM_LEASE_MS);
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`support-admin:${input.adminId}`}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`support-admin:${input.adminId}`}))`;
 
   const current = await tx.supportConversation.findUnique({
     where: { id: input.conversationId },
@@ -316,7 +316,7 @@ export async function transferSupportConversation(
   input: TransferSupportConversationInput
 ): Promise<TransitionedConversation> {
   const now = input.now ?? new Date();
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`support-admin:${input.targetAdminId}`}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`support-admin:${input.targetAdminId}`}))`;
 
   const current = await tx.supportConversation.findUnique({
     where: { id: input.conversationId },

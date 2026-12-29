@@ -22,6 +22,7 @@ import {
 } from "@/lib/support-conversation-state";
 
 const tx = {
+  $executeRaw: vi.fn(),
   $queryRaw: vi.fn(),
   supportConversation: {
     updateMany: vi.fn(),
@@ -35,6 +36,7 @@ const tx = {
 describe("support conversation state", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    tx.$executeRaw.mockResolvedValue(1);
     tx.$queryRaw.mockResolvedValue([]);
     tx.supportConversation.findUniqueOrThrow.mockResolvedValue({
       id: "c1",

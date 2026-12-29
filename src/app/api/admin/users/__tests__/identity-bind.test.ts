@@ -6,6 +6,7 @@ const mocks = vi.hoisted(() => ({
   audit: vi.fn(),
   notify: vi.fn(),
   oauthClientFindUnique: vi.fn(),
+  executeRaw: vi.fn(),
   queryRaw: vi.fn(),
   identityFindUnique: vi.fn(),
   identityCreate: vi.fn(),
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock("@/lib/prisma", () => {
   const tx = {
+    $executeRaw: mocks.executeRaw,
     $queryRaw: mocks.queryRaw,
     externalIdentity: {
       findUnique: mocks.identityFindUnique,

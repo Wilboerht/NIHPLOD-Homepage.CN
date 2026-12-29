@@ -416,7 +416,9 @@ export async function resolveWechatBinding(
         isWechatProvider && wechatInfo.unionid
           ? `union:${wechatInfo.unionid}`
           : `openid:${provider}:${identityNamespace}:${wechatInfo.openid}`;
-      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('wechat_binding'), hashtext(${identityLockKey}))`;
+      // 必须用 $executeRaw：pg_advisory_xact_lock 返回 void(OID 2278)，
+      // @prisma/adapter-pg 对 $queryRaw 的 void 列会抛 UnsupportedNativeDataType
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('wechat_binding'), hashtext(${identityLockKey}))`;
 
       const oldWechatUser = await tx.user.findFirst({
         // unionid 分支仅限微信系 provider：非微信 unionid 不得与 wechatUnionId 列比对

@@ -8,6 +8,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 vi.mock("@/lib/prisma", () => {
   const txClient = {
     $queryRaw: vi.fn().mockResolvedValue([]),
+    $executeRaw: vi.fn().mockResolvedValue(1),
     user: {
       findFirst: vi.fn(),
       findUnique: vi.fn(),
@@ -108,6 +109,8 @@ const mockLogAuthEvent = logAuthEvent as ReturnType<typeof vi.fn>;
 const mockWarn = apiConsole.warn as ReturnType<typeof vi.fn>;
 
 type TxClient = {
+  $queryRaw: ReturnType<typeof vi.fn>;
+  $executeRaw: ReturnType<typeof vi.fn>;
   user: {
     findFirst: ReturnType<typeof vi.fn>;
     findUnique: ReturnType<typeof vi.fn>;
@@ -213,6 +216,16 @@ describe("resolveWechatBinding provider 写入语义", () => {
         },
       })
     );
+  });
+
+  it("事务锁必须走 $executeRaw（pg_advisory_xact_lock 返回 void，$queryRaw 在 adapter-pg 下会抛错）", async () => {
+    const result = await resolveWechatBinding(buildInput("wechat_miniprogram"));
+
+    expect(result.success).toBe(true);
+    expect(mockPrisma.__tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(mockPrisma.__tx.$queryRaw).not.toHaveBeenCalled();
+    const lockSql = String(mockPrisma.__tx.$executeRaw.mock.calls[0][0]);
+    expect(lockSql).toContain("pg_advisory_xact_lock");
   });
 
   it("默认 provider（wechat_open）行为不变：创建用户写入 wechatOpenId", async () => {

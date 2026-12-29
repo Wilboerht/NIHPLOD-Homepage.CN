@@ -117,7 +117,7 @@ export async function withSupportChatUserLock<T>(
   fn: (tx: Prisma.TransactionClient) => Promise<T>
 ): Promise<T> {
   return prisma.$transaction(async (tx) => {
-    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`support-chat:${userId}`}, 0))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${`support-chat:${userId}`}, 0))`;
     // 只读状态校验，不在此处对 User 加行锁：避免与账号注销事务、AI 会话锁
     // 形成 User ↔ SupportConversation 的反向锁序死锁。
     const users = await tx.$queryRaw<Array<{ status: string }>>`

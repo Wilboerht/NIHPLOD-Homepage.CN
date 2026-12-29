@@ -49,10 +49,8 @@ describe("admin direct money limits", () => {
 
   it("事务内消费额度：计数器不存在时按审计汇总初始化", async () => {
     const tx = {
-      $queryRaw: vi
-        .fn()
-        .mockResolvedValueOnce([])
-        .mockResolvedValueOnce([{ total: BigInt(4000) }]),
+      $executeRaw: vi.fn().mockResolvedValue(1),
+      $queryRaw: vi.fn().mockResolvedValueOnce([{ total: BigInt(4000) }]),
       adminDirectLimitCounter: {
         findUnique: vi.fn().mockResolvedValue(null),
         create: vi.fn().mockResolvedValue({}),
@@ -74,6 +72,7 @@ describe("admin direct money limits", () => {
 
   it("事务内消费额度：已用 + 本次超过上限时拒绝", async () => {
     const tx = {
+      $executeRaw: vi.fn().mockResolvedValue(1),
       $queryRaw: vi.fn().mockResolvedValueOnce([]),
       adminDirectLimitCounter: {
         findUnique: vi.fn().mockResolvedValue({ id: "counter-1", used: 4000 }),

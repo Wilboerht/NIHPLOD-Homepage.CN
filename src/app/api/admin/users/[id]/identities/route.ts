@@ -76,7 +76,7 @@ export async function POST(request: NextRequest, { params }: { params: Promise<{
       if (isWechatProvider && input.unionId) {
         // 与微信首登/绑定使用同一把 UnionID 锁，确保“一个 UnionID 只归属一个账户”
         if (typeof tx.$queryRaw === "function") {
-          await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext('wechat_binding'), hashtext(${`union:${input.unionId}`}))`;
+          await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('wechat_binding'), hashtext(${`union:${input.unionId}`}))`;
         }
         const [unionIdentity, legacyUnionUser] = await Promise.all([
           typeof tx.externalIdentity.findFirst === "function"

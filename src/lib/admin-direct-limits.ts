@@ -197,7 +197,7 @@ export async function consumeDirectLimitTx(
   const cap = config.cap;
   const day = utc8DayKey(now);
 
-  await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${`direct-limit:${input.adminId}:${day}:${input.kind}`}))`;
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`direct-limit:${input.adminId}:${day}:${input.kind}`}))`;
 
   const existing = await tx.adminDirectLimitCounter.findUnique({
     where: { adminId_day_kind: { adminId: input.adminId, day, kind: input.kind } },

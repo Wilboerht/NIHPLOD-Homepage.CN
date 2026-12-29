@@ -61,6 +61,8 @@ const bindSchema = z.object({
 export const dynamic = "force-dynamic";
 
 export async function POST(request: NextRequest) {
+  // 已成功占用的一次性 bindToken jti：异常兜底时释放，避免服务端异常后用户被锁在 BIND_TOKEN_USED
+  let consumedBindJti: string | null = null;
   // IP 速率限制（防爆破）
   const clientIP = getClientIP(request);
   const ipLimit = await rateLimit(clientIP, "wechat-bind");
@@ -116,7 +118,7 @@ export async function POST(request: NextRequest) {
           success: false,
           error: {
             code: "BIND_TOKEN_EXPIRED",
-            message: "微信授权已过期，请重新扫码",
+            message: "微信授权已过期，请重新获取授权",
           },
         },
         { status: 400 }
@@ -131,7 +133,7 @@ export async function POST(request: NextRequest) {
           success: false,
           error: {
             code: "INVALID_BIND_TOKEN",
-            message: "微信授权无效或已过期，请重新扫码",
+            message: "微信授权无效或已过期，请重新获取授权",
           },
         },
         { status: 400 }
@@ -147,12 +149,13 @@ export async function POST(request: NextRequest) {
           success: false,
           error: {
             code: "BIND_TOKEN_USED",
-            message: "该微信授权已使用，请重新扫码",
+            message: "该微信授权已使用，请重新获取微信授权",
           },
         },
         { status: 400 }
       );
     }
+    if (bindJti) consumedBindJti = bindJti;
 
     /** 绑定业务失败：释放 jti 占用后返回错误（允许重试） */
     const failAndRelease = async (body: unknown, status: number): Promise<NextResponse> => {
@@ -351,6 +354,13 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);
     if (isInvalidJsonError(error)) return invalidJsonResponse();
+    if (consumedBindJti) {
+      try {
+        await releaseWechatBindToken(consumedBindJti);
+      } catch {
+        // 释放失败仅告警：最坏情况要求用户重新获取微信授权
+      }
+    }
     apiConsole.error("[WechatBind] Error:", error);
     return NextResponse.json(
       {
