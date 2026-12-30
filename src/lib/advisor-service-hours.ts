@@ -148,3 +148,27 @@ export function getAdvisorHumanServiceInfo(now = new Date()): AdvisorHumanServic
 export function isAdvisorHumanServiceOpen(now = new Date()): boolean {
   return getAdvisorHumanServiceInfo(now).open;
 }
+
+/**
+ * 返回“今天”人工服务时段的开始时刻；非服务日/节假日返回 null。
+ * 用于客服 SLA 自动恢复 AI 时按服务时段计算等待，避免把非服务时间的留言提前清掉。
+ */
+export function getAdvisorHumanServiceOpenStart(now = new Date()): Date | null {
+  const timeZone = process.env.ADVISOR_HUMAN_SERVICE_TIMEZONE || DEFAULT_TIMEZONE;
+  const start = parseClock(process.env.ADVISOR_HUMAN_SERVICE_START, DEFAULT_START);
+  const end = parseClock(process.env.ADVISOR_HUMAN_SERVICE_END, DEFAULT_END);
+  const days = parseWeekdays(process.env.ADVISOR_HUMAN_SERVICE_WEEKDAYS);
+  const holidays = parseDateSet(process.env.ADVISOR_HUMAN_SERVICE_HOLIDAYS);
+  const workdayOverrides = parseDateSet(
+    process.env.ADVISOR_HUMAN_SERVICE_WORKDAY_OVERRIDES
+  );
+  const parts = zonedParts(now, timeZone);
+  if (holidays.has(parts.date)) return null;
+  const isWorkday = days.has(parts.weekday) || workdayOverrides.has(parts.date);
+  if (!isWorkday) return null;
+  const startMinutes = start.hour * 60 + start.minute;
+  if (startMinutes >= end.hour * 60 + end.minute) return null;
+  const currentMinutes = parts.hour * 60 + parts.minute;
+  // 同一时区内按分钟差反推开始时刻（Asia/Shanghai 无夏令时）
+  return new Date(now.getTime() - (currentMinutes - startMinutes) * 60 * 1000);
+}

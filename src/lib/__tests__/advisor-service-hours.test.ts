@@ -1,5 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { getAdvisorHumanServiceInfo } from "@/lib/advisor-service-hours";
+import {
+  getAdvisorHumanServiceInfo,
+  getAdvisorHumanServiceOpenStart,
+} from "@/lib/advisor-service-hours";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -43,5 +46,18 @@ describe("advisor human service hours", () => {
     const service = getAdvisorHumanServiceInfo(new Date("2026-12-14T02:00:00.000Z"));
     expect(service.open).toBe(true);
     expect(service.label).toBe("工作日 09:00–12:00");
+  });
+
+  it("返回当天服务开始时刻，周末/节假日返回 null", () => {
+    // 周一 10:30（上海）= 02:30Z
+    expect(
+      getAdvisorHumanServiceOpenStart(new Date("2026-12-14T02:30:00.000Z"))?.toISOString()
+    ).toBe("2026-12-14T02:30:00.000Z");
+    expect(
+      getAdvisorHumanServiceOpenStart(new Date("2026-12-14T09:59:00.000Z"))?.toISOString()
+    ).toBe("2026-12-14T02:30:00.000Z");
+    expect(getAdvisorHumanServiceOpenStart(new Date("2026-12-12T04:00:00.000Z"))).toBeNull();
+    vi.stubEnv("ADVISOR_HUMAN_SERVICE_HOLIDAYS", "2026-12-14");
+    expect(getAdvisorHumanServiceOpenStart(new Date("2026-12-14T02:30:00.000Z"))).toBeNull();
   });
 });

@@ -15,7 +15,10 @@ import {
   SUPPORT_STATUS,
   markConversationReadForAdminTx,
 } from "@/lib/advisor-support";
-import { getAdvisorHumanServiceInfo } from "@/lib/advisor-service-hours";
+import {
+  getAdvisorHumanServiceInfo,
+  getAdvisorHumanServiceOpenStart,
+} from "@/lib/advisor-service-hours";
 import { notifyWithCooldown } from "@/lib/alert-notify";
 import {
   isSupportStateConflict,
@@ -173,8 +176,13 @@ export async function scanSupportSlaAlerts(now = new Date()): Promise<SupportSla
 
 /** 只处理未接管、排队超时的会话；接管/关闭与 AI 恢复通过 CAS 防并发。 */
 async function autoResumeStaleHandoffs(now: Date, hours: number): Promise<number> {
-  const before = new Date(now.getTime() - hours * HOUR);
   const humanService = getAdvisorHumanServiceInfo(now);
+  // 非服务时间不自动恢复：避免清理“非服务时间留言、等待下个服务时段处理”的请求
+  if (!humanService.open) return 0;
+  // 服务时段刚开始不足 hours：先给客服完整的接待窗口，不立即恢复
+  const openStart = getAdvisorHumanServiceOpenStart(now);
+  if (openStart && now.getTime() - openStart.getTime() < hours * HOUR) return 0;
+  const before = new Date(now.getTime() - hours * HOUR);
   const content = humanService.open
     ? "人工顾问暂未接入，已恢复 AI 顾问，您可以继续提问。"
     : `人工顾问暂未接入，已恢复 AI 顾问；人工服务时间为${humanService.label}，您可以继续留言。`;
