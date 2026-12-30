@@ -5,6 +5,7 @@ import { rateLimit } from "@/lib/ratelimit";
 import {
   ADVISOR_CHANNEL,
   advisorAuthOptions,
+  getAdvisorCsatState,
   getAdvisorQueuePosition,
   getOrCreateAdvisorConversation,
   hasAdvisorAccess,
@@ -75,11 +76,12 @@ export const GET = withUserOrOAuthAuth(async (_request: NextRequest, payload) =>
 
   const conversation = await getOrCreateAdvisorConversation(user.id);
   const queuePosition = await getAdvisorQueuePosition(conversation);
-  const [page, profile, consent, imageQuota] = await Promise.all([
+  const [page, profile, consent, imageQuota, csat] = await Promise.all([
     listMessagesPage(conversation.id, { limit: 50 }),
     prisma.advisorProfile.findUnique({ where: { userId: user.id } }),
     getAdvisorAiConsent(user.id),
     getSupportChatImageQuota(user.id),
+    getAdvisorCsatState(conversation),
   ]);
   const newestLoaded = page.messages[page.messages.length - 1];
   const oldestLoaded = page.messages[0];
@@ -128,6 +130,7 @@ export const GET = withUserOrOAuthAuth(async (_request: NextRequest, payload) =>
       },
       profile: readProfileData(profile?.data),
       imageQuota,
+      csat,
       messages: page.messages.map(serializeSupportMessage),
       history: {
         hasMore: page.hasMore,

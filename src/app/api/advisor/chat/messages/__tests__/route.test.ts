@@ -82,6 +82,7 @@ vi.mock("@/lib/advisor-support", () => ({
   buildAdvisorHistory: vi.fn(),
   buildAdvisorHistoryUpTo: vi.fn().mockResolvedValue([]),
   getOrCreateAdvisorConversation: (...args: unknown[]) => mockGetConversation(...args),
+  getAdvisorQueuePosition: vi.fn().mockResolvedValue(null),
   getAdvisorCsatState: vi
     .fn()
     .mockResolvedValue({ pending: false, currentRated: false, latest: null }),
@@ -378,7 +379,7 @@ describe("advisor messages POST", () => {
         }),
         serverTime: expect.any(String),
       }),
-      expect.objectContaining({ timeoutMs: 115000 })
+      expect.objectContaining({ timeoutMs: 92000 })
     );
     expect(prismaMock.supportChatAttachment.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({

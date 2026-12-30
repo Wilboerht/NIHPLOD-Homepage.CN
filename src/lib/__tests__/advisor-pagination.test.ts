@@ -64,15 +64,14 @@ describe("advisor message pagination", () => {
     expect(page.nextCursor).toBe("m31");
   });
 
-  it("ignores a cursor that does not belong to the conversation", async () => {
+  it("returns an empty page when the cursor does not belong to the conversation", async () => {
     prismaMock.supportMessage.findFirst.mockResolvedValue(null);
     prismaMock.supportMessage.findMany.mockResolvedValue([]);
 
     const page = await listMessagesPage("c1", { beforeId: "other-conversation-message" });
 
-    expect(prismaMock.supportMessage.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: { conversationId: "c1" } })
-    );
+    // 不能回退成最新一页，否则客户端「加载更早」会反复拿到同一批消息
+    expect(prismaMock.supportMessage.findMany).not.toHaveBeenCalled();
     expect(page.messages).toEqual([]);
     expect(page.hasMore).toBe(false);
     expect(page.nextCursor).toBeNull();

@@ -553,6 +553,10 @@ export async function listMessagesPage(
       where: { id: options.beforeId, conversationId },
       select: { id: true, createdAt: true },
     });
+    // 游标失效（消息已清理/不属于本会话）时返回空页，避免回退成最新一页导致客户端分页死循环
+    if (!cursor) {
+      return { messages: [], hasMore: false, nextCursor: null };
+    }
   }
   const where: Prisma.SupportMessageWhereInput = {
     conversationId,

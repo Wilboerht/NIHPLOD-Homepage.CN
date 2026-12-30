@@ -12,6 +12,7 @@ import {
   advisorAuthOptions,
   buildAdvisorHandoffMessage,
   buildAdvisorHistoryUpTo,
+  getAdvisorQueuePosition,
   getOrCreateAdvisorConversation,
   getAdvisorCsatState,
   hasAdvisorAccess,
@@ -525,6 +526,11 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       const extraData = { ...extra };
       // 禁止分支传入内部 conversation 覆盖安全 DTO（统一以下方为准，避免泄露内部字段）
       delete extraData.conversation;
+      const queuePosition =
+        current.status === SUPPORT_STATUS.HUMAN_REQUESTED
+          ? await getAdvisorQueuePosition(current)
+          : null;
+      const csat = await getAdvisorCsatState(current);
       return {
         access: {
           allowed: true,
@@ -538,9 +544,11 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           latestReportId: current.latestReportId,
           lastMessageAt: current.lastMessageAt.toISOString(),
           handoffRequestedAt: current.handoffRequestedAt?.toISOString() ?? null,
+          queuePosition,
         },
         messages: messages.map(serializeSupportMessage),
         imageQuota,
+        csat,
         ...extraData,
       };
     };
@@ -844,7 +852,8 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           serverTime: new Date().toISOString(),
           weekday: humanService.weekday,
         },
-        { timeoutMs: imageDataUrl ? 115000 : 110000 }
+        // 主站内部预算需低于 Cloudflare 100s 上限与小程序 99s 超时，避免客户端先中断
+        { timeoutMs: imageDataUrl ? 92000 : 90000 }
       );
 
       if (!aiResult.ok) {
