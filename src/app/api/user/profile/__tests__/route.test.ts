@@ -104,6 +104,14 @@ function putRequest(body: unknown) {
   });
 }
 
+function putRawRequest(body: string) {
+  return new NextRequest(new URL("/api/user/profile", "http://localhost:3000"), {
+    method: "PUT",
+    body,
+    headers: { "Content-Type": "application/json" },
+  });
+}
+
 const OLD_USER = { nickname: "旧昵称", avatar: null, birthday: null, birthdayLocked: false };
 const NEW_USER = {
   id: "user-1",
@@ -506,5 +514,12 @@ describe("PUT /api/user/profile - 昵称内容风控", () => {
 
     expect(res.status).toBe(429);
     expect(mockUserUpdate).not.toHaveBeenCalled();
+  });
+
+  it("非法 JSON 请求体返回 400 INVALID_JSON 而非 500", async () => {
+    const res = await PUT(putRawRequest("not-json"));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("INVALID_JSON");
   });
 });

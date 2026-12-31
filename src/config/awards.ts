@@ -20,7 +20,7 @@ export const AWARDS_DATA: AwardEntry[] = [
   },
   {
     year: "2024",
-    org: "Timout Magazine",
+    org: "Time Out Magazine",
     title: "年度影响力高奢品牌",
     image: "/images/story/awards/pc/timeout.webp",
   },

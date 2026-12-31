@@ -11,6 +11,8 @@ const mockGetImageQuota = vi.fn();
 const mockReadAttachmentRefs = vi.fn();
 const mockReadImage = vi.fn();
 const mockNotifyHandoff = vi.fn();
+const mockEnsureHandoff = vi.fn();
+const mockClearHandoff = vi.fn();
 
 const prismaMock = vi.hoisted(() => ({
   supportMessage: {
@@ -65,6 +67,11 @@ vi.mock("@/lib/advisor-internal", () => ({
 }));
 vi.mock("@/lib/support-notify", () => ({
   notifySupportHandoff: (...args: unknown[]) => mockNotifyHandoff(...args),
+}));
+vi.mock("@/lib/advisor-handoff-summary", () => ({
+  ensureAdvisorHandoffBrief: (...args: unknown[]) => mockEnsureHandoff(...args),
+  clearAdvisorHandoffBrief: (...args: unknown[]) => mockClearHandoff(...args),
+  scheduleAdvisorHandoffBrief: vi.fn(),
 }));
 vi.mock("@/lib/advisor-consent", () => ({
   ADVISOR_AI_CONSENT_NOTICE: "notice",
@@ -197,6 +204,8 @@ describe("advisor messages POST", () => {
     mockReadAttachmentRefs.mockReturnValue([]);
     mockReadImage.mockResolvedValue(null);
     mockNotifyHandoff.mockResolvedValue(undefined);
+    mockEnsureHandoff.mockReset().mockResolvedValue(null);
+    mockClearHandoff.mockReset().mockResolvedValue(undefined);
     prismaMock.supportChatAttachment.findUnique.mockResolvedValue(null);
     prismaMock.supportChatAttachment.update.mockResolvedValue({});
     prismaMock.supportChatAttachment.updateMany.mockResolvedValue({ count: 1 });
@@ -433,6 +442,56 @@ describe("advisor messages POST", () => {
     expect(body.data.aiFailed).toBe(true);
     expect(body.data.aiSkipReason).toBe("AI_FAILURE");
     expect(mockNotifyHandoff).toHaveBeenCalled();
+    expect(mockClearHandoff).toHaveBeenCalledWith("c1");
+  });
+
+  it("AI 请求前确保人工交接摘要并注入上下文", async () => {
+    mockGetConversation.mockResolvedValue({
+      id: "c1",
+      status: "AI_ACTIVE",
+      userUnreadCount: 0,
+    });
+    mockHasAiConsent.mockResolvedValue(true);
+    prismaMock.supportConversation.findUniqueOrThrow.mockResolvedValue({
+      id: "c1",
+      status: "AI_ACTIVE",
+      stateVersion: 0,
+      latestReportId: null,
+      lastMessageAt: message.createdAt,
+      assignedAdminId: null,
+      assignedAdminAt: null,
+    });
+    prismaMock.supportConversation.updateMany.mockResolvedValue({ count: 1 });
+    mockEnsureHandoff.mockResolvedValue({
+      overview: "人工建议先修护屏障",
+      confirmedFacts: ["客户是干性皮肤"],
+      humanAdvice: ["先停用酸类"],
+      planAndProducts: [],
+      followUps: [],
+      imageNotes: [],
+    });
+    mockRequestAdvisorChat.mockResolvedValue({
+      ok: true,
+      status: 200,
+      data: { reply: "结合人工建议继续", profilePatch: {}, reportUsed: false },
+    });
+
+    const res = await POST(request({ content: "那我现在用什么？", clientMessageId: "c_1234567890" }));
+
+    expect(res.status).toBe(200);
+    expect(mockEnsureHandoff).toHaveBeenCalledWith(
+      "c1",
+      expect.objectContaining({ timeoutMs: 4500, requestId: "c_1234567890" })
+    );
+    expect(mockRequestAdvisorChat).toHaveBeenCalledWith(
+      expect.objectContaining({
+        handoffSummary: expect.objectContaining({
+          overview: "人工建议先修护屏障",
+          confirmedFacts: ["客户是干性皮肤"],
+        }),
+      }),
+      expect.any(Object)
+    );
   });
 
   it("AI 看图额度用尽时图片转人工且不调用 AI", async () => {
@@ -486,5 +545,6 @@ describe("advisor messages POST", () => {
     expect(mockRequestAdvisorChat).not.toHaveBeenCalled();
     expect(mockHasAiConsent).not.toHaveBeenCalled();
     expect(mockNotifyHandoff).toHaveBeenCalled();
+    expect(mockClearHandoff).toHaveBeenCalledWith("c1");
   });
 });

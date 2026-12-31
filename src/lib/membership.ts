@@ -10,7 +10,7 @@
  * - 钻石卡会员 DIAMOND：累计消费满 ¥10,000
  *
  * 等级无固定到期日、按累计净消费实时判定（可升可降）；
- * 权益跟随当前等级，肌肤档案数据终身保留。
+ * 权益跟随当前等级，肌肤档案按隐私政策留存（完整报告最近 10 份且最长 365 天，更早报告脱敏统计摘要最长 3 年）。
  */
 import type { MembershipLevel } from "@/generated/prisma/client";
 
@@ -136,7 +136,11 @@ export const LEVEL_DEFAULT_BENEFITS: Record<MembershipLevel, LevelDefaultBenefit
         title: "测肤加赠",
         desc: "每满 ¥1,000 加 20 次测肤，每日最多使用 10 次（银卡档有效）",
       },
-      { icon: "", title: "档案永久保留", desc: "肌肤档案终身保留" },
+      {
+        icon: "",
+        title: "肌肤档案留存",
+        desc: "完整报告保留最近 10 份、最长 365 天；脱敏统计摘要最长 3 年",
+      },
       { icon: "", title: "专属 AI 护肤顾问", desc: "仅提供专属 AI 护肤顾问服务" },
       { icon: "", title: "积分兑礼", desc: "消费 1 元 = 1 积分，兑礼 1:1" },
       { icon: "", title: "生日礼遇", desc: "生日当天赠 50 积分" },
@@ -152,7 +156,11 @@ export const LEVEL_DEFAULT_BENEFITS: Record<MembershipLevel, LevelDefaultBenefit
     maxSpent: LEVEL_THRESHOLDS.DIAMOND - 1,
     benefits: [
       { icon: "", title: "不限次测肤", desc: "测肤次数不限，每日上限 10 次" },
-      { icon: "", title: "档案永久保留", desc: "肌肤档案终身保留" },
+      {
+        icon: "",
+        title: "肌肤档案留存",
+        desc: "完整报告保留最近 10 份、最长 365 天；脱敏统计摘要最长 3 年",
+      },
       { icon: "", title: "专属 AI 护肤顾问", desc: "仅提供专属 AI 护肤顾问服务" },
       { icon: "", title: "积分兑礼", desc: "消费 1 元 = 1 积分，兑礼 1:1.3" },
       { icon: "", title: "生日礼遇", desc: "生日当天赠 100 积分" },
@@ -168,9 +176,17 @@ export const LEVEL_DEFAULT_BENEFITS: Record<MembershipLevel, LevelDefaultBenefit
     maxSpent: null,
     benefits: [
       { icon: "", title: "不限次测肤", desc: "测肤次数不限，每日上限 10 次" },
-      { icon: "", title: "档案永久保留", desc: "肌肤档案终身保留" },
+      {
+        icon: "",
+        title: "肌肤档案留存",
+        desc: "完整报告保留最近 10 份、最长 365 天；脱敏统计摘要最长 3 年",
+      },
       { icon: "", title: "专属 AI 护肤顾问", desc: "提供专属 AI 护肤顾问服务" },
-      { icon: "", title: "人工专属护肤顾问", desc: "钻石卡可转接人工专属护肤顾问（工作日 10:30–18:00）" },
+      {
+        icon: "",
+        title: "人工专属护肤顾问",
+        desc: "钻石卡可转接人工专属护肤顾问（工作日 10:30–18:00）",
+      },
       { icon: "", title: "积分兑礼", desc: "消费 1 元 = 1 积分，兑礼 1:1.5" },
       { icon: "", title: "生日礼遇", desc: "生日当天赠 200 积分" },
     ],

@@ -76,7 +76,9 @@ const VIP_DATA = {
     level: "SILVER",
     name: "银卡会员",
     minSpent: 1000,
-    benefits: [{ title: "档案永久保留", desc: "肌肤档案终身保留" }],
+    benefits: [
+      { title: "肌肤档案留存", desc: "完整报告保留最近 10 份、最长 365 天；脱敏统计摘要最长 3 年" },
+    ],
   },
   nextLevel: { level: "GOLD", name: "金卡会员", minSpent: 5000, spentNeeded: 3000, progress: 40 },
   allLevels: [
@@ -90,7 +92,12 @@ const VIP_DATA = {
       level: "SILVER",
       name: "银卡会员",
       minSpent: 1000,
-      benefits: [{ title: "档案永久保留", desc: "肌肤档案终身保留" }],
+      benefits: [
+        {
+          title: "肌肤档案留存",
+          desc: "完整报告保留最近 10 份、最长 365 天；脱敏统计摘要最长 3 年",
+        },
+      ],
     },
     {
       level: "GOLD",
@@ -124,10 +131,12 @@ describe("VipPanel", () => {
   it("主视图展示当前等级权益（标题 + 说明常显、卡片内滚动）与「全部等级」入口", async () => {
     render(<VipPanel />);
 
-    expect(await screen.findByText("档案永久保留")).toBeInTheDocument();
-    expect(screen.getByText("肌肤档案终身保留")).toBeInTheDocument();
+    expect(await screen.findByText("肌肤档案留存")).toBeInTheDocument();
+    expect(
+      screen.getByText("完整报告保留最近 10 份、最长 365 天；脱敏统计摘要最长 3 年")
+    ).toBeInTheDocument();
     // 权益卡片自身可纵向滚动（内容超出时卡片内滚动）
-    expect(screen.getByText("档案永久保留").closest(".overflow-y-auto")).not.toBeNull();
+    expect(screen.getByText("肌肤档案留存").closest(".overflow-y-auto")).not.toBeNull();
 
     expect(screen.getByRole("button", { name: /全部等级/ })).toBeInTheDocument();
     // 提升引导第三步：面包屑式流程文案
@@ -142,7 +151,7 @@ describe("VipPanel", () => {
 
   it("权益内容溢出时显示底部渐隐遮罩，滚到底后隐藏", async () => {
     render(<VipPanel />);
-    const scroller = (await screen.findByText("档案永久保留")).closest(
+    const scroller = (await screen.findByText("肌肤档案留存")).closest(
       ".overflow-y-auto"
     ) as HTMLElement;
     expect(scroller).not.toBeNull();

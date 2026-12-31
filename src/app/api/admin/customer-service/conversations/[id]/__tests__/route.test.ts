@@ -9,6 +9,11 @@ const mocks = vi.hoisted(() => ({
   audit: vi.fn(),
   auditLogFindFirst: vi.fn(),
   listMessagesPage: vi.fn(),
+  scheduleBrief: vi.fn(),
+  transition: vi.fn(),
+  messageCreate: vi.fn(),
+  transaction: vi.fn(),
+  findUniqueOrThrow: vi.fn(),
 }));
 
 vi.mock("@/lib/prisma", () => ({
@@ -16,7 +21,10 @@ vi.mock("@/lib/prisma", () => ({
     supportConversation: {
       findFirst: mocks.findFirst,
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
+      findUniqueOrThrow: mocks.findUniqueOrThrow,
     },
+    supportMessage: { create: mocks.messageCreate },
+    $transaction: (...args: unknown[]) => mocks.transaction(...args),
     supportCsat: { findFirst: vi.fn().mockResolvedValue(null) },
     admin: { findMany: mocks.findAdmins },
     auditLog: { findFirst: mocks.auditLogFindFirst },
@@ -39,6 +47,7 @@ vi.mock("@/lib/advisor-support", () => ({
     CLOSED: "CLOSED",
   },
   listMessagesPage: mocks.listMessagesPage,
+  markConversationReadForAdminTx: vi.fn().mockResolvedValue(0),
   hasAdvisorHumanAccess: (level: string) => level === "DIAMOND",
   serializeSupportMessageForAdmin: (message: {
     id: string;
@@ -66,6 +75,13 @@ vi.mock("@/lib/audit", () => ({
 }));
 vi.mock("@/lib/logger", () => ({
   apiConsole: { error: vi.fn(), warn: vi.fn(), info: vi.fn(), debug: vi.fn(), log: vi.fn() },
+}));
+vi.mock("@/lib/advisor-handoff-summary", () => ({
+  scheduleAdvisorHandoffBrief: (...args: unknown[]) => mocks.scheduleBrief(...args),
+}));
+vi.mock("@/lib/support-conversation-state", () => ({
+  transitionSupportConversation: (...args: unknown[]) => mocks.transition(...args),
+  isSupportStateConflict: () => false,
 }));
 
 import { GET, PATCH } from "../route";
@@ -264,6 +280,15 @@ describe("PATCH /api/admin/customer-service/conversations/[id]", () => {
       jti: "jti-1",
     });
     mocks.hasPermission.mockReturnValue(true);
+    mocks.messageCreate.mockResolvedValue({ createdAt: new Date("2026-12-09T10:00:00.000Z") });
+    mocks.transaction.mockImplementation(
+      async (callback: (tx: unknown) => unknown) =>
+        callback({
+          supportMessage: { create: mocks.messageCreate },
+          supportConversation: { findUniqueOrThrow: mocks.findUniqueOrThrow },
+        })
+    );
+    mocks.scheduleBrief.mockReturnValue(undefined);
   });
 
   it("重复结束已关闭会话时幂等返回，不追加系统消息", async () => {
@@ -300,5 +325,62 @@ describe("PATCH /api/admin/customer-service/conversations/[id]", () => {
       closedAt: null,
       idempotent: true,
     });
+  });
+
+  it("恢复 AI 时提示已同步人工记录并预热交接摘要", async () => {
+    mocks.findFirst.mockResolvedValue({
+      id: CONVERSATION_ID,
+      status: "HUMAN_ACTIVE",
+      closedAt: null,
+      lastClosedAt: null,
+      lastClosedByAdminId: null,
+      stateVersion: 3,
+      assignedAdminId: "admin-1",
+    });
+    mocks.transition.mockResolvedValue({ status: "AI_ACTIVE" });
+    mocks.findUniqueOrThrow.mockResolvedValue({ status: "AI_ACTIVE", closedAt: null });
+
+    const response = await PATCH(patchRequest({ action: "resume_ai" }), context());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data).toEqual({ status: "AI_ACTIVE", closedAt: null });
+    expect(mocks.messageCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          content: "已恢复 AI 顾问，已同步人工沟通记录，请继续描述您的问题。",
+        }),
+      })
+    );
+    expect(mocks.scheduleBrief).toHaveBeenCalledWith(CONVERSATION_ID);
+  });
+
+  it("关闭人工会话时提示已同步记录并预热交接摘要", async () => {
+    const closedAt = new Date("2026-12-09T10:00:00.000Z");
+    mocks.findFirst.mockResolvedValue({
+      id: CONVERSATION_ID,
+      status: "HUMAN_ACTIVE",
+      closedAt: null,
+      lastClosedAt: null,
+      lastClosedByAdminId: null,
+      stateVersion: 3,
+      assignedAdminId: "admin-1",
+    });
+    mocks.transition.mockResolvedValue({ status: "CLOSED" });
+    mocks.findUniqueOrThrow.mockResolvedValue({ status: "CLOSED", closedAt });
+
+    const response = await PATCH(patchRequest({ action: "close" }), context());
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.data).toEqual({ status: "CLOSED", closedAt: closedAt.toISOString() });
+    expect(mocks.messageCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          content: expect.stringContaining("人工沟通记录已同步"),
+        }),
+      })
+    );
+    expect(mocks.scheduleBrief).toHaveBeenCalledWith(CONVERSATION_ID);
   });
 });

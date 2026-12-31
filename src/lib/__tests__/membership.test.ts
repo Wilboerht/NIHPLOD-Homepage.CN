@@ -3,7 +3,7 @@
  * 等级体系（2026-09 四档）：普通(注册) / 银卡(¥1,000) / 金卡(¥5,000) / 钻石(¥10,000)
  * 权益聚焦测肤平台 + 积分（所有等级累积，兑礼仅银卡及以上）：
  * - 普通会员：10 次测肤体验机会、消费 1 元 = 1 积分（仅累积不可兑礼）
- * - 银卡：每满 ¥1,000 加 20 次、档案终身保留、AI 顾问、兑礼 1:1、生日 50 积分
+ * - 银卡：每满 ¥1,000 加 20 次、肌肤档案留存（最近 10 份/365 天，脱敏摘要 3 年）、AI 顾问、兑礼 1:1、生日 50 积分
  * - 金卡：不限次测肤、兑礼 1:1.3、生日 100 积分
  * - 钻石卡：不限次测肤、兑礼 1:1.5、生日 200 积分
  */
@@ -56,7 +56,7 @@ describe("LEVEL_DEFAULT_BENEFITS 等级权益", () => {
     expect(texts.join()).toContain("10 次");
     const titles = LEVEL_DEFAULT_BENEFITS.REGULAR.benefits.map((b) => b.title);
     expect(titles).toContain("消费积分");
-    expect(titles).not.toContain("档案永久保留");
+    expect(titles).not.toContain("肌肤档案留存");
     expect(titles).not.toContain("专属 AI 护肤顾问");
     expect(titles).not.toContain("积分兑礼");
   });
@@ -66,11 +66,17 @@ describe("LEVEL_DEFAULT_BENEFITS 等级权益", () => {
     expect(texts.join()).toContain("20 次");
   });
 
-  it("银卡及以上包含档案永久保留与 AI 顾问权益", () => {
+  it("银卡及以上包含肌肤档案留存与 AI 顾问权益", () => {
     for (const level of ["SILVER", "GOLD", "DIAMOND"] as const) {
       const titles = LEVEL_DEFAULT_BENEFITS[level].benefits.map((b) => b.title);
-      expect(titles).toContain("档案永久保留");
+      expect(titles).toContain("肌肤档案留存");
       expect(titles).toContain("专属 AI 护肤顾问");
+      const archive = LEVEL_DEFAULT_BENEFITS[level].benefits.find(
+        (b) => b.title === "肌肤档案留存"
+      );
+      expect(archive?.desc).toContain("最近 10 份");
+      expect(archive?.desc).toContain("365 天");
+      expect(archive?.desc).toContain("3 年");
     }
   });
 

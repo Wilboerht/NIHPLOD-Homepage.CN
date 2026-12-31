@@ -26,6 +26,7 @@ import {
 } from "@/lib/support-conversation-state";
 import { SITE_URL } from "@/lib/site-url";
 import { apiConsole } from "@/lib/logger";
+import { scheduleAdvisorHandoffBrief } from "@/lib/advisor-handoff-summary";
 
 const MINUTE = 60 * 1000;
 const HOUR = 60 * MINUTE;
@@ -227,6 +228,7 @@ async function autoResumeStaleHandoffs(now: Date, hours: number): Promise<number
           // 恢复 AI 后旧的待人工未读消息不再计入人工待办，避免旧的 adminUnreadCount 残留
           await markConversationReadForAdminTx(tx, row.id, now);
         });
+        scheduleAdvisorHandoffBrief(row.id);
         resumed += 1;
       } catch (error) {
         if (!isSupportStateConflict(error)) {

@@ -105,6 +105,14 @@ function createRequest(url: string, body: unknown, method = "POST"): NextRequest
   } as never);
 }
 
+function rawRequest(url: string, body: string, method = "POST"): NextRequest {
+  return new NextRequest(new URL(url, "http://localhost:3000"), {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body,
+  } as never);
+}
+
 describe("换绑手机号", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -465,5 +473,12 @@ describe("换绑手机号", () => {
       expect((await res.json()).error.code).toBe("TOO_MANY_REQUESTS");
       expect(mockSmsCreate).not.toHaveBeenCalled();
     });
+  });
+
+  it("非法 JSON 请求体返回 400 INVALID_JSON 而非 500", async () => {
+    const res = await PUT(rawRequest("/api/user/phone", "not-json", "PUT"));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("INVALID_JSON");
   });
 });

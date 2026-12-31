@@ -228,6 +228,16 @@ export interface AdvisorChatMessage {
   content: string;
 }
 
+export interface AdvisorHandoffSummaryPayload {
+  overview: string;
+  confirmedFacts: string[];
+  humanAdvice: string[];
+  planAndProducts: string[];
+  followUps: string[];
+  imageNotes: string[];
+  degraded?: boolean;
+}
+
 export interface AdvisorChatPayload {
   userId: string;
   requestId?: string | null;
@@ -243,6 +253,7 @@ export interface AdvisorChatPayload {
     label: string;
     nextOpenLabel: string;
   };
+  handoffSummary?: AdvisorHandoffSummaryPayload | null;
   serverTime: string;
   weekday: string;
 }
@@ -284,12 +295,45 @@ export async function requestAdvisorChat(
       membershipLevel: payload.membershipLevel,
       humanAdvisor: payload.humanAdvisor,
       humanService: payload.humanService,
+      ...(payload.handoffSummary ? { handoffSummary: payload.handoffSummary } : {}),
       serverTime: payload.serverTime,
       weekday: payload.weekday,
       ...(payload.imageDataUrl ? { image: payload.imageDataUrl } : {}),
     },
     signQuery: true,
     timeoutMs: options.timeoutMs ?? 110000,
+  });
+}
+
+export interface AdvisorHandoffBriefMessage {
+  senderType: "USER" | "ADMIN" | "AI";
+  content: string;
+}
+
+export interface AdvisorHandoffBriefPayload {
+  userId: string;
+  requestId?: string | null;
+  messages: AdvisorHandoffBriefMessage[];
+}
+
+export interface AdvisorHandoffBriefResult extends AdvisorHandoffSummaryPayload {
+  version?: number;
+}
+
+export async function requestAdvisorHandoffBrief(
+  payload: AdvisorHandoffBriefPayload,
+  options: { timeoutMs?: number } = {}
+): Promise<AdvisorResult<AdvisorHandoffBriefResult>> {
+  return advisorRequest<AdvisorHandoffBriefResult>("/api/internal/advisor/handoff-brief", {
+    method: "POST",
+    query: { userId: payload.userId },
+    body: {
+      userId: payload.userId,
+      requestId: payload.requestId ?? null,
+      messages: payload.messages,
+    },
+    signQuery: true,
+    timeoutMs: options.timeoutMs ?? 6000,
   });
 }
 

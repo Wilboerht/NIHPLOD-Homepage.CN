@@ -94,7 +94,7 @@ const BENEFIT_ICONS: Record<string, typeof Check> = {
   测肤体验: ScanFace,
   测肤加赠: ScanFace,
   不限次测肤: InfinityIcon,
-  档案永久保留: Archive,
+  肌肤档案留存: Archive,
   专属AI护肤顾问: Bot,
   "专属 AI 护肤顾问": Bot,
   人工专属护肤顾问: Headset,

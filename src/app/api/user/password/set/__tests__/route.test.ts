@@ -90,6 +90,14 @@ function createRequest(body: unknown): NextRequest {
   } as never);
 }
 
+function rawRequest(body: string): NextRequest {
+  return new NextRequest(new URL("/api/user/password/set", "http://localhost:3000"), {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body,
+  } as never);
+}
+
 const setBody = { code: "123456", password: "Abc12345!", confirmPassword: "Abc12345!" };
 const noPasswordUser = { id: "user-1", phone: "13800138000", password: null };
 
@@ -182,5 +190,12 @@ describe("POST /api/user/password/set 验证码防爆破", () => {
 
     expect(res.status).toBe(200);
     expect(invalidateProfileCache).toHaveBeenCalled();
+  });
+
+  it("非法 JSON 请求体返回 400 INVALID_JSON 而非 500", async () => {
+    const res = await POST(rawRequest("not-json"));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("INVALID_JSON");
   });
 });

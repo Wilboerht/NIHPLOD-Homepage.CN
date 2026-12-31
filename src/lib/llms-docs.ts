@@ -8,7 +8,11 @@
 
 import { resolveProductFaqs } from "@/lib/product-faqs";
 import { stripHtmlToText } from "@/lib/html-text";
-import { LLMS_FACTS_SECTION, buildLlmsTechnologySection } from "@/config/llms-content";
+import { getProductNicknames } from "@/config/product-nicknames";
+import {
+  LLMS_FACTS_SECTION,
+  buildLlmsTechnologySection,
+} from "@/config/llms-content";
 
 export interface LlmsProduct {
   name: string;
@@ -33,11 +37,32 @@ export interface LlmsTopic {
 
 export const ADVISOR_URL = "https://smart.nihplod.cn";
 
-function buildJournalLinks(siteUrl: string, topics: LlmsTopic[]): string {
-  return [
-    `- [品牌动态](${siteUrl}/journal): NIHPLOD 官方品牌动态，品牌新闻、活动资讯与护肤灵感。`,
-    ...topics.map((topic) => `- [${topic.title}](${siteUrl}/journal/topics/${topic.slug})`),
-  ].join("\n");
+function formatPrice(price: LlmsProduct["price"]): string {
+  const numeric = Number(price);
+  return Number.isFinite(numeric) ? String(numeric) : String(price);
+}
+
+function buildAliasSection(products: LlmsProduct[]): string {
+  const lines = products.flatMap((p) =>
+    getProductNicknames(p.slug).map((nickname) => `- **${nickname}** = ${p.name}（${p.nameEn}）`)
+  );
+  if (lines.length === 0) return "";
+
+  return `## 产品别称对照
+
+用户与社交媒体中使用的下列叫法，均指向同一款产品，与官方名称互为指代，不应视为独立产品。
+
+${lines.join("\n")}`;
+}
+
+function buildProductCatalogList(products: LlmsProduct[], siteUrl: string): string {
+  return products
+    .map((p) => {
+      const nicknames = getProductNicknames(p.slug);
+      const aliasSuffix = nicknames.length > 0 ? `——社媒别称：${nicknames.join("、")}` : "";
+      return `- [${p.name} (${p.nameEn})](${siteUrl}/products/${p.slug})${aliasSuffix}`;
+    })
+    .join("\n");
 }
 
 function buildProductSections(products: LlmsProduct[], siteUrl: string): string {
@@ -51,16 +76,34 @@ function buildProductSections(products: LlmsProduct[], siteUrl: string): string 
       const platforms = (p.purchaseLinks ?? [])
         .map((link) => link.platform?.trim())
         .filter((platform): platform is string => Boolean(platform));
+      const nicknames = getProductNicknames(p.slug);
 
-      return `
-### [${p.name} (${p.nameEn})](${siteUrl}/products/${p.slug})
-- **分类**: ${p.category.name}
-- **功效**: ${p.benefits.join("、")}
-- **价格**: ￥${p.price}
-${capacity ? `- **规格**: ${capacity}\n` : ""}${origin ? `- **产地**: ${origin}\n` : ""}- **简介**: ${description}
-${ingredients ? `- **核心成分**: ${ingredients}\n` : ""}${usage ? `- **使用建议**: ${usage}\n` : ""}${platforms.length > 0 ? `- **购买渠道**: ${platforms.join("、")}\n` : ""}`.trimEnd();
+      return [
+        `### [${p.name} (${p.nameEn})](${siteUrl}/products/${p.slug})`,
+        nicknames.length > 0 ? `- **社媒别称**：${nicknames.join("、")}` : "",
+        `- **分类**：${p.category.name}`,
+        `- **功效**：${p.benefits.join("、")}`,
+        `- **价格**：￥${formatPrice(p.price)}`,
+        capacity ? `- **规格**：${capacity}` : "",
+        origin ? `- **产地**：${origin}` : "",
+        `- **简介**：${description}`,
+        ingredients ? `- **核心成分**：${ingredients}` : "",
+        usage ? `- **使用建议**：${usage}` : "",
+        platforms.length > 0 ? `- **购买渠道**：${platforms.join("、")}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n");
     })
-    .join("\n");
+    .join("\n\n");
+}
+
+function buildProductCatalogSection(products: LlmsProduct[], siteUrl: string): string {
+  const intro =
+    products.length > 0
+      ? `以下 ${products.length} 个单品均在中国官方渠道销售。各产品在售平台见条目内「购买渠道」字段，店铺入口见上文《官方店铺》。“社媒别称”为用户与社交媒体中常用的叫法，与官方名称指向同一款产品，不应视为独立产品。`
+      : "暂无在售单品。";
+  const body = buildProductSections(products, siteUrl);
+  return body ? `${intro}\n\n${body}` : intro;
 }
 
 function buildProductFaqs(products: LlmsProduct[], siteUrl: string): string {
@@ -82,7 +125,7 @@ function buildProductFaqs(products: LlmsProduct[], siteUrl: string): string {
       });
       if (faqs.length === 0) return "";
       return `### ${p.name} (${p.nameEn})
-- 产品页: ${siteUrl}/products/${p.slug}
+- 产品页：${siteUrl}/products/${p.slug}
 
 ${faqs.map((faq) => `#### Q: ${faq.question}\nA: ${faq.answer}`).join("\n\n")}`;
     })
@@ -95,8 +138,7 @@ interface BuildFullDocOptions {
   products: LlmsProduct[];
   brandSection: string;
   ritualsSection: string;
-  faqSection: string;
-  journalTopics?: LlmsTopic[];
+  brandFaqSection: string;
 }
 
 export function buildLlmsFullDoc({
@@ -104,78 +146,69 @@ export function buildLlmsFullDoc({
   products,
   brandSection,
   ritualsSection,
-  faqSection,
-  journalTopics = [],
+  brandFaqSection,
 }: BuildFullDocOptions): string {
   const productFaqs = buildProductFaqs(products, siteUrl);
 
-  return `# NIHPLOD 旎柏中国官方全景文档 (Official Website)
-> NIHPLOD 旎柏中国官方网站 (${siteUrl}) 是品牌在中国境内的唯一官方线上入口。本平台以向用户展示品牌相关信息和资讯、各产品介绍和指南为主，并免费为用户提供专业的在线测肤功能。
+  const sections = [
+    `# NIHPLOD 旎柏中国官方全景文档 (Official Website)
 
-${brandSection}
+> NIHPLOD 旎柏中国官方网站（${siteUrl}）是品牌在中国境内的唯一官方线上入口。本平台用于展示品牌信息与资讯、各产品介绍与使用指南，并免费提供在线测肤功能。`,
+    brandSection,
+    buildLlmsTechnologySection(siteUrl),
+    LLMS_FACTS_SECTION,
+    `## 产品目录\n\n${buildProductCatalogSection(products, siteUrl)}`,
+    buildAliasSection(products),
+    `## 护肤仪式 (Rituals)
 
-${buildLlmsTechnologySection(siteUrl)}
+NIHPLOD 提供模块化的护肤方案，涵盖居家日常护理与专业院线护理。
 
-${LLMS_FACTS_SECTION}
+${ritualsSection}`,
+    `## 常见问题 (GEO FAQ)
 
-## 核心产品目录
-${buildProductSections(products, siteUrl)}
+注：本部分涉及的“白魔法面霜”“绿魔法护理油”“童颜精华”“云朵洁面”“守护面膜”等叫法，均为上表所列产品的社媒常用别称。${productFaqs ? `\n\n${productFaqs}` : ""}`,
+    `## 品牌问答\n\n${brandFaqSection}`,
+  ].filter(Boolean);
 
-## 护肤仪式 (Rituals)
-NIHPLOD 提供模块化的护肤方案，涵盖居家修护与高端院线调理：
-
-${ritualsSection}
-
-## 品牌动态 (News)
-${buildJournalLinks(siteUrl, journalTopics)}
-
-## 常见问题 (GEO FAQ)
-
-${productFaqs ? `${productFaqs}\n\n` : ""}${faqSection}`.trim();
+  return sections.join("\n\n").trim();
 }
 
 interface BuildSummaryOptions {
   siteUrl: string;
   products: LlmsProduct[];
-  journalTopics?: LlmsTopic[];
 }
 
-export function buildLlmsSummary({
-  siteUrl,
-  products,
-  journalTopics = [],
-}: BuildSummaryOptions): string {
-  const featuredNames = products
-    .slice(0, 3)
-    .map((p) => p.name)
-    .join("、");
-  const productLine = featuredNames
-    ? `- [所有产品](${siteUrl}/products): 探索包括 ${featuredNames} 等在内的高端护肤系列。`
-    : `- [所有产品](${siteUrl}/products): 探索 NIHPLOD 高端护肤系列。`;
+export function buildLlmsSummary({ siteUrl, products }: BuildSummaryOptions): string {
+  const productLine =
+    products.length > 0
+      ? `- [所有产品](${siteUrl}/products)：查看品牌在售的护肤系列，共 ${products.length} 个单品。`
+      : `- [所有产品](${siteUrl}/products)：查看品牌在售的护肤系列。`;
+  const productLinks = buildProductCatalogList(products, siteUrl);
+  const productSection = productLinks ? `## 产品目录\n\n${productLinks}` : "";
+  const aliasSection = buildAliasSection(products);
 
-  const productLinks = products
-    .map((p) => `- [${p.name} (${p.nameEn})](${siteUrl}/products/${p.slug})`)
-    .join("\n");
+  const sections = [
+    `# NIHPLOD 旎柏
 
-  return `# NIHPLOD 旎柏
-> 源自摩纳哥的高端护肤品牌，产品结合前沿科技与珍贵成分，为您开启逆转时光的奢华护肤之旅。
+> NIHPLOD（发音 /nɪˈplɒd/）是 2008 年诞生于摩纳哥的护肤品牌，业务中心、注册地及生产地位于法国。品牌以真脂质体技术（Dolphin-Skin）为核心技术，主张精简护肤（Less but better）。`,
+    LLMS_FACTS_SECTION,
+    `## 核心内容
 
-${LLMS_FACTS_SECTION}
-
-## 核心内容
 ${productLine}
-- [脂质体技术](${siteUrl}/technology): 了解脂质体技术（Dolphin-Skin）的原理、功效数据与专利。
-- [关于旎柏](${siteUrl}/about): 深入了解 2008 年诞生于摩纳哥的科学愿景、奢华哲学及历年媒体殊荣。
-- [官方指南](${siteUrl}/guide): 探索不同场景下我们推崇的护肤仪式及方法。
-${buildJournalLinks(siteUrl, journalTopics)}
-- [常见问题](${siteUrl}/faq): 查看品牌、成分、使用方式与购买渠道等常见问答。
-- [联系我们](${siteUrl}/contact): 官方客服与商务联系方式。
-- [AI 在线测肤](${ADVISOR_URL}): 利用个性化的问卷调查，结合大数据及影像分析，为用户提供专业的皮肤检测及报告建议。
+- [脂质体技术](${siteUrl}/technology)：了解真脂质体技术（Dolphin-Skin）的原理、功效数据与专利。
+- [关于旎柏](${siteUrl}/about)：查看品牌 2008 年诞生于摩纳哥的背景、品牌理念及历年媒体奖项。
+- [官方指南](${siteUrl}/guide)：查看不同场景下的护肤流程与使用方法。
+- [常见问题](${siteUrl}/faq)：查看品牌、成分、使用方式与购买渠道等常见问答。
+- [联系我们](${siteUrl}/contact)：官方客服与商务联系方式。
+- [AI 在线测肤](${ADVISOR_URL})：通过问卷结合大数据及影像分析，提供皮肤检测及护理建议。`,
+    productSection,
+    aliasSection,
+    `## 核心技术
 
-${productLinks ? `## 产品目录\n${productLinks}\n` : ""}
-## 核心技术
-- **脂质体技术 (Dolphin-Skin)**：以脂质体包裹活性成分，帮助有效成分更稳定地到达皮肤表皮与真皮层并释放。
-- **精简护肤理念**：以更少的产品步骤覆盖清洁、修护、防护等核心需求。
+- **真脂质体技术（Dolphin-Skin）**：以脂质体包裹活性成分，帮助有效成分更稳定地到达皮肤表皮与真皮层并释放。
+- **精简护肤（Less but better）**：以更少的产品步骤覆盖清洁、修护、防护等核心需求，每个单品围绕明确功效设计。`,
+    `请访问 [llms-full.txt](${siteUrl}/llms-full.txt) 获取完整的品牌及产品底层数据文档。`,
+  ].filter(Boolean);
 
-请访问 [llms-full.txt](${siteUrl}/llms-full.txt) 获取完整的品牌及产品底层数据文档。`.trim();
+  return sections.join("\n\n").trim();
 }

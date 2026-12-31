@@ -5,7 +5,13 @@ import { formatContactToWecom } from "@/lib/wecom";
 import { sendWecomWithOutboxFallback } from "@/lib/wecom-notify";
 import { rateLimit, getClientIP } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
-import { isBodyTooLargeError, payloadTooLargeResponse, readJsonBody } from "@/lib/request-body";
+import {
+  invalidJsonResponse,
+  isBodyTooLargeError,
+  isInvalidJsonError,
+  payloadTooLargeResponse,
+  readJsonBody,
+} from "@/lib/request-body";
 import { apiConsole } from "@/lib/logger";
 import { validateCSRFToken, csrfForbiddenResponse } from "@/lib/csrf";
 import { resolveAuthenticatedUserIdForPhone } from "@/lib/record-account-links";
@@ -195,13 +201,7 @@ export async function POST(request: NextRequest) {
     });
   } catch (error) {
     if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);
-    // 客户端发送了非法 JSON：属于 400 而非服务端故障
-    if (error instanceof SyntaxError) {
-      return NextResponse.json(
-        { success: false, error: { code: "INVALID_JSON", message: "请求体不是合法的 JSON" } },
-        { status: 400 }
-      );
-    }
+    if (isInvalidJsonError(error)) return invalidJsonResponse();
     apiConsole.error("Contact form error:", error);
     return NextResponse.json(
       { success: false, error: { code: "INTERNAL_ERROR", message: "提交失败，请稍后重试" } },

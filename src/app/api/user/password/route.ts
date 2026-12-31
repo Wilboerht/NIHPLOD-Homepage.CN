@@ -19,7 +19,13 @@ import {
 import { reissueCurrentSessionAfterCredentialChange } from "@/lib/session-revocation";
 import { apiConsole } from "@/lib/logger";
 import { BODY_LIMITS } from "@/lib/body-limits";
-import { isBodyTooLargeError, payloadTooLargeResponse, readJsonBody } from "@/lib/request-body";
+import {
+  invalidJsonResponse,
+  isBodyTooLargeError,
+  isInvalidJsonError,
+  payloadTooLargeResponse,
+  readJsonBody,
+} from "@/lib/request-body";
 
 export const dynamic = "force-dynamic";
 
@@ -80,6 +86,7 @@ export const PUT = withUserAuth(async (request: NextRequest, payload) => {
     return response;
   } catch (error) {
     if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);
+    if (isInvalidJsonError(error)) return invalidJsonResponse();
     apiConsole.error("[ChangePassword] 异常:", error);
     return NextResponse.json(
       { success: false, error: { code: "INTERNAL_ERROR", message: "服务器错误" } },

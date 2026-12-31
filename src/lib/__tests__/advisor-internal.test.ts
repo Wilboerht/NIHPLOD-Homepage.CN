@@ -25,6 +25,8 @@ import {
   mapAdvisorError,
   getSubsitePurgeTargets,
   purgeUserFromSubsites,
+  requestAdvisorChat,
+  requestAdvisorHandoffBrief,
 } from "@/lib/advisor-internal";
 
 beforeEach(() => {
@@ -335,5 +337,78 @@ describe("purgeUserFromSubsites", () => {
     );
     expect(init.headers["X-Internal-API-Signature"]).toBe(withQuery);
     expect(init.headers["X-Internal-API-Signature"]).not.toBe(legacy);
+  });
+
+  it("requestAdvisorHandoffBrief 调用子站内部摘要接口", async () => {
+    process.env.ADVISOR_INTERNAL_SECRET = "s";
+    globalFetch.mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        version: 1,
+        overview: "摘要",
+        confirmedFacts: [],
+        humanAdvice: [],
+        planAndProducts: [],
+        followUps: [],
+        imageNotes: [],
+      }),
+    });
+
+    const result = await requestAdvisorHandoffBrief({
+      userId: "u1",
+      requestId: "req-1",
+      messages: [{ senderType: "ADMIN", content: "建议保湿" }],
+    });
+
+    expect(result.ok).toBe(true);
+    expect(globalFetch).toHaveBeenCalledWith(
+      "http://127.0.0.1:3002/api/internal/advisor/handoff-brief?userId=u1",
+      expect.objectContaining({
+        method: "POST",
+        body: JSON.stringify({
+          userId: "u1",
+          requestId: "req-1",
+          messages: [{ senderType: "ADMIN", content: "建议保湿" }],
+        }),
+      })
+    );
+  });
+
+  it("requestAdvisorChat 仅在存在 handoffSummary 时携带该字段", async () => {
+    process.env.ADVISOR_INTERNAL_SECRET = "s";
+    globalFetch.mockResolvedValue({ ok: true, status: 200, json: async () => ({ reply: "ok" }) });
+
+    const base = {
+      userId: "u1",
+      messages: [{ role: "user" as const, content: "你好" }],
+      profile: {},
+      membershipLevel: "DIAMOND",
+      humanAdvisor: true,
+      humanService: { open: true, label: "工作日 10:30–18:00", nextOpenLabel: "" },
+      serverTime: new Date().toISOString(),
+      weekday: "周三",
+    };
+    await requestAdvisorChat(base);
+    const withoutSummaryBody = JSON.parse(
+      (globalFetch.mock.calls[0]?.[1] as { body: string }).body
+    );
+    expect(withoutSummaryBody.handoffSummary).toBeUndefined();
+
+    await requestAdvisorChat({
+      ...base,
+      handoffSummary: {
+        overview: "摘要",
+        confirmedFacts: ["干皮"],
+        humanAdvice: [],
+        planAndProducts: [],
+        followUps: [],
+        imageNotes: [],
+      },
+    });
+    const withSummaryBody = JSON.parse(
+      (globalFetch.mock.calls[1]?.[1] as { body: string }).body
+    );
+    expect(withSummaryBody.handoffSummary).toMatchObject({ overview: "摘要", confirmedFacts: ["干皮"] });
   });
 });

@@ -37,6 +37,6 @@ describe("GET /llms-full.txt", () => {
 
     expect(res.status).toBe(200);
     expect(res.headers.get("Cache-Control")).toContain("s-maxage=60");
-    await expect(res.text()).resolves.toContain("NIHPLOD");
+    await expect(res.text()).resolves.toContain("## 品牌问答");
   });
 });

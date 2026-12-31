@@ -92,6 +92,14 @@ function putRequest(body: unknown): NextRequest {
   } as never);
 }
 
+function putRawRequest(body: string): NextRequest {
+  return new NextRequest(new URL("/api/user/password", "http://localhost:3000"), {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body,
+  } as never);
+}
+
 const validBody = {
   oldPassword: "OldPass123",
   newPassword: "NewPass456a",
@@ -157,5 +165,12 @@ describe("PUT /api/user/password - 改密后 backchannel logout", () => {
 
     expect(res.status).toBe(200);
     expect(invalidateProfileCache).toHaveBeenCalled();
+  });
+
+  it("非法 JSON 请求体返回 400 INVALID_JSON 而非 500", async () => {
+    const res = await PUT(putRawRequest("not-json"));
+
+    expect(res.status).toBe(400);
+    expect((await res.json()).error.code).toBe("INVALID_JSON");
   });
 });

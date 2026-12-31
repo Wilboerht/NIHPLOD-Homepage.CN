@@ -57,6 +57,10 @@ import {
   withSupportChatUserLock,
 } from "@/lib/support-chat-quota";
 import { readSupportChatImageObject } from "@/lib/support-chat-media";
+import {
+  clearAdvisorHandoffBrief,
+  ensureAdvisorHandoffBrief,
+} from "@/lib/advisor-handoff-summary";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 150;
@@ -598,6 +602,7 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       });
 
       if (outcome.created) {
+        await clearAdvisorHandoffBrief(conversation.id);
         notifySupportHandoff({
           conversationId: outcome.updated.id,
           userId: user.id,
@@ -647,6 +652,7 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           });
           return next;
         });
+        await clearAdvisorHandoffBrief(conversation.id);
         notifySupportHandoff({
           conversationId: updated.id,
           userId: user.id,
@@ -709,6 +715,7 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           });
           return next;
         });
+        await clearAdvisorHandoffBrief(conversation.id);
         notifySupportHandoff({
           conversationId: updated.id,
           userId: user.id,
@@ -834,6 +841,20 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
       const profile = await prisma.advisorProfile.findUnique({ where: { userId: user.id } });
       const profileData = readProfileData(profile?.data);
       const reportId = reportSessionId ?? current.latestReportId;
+      const briefRequestId = userMessage.clientMessageId ?? userMessage.id;
+      const briefPromise = ensureAdvisorHandoffBrief(conversation.id, {
+        timeoutMs: 4500,
+        requestId: briefRequestId,
+      }).catch(() => null);
+      let briefTimer: ReturnType<typeof setTimeout> | undefined;
+      const handoffSummary = await Promise.race([
+        briefPromise.finally(() => {
+          if (briefTimer) clearTimeout(briefTimer);
+        }),
+        new Promise<null>((resolve) => {
+          briefTimer = setTimeout(() => resolve(null), 2500);
+        }),
+      ]);
       const aiResult = await requestAdvisorChat(
         {
           userId: user.id,
@@ -849,6 +870,7 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
           membershipLevel: user.membershipLevel,
           humanAdvisor: humanAdvisorAccess,
           humanService,
+          ...(handoffSummary ? { handoffSummary } : {}),
           serverTime: new Date().toISOString(),
           weekday: humanService.weekday,
         },

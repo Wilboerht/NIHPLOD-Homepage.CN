@@ -22,6 +22,7 @@ import {
 } from "@/lib/support-conversation-state";
 import { apiConsole } from "@/lib/logger";
 import { parseAdminJsonBody } from "@/lib/request-body";
+import { scheduleAdvisorHandoffBrief } from "@/lib/advisor-handoff-summary";
 
 export const dynamic = "force-dynamic";
 
@@ -359,9 +360,9 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
     const nextStatus = closing ? SUPPORT_STATUS.CLOSED : SUPPORT_STATUS.AI_ACTIVE;
     const systemContent = closing
       ? conversation.status === SUPPORT_STATUS.HUMAN_ACTIVE
-        ? "人工顾问已结束本次会话。您可以继续留言，或再次点击转人工。"
+        ? "人工顾问已结束本次会话，人工沟通记录已同步；您可以继续留言，或再次点击转人工。"
         : "本次顾问会话已结束。您可以继续留言，或再次点击转人工。"
-      : "已恢复 AI 顾问，继续为您服务。";
+      : "已恢复 AI 顾问，已同步人工沟通记录，请继续描述您的问题。";
 
     let updated;
     try {
@@ -433,6 +434,13 @@ export async function PATCH(request: NextRequest, { params }: { params: Promise<
         );
       }
       throw error;
+    }
+
+    if (
+      conversation.status === SUPPORT_STATUS.HUMAN_ACTIVE ||
+      conversation.status === SUPPORT_STATUS.HUMAN_REQUESTED
+    ) {
+      scheduleAdvisorHandoffBrief(conversation.id);
     }
 
     return NextResponse.json({

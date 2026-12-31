@@ -54,7 +54,7 @@
 - 清理顺序统一为：事务内删 DB 行并写 `MediaDeletionTask`，提交后再删文件；
   避免“会话还在但图片没了”和清理/发送并发导致断图。
 - 90 天会话保留（`ADVISOR_CHAT_RETENTION_DAYS`）：按批 `FOR UPDATE SKIP LOCKED` 锁定后删除。
-- 顾问画像与 AI 同意记录 365 天保留（`ADVISOR_PROFILE_RETENTION_DAYS`）。
+- 顾问画像（自最近一次更新起）与 AI 同意记录 365 天保留（`ADVISOR_PROFILE_RETENTION_DAYS`）；AI 同意记录到期后需重新确认。
 - 账号注销：附件 DB 行和 media task 进入最终事务，文件异步删除。
 - 会话状态由 `stateVersion` CAS 管理；迟到 AI 回复会整体回滚。
 - 管理端消息支持 `clientMessageId` 幂等；同一会话由 `assignedAdminId` 接待 lease 保护。

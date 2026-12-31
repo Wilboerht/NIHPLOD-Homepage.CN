@@ -25,6 +25,7 @@ describe("GET /llms.txt", () => {
     const res = await GET();
 
     expect(res.status).toBe(200);
+    expect(res.headers.get("Content-Type")).toBe("text/plain; charset=utf-8");
     await expect(res.text()).resolves.toContain("所有产品");
   });
 
@@ -34,7 +35,7 @@ describe("GET /llms.txt", () => {
     const res = await GET();
 
     expect(res.status).toBe(200);
-    await expect(res.text()).resolves.toContain("NIHPLOD 旎柏");
     expect(res.headers.get("Cache-Control")).toContain("s-maxage=60");
+    await expect(res.text()).resolves.toContain("NIHPLOD 旎柏");
   });
 });

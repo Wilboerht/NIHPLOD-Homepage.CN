@@ -20,7 +20,9 @@ import { processAndSaveAvatar, validateFileBuffer } from "@/lib/upload";
 import { rateLimit } from "@/lib/ratelimit";
 import { BODY_LIMITS } from "@/lib/body-limits";
 import {
+  invalidJsonResponse,
   isBodyTooLargeError,
+  isInvalidJsonError,
   payloadTooLargeResponse,
   readFormDataBody,
   readJsonBody,
@@ -355,6 +357,7 @@ export const PUT = withUserAuth(async (request: NextRequest, payload) => {
     return NextResponse.json({ success: true, data: { user } });
   } catch (error) {
     if (isBodyTooLargeError(error)) return payloadTooLargeResponse(error.limit);
+    if (isInvalidJsonError(error)) return invalidJsonResponse();
     apiConsole.error("[UpdateProfile] 异常:", error);
     return NextResponse.json(
       { success: false, error: { code: "INTERNAL_ERROR", message: "服务器错误" } },

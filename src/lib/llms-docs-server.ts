@@ -3,8 +3,11 @@ import prisma from "@/lib/prisma";
 import { SITE_URL } from "@/lib/site-url";
 import { LLMS_DOCS_TAG } from "@/lib/cache-tags";
 import { buildLlmsFullDoc, buildLlmsSummary, type LlmsProduct } from "@/lib/llms-docs";
-import { canCollectionBeIndexed } from "@/lib/article-collections";
-import { LLMS_BRAND_SECTION, LLMS_FAQ_SECTION, LLMS_RITUALS_SECTION } from "@/config/llms-content";
+import {
+  LLMS_BRAND_FAQ_SECTION,
+  LLMS_BRAND_SECTION,
+  LLMS_RITUALS_SECTION,
+} from "@/config/llms-content";
 
 /**
  * 从数据库生成 llms 文档。
@@ -14,47 +17,17 @@ import { LLMS_BRAND_SECTION, LLMS_FAQ_SECTION, LLMS_RITUALS_SECTION } from "@/co
  */
 const getCachedLlmsDocs = unstable_cache(
   async () => {
-    const now = new Date();
-    const [products, topicRows] = await Promise.all([
-      prisma.product.findMany({
-        where: { published: true, category: { visible: true } },
-        include: {
-          category: { select: { name: true } },
-          purchaseLinks: {
-            orderBy: { order: "asc" },
-            select: { platform: true },
-          },
+    const products = await prisma.product.findMany({
+      where: { published: true, category: { visible: true } },
+      include: {
+        category: { select: { name: true } },
+        purchaseLinks: {
+          orderBy: { order: "asc" },
+          select: { platform: true },
         },
-        orderBy: { order: "asc" },
-      }),
-      prisma.articleCollection.findMany({
-        where: {
-          indexable: true,
-          items: {
-            some: { article: { published: true, publishedAt: { lte: now }, deletedAt: null } },
-          },
-        },
-        orderBy: [{ order: "asc" }, { createdAt: "asc" }],
-        select: {
-          title: true,
-          slug: true,
-          indexable: true,
-          description: true,
-          _count: {
-            select: {
-              items: {
-                where: { article: { published: true, publishedAt: { lte: now }, deletedAt: null } },
-              },
-            },
-          },
-        },
-      }),
-    ]);
-
-    // 与专题页 noindex / sitemap 使用同一门槛，避免把未达标专题推给 AI 爬虫
-    const journalTopics = topicRows
-      .filter((row) => canCollectionBeIndexed(row, row._count.items))
-      .map((row) => ({ title: row.title, slug: row.slug }));
+      },
+      orderBy: { order: "asc" },
+    });
 
     const llmsProducts: LlmsProduct[] = products.map((product) => ({
       name: product.name,
@@ -78,17 +51,15 @@ const getCachedLlmsDocs = unstable_cache(
         products: llmsProducts,
         brandSection: LLMS_BRAND_SECTION,
         ritualsSection: LLMS_RITUALS_SECTION,
-        faqSection: LLMS_FAQ_SECTION,
-        journalTopics,
+        brandFaqSection: LLMS_BRAND_FAQ_SECTION,
       }),
       summary: buildLlmsSummary({
         siteUrl: SITE_URL,
         products: llmsProducts,
-        journalTopics,
       }),
     };
   },
-  ["llms-docs-v3"],
+  ["llms-docs-v4"],
   { tags: [LLMS_DOCS_TAG], revalidate: 3600 }
 );
 

@@ -14,6 +14,7 @@ import {
   isSupportStateConflict,
   transitionSupportConversation,
 } from "@/lib/support-conversation-state";
+import { scheduleAdvisorHandoffBrief } from "@/lib/advisor-handoff-summary";
 
 export const dynamic = "force-dynamic";
 
@@ -68,9 +69,16 @@ export const POST = withUserOrOAuthAuth(async (_request: NextRequest, payload) =
   }
 
   const now = new Date();
+  let resumedFromHuman = false;
   try {
     await prisma.$transaction(async (tx) => {
-      const transitioned = await transitionSupportConversation(tx, {
+      const latest = await tx.supportConversation.findUnique({
+        where: { id: conversation.id },
+        select: { status: true },
+      });
+      const previousStatus = latest?.status;
+      resumedFromHuman = previousStatus === SUPPORT_STATUS.HUMAN_ACTIVE;
+      await transitionSupportConversation(tx, {
         conversationId: conversation.id,
         toStatus: SUPPORT_STATUS.AI_ACTIVE,
         fromStatuses: [SUPPORT_STATUS.HUMAN_REQUESTED, SUPPORT_STATUS.HUMAN_ACTIVE],
@@ -87,10 +95,9 @@ export const POST = withUserOrOAuthAuth(async (_request: NextRequest, payload) =
         data: {
           conversationId: conversation.id,
           senderType: SUPPORT_SENDER.SYSTEM,
-          content:
-            transitioned.previousStatus === SUPPORT_STATUS.HUMAN_ACTIVE
-              ? "您已结束人工服务，AI 顾问继续为您服务。"
-              : "已取消转人工，AI 顾问继续为您服务。",
+          content: resumedFromHuman
+            ? "您已结束人工服务，AI 顾问已同步人工沟通记录并继续为您服务。"
+            : "已取消转人工，AI 顾问继续为您服务。",
         },
       });
     });
@@ -104,6 +111,10 @@ export const POST = withUserOrOAuthAuth(async (_request: NextRequest, payload) =
       success: true,
       data: { status: current?.status ?? SUPPORT_STATUS.AI_ACTIVE },
     });
+  }
+
+  if (resumedFromHuman) {
+    scheduleAdvisorHandoffBrief(conversation.id);
   }
 
   return NextResponse.json({

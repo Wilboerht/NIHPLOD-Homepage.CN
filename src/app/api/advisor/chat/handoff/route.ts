@@ -23,6 +23,7 @@ import {
   isSupportStateConflict,
   transitionSupportConversation,
 } from "@/lib/support-conversation-state";
+import { clearAdvisorHandoffBrief } from "@/lib/advisor-handoff-summary";
 
 export const dynamic = "force-dynamic";
 
@@ -146,6 +147,7 @@ export const POST = withUserOrOAuthAuth(async (request: NextRequest, payload) =>
     });
   }
 
+  await clearAdvisorHandoffBrief(conversation.id);
   notifySupportHandoff({
     conversationId: updated.id,
     userId: user.id,
